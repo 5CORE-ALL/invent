@@ -7874,8 +7874,6 @@
 
                 var tasks = '<div class="ts-udash-metrics">' + taskTiles(m) + '</div>'
                     + '<div class="ts-udash-charts">'
-                    +   chartCard('flow', 'Tasks assigned vs done')
-                    +   chartCard('dar', 'DAR submitted')
                     +   chartCard('tat', 'TAT (avg days per day closed)')
                     +   chartCard('time', 'ETC vs ATC (hours)')
                     +   chartCard('missed', 'Missed tasks')
@@ -7979,16 +7977,6 @@
                     { name: 'CL Mgr', data: S.clmgr || [] },
                     { name: 'CL Gen', data: S.clgen || [] }
                 ], { max: 100, colors: ['#0e7490', '#1d4ed8', '#b45309'] });
-
-                setSub('flow', 'Assigned ' + (T.assigned || 0) + ' · Done ' + (T.done || 0));
-                drawChart('flow', L, [
-                    { name: 'Assigned', data: S.assigned || [] },
-                    { name: 'Done', data: S.done || [] }
-                ], { colors: ['#6366f1', '#16a34a'] });
-
-                setSub('dar', (T.dar_days || 0) + ' of ' + n + ' days submitted');
-                drawChart('dar', L, [{ name: 'DAR', data: S.dar || [] }],
-                    { type: 'bar', max: 1, colors: ['#0f766e'] });
 
                 setSub('tat', T.avg_tat_days === null || T.avg_tat_days === undefined ? 'No closed tasks' : ('Avg ' + T.avg_tat_days + 'd'));
                 drawChart('tat', L, [{ name: 'TAT (days)', data: S.tat_days || [] }],

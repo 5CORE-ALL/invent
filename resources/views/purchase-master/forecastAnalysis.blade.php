@@ -1292,7 +1292,7 @@
                                     </div>
                                     <div>
                                         <label class="form-label small mb-1">Order <span class="text-muted" style="font-weight:400;">(appr.)</span></label>
-                                        <input type="number" step="1" min="0" class="form-control" id="fre_order" title="Approved order qty">
+                                        <input type="number" step="1" min="0" class="form-control" id="fre_order" title="Approved order qty (read only)" readonly tabindex="-1" style="background-color:#e9ecef;cursor:not-allowed;">
                                     </div>
                                     <div>
                                         <label class="form-label small mb-1">MIP</label>
@@ -1571,6 +1571,9 @@
                 <div class="modal-body" id="fcPqPkgBody" style="background-color:#fff;"></div>
                 <div class="modal-footer">
                     <span id="fcPqPkgStatus" class="me-auto small text-muted"></span>
+                    <button type="button" class="btn btn-outline-primary" id="fcPqPkgToQcBtn">
+                        <i class="fas fa-wrench me-1"></i> QC
+                    </button>
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
                     <button type="button" class="btn btn-primary" id="fcPqPkgSaveBtn">
                         <i class="fas fa-save me-1"></i> Save
@@ -1729,20 +1732,32 @@
                 const dash = '<span class="text-muted small">—</span>';
                 return [
                     {
-                        title: 'PKG',
+                        // Merged PKG + QC column (same as /to-order-analysis): one icon, red when
+                        // either packaging or QC data is missing. Opens the Packaging modal, which
+                        // has a button to jump to the QC (Issues / IR / Amz. / LMP / Review) modal.
+                        title: 'PKG/QC',
                         field: 'pkg_view',
                         hozAlign: 'center',
                         vertAlign: 'middle',
-                        width: 52,
-                        minWidth: 46,
+                        width: 70,
+                        minWidth: 60,
                         headerSort: false,
                         download: false,
-                        headerTooltip: 'View all packaging / design / CDR / issues details',
+                        headerTooltip: 'Packaging / design / CDR details + Issues, IR, Amz., LMP & Review',
                         formatter: function (cell) {
                             const d = cell.getRow().getData() || {};
                             if (isParentRow(d)) return dash;
                             if (!map) return pendingIcon('fc-pq-pkg-btn');
-                            return iconHtml(pkgMissing(ctxFor(d)), 'View packaging details', 'fc-pq-pkg-btn');
+                            const ctx = ctxFor(d);
+                            const pkgM = pkgMissing(ctx);
+                            const qcM = qcMissing(ctx);
+                            const parts = [];
+                            if (pkgM) parts.push('packaging');
+                            if (qcM) parts.push('QC');
+                            const tip = parts.length
+                                ? ('View packaging & QC details — missing: ' + parts.join(', '))
+                                : 'View packaging & QC details';
+                            return iconHtml(pkgM || qcM, tip, 'fc-pq-pkg-btn');
                         },
                         cellClick: function (e, cell) {
                             if (!e.target.closest('.fc-pq-pkg-btn')) return;
@@ -1751,30 +1766,6 @@
                             const d = tRow.getData() || {};
                             if (isParentRow(d)) return;
                             openPkgModal(d, tRow);
-                        },
-                    },
-                    {
-                        title: 'QC',
-                        field: 'fix_view',
-                        hozAlign: 'center',
-                        vertAlign: 'middle',
-                        width: 52,
-                        minWidth: 46,
-                        headerSort: false,
-                        download: false,
-                        headerTooltip: 'Issues, IR, Amz., LMP & Review',
-                        formatter: function (cell) {
-                            const d = cell.getRow().getData() || {};
-                            if (isParentRow(d)) return dash;
-                            if (!map) return pendingIcon('fc-pq-qc-btn');
-                            return iconHtml(qcMissing(ctxFor(d)), 'View Issues, IR, Amz, LMP & Review', 'fc-pq-qc-btn');
-                        },
-                        cellClick: function (e, cell) {
-                            if (!e.target.closest('.fc-pq-qc-btn')) return;
-                            e.stopPropagation();
-                            const d = cell.getRow().getData() || {};
-                            if (isParentRow(d)) return;
-                            openQcModal(ctxFor(d));
                         },
                     },
                 ];
@@ -2083,7 +2074,7 @@
             // (A full table.redraw(true) rebuilds every column and row and froze the page.)
             function refreshCells() {
                 if (!tableRef) return;
-                ['pkg_view', 'fix_view'].forEach(function (f) {
+                ['pkg_view'].forEach(function (f) {
                     try {
                         const col = tableRef.getColumn(f);
                         const fmt = col && col.getDefinition().formatter;
@@ -2098,6 +2089,14 @@
 
             document.addEventListener('DOMContentLoaded', function () {
                 document.getElementById('fcPqPkgSaveBtn')?.addEventListener('click', savePkgModal);
+                // Packaging -> QC: swap modals for the same SKU.
+                document.getElementById('fcPqPkgToQcBtn')?.addEventListener('click', function () {
+                    if (!activePkgRow) return;
+                    const ctx = ctxFor(activePkgRow.getData() || {});
+                    const pkgEl = document.getElementById('fcPqPkgModal');
+                    pkgEl.addEventListener('hidden.bs.modal', function () { openQcModal(ctx); }, { once: true });
+                    bootstrap.Modal.getInstance(pkgEl)?.hide();
+                });
                 document.addEventListener('click', function (e) {
                     const btn = e.target.closest('.fc-pq-lmp-btn');
                     if (!btn) return;
@@ -3241,7 +3240,7 @@
 
         // Displayed Order qty for a row — single source of truth for the Order
         // column and the Ord $ badge. Order applies only when 2 Ord >= 0, no MIP,
-        // no R2S, and NRP is not 2BDC/LATER; shows approved qty if set, else MOQ.
+        // no R2S, and NRP is not 2BDC/LATER; shows MOQ.
         function forecastRowOrderQty(d) {
             if (!d || d.is_parent || d.isParent) return 0;
             if (apprReqHideRowForNrp2BdcOrLater(d)) return 0;
@@ -3250,8 +3249,7 @@
             const mip = parseFloat(d.order_given ?? raw.order_given ?? raw['Order Given'] ?? 0) || 0;
             const r2s = parseFloat(d.readyToShipQty ?? raw.readyToShipQty ?? 0) || 0;
             if (!(Number.isFinite(twoOrd) && twoOrd >= 0) || mip !== 0 || r2s !== 0) return 0;
-            const approved = parseFloat(d.two_order_qty ?? raw.two_order_qty ?? 0) || 0;
-            if (approved > 0) return approved;
+            // Order qty always equals MOQ.
             const moq = getEffectiveApprReqValue(d);
             return moq > 0 ? moq : 0;
         }
@@ -4018,7 +4016,9 @@
                         </div>`;
                     }
                 },
-                window.QcIssueCol.column('SKU'),
+                // "Issue?" column is hidden on this page (also removed from the Show/Hide picker
+                // so a previously saved visibility map can't bring it back).
+                Object.assign(window.QcIssueCol.column('SKU'), { visible: false, hideFromColumnPicker: true }),
                 {
                     title: "Alert",
                     field: "alert",
@@ -4317,6 +4317,77 @@
                     },
                 },
                 {
+                    title: "MOQ",
+                    field: "MOQ",
+                    headerTooltip: "Minimum Order Quantity",
+                    accessor: row => (row ? row["MOQ"] : ''),
+                    headerSort: true,
+                    hozAlign: "center",
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData();
+                        const moqNum = displayMoqForRow(rowData);
+                        const esc = function(s) {
+                            return String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                        };
+
+                        if (rowData.is_parent || rowData.isParent) {
+                            return `<div 
+                                style="outline:none; min-width:40px; text-align:center; font-weight:bold;color:#6c757d;"
+                                title="Total MOQ for this parent (edit MOQ on each SKU row below)">
+                                ${esc(moqNum)}
+                            </div>`;
+                        }
+
+                        if (apprReqHideRowForNrp2BdcOrLater(rowData)) {
+                            return `<span class="forecast-moq-cell" style="display:block;outline:none;min-width:40px;text-align:center;font-weight:bold;color:#212529;"
+                                title="2BDC / LATER — MOQ shown as 0">0</span>`;
+                        }
+
+                        let moqColor = '#212529';
+                        const moq = moqNum;
+                        const msl = parseFloat(rowData.msl);
+                        if (Number.isFinite(moq) && Number.isFinite(msl) && msl > 0) {
+                            if (moq < msl) {
+                                moqColor = '#1b5e20';
+                            } else if (moq > msl) {
+                                moqColor = '#b71c1c';
+                            }
+                        }
+
+                        const disp = Number.isInteger(moq) ? String(moq) : moq.toFixed(2).replace(/\.?0+$/, '');
+                        return `<span class="forecast-moq-cell" style="display:block;outline:none;min-width:40px;text-align:center;font-weight:bold;color:${moqColor};"
+                            title="${Number.isFinite(parseFloat(rowData.msl)) && parseFloat(rowData.msl) > 0 ? 'Green: MOQ &lt; MSL · Red: MOQ &gt; MSL' : 'MOQ'}">${esc(disp)}</span>`;
+                    },
+                },
+                {
+                    title: "MOQ days",
+                    field: "moq_days",
+                    headerSort: true,
+                    hozAlign: "center",
+                    width: 64,
+                    minWidth: 52,
+                    maxWidth: 80,
+                    headerTooltip: "MOQ days = (MOQ ÷ (MSL ÷ 4)) × 30",
+                    accessor: function(row) {
+                        return forecastMoqDays(row);
+                    },
+                    sorter: function(a, b, aRow, bRow) {
+                        const av = forecastMoqDays(aRow.getData());
+                        const bv = forecastMoqDays(bRow.getData());
+                        if (av == null && bv == null) return 0;
+                        if (av == null) return 1;
+                        if (bv == null) return -1;
+                        return av - bv;
+                    },
+                    formatter: function(cell) {
+                        const days = forecastMoqDays(cell.getRow().getData() || {});
+                        if (days == null) {
+                            return '<span style="display:block;text-align:center;color:#6c757d;">-</span>';
+                        }
+                        return '<span style="display:block;text-align:center;font-weight:700;" title="(MOQ ÷ (MSL ÷ 4)) × 30">' + days + '</span>';
+                    }
+                },
+                {
                     title: "Order",
                     field: "two_order_qty",
                     accessor: row => (row ? row.two_order_qty : null),
@@ -4402,77 +4473,6 @@
                     }
                 },
 
-                {
-                    title: "MOQ",
-                    field: "MOQ",
-                    headerTooltip: "Minimum Order Quantity",
-                    accessor: row => (row ? row["MOQ"] : ''),
-                    headerSort: true,
-                    hozAlign: "center",
-                    formatter: function(cell) {
-                        const rowData = cell.getRow().getData();
-                        const moqNum = displayMoqForRow(rowData);
-                        const esc = function(s) {
-                            return String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                        };
-
-                        if (rowData.is_parent || rowData.isParent) {
-                            return `<div 
-                                style="outline:none; min-width:40px; text-align:center; font-weight:bold;color:#6c757d;"
-                                title="Total MOQ for this parent (edit MOQ on each SKU row below)">
-                                ${esc(moqNum)}
-                            </div>`;
-                        }
-
-                        if (apprReqHideRowForNrp2BdcOrLater(rowData)) {
-                            return `<span class="forecast-moq-cell" style="display:block;outline:none;min-width:40px;text-align:center;font-weight:bold;color:#212529;"
-                                title="2BDC / LATER — MOQ shown as 0">0</span>`;
-                        }
-
-                        let moqColor = '#212529';
-                        const moq = moqNum;
-                        const msl = parseFloat(rowData.msl);
-                        if (Number.isFinite(moq) && Number.isFinite(msl) && msl > 0) {
-                            if (moq < msl) {
-                                moqColor = '#1b5e20';
-                            } else if (moq > msl) {
-                                moqColor = '#b71c1c';
-                            }
-                        }
-
-                        const disp = Number.isInteger(moq) ? String(moq) : moq.toFixed(2).replace(/\.?0+$/, '');
-                        return `<span class="forecast-moq-cell" style="display:block;outline:none;min-width:40px;text-align:center;font-weight:bold;color:${moqColor};"
-                            title="${Number.isFinite(parseFloat(rowData.msl)) && parseFloat(rowData.msl) > 0 ? 'Green: MOQ &lt; MSL · Red: MOQ &gt; MSL' : 'MOQ'}">${esc(disp)}</span>`;
-                    },
-                },
-                {
-                    title: "MOQ days",
-                    field: "moq_days",
-                    headerSort: true,
-                    hozAlign: "center",
-                    width: 64,
-                    minWidth: 52,
-                    maxWidth: 80,
-                    headerTooltip: "MOQ days = (MOQ ÷ (MSL ÷ 4)) × 30",
-                    accessor: function(row) {
-                        return forecastMoqDays(row);
-                    },
-                    sorter: function(a, b, aRow, bRow) {
-                        const av = forecastMoqDays(aRow.getData());
-                        const bv = forecastMoqDays(bRow.getData());
-                        if (av == null && bv == null) return 0;
-                        if (av == null) return 1;
-                        if (bv == null) return -1;
-                        return av - bv;
-                    },
-                    formatter: function(cell) {
-                        const days = forecastMoqDays(cell.getRow().getData() || {});
-                        if (days == null) {
-                            return '<span style="display:block;text-align:center;color:#6c757d;">-</span>';
-                        }
-                        return '<span style="display:block;text-align:center;font-weight:700;" title="(MOQ ÷ (MSL ÷ 4)) × 30">' + days + '</span>';
-                    }
-                },
                 {
                     title: "NRP",
                     field: "nr",
@@ -4885,6 +4885,8 @@
                 {
                     title: "STD Price",
                     field: "std_price",
+                    visible: false,
+                    hideFromColumnPicker: true,
                     minWidth: 68,
                     width: 74,
                     headerSort: true,
@@ -5047,6 +5049,8 @@
                 {
                     title: "STD PFT%",
                     field: "std_pft_pct",
+                    visible: false,
+                    hideFromColumnPicker: true,
                     minWidth: 68,
                     width: 74,
                     headerSort: true,
@@ -5079,6 +5083,8 @@
                 {
                     title: "STD NROI%",
                     field: "std_nroi_pct",
+                    visible: false,
+                    hideFromColumnPicker: true,
                     minWidth: 68,
                     width: 74,
                     headerSort: true,
@@ -7325,7 +7331,7 @@
             const FA_COL_GROUP_LABELS = { basic: 'basic', grp1: 'GRP1', grp2: 'GRP2', others: 'Others' };
             const FA_COL_GROUPS = {
                 basic: ['Image', 'Parent', 'SKU', 'alert', 'mfrg_supplier', 'supplier_zone', 'Category', 'stage', 'exec'],
-                grp1: ['INV', 'L30', 'ov_dil', 'return_rate', 'days_cover', 'monthly_sale', 'msl', 'to_order', 'two_order_qty', 'order_given', 'readyToShipQty', 'transit', 'MOQ', 'moq_days', 'nr', 'date_apprvl', 'TAT'],
+                grp1: ['INV', 'L30', 'ov_dil', 'return_rate', 'days_cover', 'monthly_sale', 'msl', 'to_order', 'MOQ', 'moq_days', 'two_order_qty', 'order_given', 'readyToShipQty', 'transit', 'nr', 'date_apprvl', 'TAT'],
                 grp2: ['CP', 'LP', 'cbm', 'total_cbm', 'avg_nroi_pct', 'avg_npft_pct', 'std_price', 'std_pft_pct', 'std_nroi_pct', 'mfrg_order_date', 'r2s_amount', 'r2s_new_photo'],
                 others: [],
             };

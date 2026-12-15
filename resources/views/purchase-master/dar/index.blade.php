@@ -6,55 +6,249 @@
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('assets/css/styles.css') }}">
     <style>
-        /* Tabulator header — teal pill so it matches the reference design. */
-        #darTable .tabulator-header,
-        #darComparisonTable .tabulator-header {
-            background: #1abc9c;
-        }
+        /* ---- Next-gen look: soft card, airy rows, glassy header ---- */
 
-        #darTable .tabulator-header .tabulator-col,
-        #darComparisonTable .tabulator-header .tabulator-col {
-            background: #1abc9c;
-            border-right: 1px solid rgba(255, 255, 255, 0.25);
-        }
 
-        #darComparisonTable .tabulator-cell {
-            padding: 8px 14px !important;
-        }
 
-        #darTable .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title,
-        #darComparisonTable .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title {
-            color: #000000;
+
+
+
+
+
+
+
+
+
+
+        /* ---- DAR Summary tab ---- */
+        #darSummaryTable {
+            border: 1px solid #e8ecf4;
+            border-radius: 16px;
+            overflow: hidden;
+            background: #fff;
+            box-shadow: 0 8px 30px rgba(31, 41, 90, 0.06);
+        }
+        #darSummaryTable .tabulator-header {
+            background: linear-gradient(135deg, #eef2ff 0%, #e6f7f4 100%);
+            border-bottom: 1px solid #e3e8f5;
+        }
+        #darSummaryTable .tabulator-header .tabulator-col { background: transparent; border-right: 0; }
+        #darSummaryTable .tabulator-header .tabulator-col .tabulator-col-content { padding: 10px 6px; }
+        #darSummaryTable .tabulator-header .tabulator-col .tabulator-col-title {
+            color: #4b5578;
             font-weight: 700;
+            font-size: 11.5px;
+            letter-spacing: 0.4px;
+            white-space: normal;
+            text-align: center;
+            line-height: 1.2;
+        }
+        #darSummaryTable .tabulator-header .tabulator-col.dar-col-user .tabulator-col-title {
+            text-transform: uppercase;
+            letter-spacing: 0.7px;
+        }
+        #darSummaryTable .tabulator-header .tabulator-col.dar-col-weekend { background: rgba(148, 163, 184, 0.12); }
+        #darSummaryTable .tabulator-row { border-bottom: 1px solid #f0f2f8; background: #fff; }
+        #darSummaryTable .tabulator-row.tabulator-row-even { background: #fbfcff; }
+        #darSummaryTable .tabulator-row:hover { background: #f3f6ff !important; }
+        #darSummaryTable .tabulator-cell {
+            padding: 6px 4px !important;
+            border-right: 0 !important;
             font-size: 13px;
-            letter-spacing: 0.3px;
-            white-space: nowrap;
         }
-
-        #darTable .tabulator-header .tabulator-col .tabulator-col-content {
-            padding: 10px 14px;
+        #darSummaryTable .tabulator-cell.dar-col-user { padding: 8px 14px !important; }
+        #darSummaryTable .tabulator-frozen.tabulator-frozen-left {
+            border-right: 2px solid #e3e8f5 !important;
+            box-shadow: 6px 0 12px rgba(31, 41, 90, 0.05);
         }
-
-        #darTable .tabulator-col .tabulator-arrow {
-            border-bottom-color: #000000 !important;
-            border-top-color: #000000 !important;
+        .dar-summary-user { display: flex; align-items: center; gap: 12px; }
+        .dar-summary-user .dar-avatar { width: 42px; height: 42px; }
+        .dar-summary-name { font-size: 13px; font-weight: 700; color: #1f2a44; line-height: 1.2; }
+        .dar-summary-sub { font-size: 11px; color: #6b7390; }
+        .dar-score {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 12px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 800;
+            color: #000;
         }
-
-        #darTable .tabulator-cell {
-            padding: 8px 14px !important;
-            white-space: normal !important;
+        .dar-days-filed { font-size: 13px; color: #6b7390; font-weight: 600; }
+        .dar-days-filed strong { color: #1f2a44; font-size: 14px; }
+        .dar-score.is-high { background: #bbf7d0; }
+        .dar-score.is-mid  { background: #fef08a; }
+        .dar-score.is-low  { background: #fecaca; }
+        .dar-day {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            font-size: 12px;
         }
+        .dar-day.is-filed   { background: #d1fae5; color: #047857; }
+        .dar-day.is-missed  { background: #fee2e2; color: #dc2626; }
+        .dar-day.is-weekend { background: #f1f5f9; color: #cbd5e1; }
+        .dar-summary-legend { display: flex; align-items: center; gap: 16px; font-size: 12px; font-weight: 600; color: #3b4466; flex-wrap: wrap; }
+        .dar-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+        .dar-dot.is-filed { background: #34d399; }
+        .dar-dot.is-missed { background: #f87171; }
+        .dar-dot.is-weekend { background: #cbd5e1; }
 
-        /* User "pill" — light blue background, blue bold text. */
-        .dar-user-pill {
-            display: inline-block;
-            padding: 4px 14px;
-            background: #e7f1ff;
-            color: #0d6efd;
+        .dar-view-btn {
+            width: 36px;
+            height: 36px;
+            border: 0;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #eef2ff, #e0f2fe);
+            color: #4f46e5;
+            font-size: 14px;
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+        .dar-view-btn:hover { transform: scale(1.1); box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3); }
+
+        /* User detail modal: two halves per day. */
+        #darUserDetailModal .modal-content { border: 0; border-radius: 20px; overflow: hidden; box-shadow: 0 24px 60px rgba(31, 41, 90, 0.28); }
+        #darUserDetailModal .modal-header { background: linear-gradient(135deg, #eef2ff 0%, #e6f7f4 100%); border-bottom: 1px solid #e3e8f5; }
+        #darUserDetailModal .modal-body { background: #fbfcff; padding: 16px 20px; }
+        #darUserDetailHead .dar-avatar { width: 46px; height: 46px; }
+        .dar-d-day { margin-bottom: 16px; }
+        .dar-d-date { margin-bottom: 6px; }
+        .dar-d-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        @media (max-width: 767px) { .dar-d-grid { grid-template-columns: 1fr; } }
+        .dar-d-col {
+            background: #fff;
+            border: 1px solid #e3e8f5;
             border-radius: 14px;
+            padding: 10px 12px;
+            box-shadow: 0 2px 10px rgba(31, 41, 90, 0.04);
+        }
+        .dar-d-col.is-dar   { border-top: 3px solid #6366f1; }
+        .dar-d-col.is-tasks { border-top: 3px solid #14b8a6; }
+        .dar-d-colhead {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: #4b5578;
+        }
+        .dar-d-colhead b { color: #4f46e5; font-size: 12px; }
+        .dar-d-col.is-tasks .dar-d-colhead b { color: #0f766e; }
+        .dar-d-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 7px 0;
+            border-top: 1px solid #f0f2f8;
+            font-size: 12.5px;
+        }
+        .dar-d-item:first-of-type { border-top: 0; }
+        .dar-d-text { flex: 1; color: #1f2a44; line-height: 1.4; word-break: break-word; }
+        .dar-d-group {
+            display: inline-block;
+            margin-left: 6px;
+            padding: 0 8px;
+            border-radius: 999px;
+            background: #f1f5f9;
+            color: #64748b;
+            font-size: 10.5px;
+            font-weight: 600;
+        }
+        .dar-d-times { white-space: nowrap; font-weight: 700; color: #0f766e; font-size: 12px; }
+        .dar-d-times small { color: #94a3b8; font-weight: 600; }
+        .dar-d-empty { padding: 10px 0; font-size: 12.5px; color: #94a3b8; font-style: italic; }
+
+        /* Block per person per day: the group header acts as the block's title bar. */
+        .dar-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+        .dar-group-meta {
+            font-size: 12px;
+            font-weight: 600;
+            color: #6b7390 !important;
+        }
+        .dar-group-total {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 12px;
+            border-radius: 999px;
+            background: linear-gradient(135deg, #6366f1, #2563eb);
+            color: #fff !important;
+            font-size: 12px;
+            font-weight: 700;
+            box-shadow: 0 4px 10px rgba(79, 70, 229, 0.25);
+        }
+
+        /* User cell — circular avatar + name. */
+        .dar-user-cell {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            max-width: 100%;
+        }
+
+        .dar-avatar {
+            flex: 0 0 auto;
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid #fff;
+            box-shadow: 0 0 0 2px #c7d2fe, 0 4px 10px rgba(99, 102, 241, 0.25);
+            background: #eef2ff;
+        }
+
+        .dar-avatar-fallback {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            font-weight: 800;
+            font-size: 14px;
+            background: linear-gradient(135deg, #6366f1, #06b6d4);
+        }
+
+        .dar-user-name {
             font-size: 13px;
             font-weight: 700;
+            color: #1f2a44;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
+
+        .dar-date-chip {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 10px;
+            background: #f4f6fb;
+            color: #3b4466;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .dar-updated {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            line-height: 1.25;
+            font-size: 12px;
+            color: #6b7390;
+            font-variant-numeric: tabular-nums;
+        }
+        .dar-updated strong { font-size: 13px; color: #1f2a44; }
+        .dar-updated-time { font-size: 11px; }
 
         /* Time-taken pill — indigo accent. */
         .dar-time-pill {
@@ -64,8 +258,8 @@
             min-width: 44px;
             min-height: 24px;
             padding: 2px 10px;
-            border-radius: 12px;
-            background: #eef2ff;
+            border-radius: 999px;
+            background: linear-gradient(135deg, #eef2ff, #e0f2fe);
             color: #3730a3;
             font-weight: 700;
             font-size: 12px;
@@ -87,17 +281,24 @@
             font-size: 12px;
             color: #212529;
             line-height: 1.4;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            white-space: normal;
         }
 
         /* Action buttons. */
         .dar-action-btn {
             background: transparent;
             border: 0;
-            padding: 4px 6px;
+            width: 32px;
+            height: 32px;
+            margin: 0 2px;
             cursor: pointer;
-            font-size: 15px;
+            font-size: 13px;
             line-height: 1;
-            border-radius: 6px;
+            border-radius: 50%;
             transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease;
         }
         .dar-action-btn.is-edit { color: #0d6efd; }
@@ -112,7 +313,8 @@
             gap: 4px;
             padding: 6px 14px;
             border-radius: 999px;
-            background: #eef2ff;
+            background: rgba(238, 242, 255, 0.8);
+            backdrop-filter: blur(6px);
             color: #3730a3;
             font-size: 13px;
             font-weight: 600;
@@ -129,15 +331,15 @@
             padding: 8px 18px;
             border: 0;
             border-radius: 999px;
-            background: #2563eb;
+            background: linear-gradient(135deg, #6366f1, #2563eb);
             color: #fff;
             font-size: 14px;
             font-weight: 700;
             cursor: pointer;
-            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35);
-            transition: background 0.15s ease, transform 0.12s ease;
+            box-shadow: 0 6px 16px rgba(79, 70, 229, 0.35);
+            transition: filter 0.15s ease, transform 0.12s ease;
         }
-        .dar-page-add-btn:hover { background: #1d4ed8; transform: translateY(-1px); }
+        .dar-page-add-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
         .dar-page-add-btn i { font-size: 15px; }
         .dar-count-pct {
             margin-left: 6px;
@@ -174,76 +376,43 @@
                 <div class="card-body">
                     <ul class="nav nav-tabs mb-3" id="darTabs" role="tablist">
                         <li class="nav-item" role="presentation">
-                            <button class="nav-link active" id="dar-tab-btn" data-bs-toggle="tab" data-bs-target="#darTabPane" type="button" role="tab" aria-controls="darTabPane" aria-selected="true">
-                                <i class="fas fa-clipboard-list me-1"></i>DAR
-                            </button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link" id="dar-comparison-tab-btn" data-bs-toggle="tab" data-bs-target="#darComparisonPane" type="button" role="tab" aria-controls="darComparisonPane" aria-selected="false">
-                                <i class="fas fa-scale-balanced me-1"></i>Comparison
+                            <button class="nav-link active" id="dar-summary-tab-btn" data-bs-toggle="tab" data-bs-target="#darSummaryPane" type="button" role="tab" aria-controls="darSummaryPane" aria-selected="true">
+                                <i class="fas fa-ranking-star me-1"></i>DAR Summary
                             </button>
                         </li>
                     </ul>
                     <div class="tab-content">
-                    <div class="tab-pane fade show active" id="darTabPane" role="tabpanel" aria-labelledby="dar-tab-btn">
-                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2 flex-wrap">
-                        <button type="button" class="dar-page-add-btn" id="darPageAddBtn" title="Add Daily Activity Report">
-                            <i class="fas fa-clipboard-list"></i>
-                            <span>DAR</span>
-                        </button>
-                        <div class="flex-grow-1" style="max-width: 260px;">
-                            <select id="darUserFilter" class="form-select form-select-sm" title="Filter by user">
-                                <option value="">All Users</option>
-                                @foreach($users as $u)
-                                    <option value="{{ $u->id }}" @selected((int) ($filterUserId ?? 0) === (int) $u->id)>{{ $u->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        @if((int) ($filterDays ?? 0) > 0)
-                            <span class="dar-count-badge" title="Filtered to the last {{ (int) $filterDays }} days, latest first">
-                                Last {{ (int) $filterDays }} days · latest first
-                            </span>
-                        @endif
-                        <span class="dar-count-badge" id="darCountBadge" title="Total DAR entries out of a target of 25">
-                            <i class="fas fa-list-check me-1"></i>
-                            Total Count: <strong id="darCountValue">0</strong>/25
-                            <span class="dar-count-pct" id="darCountPct">0%</span>
-                        </span>
-                    </div>
-                    <div id="darTable"></div>
-                    </div>
-
-                    {{-- Comparison: DAR time vs same-day done ATC, tasks done and working hours --}}
-                    <div class="tab-pane fade" id="darComparisonPane" role="tabpanel" aria-labelledby="dar-comparison-tab-btn">
+                    {{-- DAR Summary: all active users with their L30 DAR score + 30-day filed/missed grid --}}
+                    <div class="tab-pane fade show active" id="darSummaryPane" role="tabpanel" aria-labelledby="dar-summary-tab-btn">
                         <div class="d-flex justify-content-between align-items-center gap-2 mb-2 flex-wrap">
-                            <div class="d-flex gap-2 flex-wrap">
-                                <select id="darCmpUser" class="form-select form-select-sm" style="min-width:200px;" title="Filter by user">
-                                    <option value="">All Users</option>
-                                    @foreach($users as $u)
-                                        <option value="{{ $u->id }}" @selected((int) ($filterUserId ?? 0) === (int) $u->id)>{{ $u->name }}</option>
-                                    @endforeach
-                                </select>
-                                <select id="darCmpDays" class="form-select form-select-sm" style="width:auto;" title="Date range">
-                                    <option value="today">Today</option>
-                                    <option value="yesterday">Yesterday</option>
-                                    <option value="7">Last 7 days</option>
-                                    <option value="15">Last 15 days</option>
-                                    <option value="30" selected>Last 30 days</option>
-                                    <option value="60">Last 60 days</option>
-                                    <option value="90">Last 90 days</option>
-                                    <option value="custom">Custom</option>
-                                </select>
-                                <input type="date" id="darCmpFrom" class="form-control form-control-sm" style="width:auto;" title="From date">
-                                <input type="date" id="darCmpTo" class="form-control form-control-sm" style="width:auto;" title="To date">
+                            <div class="dar-summary-legend">
+                                <span><i class="dar-dot is-filed"></i> Filed</span>
+                                <span><i class="dar-dot is-missed"></i> Missed</span>
+                                <span><i class="dar-dot is-weekend"></i> Weekend</span>
+                                <span class="text-muted">Score = days filed in last 30 &divide; 25</span>
                             </div>
                             <span class="dar-count-badge">
-                                <i class="fas fa-list me-1"></i>Rows: <strong id="darCmpCount">0</strong>
+                                <i class="fas fa-users me-1"></i>Active users: <strong id="darSummaryCount">0</strong>
                             </span>
                         </div>
-                        <div id="darComparisonTable"></div>
+                        <div id="darSummaryTable"></div>
                     </div>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- DAR Summary → magnifier: left half = DAR filed, right half = tasks completed the same day --}}
+    <div class="modal fade" id="darUserDetailModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div class="d-flex align-items-center gap-3" id="darUserDetailHead"></div>
+                    <span class="dar-modal-sub ms-auto me-3 text-muted small">Last 30 days &middot; DAR (left) vs tasks done the same day (right)</span>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="darUserDetailBody"></div>
             </div>
         </div>
     </div>
@@ -259,28 +428,6 @@
     <script>
         $(function () {
             const csrf       = $('meta[name="csrf-token"]').attr('content');
-            const dataUrl    = @json(route('dar.data'));
-            const deleteBase = @json(url('dar/delete'));
-            const initialDays = {{ (int) ($filterDays ?? 0) }};
-
-            function ajaxParams() {
-                const params = {};
-                const uid = $('#darUserFilter').val();
-                if (uid) params.user_id = uid;
-                if (initialDays > 0) params.days = initialDays;
-                return params;
-            }
-
-            const DAR_TARGET = 25;
-            function updateCountBadge(count) {
-                const c = Number(count) || 0;
-                const pct = Math.round((c / DAR_TARGET) * 100);
-                const valEl = document.getElementById('darCountValue');
-                const pctEl = document.getElementById('darCountPct');
-                if (valEl) valEl.textContent = c;
-                if (pctEl) pctEl.textContent = pct + '%';
-            }
-
             function esc(s) {
                 const d = document.createElement('div');
                 d.textContent = (s == null ? '' : String(s));
@@ -297,12 +444,6 @@
                 return r + 'm';
             }
 
-            function sumGroupMinutes(data) {
-                return (data || []).reduce(function (sum, r) {
-                    return sum + (Number(r.time_taken) || 0);
-                }, 0);
-            }
-
             // "2026-07-08" → "08 Jul" (drop the year for display).
             function formatDateNoYear(value) {
                 const s = (value == null ? '' : String(value)).trim();
@@ -314,302 +455,215 @@
             }
 
             // ---- Column formatters ----
-            function userFormatter(cell) {
-                const value = (cell.getValue() ?? '').toString();
-                if (!value) return '<span class="text-muted">&mdash;</span>';
-                return `<span class="dar-user-pill">${esc(value)}</span>`;
-            }
+            // Circular avatar; falls back to the user's initial when there is no photo or it fails to load.
+            window.darAvatarFallback = function (img) {
+                const span = document.createElement('span');
+                span.className = 'dar-avatar dar-avatar-fallback';
+                span.textContent = img.getAttribute('data-initial') || '?';
+                img.replaceWith(span);
+            };
 
-            function taskFormatter(cell) {
-                const value = (cell.getValue() ?? '').toString();
-                if (!value) return '<span class="text-muted">&mdash;</span>';
-                return `<span class="dar-task-cell">${esc(value)}</span>`;
-            }
-
-            function timeFormatter(cell) {
-                const v = cell.getValue();
-                if (v === null || v === undefined || v === '') {
-                    return '<span class="dar-time-pill is-empty">&mdash;</span>';
+            function avatarHtml(name, avatar) {
+                const initial = esc((name || '?').trim().charAt(0).toUpperCase() || '?');
+                if (!avatar) {
+                    return `<span class="dar-avatar dar-avatar-fallback">${initial}</span>`;
                 }
-                const n = Number(v);
-                const display = isNaN(n) ? esc(v) : Math.round(n);
-                return `<span class="dar-time-pill">${display}</span>`;
+                const attr = function (s) { return esc(s).replace(/"/g, '&quot;'); };
+                return `<img class="dar-avatar" src="${attr(avatar)}" alt="${attr(name)}" data-initial="${initial}" loading="lazy" onerror="darAvatarFallback(this)">`;
             }
 
-            function actionFormatter() {
+            // ---- DAR Summary tab: all active users, score + last-30-days grid ----
+            const summaryUrl = @json(route('dar.summary'));
+            let summaryTable = null;
+
+            // ---- Magnifier: one user's DAR (left half) next to tasks done the same day (right half) ----
+            const detailUrl = @json(route('dar.user-detail'));
+            let detailModal = null;
+
+            function minLabel(v) {
+                return (v === null || v === undefined) ? '&mdash;' : esc(formatHrsMin(v));
+            }
+
+            function renderDetailDay(day) {
+                const darHtml = day.dar.length
+                    ? day.dar.map(function (r) {
+                        return `<div class="dar-d-item">
+                                    <div class="dar-d-text">${esc(r.task || '—')}</div>
+                                    <span class="dar-time-pill">${r.time_taken === null ? '—' : esc(r.time_taken)}</span>
+                                </div>`;
+                    }).join('')
+                    : '<div class="dar-d-empty"><i class="fas fa-circle-xmark me-1"></i>No DAR filed</div>';
+
+                const taskHtml = day.tasks.length
+                    ? day.tasks.map(function (t) {
+                        return `<div class="dar-d-item">
+                                    <div class="dar-d-text">${esc(t.title || '—')}${t.group ? `<span class="dar-d-group">${esc(t.group)}</span>` : ''}</div>
+                                    <span class="dar-d-times" title="ATC (actual) / ETC (estimated)">${minLabel(t.atc)} <small>/ ${minLabel(t.eta)}</small></span>
+                                </div>`;
+                    }).join('')
+                    : '<div class="dar-d-empty"><i class="fas fa-circle-minus me-1"></i>No tasks completed</div>';
+
+                const darTotal = day.dar.reduce(function (s, r) { return s + (Number(r.time_taken) || 0); }, 0);
+                const atcTotal = day.tasks.reduce(function (s, t) { return s + (Number(t.atc) || 0); }, 0);
+
                 return `
-                    <button type="button" class="dar-action-btn is-edit dar-edit" title="Edit">
-                        <i class="fas fa-pen"></i>
-                    </button>
-                    <button type="button" class="dar-action-btn is-delete dar-delete" title="Delete">
-                        <i class="fas fa-trash"></i>
-                    </button>`;
+                    <div class="dar-d-day">
+                        <div class="dar-d-date"><span class="dar-date-chip">${esc(formatDateNoYear(day.date))}</span></div>
+                        <div class="dar-d-grid">
+                            <div class="dar-d-col is-dar">
+                                <div class="dar-d-colhead"><span>DAR filed</span><b>${day.dar.length ? esc(formatHrsMin(darTotal)) : ''}</b></div>
+                                ${darHtml}
+                            </div>
+                            <div class="dar-d-col is-tasks">
+                                <div class="dar-d-colhead"><span>Tasks done that day</span><b>${day.tasks.length ? day.tasks.length + ' · ' + esc(formatHrsMin(atcTotal)) : ''}</b></div>
+                                ${taskHtml}
+                            </div>
+                        </div>
+                    </div>`;
             }
 
-            // ---- Build the Tabulator table ----
-            const table = new Tabulator('#darTable', {
-                ajaxURL: dataUrl,
-                ajaxParams: ajaxParams,
-                initialSort: [{ column: 'report_date', dir: 'desc' }],
-                ajaxResponse: function (url, params, response) {
-                    return (response && response.data) ? response.data : [];
-                },
-                dataLoaded: function (data) {
-                    updateCountBadge(Array.isArray(data) ? data.length : 0);
-                },
-                dataFiltered: function (filters, rows) {
-                    updateCountBadge(Array.isArray(rows) ? rows.length : 0);
-                },
-                layout: 'fitColumns',
-                rowHeight: 52,
-                pagination: 'local',
-                paginationSize: 25,
-                paginationSizeSelector: [10, 25, 50, 100],
-                placeholder: 'No DAR records yet. Click "Add" or the topbar DAR button to add one.',
-                columns: [
-                    {
-                        title: '#',
-                        formatter: 'rownum',
-                        width: 60,
-                        hozAlign: 'center',
-                        vertAlign: 'middle',
-                        headerSort: false,
-                    },
-                    {
-                        title: 'Date',
-                        field: 'report_date',
-                        width: 120,
-                        hozAlign: 'center',
-                        vertAlign: 'middle',
-                        headerSort: true,
-                        formatter: function (cell) {
-                            return formatDateNoYear(cell.getValue());
-                        },
-                    },
-                    {
-                        title: 'User',
-                        field: 'user_name',
-                        minWidth: 160,
-                        widthGrow: 1,
-                        hozAlign: 'left',
-                        vertAlign: 'middle',
-                        headerSort: true,
-                        formatter: userFormatter,
-                    },
-                    {
-                        title: 'Time',
-                        field: 'time_taken',
-                        width: 150,
-                        hozAlign: 'center',
-                        vertAlign: 'middle',
-                        headerSort: true,
-                        sorter: 'number',
-                        formatter: timeFormatter,
-                    },
-                    {
-                        title: 'Last Updated',
-                        field: 'updated_at',
-                        width: 150,
-                        hozAlign: 'center',
-                        vertAlign: 'middle',
-                        headerSort: true,
-                    },
-                    {
-                        title: 'Action',
-                        field: '_action',
-                        width: 110,
-                        hozAlign: 'center',
-                        vertAlign: 'middle',
-                        headerSort: false,
-                        formatter: actionFormatter,
-                        cellClick: function (e, cell) {
-                            const data = cell.getRow().getData();
-                            if (e.target.closest('.dar-edit')) {
-                                if (window.DarModal) window.DarModal.open(data);
-                            } else if (e.target.closest('.dar-delete')) {
-                                deleteRow(data.id);
-                            }
-                        },
-                    },
-                ],
-            });
-            // Exposed so the shared DAR modal can refresh the grid after saving.
-            window.__darTable = table;
-
-            // Page "DAR" button opens the shared add modal (blank/create mode).
-            $('#darPageAddBtn').on('click', function () {
-                if (window.DarModal) window.DarModal.open();
-            });
-
-            // User filter — refetch so the executive deep-link and All Users
-            // stay consistent with the optional last-N-days window.
-            $('#darUserFilter').on('change', function () {
-                table.setData(dataUrl, ajaxParams());
-            });
-
-            // ---- Comparison tab (lazy-built the first time it is shown) ----
-            let cmpTable = null;
-            const cmpUrl = @json(route('dar.comparison'));
-
-            function cmpParams() {
-                const preset = $('#darCmpDays').val() || '30';
-                const params = {};
-                if (preset === 'today' || preset === 'yesterday') {
-                    params.range = preset;
-                } else if (preset === 'custom') {
-                    params.range = 'custom';
-                    params.from = $('#darCmpFrom').val();
-                    params.to = $('#darCmpTo').val();
-                } else {
-                    params.days = preset;
+            function openUserDetail(row) {
+                if (!detailModal) {
+                    detailModal = new bootstrap.Modal(document.getElementById('darUserDetailModal'));
                 }
-                const uid = $('#darCmpUser').val();
-                if (uid) params.user_id = uid;
-                return params;
-            }
+                const $body = $('#darUserDetailBody');
+                $('#darUserDetailHead').html(
+                    avatarHtml(row.user_name, row.user_avatar) +
+                    `<div><div class="dar-summary-name">${esc(row.user_name)}</div>
+                     <span class="dar-score is-${esc(row.dar_band)}">${Number(row.dar_pct) || 0}% &middot; ${row.dar_count}/${row.dar_target}</span></div>`
+                );
+                $body.html('<div class="text-center text-muted py-5"><i class="fas fa-spinner fa-spin me-2"></i>Loading…</div>');
+                detailModal.show();
 
-            function minsCell(cell) {
-                const v = cell.getValue();
-                if (v === null || v === undefined || Number(v) <= 0) {
-                    return '<span class="dar-time-pill is-empty">&mdash;</span>';
-                }
-                return '<span class="dar-time-pill">' + formatHrsMin(v) + '</span>';
-            }
-
-            function buildComparisonTable() {
-                cmpTable = new Tabulator('#darComparisonTable', {
-                    ajaxURL: cmpUrl,
-                    ajaxParams: cmpParams,
-                    ajaxResponse: function (url, params, response) {
-                        // Reflect the resolved range (Today / Yesterday / Last N days) in the date boxes.
-                        if (response && response.from && response.to) {
-                            $('#darCmpFrom').val(response.from);
-                            $('#darCmpTo').val(response.to);
-                        }
-                        return (response && response.data) ? response.data : [];
-                    },
-                    dataLoaded: function (data) {
-                        $('#darCmpCount').text(Array.isArray(data) ? data.length : 0);
-                    },
-                    dataFiltered: function (filters, rows) {
-                        $('#darCmpCount').text(Array.isArray(rows) ? rows.length : 0);
-                    },
-                    layout: 'fitColumns',
-                    rowHeight: 46,
-                    pagination: 'local',
-                    paginationSize: 25,
-                    paginationSizeSelector: [10, 25, 50, 100],
-                    initialSort: [{ column: 'report_date', dir: 'desc' }],
-                    placeholder: 'No DAR / task / attendance data for this range.',
-                    columns: [
-                        { title: '#', formatter: 'rownum', width: 60, hozAlign: 'center', vertAlign: 'middle', headerSort: false },
-                        {
-                            title: 'Date', field: 'report_date', width: 120, hozAlign: 'center', vertAlign: 'middle',
-                            formatter: function (cell) { return formatDateNoYear(cell.getValue()); },
-                        },
-                        {
-                            title: 'DAR File', field: 'dar_filed', width: 120, hozAlign: 'center', vertAlign: 'middle',
-                            formatter: function (cell) {
-                                return cell.getValue() === 'Yes'
-                                    ? '<span class="badge bg-success">Yes</span>'
-                                    : '<span class="badge bg-danger">No</span>';
-                            },
-                        },
-                        {
-                            title: 'No of Task Done', field: 'tasks_done', hozAlign: 'center', vertAlign: 'middle',
-                            sorter: 'number',
-                            formatter: function (cell) {
-                                const n = Number(cell.getValue()) || 0;
-                                return n > 0 ? '<span class="dar-time-pill">' + n + '</span>' : '<span class="dar-time-pill is-empty">&mdash;</span>';
-                            },
-                        },
-                        {
-                            title: 'That Day ATC', field: 'atc_minutes', hozAlign: 'center', vertAlign: 'middle',
-                            sorter: 'number', formatter: minsCell,
-                        },
-                        {
-                            title: 'That Day ETC', field: 'etc_minutes', hozAlign: 'center', vertAlign: 'middle',
-                            sorter: 'number', formatter: minsCell,
-                        },
-                        {
-                            title: 'Working Hours', field: 'working_minutes', hozAlign: 'center', vertAlign: 'middle',
-                            sorter: 'number', formatter: minsCell,
-                        },
-                    ],
-                });
-            }
-
-            document.getElementById('dar-comparison-tab-btn').addEventListener('shown.bs.tab', function () {
-                if (!cmpTable) {
-                    buildComparisonTable();
-                } else {
-                    cmpTable.redraw(true);
-                }
-            });
-            $('#darCmpUser, #darCmpDays').on('change', function () {
-                if (cmpTable) cmpTable.setData(cmpUrl, cmpParams());
-            });
-            // Picking a date by hand switches the preset to "Custom".
-            $('#darCmpFrom, #darCmpTo').on('change', function () {
-                if (!$('#darCmpFrom').val() || !$('#darCmpTo').val()) return;
-                $('#darCmpDays').val('custom');
-                if (cmpTable) cmpTable.setData(cmpUrl, cmpParams());
-            });
-
-            // ---- Quick search for the user dropdowns ----
-            // Type to filter the list (or pick from it); clearing the box = All Users.
-            // The original <select> stays in the DOM (hidden) so existing logic keeps working.
-            function makeUserSearchable(selector) {
-                const $sel = $(selector);
-                if (!$sel.length) return;
-                const listId = $sel.attr('id') + 'Search';
-                const options = [];
-                $sel.find('option').each(function () {
-                    if (this.value) options.push({ id: this.value, name: $(this).text().trim() });
-                });
-
-                const $list = $('<datalist>').attr('id', listId);
-                options.forEach(function (o) { $list.append($('<option>').attr('value', o.name)); });
-
-                const selected = options.find(function (o) { return o.id === String($sel.val()); });
-                const $input = $('<input type="search" autocomplete="off">')
-                    .addClass('form-control form-control-sm')
-                    .attr({ list: listId, placeholder: '\uD83D\uDD0D Search user…', title: 'Type to search users' })
-                    .css({ minWidth: '200px' })
-                    .val(selected ? selected.name : '');
-
-                $sel.hide().after($list).after($input);
-
-                function apply() {
-                    const q = $input.val().trim().toLowerCase();
-                    let match = null;
-                    if (q === '') {
-                        match = { id: '' };
-                    } else {
-                        match = options.find(function (o) { return o.name.toLowerCase() === q; });
-                        if (!match) {
-                            const partial = options.filter(function (o) { return o.name.toLowerCase().indexOf(q) !== -1; });
-                            if (partial.length === 1) match = partial[0];
-                        }
-                    }
-                    if (match && String($sel.val() || '') !== String(match.id)) {
-                        $sel.val(match.id).trigger('change');
-                    }
-                }
-                $input.on('change search', apply);
-                $input.on('keydown', function (e) { if (e.key === 'Enter') apply(); });
-            }
-            makeUserSearchable('#darUserFilter');
-            makeUserSearchable('#darCmpUser');
-
-            function deleteRow(id) {
-                if (!id || !confirm('Delete this DAR entry?')) return;
-                $.post(deleteBase + '/' + id, { _token: csrf }, function () {
-                    table.replaceData();
+                $.get(detailUrl, { user_id: row.id }, function (res) {
+                    const days = (res.days || []).filter(function (d) { return d.dar.length || d.tasks.length; });
+                    $body.html(days.length
+                        ? days.map(renderDetailDay).join('')
+                        : '<div class="text-center text-muted py-5">No DAR or completed tasks in the last 30 days.</div>');
                 }).fail(function () {
-                    alert('Could not delete the entry.');
+                    $body.html('<div class="text-center text-danger py-5">Could not load this user.</div>');
                 });
             }
+
+            function buildSummaryTable(payload) {
+                const dayCols = (payload.dates || []).map(function (d) {
+                    return {
+                        title: `${esc(d.label)}<br><span style="font-weight:500;opacity:.75">${esc(d.dow)}</span>`,
+                        field: 'days.' + d.date,
+                        width: 52,
+                        hozAlign: 'center',
+                        vertAlign: 'middle',
+                        headerSort: false,
+                        cssClass: d.weekend ? 'dar-col-weekend' : '',
+                        headerTooltip: d.date,
+                        formatter: function (cell) {
+                            if (cell.getValue()) return '<span class="dar-day is-filed"><i class="fas fa-check"></i></span>';
+                            return d.weekend
+                                ? '<span class="dar-day is-weekend">&ndash;</span>'
+                                : '<span class="dar-day is-missed"><i class="fas fa-xmark"></i></span>';
+                        },
+                    };
+                });
+
+                summaryTable = new Tabulator('#darSummaryTable', {
+                    data: payload.data || [],
+                    layout: 'fitData',
+                    rowHeight: 62,
+                    placeholder: 'No active users.',
+                    columns: [
+                        {
+                            title: 'Image',
+                            field: 'user_avatar',
+                            frozen: true,
+                            width: 80,
+                            hozAlign: 'center',
+                            vertAlign: 'middle',
+                            headerSort: false,
+                            cssClass: 'dar-col-user',
+                            formatter: function (cell) {
+                                const d = cell.getRow().getData();
+                                return avatarHtml(d.user_name, d.user_avatar);
+                            },
+                        },
+                        {
+                            title: 'User',
+                            field: 'user_name',
+                            frozen: true,
+                            width: 170,
+                            hozAlign: 'left',
+                            vertAlign: 'middle',
+                            headerSort: true,
+                            cssClass: 'dar-col-user',
+                            formatter: function (cell) {
+                                return `<span class="dar-summary-name">${esc(cell.getValue())}</span>`;
+                            },
+                        },
+                        {
+                            title: 'DAR %',
+                            field: 'dar_pct',
+                            frozen: true,
+                            width: 90,
+                            hozAlign: 'center',
+                            vertAlign: 'middle',
+                            headerSort: true,
+                            sorter: 'number',
+                            cssClass: 'dar-col-user',
+                            formatter: function (cell) {
+                                const d = cell.getRow().getData();
+                                return `<span class="dar-score is-${esc(d.dar_band)}" title="${d.dar_count} of ${d.dar_target} DAR days filed in the last 30 days">${Number(d.dar_pct) || 0}%</span>`;
+                            },
+                        },
+                        {
+                            title: 'Days Filed',
+                            field: 'dar_count',
+                            frozen: true,
+                            width: 100,
+                            hozAlign: 'center',
+                            vertAlign: 'middle',
+                            headerSort: true,
+                            sorter: 'number',
+                            cssClass: 'dar-col-user',
+                            formatter: function (cell) {
+                                const d = cell.getRow().getData();
+                                return `<span class="dar-days-filed"><strong>${d.dar_count}</strong> / ${d.dar_target}</span>`;
+                            },
+                        },
+                        {
+                            title: 'View',
+                            field: '_view',
+                            frozen: true,
+                            width: 70,
+                            hozAlign: 'center',
+                            vertAlign: 'middle',
+                            headerSort: false,
+                            cssClass: 'dar-col-user',
+                            formatter: function () {
+                                return '<button type="button" class="dar-view-btn" title="View DAR and tasks done, day by day"><i class="fas fa-magnifying-glass"></i></button>';
+                            },
+                            cellClick: function (e, cell) {
+                                openUserDetail(cell.getRow().getData());
+                            },
+                        },
+                    ].concat(dayCols),
+                });
+            }
+
+            function loadSummary() {
+                $.get(summaryUrl, function (res) {
+                    $('#darSummaryCount').text((res.data || []).length);
+                    if (!summaryTable) {
+                        buildSummaryTable(res);
+                    } else {
+                        summaryTable.setData(res.data || []);
+                    }
+                });
+            }
+
+            // Summary is the page: load it now, and let the shared DAR modal refresh it after saving.
+            loadSummary();
+            window.__darTable = { replaceData: loadSummary };
+
+
 
         });
     </script>

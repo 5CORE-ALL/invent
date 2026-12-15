@@ -3942,7 +3942,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::controller(DarReportController::class)->group(function () {
         Route::get('/dar', 'index')->name('dar.index');
         Route::get('/dar/data', 'data')->name('dar.data');
-        Route::get('/dar/comparison', 'comparison')->name('dar.comparison');
+        Route::get('/dar/summary', 'summary')->name('dar.summary');
+        Route::get('/dar/user-detail', 'userDetail')->name('dar.user-detail');
+        Route::get('/dar/overdue-count', 'overdueCount')->name('dar.overdue-count');
         Route::post('/dar/store', 'store')->name('dar.store');
         Route::post('/dar/update/{id}', 'update')->name('dar.update');
         Route::post('/dar/delete/{id}', 'destroy')->name('dar.delete');
