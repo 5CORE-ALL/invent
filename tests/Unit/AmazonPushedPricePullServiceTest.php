@@ -59,6 +59,26 @@ class AmazonPushedPricePullServiceTest extends TestCase
         $this->assertNull(AmazonSpApiService::customerOfferPrice([], 'US'));
     }
 
+    public function test_running_sale_is_the_customer_price_not_your_price(): void
+    {
+        // Real shape from Listings Items: offers[] says 49.99 while Amazon.com shows the 39.99 sale.
+        $sale = [['schedule' => [[
+            'value_with_tax' => 39.99,
+            'start_at' => '2026-12-14T00:00:00Z',
+            'end_at' => '2027-12-15T00:00:00Z',
+        ]]]];
+        $now = strtotime('2026-12-15T12:00:00Z');
+
+        $this->assertSame(39.99, AmazonSpApiService::activeDiscountedPrice($sale, $now));
+        // Not started yet / already ended -> customers still see Your Price.
+        $this->assertNull(AmazonSpApiService::activeDiscountedPrice($sale, strtotime('2026-12-13T00:00:00Z')));
+        $this->assertNull(AmazonSpApiService::activeDiscountedPrice($sale, strtotime('2027-12-16T00:00:00Z')));
+        // Open-ended sale, and no sale at all.
+        $this->assertSame(10.5, AmazonSpApiService::activeDiscountedPrice([['schedule' => [['value_with_tax' => 10.5]]]], $now));
+        $this->assertNull(AmazonSpApiService::activeDiscountedPrice(null, $now));
+        $this->assertNull(AmazonSpApiService::activeDiscountedPrice([], $now));
+    }
+
     public function test_listings_report_uses_report_price_when_it_matches_sale(): void
     {
         $this->assertSame(

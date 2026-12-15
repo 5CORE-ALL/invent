@@ -445,7 +445,9 @@ class AmazonPushedPricePullService
 
     private function currentListingPrice(array $details): ?float
     {
-        return self::livePriceToPersist($details['customer_offer_price'] ?? null, null);
+        // `customer_offer_price` (offers[]) is only Your Price; with a running Sale, Amazon.com
+        // (and the Buy Box) show the Sale. Prefer that so Price matches the site.
+        return self::livePriceToPersist($details['customer_price'] ?? $details['customer_offer_price'] ?? null, null);
     }
 
     private function writeDatasheetPrice(string $gridSku, string $sellerSku, float $price): bool

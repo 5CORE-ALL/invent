@@ -1639,6 +1639,44 @@ class AmazonSpApiService
         return $audience === 'B2B' || str_contains($audience, 'BUSINESS');
     }
 
+    /**
+     * Sales Price that is running right now. A `discounted_price` schedule only applies between its
+     * start_at and end_at; before/after that the customer sees Your Price.
+     *
+     * @param  mixed  $discounted  purchasable_offer[].discounted_price (list of {schedule: [...]})
+     */
+    public static function activeDiscountedPrice(mixed $discounted, ?int $now = null): ?float
+    {
+        if (! is_array($discounted)) {
+            return null;
+        }
+        $now ??= time();
+        $entries = array_is_list($discounted) ? $discounted : [$discounted];
+        foreach ($entries as $entry) {
+            $schedules = is_array($entry) && isset($entry['schedule']) && is_array($entry['schedule'])
+                ? $entry['schedule']
+                : (is_array($entry) && isset($entry['value_with_tax']) ? [$entry] : []);
+            foreach ($schedules as $s) {
+                if (! is_array($s) || ! isset($s['value_with_tax']) || ! is_numeric($s['value_with_tax'])
+                    || (float) $s['value_with_tax'] < 0.01) {
+                    continue;
+                }
+                $start = isset($s['start_at']) && is_string($s['start_at']) ? strtotime($s['start_at']) : false;
+                $end = isset($s['end_at']) && is_string($s['end_at']) ? strtotime($s['end_at']) : false;
+                if ($start !== false && $start > $now) {
+                    continue;
+                }
+                if ($end !== false && $end <= $now) {
+                    continue;
+                }
+
+                return round((float) $s['value_with_tax'], 2);
+            }
+        }
+
+        return null;
+    }
+
     /** Listings Items `offers` is the live offer; `attributes` is the submitted configuration. */
     public static function customerOfferPrice(array $offers, string $marketplaceId): ?float
     {
@@ -3449,6 +3487,8 @@ class AmazonSpApiService
             'your_price' => null,
             'sale_price' => null,
             'customer_offer_price' => null,
+            'active_sale_price' => null,
+            'customer_price' => null,
             'minimum_advertised_price' => null,
             'list_price' => null,
             'merchant_shipping_group' => null,
@@ -3543,6 +3583,11 @@ class AmazonSpApiService
                 || ($p = $getPriceFromOffer($offer, 'discounted_price')) !== null) {
                 $out['sale_price'] = $p;
             }
+            // What Amazon.com shows: the running Sales Price wins; `offers[]` only reports Your Price.
+            $out['active_sale_price'] = self::activeDiscountedPrice($offer['discounted_price'] ?? $offer['discountedPrice'] ?? null);
+            $out['customer_price'] = $out['active_sale_price']
+                ?? $out['customer_offer_price']
+                ?? (isset($out['your_price']) ? round((float) $out['your_price'], 2) : null);
             if (($p = $getPriceFromOffer($offer, 'minimumSellerAllowedPrice')) !== null
                 || ($p = $getPriceFromOffer($offer, 'minimum_seller_allowed_price')) !== null) {
                 $out['minimum_advertised_price'] = $p;
