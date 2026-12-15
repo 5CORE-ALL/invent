@@ -144,14 +144,13 @@
                                 <x-analytics-push-price />
                             </x-analytics-card>
                         </div>
-
+                        </div>
+                        <div class="wf-row">
                         <select id="wf-row-type-filter" class="form-select form-select-sm" style="width:120px;">
                             <option value="all" selected>All Rows</option>
                             <option value="parents">Parents</option>
                             <option value="skus">SKUs</option>
                         </select>
-                        </div>
-                        <div class="wf-row">
                         <select id="wf-inv-filter" class="form-select form-select-sm" style="width:auto; display:inline-block;">
                             <option value="all">INV</option>
                             <option value="zero">Zero</option>
