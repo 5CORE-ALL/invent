@@ -261,13 +261,20 @@
             margin: 0 !important;
             background: transparent !important;
         }
+        .shopify-b2b-page #summary-stats {
+            width: 100%;
+        }
         .shopify-b2b-page #summary-stats .summary-badges-row {
             display: flex;
             flex-wrap: wrap;
-            align-items: center;
+            align-items: stretch;
             gap: 6px !important;
+            width: 100%;
+            flex: 1 1 100%;
+            min-width: 0;
         }
-        .shopify-b2b-page #summary-stats .summary-badges-row .badge {
+        /* Only style direct badges; badges inside .analytics-card are sized by components/analytics-card */
+        .shopify-b2b-page #summary-stats .summary-badges-row > .badge {
             font-size: 0.75rem !important;
             padding: 0.32rem 0.65rem !important;
             white-space: nowrap;
