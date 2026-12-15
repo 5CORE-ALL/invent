@@ -954,17 +954,22 @@
             box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.2);
         }
         #amm-inv-sp-tabulator .amm-inv-row-hist-dot:hover { transform: scale(1.4); }
-        /* Full column names, one line. The page-wide vertical 80px headers would clip these. */
+        /* Names wrap on spaces inside the card. The table stays the card width, so it does not scroll sideways. */
         .amm-inv-sp-tabulator-wrap {
-            overflow-x: auto;
+            overflow-x: hidden;
+            max-width: 100%;
+        }
+        #amm-inv-sp-tabulator,
+        #amm-inv-sp-tabulator .tabulator-tableholder {
+            overflow-x: hidden !important;
         }
         #amm-inv-sp-tabulator .tabulator-header .tabulator-col {
             height: auto !important;
-            overflow: visible !important;
+            overflow: hidden !important;
         }
         #amm-inv-sp-tabulator .tabulator-header .tabulator-col .tabulator-col-content {
             height: auto !important;
-            padding: 6px 6px !important;
+            padding: 4px 2px !important;
         }
         #amm-inv-sp-tabulator .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title,
         #amm-inv-sp-tabulator .tabulator-header .tabulator-col.tabulator-sortable .tabulator-col-title {
@@ -973,14 +978,19 @@
             transform: none !important;
             height: auto !important;
             display: block !important;
-            white-space: nowrap !important;
+            white-space: normal !important;
             overflow: visible !important;
             text-overflow: clip !important;
             text-align: center;
-            line-height: 1.25;
+            line-height: 1.15;
+            font-size: 11px;
             padding: 0 !important;
         }
-        #amm-inv-sp-tabulator .tabulator-row .tabulator-cell { white-space: nowrap; }
+        #amm-inv-sp-tabulator .tabulator-row .tabulator-cell {
+            white-space: nowrap;
+            padding: 4px 3px !important;
+            font-size: 12px;
+        }
         #ammInvModal .amm-inv-hist-wrap {
             display: none;
             margin: 0 0 6px;
@@ -9268,21 +9278,38 @@
                 // One number cell + the standard history dot (colour = latest saved day vs the day before;
                 // click opens the standard metric history graph). Total row gets a spacer to stay aligned.
                 const intText = function(v) { return (Math.round(Number(v) || 0)).toLocaleString('en-US'); };
-                const salesText = function(v) { return (v === null || v === undefined) ? '—' : '$' + Math.round(Number(v) || 0).toLocaleString('en-US'); };
-                const signedMoneyText = function(v) {
-                    if (v === null || v === undefined) return '—';
+                const countFit = function(v) {
                     const n = Math.round(Number(v) || 0);
-                    const body = (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US');
+                    const abs = Math.abs(n);
+                    if (abs >= 10000) return (n < 0 ? '-' : '') + Math.round(abs / 1000).toLocaleString('en-US') + 'K';
+                    return n.toLocaleString('en-US');
+                };
+                const moneyFit = function(v) {
+                    if (v === null || v === undefined) return null;
+                    const n = Math.round(Number(v) || 0);
+                    const abs = Math.abs(n);
+                    const body = abs >= 10000
+                        ? '$' + Math.round(abs / 1000).toLocaleString('en-US') + 'K'
+                        : '$' + abs.toLocaleString('en-US');
+                    return (n < 0 ? '-' : '') + body;
+                };
+                const salesText = function(v) {
+                    const t = moneyFit(v);
+                    return t === null ? '—' : t;
+                };
+                const signedMoneyText = function(v) {
+                    const t = moneyFit(v);
+                    if (t === null) return '—';
+                    const n = Math.round(Number(v) || 0);
                     const color = n < 0 ? '#dc3545' : (n > 0 ? '#198754' : 'inherit');
-                    return '<span style="color:' + color + ';">' + body + '</span>';
+                    return '<span style="color:' + color + ';">' + t + '</span>';
                 };
                 const nullableIntText = function(v) {
                     return (v === null || v === undefined) ? '—' : (Math.round(Number(v) || 0)).toLocaleString('en-US');
                 };
                 const dotColumn = function(title, field, metric, text, extra) {
                     return Object.assign({
-                        title: title, field: field, hozAlign: 'right', headerSort: false, headerWordWrap: false,
-                        minWidth: Math.max(72, String(title).length * 7 + 28),
+                        title: title, field: field, hozAlign: 'right', headerSort: false, headerWordWrap: true,
                         formatter: function(cell) {
                             return '<span class="amm-inv-row-val">' + text(cell.getValue()) + '</span>' + ammInvRowDotHtml(cell.getData(), metric);
                         },
@@ -9323,11 +9350,11 @@
                     height: false,
                     columns: [
                         {
-                            title: 'Band', field: 'band', headerSort: false, minWidth: 148, widthGrow: 2,
+                            title: 'Band', field: 'band', headerSort: false, widthGrow: 1.6,
                             formatter: function(cell) {
                                 const d = cell.getData();
                                 const t = tones[d.key] || tones.red1;
-                                return '<span style="display:inline-block;padding:2px 10px;border-radius:6px;font-weight:800;background:'
+                                return '<span style="display:inline-block;padding:2px 6px;border-radius:6px;font-weight:800;background:'
                                     + t.bg + ';color:' + t.fg + ';">'
                                     + '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:' + d.color + ';"></span>'
                                     + d.band + '</span>';
@@ -9336,7 +9363,7 @@
                         },
                         dotColumn('SKUs', 'count', 'inv_cnt', intText),
                         salesColumn('Selling SKUs', 'selling', 'inv_sell', nullableIntText, 'Active SKUs in this slab with marketplace sales in the last 30 days.'),
-                        dotColumn('Inv', 'units', 'inv_units', intText),
+                        dotColumn('Inv', 'units', 'inv_units', countFit),
                         dotColumn('Inv@SP $', 'inv_at_sp', 'inv_sp', ammInvMoneyCompact),
                         dotColumn('Inv@LP $', 'inv_at_lp', 'inv_lp', ammInvMoneyCompact),
                         dotColumn('% of Total', 'pct', 'inv_pct', function(v) { return (Number(v) || 0) + '%'; }, {
