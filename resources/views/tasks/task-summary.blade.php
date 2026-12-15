@@ -1692,8 +1692,8 @@
                                     <th scope="col" class="task-summary-th-sort" data-sort-key="org_level" data-sort-type="text" title="Sort by org level (Mgr / Director / Exec)" role="button" tabindex="0">
                                         Role <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="shift" data-sort-type="text" title="Shift — each person's work timing (start–end). Click the header to sort." role="button" tabindex="0">
-                                        Shift <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
+                                    <th scope="col" class="task-summary-th-sort" data-sort-key="shift" data-sort-type="text" title="Timing — each person's work start and end. Click a cell to set it. Click the header to sort." role="button" tabindex="0">
+                                        Timing <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
                                     <th scope="col" title="Open Roles &amp; Responsibilities (per designation, AI-seeded, tracks per-person progress)">
                                         R&amp;R
@@ -1753,7 +1753,8 @@
                                         <span class="summary-trend-dot none task-summary-col-history" data-ts-metric="y_done" title="Y Done history" role="button" tabindex="0" aria-label="Y Done history"></span>
                                         Y Done <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="dar_l30" data-sort-type="number" title="DAR — unique daily reports submitted in the last 30 days, as a % of the 25-day target" role="button" tabindex="0">
+                                    <th scope="col" class="task-summary-th-sort" data-sort-key="dar_l30" data-sort-type="number" title="DAR — unique daily reports in the last 30 days, as a % of the 25-day target. Click the dot for each person’s DAR. Click a row dot for that person’s last 30 days." role="button" tabindex="0">
+                                        <span class="summary-trend-dot none task-summary-col-history" data-ts-metric="dar_l30" data-ts-title="DAR Analytics" title="DAR by person" role="button" tabindex="0" aria-label="DAR by person"></span>
                                         DAR <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
                                     <th scope="col" class="task-summary-th-sort" data-sort-key="tat_l30" data-sort-type="float" title="TAT — same as the Salary tab: average calendar days from start → done over the last 30 days" role="button" tabindex="0">
@@ -1976,7 +1977,7 @@
                                         @php
                                             $shiftStart = (string) ($row['shift_start'] ?? '');
                                             $shiftEnd = (string) ($row['shift_end'] ?? '');
-                                            $shiftLabel = ($shiftStart !== '' && $shiftEnd !== '') ? $shiftStart . '–' . $shiftEnd : '—';
+                                            $shiftLabel = ($shiftStart !== '' && $shiftEnd !== '') ? $shiftStart . '–' . $shiftEnd : '';
                                             $shiftUserId = (int) ($row['user_id'] ?? 0);
                                         @endphp
                                         <td class="task-summary-shift-cell text-center text-nowrap">
@@ -1987,10 +1988,10 @@
                                                         data-user-name="{{ e($row['team_member']) }}"
                                                         data-shift-start="{{ e($shiftStart) }}"
                                                         data-shift-end="{{ e($shiftEnd) }}"
-                                                        title="Set shift timing for {{ e($row['team_member']) }}"
-                                                        aria-label="Set shift timing for {{ e($row['team_member']) }}">{{ $shiftLabel }}</button>
+                                                        title="Set timing for {{ e($row['team_member']) }}"
+                                                        aria-label="Set timing for {{ e($row['team_member']) }}">{{ $shiftLabel !== '' ? $shiftLabel : 'Set' }}</button>
                                             @else
-                                                <span class="ts-shift-text">{{ $shiftLabel }}</span>
+                                                <span class="ts-shift-text">{{ $shiftLabel !== '' ? $shiftLabel : '—' }}</span>
                                             @endif
                                         </td>
                                         <td class="task-summary-rr-cell text-center">
@@ -2226,7 +2227,15 @@
                                         @endphp
                                         <td class="task-summary-num task-summary-col-dar {{ $darBandClass }}"
                                             title="{{ $darCount }}/{{ $darTarget }}">
-                                            {{ $darPct }}%
+                                            <button type="button"
+                                                    class="cl-history-dot is-dar task-summary-dar-history-btn"
+                                                    data-user-name="{{ e($row['team_member']) }}"
+                                                    data-dar-count="{{ $darCount }}"
+                                                    data-dar-target="{{ $darTarget }}"
+                                                    data-dar-pct="{{ $darPct }}"
+                                                    data-series="{{ json_encode($row['dar_l30_series'] ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
+                                                    title="DAR history — last 30 days"
+                                                    aria-label="DAR history for {{ e($row['team_member']) }}"></button>{{ $darPct }}%
                                             <button type="button" class="ts-dar-view-btn ms-1"
                                                     data-user-id="{{ (int) ($row['user_id'] ?? 0) }}"
                                                     data-user-name="{{ e($row['team_member']) }}"
@@ -2760,7 +2769,8 @@
                         a_task_h: parseInt(tr.getAttribute('data-sort-a_task_h'), 10) || 0,
                         done: parseInt(tr.getAttribute('data-sort-done'), 10) || 0,
                         y_time: Math.round(((parseInt(tr.getAttribute('data-sort-y_time'), 10) || 0) / 3600) * 10) / 10,
-                        y_done: parseInt(tr.getAttribute('data-sort-y_done'), 10) || 0
+                        y_done: parseInt(tr.getAttribute('data-sort-y_done'), 10) || 0,
+                        dar_l30: parseInt(tr.getAttribute('data-sort-dar_l30'), 10) || 0
                     };
                 });
             }
@@ -2773,7 +2783,8 @@
                     overdue: 'overdue',
                     done: 'done',
                     y_time: 'y_time',
-                    y_done: 'y_done'
+                    y_done: 'y_done',
+                    dar_l30: 'dar_l30'
                 };
                 var field = fieldMap[metric] || 'task';
                 var filtered = rows;
@@ -2798,7 +2809,8 @@
                     overdue: 'Overdue',
                     done: 'Done',
                     y_time: 'Y Time (h)',
-                    y_done: 'Y Done'
+                    y_done: 'Y Done',
+                    dar_l30: 'DAR %'
                 };
                 return {
                     categories: categories,
@@ -2818,7 +2830,8 @@
                 if (typeof ApexCharts === 'undefined') {
                     return;
                 }
-                var btn = document.querySelector('.task-summary-analytics-badge[data-ts-metric="' + metric + '"]');
+                var btn = document.querySelector('.task-summary-analytics-badge[data-ts-metric="' + metric + '"]')
+                    || document.querySelector('[data-ts-metric="' + metric + '"][data-ts-title]');
                 var title = btn && btn.getAttribute('data-ts-title') ? btn.getAttribute('data-ts-title') : 'Analytics';
                 var titleEl = document.getElementById('taskSummaryAnalyticsTitleText');
                 var subEl = document.getElementById('taskSummaryAnalyticsSubtitle');
@@ -2833,6 +2846,8 @@
                         yAxisNote = 'active hours yesterday (PT).';
                     } else if (metric === 'y_done') {
                         yAxisNote = 'tasks completed yesterday.';
+                    } else if (metric === 'dar_l30') {
+                        yAxisNote = 'DAR % (submitted days in the last 30, out of 25).';
                     }
                     subEl.textContent = 'Chart uses visible table rows (after search). Top badges match Task Manager row counts. X-axis: team member. Y-axis: ' + yAxisNote;
                 }
@@ -3699,7 +3714,10 @@
             }
 
             headers.forEach(function (th) {
-                th.addEventListener('click', function () {
+                th.addEventListener('click', function (e) {
+                    if (e.target && e.target.closest && e.target.closest('.summary-trend-dot, .ts-overdue-hist-dot, .task-summary-dar-history-btn')) {
+                        return;
+                    }
                     onSortClick(th);
                 });
                 th.addEventListener('keydown', function (e) {

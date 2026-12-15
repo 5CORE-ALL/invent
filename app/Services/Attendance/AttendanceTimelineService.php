@@ -182,7 +182,9 @@ class AttendanceTimelineService
         'fraud_alert' => $fraudAlerts[$employee->id] ?? null,
         'is_live' => (bool) $activeSession,
         'live_state' => $activeSession
-          ? ($activeSession->last_activity_state ?? ($activeSession->status === 'paused' ? 'break' : 'working'))
+          ? ($activeSession->status === 'paused' || $activeSession->last_activity_state === 'break'
+              ? 'break'
+              : ($activeSession->last_activity_state ?? 'working'))
           : null,
         'detail_url' => route('attendance.employee', $employee).'?'.(
             $date === now()->timezone($timezone)->toDateString()
@@ -756,9 +758,14 @@ class AttendanceTimelineService
       )->values();
 
       $activeSession = $daySessions->first(fn (AttendanceSession $s) => $s->isActive());
+      $onBreak = $activeSession
+        && ($activeSession->status === 'paused' || $activeSession->last_activity_state === 'break');
       $summary = $useSummaries ? $summaries->get($dateStr) : null;
       $stats = $this->rowStats($daySessions, $summary, $activeSession, $now, $segStart, $segEnd);
-      $clock = $this->dayClockTimes($daySessions, (bool) $activeSession, $timezone, $segStart, $segEnd);
+      $clock = $this->dayClockTimes($daySessions, (bool) $activeSession && ! $onBreak, $timezone, $segStart, $segEnd);
+      if ($onBreak) {
+        $clock['logout_label'] = 'On break';
+      }
       $segments = $this->buildDisplaySegments(
         $daySessions,
         $dayLogs,
@@ -789,7 +796,7 @@ class AttendanceTimelineService
         'axis_hours' => $this->axisLabels($dayStart),
         'segments' => $segments,
         'stats' => $stats,
-        'is_live' => (bool) $activeSession,
+        'is_live' => (bool) $activeSession && ! $onBreak,
         'login_label' => $clock['login_label'],
         'logout_label' => $clock['logout_label'],
       ];

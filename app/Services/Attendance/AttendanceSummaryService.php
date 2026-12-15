@@ -483,15 +483,18 @@ class AttendanceSummaryService
 
         // Last activity only: the most recent session's login → logout (not the first login of the range).
         $lastSession = $sessions->sortByDesc(fn (AttendanceSession $s) => $s->started_at?->timestamp ?? 0)->first();
-        $isLive = $lastSession->isActive();
+        $open = $lastSession->isActive();
+        // Green "live" means working right now. A paused session or a break heartbeat is not live.
+        $onBreak = $lastSession->status === 'paused' || $lastSession->last_activity_state === 'break';
+        $isLive = $open && ! $onBreak;
 
         $start = $lastSession->started_at->copy()->timezone($timezone);
-        $end = $isLive
+        $end = $open
             ? $now
             : (($lastSession->ended_at ?? $lastSession->started_at)->copy()->timezone($timezone));
 
         $updatedLabel = null;
-        if ($isLive) {
+        if ($open) {
             $updatedLabel = 'Updated '.$end->diffForHumans($now, true).' ago';
         } elseif ($lastSession?->ended_at) {
             $updatedLabel = 'Ended '.$lastSession->ended_at->timezone($timezone)->diffForHumans();
@@ -534,8 +537,15 @@ class AttendanceSummaryService
             return ['status' => 'absent', 'label' => 'Absent', 'sort' => 3];
         }
 
-        $state = $activeSession->last_activity_state
-            ?? ($activeSession->status === 'paused' ? 'break' : 'working');
+        $state = $activeSession->status === 'paused'
+            ? 'break'
+            : ($activeSession->last_activity_state
+                ?? 'working');
+
+        if ($state === 'break') {
+            return ['status' => 'break', 'label' => 'On break', 'sort' => 2];
+        }
+
         $idleSeconds = (int) ($latestLog?->idle_seconds ?? 0);
         $staleSeconds = $latestLog?->recorded_at
             ? max(0, $latestLog->recorded_at->diffInSeconds($now))

@@ -423,14 +423,11 @@ function startInputCounting() {
     const hook = loadInputHook();
     if (!hook) return;
 
-    // macOS only delivers global input events to apps trusted for Accessibility. Ask once; if it
-    // is not granted the counts are simply not reported (input_tracked stays false).
+    // macOS only delivers global input events to apps trusted for Accessibility. Keep asking
+    // until it is granted; a one-time prompt stays denied forever after an update or re-sign.
     if (process.platform === 'darwin') {
         try {
-            const alreadyAsked = store.get('inputPermissionPrompted') === true;
-            const trusted = systemPreferences.isTrustedAccessibilityClient(!alreadyAsked);
-            store.set('inputPermissionPrompted', true);
-            if (!trusted) return;
+            if (!systemPreferences.isTrustedAccessibilityClient(true)) return;
         } catch {
             return;
         }

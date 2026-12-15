@@ -36,7 +36,8 @@
       "!node_modules/.cache/**"
     ],
     "asarUnpack": [
-      "scripts/**"
+      "scripts/**",
+      "node_modules/uiohook-napi/**"
     ],
     "win": {
       "target": [

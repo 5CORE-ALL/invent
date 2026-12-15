@@ -220,6 +220,7 @@
     }
     .es-live-status.working { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.18); }
     .es-live-status.idle { background: #eab308; box-shadow: 0 0 0 3px rgba(234,179,8,.2); }
+    .es-live-status.break { background: #f97316; box-shadow: 0 0 0 3px rgba(249,115,22,.22); }
     .es-live-status.absent { background: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,.18); }
     .es-live-btn {
         appearance: none; border: 0; background: transparent; padding: 8px;
@@ -228,6 +229,7 @@
     .es-live-btn:hover .es-live-status { transform: scale(1.2); }
     .es-live-btn:hover .es-live-status.working { box-shadow: 0 0 0 5px rgba(34,197,94,.28); }
     .es-live-btn:hover .es-live-status.idle { box-shadow: 0 0 0 5px rgba(234,179,8,.3); }
+    .es-live-btn:hover .es-live-status.break { box-shadow: 0 0 0 5px rgba(249,115,22,.3); }
     .es-live-btn:hover .es-live-status.absent { box-shadow: 0 0 0 5px rgba(239,68,68,.28); }
     .es-shot-col { text-align: center; overflow: visible; }
     .es-shot-row {
@@ -751,46 +753,27 @@
     </div>
 </div>
 <div class="modal fade" id="shotModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header py-2">
-                <h5 class="modal-title" id="shotModalTitle">Screenshot</h5>
+                <h5 class="modal-title" id="shotModalTitle">Screenshots</h5>
+                <span class="small text-muted ms-2" id="shotCounter"></span>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body p-0">
-                <div class="shot-viewer">
-                    <button type="button" class="shot-nav shot-nav-prev" id="shotPrev" title="Previous (older) — ←" aria-label="Previous screenshot">&#8249;</button>
-                    <div class="shot-stage" id="shotStage"></div>
-                    <button type="button" class="shot-nav shot-nav-next" id="shotNext" title="Next (newer) — →" aria-label="Next screenshot">&#8250;</button>
-                </div>
-            </div>
-            <div class="modal-footer py-2 justify-content-between">
-                <div class="small text-muted" id="shotCaption"></div>
-                <div class="d-flex gap-2 align-items-center">
-                    <span class="small text-muted" id="shotCounter"></span>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="shotPrevBtn">&larr; Previous</button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="shotNextBtn">Next &rarr;</button>
-                    <a href="#" class="btn btn-sm btn-outline-primary" id="shotOpenLink" target="_blank" rel="noopener">Open image</a>
-                </div>
+            <div class="modal-body p-0 shot-scroll" id="shotScroll">
+                <div class="shot-stage" id="shotStage"></div>
             </div>
         </div>
     </div>
 </div>
 <style>
-    .shot-viewer { position: relative; background: #0f172a; min-height: 320px; display: flex; align-items: center; justify-content: center; }
-    .shot-stage { width: 100%; text-align: center; padding: .5rem 3.5rem; }
-    .shot-stage img { max-width: 100%; max-height: 72vh; object-fit: contain; border-radius: 4px; }
-    .shot-stage .shot-msg { color: #94a3b8; padding: 3rem 0; }
-    .shot-nav {
-        position: absolute; top: 50%; transform: translateY(-50%); z-index: 2;
-        width: 44px; height: 64px; border: 0; border-radius: 8px;
-        background: rgba(255,255,255,.14); color: #fff; font-size: 2.2rem; line-height: 1;
-        cursor: pointer; transition: background .15s ease;
-    }
-    .shot-nav:hover:not(:disabled) { background: rgba(255,255,255,.3); }
-    .shot-nav:disabled { opacity: .25; cursor: default; }
-    .shot-nav-prev { left: .5rem; }
-    .shot-nav-next { right: .5rem; }
+    .shot-scroll { background: #0f172a; max-height: calc(100vh - 7rem); overflow-y: auto; }
+    .shot-stage { width: 100%; }
+    .shot-card { margin: 0; padding: .85rem 1rem 1.1rem; border-bottom: 1px solid rgba(255,255,255,.08); }
+    .shot-card.is-current { background: rgba(37, 99, 235, .18); }
+    .shot-cap { color: #cbd5e1; font-size: .8rem; margin-bottom: .45rem; }
+    .shot-card img { width: 100%; height: auto; display: block; border-radius: 4px; background: #020617; }
+    .shot-stage .shot-msg { color: #94a3b8; padding: 3rem 1rem; text-align: center; }
 </style>
 <script>
 (function () {
@@ -1022,8 +1005,7 @@
         const counts = { working: 0, absent: 0, idle: 0 };
         (rows || []).forEach(row => {
             const key = row.live_status || 'absent';
-            if (counts[key] != null) counts[key]++;
-            else counts.absent++;
+            if (key === 'working' || key === 'absent' || key === 'idle') counts[key]++;
         });
         const liveEl = document.getElementById('liveCount');
         const absentEl = document.getElementById('absentCount');
@@ -1414,9 +1396,9 @@
         }
     }
 
-    // ---- Screenshot viewer with Previous / Next ----
+    // ---- Screenshot viewer: every image for that person, newest first, scroll to move through them ----
     const shotEl = document.getElementById('shotModal');
-    const shotState = { api: '', shots: [], idx: 0, page: 1, hasMore: false, loading: false, token: 0, name: '' };
+    const shotState = { api: '', shots: [], page: 0, hasMore: false, loading: false, token: 0, name: '', focusId: '' };
 
     function showShotModal() {
         if (window.bootstrap && bootstrap.Modal) {
@@ -1426,26 +1408,38 @@
         }
     }
 
-    function renderShot() {
-        const s = shotState.shots[shotState.idx];
-        const stage = document.getElementById('shotStage');
-        document.getElementById('shotModalTitle').textContent = (shotState.name || 'Employee') + ' — Screenshot';
-        if (!s) {
-            stage.innerHTML = '<div class="shot-msg">No screenshots found.</div>';
-            document.getElementById('shotCaption').textContent = '';
-            document.getElementById('shotCounter').textContent = '';
-        } else {
-            stage.innerHTML = '<img src="' + escapeAttr(s.image_url || s.thumb_url) + '" alt="">';
-            const bits = [s.captured_label, s.app].filter(Boolean);
-            if (s.active_percent !== undefined && s.active_percent !== null) bits.push('Active ' + s.active_percent + '%');
-            document.getElementById('shotCaption').textContent = bits.join(' — ');
-            document.getElementById('shotCounter').textContent = (shotState.idx + 1) + ' / ' + shotState.shots.length + (shotState.hasMore ? '+' : '');
-            document.getElementById('shotOpenLink').href = s.image_url || s.thumb_url || '#';
+    function shotCard(s) {
+        const bits = [s.captured_label, s.app].filter(Boolean);
+        if (s.active_percent !== undefined && s.active_percent !== null && s.active_percent !== '') {
+            bits.push('Active ' + s.active_percent + '%');
         }
-        const canOlder = shotState.idx + 1 < shotState.shots.length || shotState.hasMore;
-        const canNewer = shotState.idx > 0;
-        ['shotPrev', 'shotPrevBtn'].forEach(id => { document.getElementById(id).disabled = !canOlder || shotState.loading; });
-        ['shotNext', 'shotNextBtn'].forEach(id => { document.getElementById(id).disabled = !canNewer; });
+        const src = s.image_url || s.thumb_url || '';
+        const id = String(s.id || '');
+        const current = id !== '' && id === String(shotState.focusId) ? ' is-current' : '';
+        return '<figure class="shot-card' + current + '" id="shot-card-' + escapeAttr(id) + '">'
+            + '<figcaption class="shot-cap">' + escapeAttr(bits.join(' — ') || 'Screenshot') + '</figcaption>'
+            + '<a href="' + escapeAttr(src) + '" target="_blank" rel="noopener">'
+            + '<img src="' + escapeAttr(src) + '" alt="" loading="lazy">'
+            + '</a></figure>';
+    }
+
+    function updateShotCounter() {
+        const el = document.getElementById('shotCounter');
+        if (!el) return;
+        if (!shotState.shots.length && shotState.loading) {
+            el.textContent = 'Loading…';
+            return;
+        }
+        el.textContent = shotState.shots.length + (shotState.hasMore ? '+' : '') + ' images · scroll';
+    }
+
+    function scrollShotIntoView() {
+        const id = String(shotState.focusId || '');
+        if (!id) return false;
+        const el = document.getElementById('shot-card-' + id);
+        if (!el) return false;
+        el.scrollIntoView({ block: 'start' });
+        return true;
     }
 
     async function fetchShotPage(page) {
@@ -1455,90 +1449,75 @@
         return r.json();
     }
 
-    async function shotOlder() {
-        if (shotState.loading) return;
-        if (shotState.idx + 1 < shotState.shots.length) {
-            shotState.idx++;
-            renderShot();
-            return;
-        }
-        if (!shotState.hasMore) return;
-        const token = shotState.token;
+    async function loadAllShots(token) {
+        const stage = document.getElementById('shotStage');
+        const scroll = document.getElementById('shotScroll');
+        if (scroll) scroll.scrollTop = 0;
+        stage.innerHTML = '<div class="shot-msg">Loading screenshots…</div>';
+        shotState.shots = [];
+        shotState.page = 0;
+        shotState.hasMore = true;
         shotState.loading = true;
-        renderShot();
-        try {
-            const data = await fetchShotPage(shotState.page + 1);
+        updateShotCounter();
+        let focused = false;
+        let guard = 0;
+        while (shotState.hasMore && token === shotState.token && guard < 40) {
+            guard++;
+            let data;
+            try {
+                data = await fetchShotPage(shotState.page + 1);
+            } catch (_) {
+                shotState.hasMore = false;
+                break;
+            }
             if (token !== shotState.token) return;
             const known = new Set(shotState.shots.map(s => String(s.id)));
             const more = (data.screenshots || []).filter(s => !known.has(String(s.id)));
             shotState.page = data.page || shotState.page + 1;
             shotState.hasMore = !!data.has_more && more.length > 0;
+            if (!more.length) break;
+            if (!shotState.shots.length) stage.innerHTML = '';
             shotState.shots = shotState.shots.concat(more);
-            if (more.length) shotState.idx++;
-        } catch (_) {
-            shotState.hasMore = false;
-        } finally {
-            if (token === shotState.token) {
-                shotState.loading = false;
-                renderShot();
-            }
+            stage.insertAdjacentHTML('beforeend', more.map(shotCard).join(''));
+            updateShotCounter();
+            if (!focused) focused = scrollShotIntoView();
         }
+        if (token !== shotState.token) return;
+        shotState.loading = false;
+        if (!shotState.shots.length) {
+            stage.innerHTML = '<div class="shot-msg">No screenshots found.</div>';
+        } else if (!focused) {
+            scrollShotIntoView();
+        }
+        updateShotCounter();
     }
 
-    function shotNewer() {
-        if (shotState.loading || shotState.idx <= 0) return;
-        shotState.idx--;
-        renderShot();
-    }
-
-    async function openShotViewer(link) {
+    function openShotViewer(link) {
         const thumbImg = link.querySelector('img');
-        const fallback = {
-            id: link.dataset.shotId || '',
-            image_url: link.getAttribute('href'),
-            thumb_url: thumbImg ? thumbImg.getAttribute('src') : '',
-            captured_label: link.dataset.shotLabel || '',
-            app: '',
-            active_percent: null,
-        };
         shotState.token++;
         const token = shotState.token;
-        Object.assign(shotState, {
-            api: link.dataset.shotApi || '', shots: [fallback], idx: 0, page: 1,
-            hasMore: false, loading: !!link.dataset.shotApi, name: link.dataset.shotName || '',
-        });
-        renderShot();
+        shotState.api = link.dataset.shotApi || '';
+        shotState.name = link.dataset.shotName || '';
+        shotState.focusId = String(link.dataset.shotId || '');
+        document.getElementById('shotModalTitle').textContent = (shotState.name || 'Employee') + ' — Screenshots';
         showShotModal();
-        if (!shotState.api) return;
-        try {
-            const data = await fetchShotPage(1);
-            if (token !== shotState.token) return;
-            const list = data.screenshots || [];
-            const lastId = String(fallback.id || '');
-            const at = lastId ? list.findIndex(s => String(s.id) === lastId) : -1;
-            if (list.length) {
-                if (at === -1 && fallback.id) {
-                    shotState.shots = [fallback].concat(list);
-                    shotState.idx = 0;
-                } else {
-                    shotState.shots = list;
-                    shotState.idx = Math.max(0, at);
-                }
-            }
-            shotState.page = data.page || 1;
-            shotState.hasMore = !!data.has_more;
-        } catch (_) { /* keep the single last image */ }
-        shotState.loading = false;
-        renderShot();
+        if (!shotState.api) {
+            const stage = document.getElementById('shotStage');
+            const one = {
+                id: shotState.focusId,
+                image_url: link.getAttribute('href'),
+                thumb_url: thumbImg ? thumbImg.getAttribute('src') : '',
+                captured_label: link.dataset.shotLabel || '',
+            };
+            shotState.shots = [one];
+            shotState.hasMore = false;
+            shotState.loading = false;
+            stage.innerHTML = shotCard(one);
+            updateShotCounter();
+            return;
+        }
+        loadAllShots(token);
     }
-
-    ['shotPrev', 'shotPrevBtn'].forEach(id => document.getElementById(id)?.addEventListener('click', shotOlder));
-    ['shotNext', 'shotNextBtn'].forEach(id => document.getElementById(id)?.addEventListener('click', shotNewer));
-    document.addEventListener('keydown', function (e) {
-        if (!shotEl || !shotEl.classList.contains('show')) return;
-        if (e.key === 'ArrowLeft') { e.preventDefault(); shotOlder(); }
-        else if (e.key === 'ArrowRight') { e.preventDefault(); shotNewer(); }
-    });
 
     document.getElementById('summaryBody')?.addEventListener('click', function(e) {
         const thumb = e.target.closest('.es-shot-thumb');

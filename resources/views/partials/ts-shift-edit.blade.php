@@ -43,7 +43,7 @@
 
     function open(btn) {
         current = btn;
-        titleEl.textContent = 'Shift — ' + (btn.getAttribute('data-user-name') || '');
+        titleEl.textContent = 'Timing — ' + (btn.getAttribute('data-user-name') || '');
         startEl.value = btn.getAttribute('data-shift-start') || '';
         endEl.value = btn.getAttribute('data-shift-end') || '';
         errEl.textContent = '';
@@ -56,7 +56,7 @@
     }
 
     function applyToRow(btn, start, end) {
-        var label = (start && end) ? (start + '–' + end) : '—';
+        var label = (start && end) ? (start + '–' + end) : 'Set';
         btn.textContent = label;
         btn.setAttribute('data-shift-start', start || '');
         btn.setAttribute('data-shift-end', end || '');

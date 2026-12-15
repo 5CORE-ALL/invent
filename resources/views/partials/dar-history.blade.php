@@ -40,6 +40,9 @@
     }
     .cl-history-dot.is-dar {
         background: #7c3aed;
+        margin-left: 0;
+        margin-right: 0.28rem;
+        box-shadow: 0 0 0 1px #fff;
     }
 </style>
 

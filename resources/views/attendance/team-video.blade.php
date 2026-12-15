@@ -85,6 +85,7 @@
         .tmv-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: .3rem; vertical-align: middle; }
         .tmv-dot.working { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.2); }
         .tmv-dot.idle { background: #eab308; box-shadow: 0 0 0 3px rgba(234,179,8,.2); }
+        .tmv-dot.break { background: #f97316; box-shadow: 0 0 0 3px rgba(249,115,22,.22); }
         .tmv-dot.absent { background: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,.2); }
         .tmv-controls { display: flex; gap: .3rem; flex-shrink: 0; }
         .tmv-controls button {
