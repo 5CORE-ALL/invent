@@ -1,13 +1,19 @@
 {{--
-    O-Due rolling history modal (Task Summary).
+    O-Due rolling history (Task Summary).
 
     Opened from the small red dot beside each O-Due number (one member) and from the dot in the O-Due
-    column header (all members the viewer can see). Data comes from task_overdue_history, which is
-    written by the hourly tasks:snapshot-overdue job and when an admin opens the page.
+    column header (all members the viewer can see). Data comes from task_overdue_readings /
+    task_overdue_history (hourly tasks:snapshot-overdue job and page visits), route tasks.overdueHistory.
 
-    ApexCharts is loaded by task-summary.blade.php's script section; this script only uses it on click.
+    Same layout as the standard "Rolling History" graphs (Y Done / Y Time, eBay / channel badges): full-width
+    blue header, range select, line chart with trend-coloured points, value labels, day-on-day change, dashed
+    median line and a Now / Avg (Sundays excluded) / Highest / Median / Lowest side panel.
+
+    Overdue is a count at a point in time (not a daily total), so one value per day is plotted: the last
+    reading of that day. Fewer overdue is better, so the trend colours are the other way round from Y Done:
+    down is green, up is red.
 --}}
-
+@include('partials.lazy-chart-js')
 <style>
     .ts-overdue-hist-dot {
         display: inline-block;
@@ -42,88 +48,72 @@
     .ts-overdue-trend.is-down {
         color: #16a34a;
     }
-    #taskSummaryOverdueHistoryModal .modal-content {
-        border-radius: 16px;
-        border: none;
-        box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+    #taskSummaryOverdueHistoryModal.modal {
+        --tz-modal-width: 100%;
+        --tz-modal-margin: 0.5rem 0;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        z-index: 10800;
     }
-    #taskSummaryOverdueHistoryModal .modal-header {
-        background: linear-gradient(135deg, #b91c1c, #ef4444);
-        color: #fff;
-        border-bottom: 0;
-        border-top-left-radius: 16px;
-        border-top-right-radius: 16px;
-    }
-    #taskSummaryOverdueHistoryModal .modal-header .btn-close {
-        filter: brightness(0) invert(1);
-    }
-    #taskSummaryOverdueHistoryModal .oh-meta {
-        font-size: 0.8rem;
-        opacity: 0.92;
-    }
-    #taskSummaryOverdueHistoryModal .oh-current {
-        background: rgba(255, 255, 255, 0.18);
-        border: 2px solid rgba(255, 255, 255, 0.55);
-        border-radius: 999px;
-        padding: 0.15em 0.7em;
-        font-weight: 800;
-        font-size: 0.95rem;
-        font-variant-numeric: tabular-nums;
-    }
-    #ts-oh-chart {
-        min-height: 320px;
-    }
-    #ts-oh-empty,
-    #ts-oh-loading {
-        text-align: center;
-        padding: 1.5rem;
-        color: #64748b;
-    }
+    #taskSummaryOverdueHistoryModal .modal-dialog { width: 100% !important; max-width: none !important; margin: 0.5rem 0 0 0 !important; }
+    #taskSummaryOverdueHistoryModal .modal-content { border-radius: 0; width: 100%; max-width: 100%; }
 </style>
 
-<div class="modal fade" id="taskSummaryOverdueHistoryModal" tabindex="-1" aria-labelledby="taskSummaryOverdueHistoryModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
-        <div class="modal-content">
-            <div class="modal-header flex-column align-items-stretch">
-                <div class="d-flex align-items-start w-100">
-                    <div class="flex-grow-1 min-w-0">
-                        <h5 class="modal-title mb-1" id="taskSummaryOverdueHistoryModalLabel">
-                            <i class="ri-line-chart-line me-2" aria-hidden="true"></i>
-                            <span id="ts-oh-user">O-Due history</span>
-                        </h5>
-                        <div class="oh-meta">Overdue tasks · rolling graph, a point every hour</div>
-                    </div>
-                    <div class="d-flex align-items-center gap-2 ms-2">
-                        <select id="ts-oh-days" class="form-select form-select-sm" style="width: 92px;" aria-label="Days">
-                            <option value="1">24 hours</option>
-                            <option value="7" selected>7 days</option>
-                            <option value="30">30 days</option>
-                            <option value="90">90 days</option>
-                        </select>
-                        <span class="oh-current" id="ts-oh-current">—</span>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                    </div>
+<div class="modal fade p-0" id="taskSummaryOverdueHistoryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog shadow-none m-0 mx-0">
+        <div class="modal-content" style="overflow: hidden;">
+            <div class="modal-header bg-info text-white py-1 px-3">
+                <h6 class="modal-title mb-0" style="font-size: 13px;">
+                    <i class="fas fa-chart-area me-1"></i>
+                    <span id="ts-oh-user">O-Due — Rolling History</span>
+                </h6>
+                <div class="d-flex align-items-center gap-2">
+                    <select id="ts-oh-days" class="form-select form-select-sm bg-white" style="width: 110px; height: 26px; font-size: 11px; padding: 1px 8px;">
+                        <option value="7">7 Days</option>
+                        <option value="30" selected>30 Days</option>
+                        <option value="60">60 Days</option>
+                        <option value="90">90 Days</option>
+                    </select>
+                    <button type="button" class="btn-close btn-close-white" style="font-size: 10px;" data-bs-dismiss="modal"></button>
                 </div>
             </div>
-            <div class="modal-body">
-                <div id="ts-oh-loading" class="d-none">
-                    <div class="spinner-border text-danger" role="status"><span class="visually-hidden">Loading…</span></div>
-                    <p class="text-muted small mt-2 mb-0">Loading O-Due history…</p>
+            <div class="modal-body p-2">
+                <div id="ts-oh-wrap" style="height: 52vh; display: none; align-items: stretch;">
+                    <div style="flex: 1; min-width: 0; position: relative;">
+                        <canvas id="ts-oh-canvas"></canvas>
+                    </div>
+                    <div style="width: 100px; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 6px 8px; border-left: 1px solid #e9ecef; background: #f8f9fa; border-radius: 0 4px 4px 0;">
+                        <div style="text-align: center;" title="Latest reading">
+                            <div style="font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #0d6efd; margin-bottom: 1px;">Now</div>
+                            <div id="ts-oh-now" style="font-size: 13px; font-weight: 700; color: #0d6efd;">-</div>
+                        </div>
+                        <div style="text-align: center; border-bottom: 1px dashed #adb5bd; padding-bottom: 6px;" title="Average of the daily values, Sundays not counted">
+                            <div style="font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #0d6efd; margin-bottom: 1px;">Avg / day</div>
+                            <div id="ts-oh-avg" style="font-size: 13px; font-weight: 700; color: #0d6efd;">-</div>
+                            <div style="font-size: 8px; color: #6c757d;">excl. Sundays</div>
+                        </div>
+                        <div style="text-align: center;">
+                            <div style="font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #dc3545; margin-bottom: 1px;">Highest</div>
+                            <div id="ts-oh-highest" style="font-size: 13px; font-weight: 700; color: #dc3545;">-</div>
+                        </div>
+                        <div style="text-align: center; border-top: 1px dashed #adb5bd; border-bottom: 1px dashed #adb5bd; padding: 4px 0;">
+                            <div style="font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #6c757d; margin-bottom: 1px;">Median</div>
+                            <div id="ts-oh-median" style="font-size: 13px; font-weight: 700; color: #6c757d;">-</div>
+                        </div>
+                        <div style="text-align: center;">
+                            <div style="font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #198754; margin-bottom: 1px;">Lowest</div>
+                            <div id="ts-oh-lowest" style="font-size: 13px; font-weight: 700; color: #198754;">-</div>
+                        </div>
+                    </div>
                 </div>
-                <div id="ts-oh-error" class="alert alert-danger d-none" role="alert"></div>
-                <div id="ts-oh-content" class="d-none">
-                    <div id="ts-oh-chart"></div>
-                    <div id="ts-oh-note" class="alert alert-light border small mb-0 mt-2 d-none"></div>
+                <div id="ts-oh-loading" class="text-center py-3" style="display: none;">
+                    <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+                    <p class="mt-1 text-muted small mb-0">Loading history…</p>
                 </div>
-                <div id="ts-oh-empty" class="d-none">
-                    <i class="ri-line-chart-line d-block mb-2" style="font-size:2rem;color:#94a3b8;"></i>
-                    <div class="fw-semibold mb-1">No history yet</div>
-                    <p class="small mb-0">Overdue counts are saved every hour, so the line fills in as time passes.</p>
+                <div id="ts-oh-nodata" class="text-center py-3" style="display: none;">
+                    <i class="fas fa-exclamation-circle text-warning fa-2x mb-2"></i>
+                    <p class="text-muted small mb-0" id="ts-oh-nodata-text">No overdue history yet. Counts are saved every hour, so the line fills in as time passes.</p>
                 </div>
-            </div>
-            <div class="modal-footer">
-                <small class="text-muted me-auto"><i class="ri-information-line me-1"></i> Rolling: every saved reading in the selected range (hourly, plus page visits).</small>
-                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
@@ -133,75 +123,241 @@
     (function () {
         var endpoint = @json(route('tasks.overdueHistory'));
         var chart = null;
+        var req = 0;
         var current = { userId: 0, userName: '' };
+        var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
         function el(id) { return document.getElementById(id); }
+        function fmt(v) { return Math.round(Number(v) || 0).toLocaleString('en-US'); }
+        function show(id, on, flex) { var e = el(id); if (e) e.style.display = on ? (flex ? 'flex' : 'block') : 'none'; }
+
+        // Fewer overdue is better: down green, up red (the opposite of Y Done), same grey for no change.
+        function trendColor(curr, prev) {
+            if (prev === null || prev === undefined) return '#9ca3af';
+            if (curr - prev > 0.05) return '#ef4444';
+            if (curr - prev < -0.05) return '#22c55e';
+            return '#9ca3af';
+        }
 
         function destroyChart() {
-            if (chart) {
-                chart.destroy();
-                chart = null;
-            }
-            var mount = el('ts-oh-chart');
-            if (mount) mount.innerHTML = '';
+            if (chart) { chart.destroy(); chart = null; }
         }
 
-        function showModal() {
-            var m = el('taskSummaryOverdueHistoryModal');
-            if (m && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-                bootstrap.Modal.getOrCreateInstance(m).show();
-            }
+        // Hourly readings -> one value per day (the last reading of the day), oldest first.
+        function toDaily(points) {
+            var byDay = {};
+            var order = [];
+            points.forEach(function (p) {
+                var day = String(p.t).slice(0, 10);
+                if (!byDay[day]) order.push(day);
+                byDay[day] = Number(p.value) || 0;   // points arrive oldest first: the last one wins
+            });
+            order.sort();
+            return {
+                dates: order,
+                labels: order.map(function (d) { return d.slice(8, 10) + ' ' + MONTHS[Number(d.slice(5, 7)) - 1]; }),
+                values: order.map(function (d) { return byDay[d]; })
+            };
         }
 
-        function renderChart(points, single) {
-            var mount = el('ts-oh-chart');
-            if (!mount || typeof ApexCharts === 'undefined') {
-                var empty = el('ts-oh-empty');
-                if (empty) {
-                    empty.classList.remove('d-none');
-                    empty.querySelector('.fw-semibold').textContent = 'Chart library not loaded';
-                }
+        function renderChart(data) {
+            if (typeof Chart === 'undefined') {
+                if (typeof loadChartJs === 'function') loadChartJs().then(function () { renderChart(data); });
                 return;
             }
             destroyChart();
-            chart = new ApexCharts(mount, {
-                chart: {
-                    type: 'line',
-                    height: 340,
-                    toolbar: { show: true },
-                    animations: { enabled: true, easing: 'easeinout', speed: 500 },
-                    fontFamily: 'inherit'
-                },
-                series: [{
-                    name: 'Overdue',
-                    data: points.map(function (p) {
-                        return { x: new Date(p.t).getTime(), y: p.value };
-                    })
-                }],
-                stroke: { curve: 'smooth', width: 3, colors: ['#dc2626'] },
-                markers: { size: single ? 7 : 4, colors: ['#dc2626'], strokeColors: '#fff', strokeWidth: 2, hover: { size: 8 } },
-                colors: ['#dc2626'],
-                xaxis: { type: 'datetime', labels: { style: { fontSize: '11px' }, datetimeUTC: false, datetimeFormatter: { year: 'yyyy', month: "MMM 'yy", day: 'dd MMM', hour: 'dd MMM HH:mm' } } },
-                yaxis: { min: 0, forceNiceScale: true, decimalsInFloat: 0, labels: { style: { fontSize: '12px' } } },
-                grid: { borderColor: '#e2e8f0', strokeDashArray: 4 },
-                dataLabels: { enabled: !!single, offsetY: -8, style: { fontSize: '13px', colors: ['#b91c1c'] }, background: { enabled: false } },
-                tooltip: { theme: 'light', x: { format: 'dd MMM yyyy, hh:mm TT' } }
+            var labels = data.labels;
+            var values = data.values.map(Number);
+
+            var dataMin = Math.min.apply(null, values);
+            var dataMax = Math.max.apply(null, values);
+            var sorted = values.slice().sort(function (a, b) { return a - b; });
+            var mid = Math.floor(sorted.length / 2);
+            var median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+            el('ts-oh-highest').textContent = fmt(dataMax);
+            el('ts-oh-median').textContent = Number.isInteger(median) ? fmt(median) : median.toFixed(1);
+            el('ts-oh-lowest').textContent = fmt(dataMin);
+            el('ts-oh-now').textContent = fmt(values[values.length - 1]);
+
+            // The average skips Sundays (both their value and the day itself).
+            var workSum = 0, workDays = 0;
+            (data.dates || []).forEach(function (d, i) {
+                if (new Date(d + 'T12:00:00').getDay() === 0) return;
+                workSum += values[i];
+                workDays++;
             });
-            chart.render();
+            el('ts-oh-avg').textContent = workDays ? (workSum / workDays).toFixed(1) : '-';
+
+            var range = dataMax - dataMin;
+            var yMin, yMax;
+            if (range < 1e-9) {
+                var pad = Math.max(Math.abs(dataMax) * 0.2, 0.5);
+                yMin = Math.max(0, dataMin - pad);
+                yMax = dataMax + pad;
+            } else {
+                yMin = Math.max(0, dataMin - range * 0.12);
+                yMax = dataMax + Math.max(range * 0.28, Math.abs(dataMax) * 0.08, range * 0.1);
+            }
+
+            // Keep the graph readable: every value up to ~a month, day-on-day change only on short ranges
+            // (the tooltip always has both).
+            var labelAll = values.length <= 31;
+            var showDeltas = values.length <= 14;
+
+            var colors = values.map(function (v, i) { return i === 0 ? '#9ca3af' : trendColor(v, values[i - 1]); });
+
+            var medianLine = {
+                id: 'tsOhMedianLine',
+                afterDraw: function (c) {
+                    var y = c.scales.y.getPixelForValue(median);
+                    var x = c.scales.x;
+                    var g = c.ctx;
+                    g.save();
+                    g.setLineDash([6, 4]);
+                    g.strokeStyle = '#6c757d';
+                    g.lineWidth = 1.2;
+                    g.beginPath(); g.moveTo(x.left, y); g.lineTo(x.right, y); g.stroke();
+                    g.restore();
+                }
+            };
+
+            var valueLabels = {
+                id: 'tsOhValueLabels',
+                afterDraw: function (c) {
+                    var ds = c.data.datasets[0];
+                    var meta = c.getDatasetMeta(0);
+                    var g = c.ctx;
+                    if (!ds || !meta || !meta.data) return;
+                    var lastIdx = meta.data.length - 1;
+                    var anchors = [];
+                    meta.data.forEach(function (pt, i) {
+                        if (!pt || pt.skip) return;
+                        // Long ranges would be a wall of numbers: label only the extremes and the latest day.
+                        if (!labelAll && !(values[i] === dataMax || values[i] === dataMin || i === lastIdx)) return;
+                        var offsetY = (i % 2 === 0) ? -14 : -32;
+                        if (i === lastIdx) offsetY = (lastIdx % 2 === 0) ? -32 : -14;
+                        if (i > 0 && anchors.length) {
+                            var p = anchors[anchors.length - 1];
+                            if (Math.abs(pt.x - p.x) < 42 && Math.abs((pt.y + offsetY) - p.y) < 16) {
+                                offsetY = (offsetY === -14) ? -34 : -14;
+                            }
+                        }
+                        anchors.push({ x: pt.x, y: pt.y + offsetY });
+                        g.save();
+                        g.font = 'bold 13px Inter, system-ui, sans-serif';
+                        g.textAlign = 'left';
+                        g.textBaseline = 'middle';
+                        g.lineJoin = 'round';
+                        g.lineWidth = 3;
+                        g.strokeStyle = 'rgba(255,255,255,0.95)';
+                        g.fillStyle = colors[i];
+                        g.translate(pt.x + 3, pt.y + offsetY);
+                        g.rotate(-35 * Math.PI / 180);
+                        var txt = fmt(ds.data[i]);
+                        g.strokeText(txt, 0, 0);
+                        g.fillText(txt, 0, 0);
+                        g.restore();
+                    });
+                }
+            };
+
+            // Small day-on-day change under each point (e.g. "▲ +3" / "▼ -2"): more overdue is red, fewer is green.
+            var deltaLabels = {
+                id: 'tsOhDeltaLabels',
+                afterDraw: function (c) {
+                    var ds = c.data.datasets[0];
+                    var meta = c.getDatasetMeta(0);
+                    var g = c.ctx;
+                    if (!ds || !meta || !meta.data) return;
+                    if (!showDeltas) return;
+                    meta.data.forEach(function (pt, i) {
+                        if (!pt || pt.skip || i === 0) return;
+                        var diff = values[i] - values[i - 1];
+                        if (Math.abs(diff) < 0.05) return;
+                        var up = diff > 0;
+                        g.save();
+                        g.font = 'bold 9px Inter, system-ui, sans-serif';
+                        g.textAlign = 'right';
+                        g.textBaseline = 'middle';
+                        g.fillStyle = up ? '#dc2626' : '#16a34a';
+                        g.translate(pt.x, pt.y + 8);
+                        g.rotate(-90 * Math.PI / 180);
+                        g.fillText((up ? '▲ +' : '▼ -') + fmt(Math.abs(diff)), 0, 0);
+                        g.restore();
+                    });
+                }
+            };
+
+            chart = new Chart(el('ts-oh-canvas').getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Overdue',
+                        data: values,
+                        backgroundColor: 'rgba(32, 201, 151, 0.08)',
+                        borderColor: '#20c997',
+                        borderWidth: 1.5,
+                        fill: true,
+                        tension: 0,
+                        pointRadius: 4,
+                        pointHoverRadius: 6,
+                        pointBackgroundColor: colors,
+                        pointBorderColor: colors,
+                        pointBorderWidth: 1.5
+                    }]
+                },
+                plugins: [medianLine, valueLabels, deltaLabels],
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    clip: false,
+                    layout: { padding: { top: 44, left: 8, right: 22, bottom: 28 } },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            titleFont: { size: 13 },
+                            bodyFont: { size: 13 },
+                            padding: 8,
+                            callbacks: {
+                                label: function (ctx) {
+                                    var i = ctx.dataIndex;
+                                    var parts = ['Overdue: ' + fmt(ctx.raw)];
+                                    if (i > 0) {
+                                        var diff = ctx.raw - values[i - 1];
+                                        parts.push('vs prior: ' + (diff < 0 ? '▼' : diff > 0 ? '▲' : '▬') + ' ' + fmt(Math.abs(diff)));
+                                    }
+                                    return parts;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            min: yMin,
+                            max: yMax,
+                            ticks: { font: { size: 13, weight: '600' }, precision: 0, callback: function (v) { return fmt(v); } }
+                        },
+                        x: {
+                            offset: true,
+                            ticks: {
+                                maxRotation: 90,
+                                minRotation: 90,
+                                autoSkip: false,
+                                font: { size: labels.length > 45 ? 9 : 10, weight: '600' }
+                            }
+                        }
+                    }
+                }
+            });
         }
 
         function load() {
-            var loading = el('ts-oh-loading');
-            var content = el('ts-oh-content');
-            var emptyEl = el('ts-oh-empty');
-            var errEl = el('ts-oh-error');
-            var curEl = el('ts-oh-current');
-            var days = el('ts-oh-days') ? el('ts-oh-days').value : '7';
-
-            if (errEl) { errEl.classList.add('d-none'); errEl.textContent = ''; }
-            if (loading) loading.classList.remove('d-none');
-            if (content) content.classList.add('d-none');
-            if (emptyEl) emptyEl.classList.add('d-none');
+            var token = ++req;
+            var days = el('ts-oh-days') ? el('ts-oh-days').value : '30';
+            show('ts-oh-wrap', false);
+            show('ts-oh-nodata', false);
+            show('ts-oh-loading', true);
             destroyChart();
 
             var url = endpoint + '?days=' + encodeURIComponent(days)
@@ -220,44 +376,33 @@
                     });
                 })
                 .then(function (data) {
-                    if (loading) loading.classList.add('d-none');
+                    if (token !== req) return;
+                    show('ts-oh-loading', false);
                     var pts = Array.isArray(data.points) ? data.points : [];
-                    if (curEl) curEl.textContent = pts.length ? String(pts[pts.length - 1].value) : '—';
                     if (!pts.length) {
-                        if (emptyEl) emptyEl.classList.remove('d-none');
+                        el('ts-oh-nodata-text').textContent = 'No overdue history yet. Counts are saved every hour, so the line fills in as time passes.';
+                        show('ts-oh-nodata', true);
                         return;
                     }
-                    if (content) content.classList.remove('d-none');
-                    var noteEl = el('ts-oh-note');
-                    if (noteEl) {
-                        if (pts.length === 1) {
-                            noteEl.textContent = 'Only one reading is saved so far (' + new Date(pts[0].t).toLocaleString() + ': ' + pts[0].value
-                                + '). The line grows by one point every hour.';
-                            noteEl.classList.remove('d-none');
-                        } else {
-                            noteEl.classList.add('d-none');
-                        }
-                    }
-                    // A single reading cannot draw a line yet: show it as a labelled dot.
-                    renderChart(pts, pts.length === 1);
+                    show('ts-oh-wrap', true, true);
+                    renderChart(toDaily(pts));
                 })
                 .catch(function (err) {
-                    if (loading) loading.classList.add('d-none');
-                    if (errEl) {
-                        errEl.textContent = err && err.message ? err.message : 'Failed to load history.';
-                        errEl.classList.remove('d-none');
-                    }
+                    if (token !== req) return;
+                    show('ts-oh-loading', false);
+                    el('ts-oh-nodata-text').textContent = err && err.message ? err.message : 'Failed to load history.';
+                    show('ts-oh-nodata', true);
                 });
         }
 
         function open(dot) {
             current.userId = parseInt(dot.getAttribute('data-user-id'), 10) || 0;
             current.userName = dot.getAttribute('data-user-name') || '';
-            var nameEl = el('ts-oh-user');
-            if (nameEl) nameEl.textContent = (current.userName || 'Team') + ' — O-Due history';
-            var curEl = el('ts-oh-current');
-            if (curEl) curEl.textContent = dot.getAttribute('data-current') || '…';
-            showModal();
+            el('ts-oh-user').textContent = (current.userName || 'Team') + ' — O-Due Rolling History';
+            el('ts-oh-days').value = '30';
+            var m = el('taskSummaryOverdueHistoryModal');
+            if (m.parentElement !== document.body) document.body.appendChild(m);
+            if (window.bootstrap && bootstrap.Modal) bootstrap.Modal.getOrCreateInstance(m).show();
             load();
         }
 
@@ -282,6 +427,6 @@
         if (daysSel) daysSel.addEventListener('change', load);
 
         var modalEl = el('taskSummaryOverdueHistoryModal');
-        if (modalEl) modalEl.addEventListener('hidden.bs.modal', destroyChart);
+        if (modalEl) modalEl.addEventListener('hidden.bs.modal', function () { req++; destroyChart(); });
     })();
 </script>

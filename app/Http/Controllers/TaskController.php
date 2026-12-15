@@ -9991,7 +9991,7 @@ class TaskController extends Controller
     {
         $validated = $request->validate([
             'user_id' => 'nullable|integer|exists:users,id',
-            'days' => 'nullable|integer|in:1,7,30,90',
+            'days' => 'nullable|integer|in:1,7,14,30,60,90',
         ]);
         $days = (int) ($validated['days'] ?? 7);
 
