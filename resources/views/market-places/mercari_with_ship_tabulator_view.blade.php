@@ -26,6 +26,10 @@
             padding-right: 24px;
             background-position: right 6px center;
         }
+        /* Dropdowns + search share one row: narrower selects, search takes the remaining width. */
+        .ebay2-toolbar-row { column-gap: 4px !important; }
+        .ebay2-toolbar-row > select.form-select { width: 92px !important; font-size: 0.78rem; padding: 3px 20px 3px 6px; background-position: right 4px center; }
+        .ebay2-toolbar-row > #sku-search { flex: 1 1 160px; min-width: 140px; max-width: 280px; width: auto !important; font-size: 0.8125rem; min-height: 30px; margin: 0 !important; }
 
         @include('partials.channel-pef-promo', ['channelPromoPart' => 'css', 'channelPromoChannel' => 'mercari_wship'])
         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'css', 'ebaySprcDilChannel' => 'mercari_wship'])
@@ -251,6 +255,7 @@
                         <option value="down">&#8595; Down</option>
                         <option value="equal">&ndash; Equal</option>
                     </select>
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search by Parent or SKU...">
 
                     <!-- Increase / Decrease / Same Price S Price controls -->
                     <div class="btn-group">
@@ -353,9 +358,6 @@
                         </div>
                     </div>
                 </div>
-
-                <input type="text" id="sku-search" class="form-control form-control-sm mt-2 mb-2"
-                    placeholder="Search by Parent or SKU..." style="width: 100%;">
 
                 <div id="mercari-with-ship-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column;">
                     <div id="mercari-with-ship-table" style="flex: 1;"></div>
