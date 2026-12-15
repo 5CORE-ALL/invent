@@ -11,7 +11,7 @@ class ChatDailyNudges extends Command
 {
     protected $signature = 'chat:daily-nudges';
 
-    protected $description = 'Send once-a-day DAR, overdue, and yesterday-missed 5 Core Bot DMs';
+    protected $description = 'Send once-a-day DAR, overdue, Done-over-5, and yesterday-missed 5 Core Bot DMs';
 
     public function handle(): int
     {
@@ -37,6 +37,7 @@ class ChatDailyNudges extends Command
         $darSent = 0;
         $overdueSent = 0;
         $missedSent = 0;
+        $doneSent = 0;
 
         foreach ($users as $user) {
             if (InventChatBot::isExemptFromDailyNudges($user)) {
@@ -59,6 +60,14 @@ class ChatDailyNudges extends Command
                 $overdueSent++;
             }
 
+            // Task Summary "Done" column over 5: remind once a day until the Done list is cleared.
+            $doneBody = InventChatBot::dailyDoneBody($user);
+            if ($doneBody && ! InventChatBot::alreadyNudgedToday($inbox, 'daily_done')) {
+                InventChatBot::postBot($inbox, $doneBody, 'daily_done');
+                ChatWorkspace::forgetUnreadCache((int) $user->id);
+                $doneSent++;
+            }
+
             $missedBody = InventChatBot::dailyMissedYesterdayBody($user);
             if ($missedBody && ! InventChatBot::alreadyNudgedToday($inbox, 'daily_missed_yesterday')) {
                 InventChatBot::postBot($inbox, $missedBody, 'daily_missed_yesterday');
@@ -67,7 +76,7 @@ class ChatDailyNudges extends Command
             }
         }
 
-        $this->info("DAR nudges: {$darSent}. Overdue nudges: {$overdueSent}. Yesterday missed: {$missedSent}.");
+        $this->info("DAR nudges: {$darSent}. Overdue nudges: {$overdueSent}. Done over 5: {$doneSent}. Yesterday missed: {$missedSent}.");
 
         return self::SUCCESS;
     }

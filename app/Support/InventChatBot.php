@@ -489,6 +489,21 @@ class InventChatBot
             .'Open Tasks: '.url('/tasks');
     }
 
+    /** Task Summary "Done" column over the limit (more than 5 Done tasks): daily reminder to clear them. */
+    public static function dailyDoneBody(User $user): ?string
+    {
+        $count = UserDoneNudge::countForUser($user);
+        if (! UserDoneNudge::shouldRemind($count)) {
+            return null;
+        }
+
+        $msg = UserDoneNudge::messages()[array_rand(UserDoneNudge::messages())];
+
+        return "✅ You have {$count} tasks in Done (more than ".UserDoneNudge::DONE_LIMIT.").\n"
+            .$msg."\n"
+            .'Open Task Summary: '.route('tasks.summary');
+    }
+
     public static function dailyMissedYesterdayBody(User $user): ?string
     {
         return UserMissedYesterday::messageFor($user);
