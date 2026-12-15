@@ -163,8 +163,7 @@
                             aria-expanded="false" title="Columns">
                             <i class="fa fa-eye"></i>
                         </button>
-                        <ul class="dropdown-menu" aria-labelledby="columnVisibilityDropdown" id="column-dropdown-menu"
-                            style="max-height: 400px; overflow-y: auto;"></ul>
+                        <ul class="dropdown-menu" aria-labelledby="columnVisibilityDropdown" id="column-dropdown-menu"></ul>
                     </div>
 
                     <button id="export-btn" class="btn btn-sm btn-info" title="Export CSV">
@@ -854,6 +853,11 @@
         // Initialize Tabulator
         table = new Tabulator('#pls-table', {
             ajaxURL: '/pls-pricing-data-json',
+            ajaxResponse: function (url, params, resp) {
+                // NPFT% = GPFT% on this page (no Ads%); give it its own field.
+                if (Array.isArray(resp)) resp.forEach(function (r) { if (r && r.npft_pct === undefined) r.npft_pct = r.gpft_pct; });
+                return resp;
+            },
             ajaxSorting: false,
             layout: 'fitDataStretch',
             pagination: true,
@@ -1218,7 +1222,7 @@
                 },
                 {
                     title: "NPFT%",
-                    field: "gpft_pct",
+                    field: "npft_pct",   // own field (copy of gpft_pct, set in ajaxResponse) so the Columns box can tell it from GPFT%
                     hozAlign: "center",
                     sorter: "number",
                     formatter: function(cell) {
@@ -1710,34 +1714,38 @@
             applyFilters();
         });
 
-        // Column dropdown (icon-only eye; Show All lives inside the menu — same as /ebay-tabulator-view)
-        function buildColumnDropdown() {
-            if (window.AnalyticsColVis) {
-                window.AnalyticsColVis.install({
-                    getTable: function() { return table; },
-                    menuId: 'column-dropdown-menu',
-                    storageKey: 'pls_col_cats_v1',
-                    skipFields: ['_select'],
-                    onSave: function() {
-                        if (typeof saveColumnVisibilityToServer === 'function') saveColumnVisibilityToServer();
-                    }
-                });
-                window.AnalyticsColVis.rebuild();
-                return;
-            }
-            let html = '<li><a class="dropdown-item py-1" href="#" id="show-all-columns-btn"><i class="fa fa-eye"></i> Show All</a></li>';
-            html += '<li><hr class="dropdown-divider"></li>';
-            table.getColumns().forEach(col => {
-                const field = col.getField(), title = col.getDefinition().title;
-                if (field && title) {
-                    html += `<li class="dropdown-item"><label style="cursor:pointer;display:flex;align-items:center;gap:8px;">
-                        <input type="checkbox" class="column-toggle" data-field="${field}" ${col.isVisible() ? 'checked' : ''}>
-                        ${title.replace(/<[^>]*>/g, '')}
-                    </label></li>`;
-                }
-            });
-            $('#column-dropdown-menu').html(html);
+        // Columns box: shared with every Tabulator page (same box as /amazon-tabulator-view).
+        // Saved per user on the shared /tabulator-column-visibility endpoint (channel pls_pricing).
+        function plsClassifyColumn(field, title) {
+            const s = (String(field || '') + ' ' + String(title || '')).toLowerCase();
+            if (/disc/.test(s)) return 'discounts';
+            if (/price|prc|sprice|sgpft|sgroi|sroi|gpft|groi|nroi|npft|roi|pft|profit|std|amz|amazon|promo|pef/.test(s)) return 'price';
+            if (/image|sku|link|parent|inv|l30|l60|l7|dil|status|sts/.test(s)) return 'basic';
+            return 'other';
         }
+        const tcmConfig = {
+            channel: 'pls_pricing',
+            visibilityUrl: '/tabulator-column-visibility',
+            orderUrl: '/tabulator-column-order',
+            groups: [
+                { key: 'basic', label: 'Basic' },
+                { key: 'price', label: 'Price' },
+                { key: 'discounts', label: 'Discounts' },
+                { key: 'other', label: 'Other' }
+            ],
+            fallbackGroup: 'other',
+            showAll: true
+        };
+        const tcmHooks = {
+            classify: function (field, title) { return plsClassifyColumn(field, title); },
+            skip: function (field, title, def) {
+                return field === '_select' || field === '_parent_expand' || !(def && def.title);
+            },
+            afterVisibilityChange: function () {
+                try { const sc = table.getColumn('_select'); if (sc) sc.show(); } catch (e) {}
+            }
+        };
+        @include('partials.tabulator-column-manager')
 
         // Std Diff follows the row when Std Prc or the Price changes.
         table.on('rowUpdated', function(row) {
@@ -1748,7 +1756,9 @@
                 el.innerHTML = plsRenderStdPrcDiff(el, row.getData());
             } catch (e) { /* ignore */ }
         });
-        table.on('tableBuilt', buildColumnDropdown);
+        table.on('tableBuilt', function () {
+            Promise.resolve(applyColumnVisibilityFromServer()).finally(function () { buildColumnDropdown(); });
+        });
         // Clearance SKUs show "C" in S PRC: repaint once the Inv days clearance list is loaded.
         function plsRepaintClearance() {
             try { table.getRows('active').forEach(function(r) { try { r.reformat(); } catch (e) { /* ignore */ } }); } catch (e) { /* ignore */ }
@@ -1764,21 +1774,6 @@
             });
         })(0);
         $(document).off('chStd:settled.plsClearance').on('chStd:settled.plsClearance', plsRepaintClearance);
-
-        document.getElementById('column-dropdown-menu').addEventListener('change', function (e) {
-            if (e.target.classList.contains('column-toggle')) {
-                const col = table.getColumn(e.target.dataset.field);
-                if (col) e.target.checked ? col.show() : col.hide();
-            }
-        });
-
-        document.getElementById('column-dropdown-menu').addEventListener('click', function (e) {
-            const showAll = e.target.closest('#show-all-columns-btn');
-            if (!showAll) return;
-            e.preventDefault();
-            table.getColumns().forEach(col => col.show());
-            buildColumnDropdown();
-        });
 
         // Export CSV
         document.getElementById('export-btn').addEventListener('click', function () {
