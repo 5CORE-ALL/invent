@@ -1291,8 +1291,8 @@
                                         <input type="number" step="1" class="form-control" id="fre_moq">
                                     </div>
                                     <div>
-                                        <label class="form-label small mb-1">Order <span class="text-muted" style="font-weight:400;">(appr.)</span></label>
-                                        <input type="number" step="1" min="0" class="form-control" id="fre_order" title="Approved order qty (read only)" readonly tabindex="-1" style="background-color:#e9ecef;cursor:not-allowed;">
+                                        <label class="form-label small mb-1">Order <span class="text-muted" style="font-weight:400;">(optional)</span></label>
+                                        <input type="number" step="1" min="0" class="form-control" id="fre_order" placeholder="Auto from MOQ" title="Optional. Fills from MOQ when 2 Ord is 0 or more, MIP and R2S are empty, and NR is not 2BDC or LATER.">
                                     </div>
                                     <div>
                                         <label class="form-label small mb-1">MIP</label>
@@ -2444,7 +2444,14 @@
             forecastRowEditState.suppressDirty = true;
 
             $('#fre_moq').val(original.moq);
-            $('#fre_order').val(original.order);
+            // Order is optional. A saved qty is kept. With none saved, and the row
+            // qualifying (2 Ord >= 0, no MIP, no R2S, NR not 2BDC/LATER), fill from MOQ.
+            forecastRowEditState.savedOrder = original.order;
+            forecastRowEditState.orderTouched = false;
+            const savedOrderNum = parseFloat(original.order);
+            const moqFill = (!(Number.isFinite(savedOrderNum) && savedOrderNum > 0)) ? getEffectiveApprReqValue(d) : 0;
+            $('#fre_order').val((moqFill > 0) ? moqFill : original.order);
+            forecastRowEditState.orderAutofilled = moqFill > 0;
             $('#fre_mip').val(original.mip);
             $('#fre_r2s').val(original.r2s);
             $('#fre_transit').val(original.transit);
@@ -2555,6 +2562,36 @@
                 ? ('This Save will update ' + n + ' child SKU(s) under ' + parent)
                 : 'No sibling children found for this parent';
         }
+
+        $(document).off('input.freorder', '#fre_order').on('input.freorder', '#fre_order', function() {
+            if (forecastRowEditState.suppressDirty) return;
+            forecastRowEditState.orderTouched = true;
+            forecastRowEditState.orderAutofilled = false;
+        });
+        $(document).off('input.freorderfill change.freorderfill', '#fre_moq, #fre_mip, #fre_r2s, #fre_nr')
+            .on('input.freorderfill change.freorderfill', '#fre_moq, #fre_mip, #fre_r2s, #fre_nr', function() {
+                if (forecastRowEditState.suppressDirty || forecastRowEditState.orderTouched) return;
+                const saved = parseFloat(forecastRowEditState.savedOrder);
+                if (Number.isFinite(saved) && saved > 0) return;
+                const row = forecastRowEditState.row;
+                const d = row ? (row.getData() || {}) : {};
+                const synthetic = Object.assign({}, d, {
+                    MOQ: $('#fre_moq').val(),
+                    order_given: $('#fre_mip').val(),
+                    readyToShipQty: $('#fre_r2s').val(),
+                    nr: $('#fre_nr').val(),
+                });
+                const moqFill = getEffectiveApprReqValue(synthetic);
+                if (moqFill > 0) {
+                    $('#fre_order').val(moqFill);
+                    forecastRowEditState.orderAutofilled = true;
+                    markForecastRowEditDirty('order');
+                } else if (forecastRowEditState.orderAutofilled) {
+                    $('#fre_order').val('');
+                    forecastRowEditState.orderAutofilled = false;
+                    markForecastRowEditDirty('order');
+                }
+            });
 
         $(document).on('change', '#fre_siblings', function() {
             updateForecastSiblingsHint();
@@ -2780,7 +2817,7 @@
                     for (let fi = 0; fi < fieldChanges.length; fi++) {
                         const fc = fieldChanges[fi];
 
-                        const saveVal = fc.value;
+                        const saveVal = (fc.column === 'ORDER' && String(fc.value).trim() === '') ? 0 : fc.value;
 
                         try {
                             let res;
@@ -3238,20 +3275,15 @@
             return (qty > 0 && rate > 0) ? qty * rate : 0;
         }
 
-        // Displayed Order qty for a row — single source of truth for the Order
-        // column and the Ord $ badge. Order applies only when 2 Ord >= 0, no MIP,
-        // no R2S, and NRP is not 2BDC/LATER; shows MOQ.
+        // Displayed Order qty. A typed order is kept. With none saved, MOQ is used
+        // only when 2 Ord >= 0, there is no MIP or R2S, and NRP is not 2BDC/LATER.
         function forecastRowOrderQty(d) {
             if (!d || d.is_parent || d.isParent) return 0;
             if (apprReqHideRowForNrp2BdcOrLater(d)) return 0;
             const raw = d.raw_data || {};
-            const twoOrd = parseFloat(d.to_order ?? raw.to_order ?? 0);
-            const mip = parseFloat(d.order_given ?? raw.order_given ?? raw['Order Given'] ?? 0) || 0;
-            const r2s = parseFloat(d.readyToShipQty ?? raw.readyToShipQty ?? 0) || 0;
-            if (!(Number.isFinite(twoOrd) && twoOrd >= 0) || mip !== 0 || r2s !== 0) return 0;
-            // Order qty always equals MOQ.
-            const moq = getEffectiveApprReqValue(d);
-            return moq > 0 ? moq : 0;
+            const stored = parseFloat(d.two_order_qty ?? raw.two_order_qty ?? 0);
+            if (Number.isFinite(stored) && stored > 0) return stored;
+            return getEffectiveApprReqValue(d);
         }
 
         function forecastStageMarkerHtml(stg) {
@@ -4403,8 +4435,8 @@
                             return `<div style="text-align:center;font-weight:bold;">${disp}</div>`;
                         }
 
-                        // Order applies only when 2 Ord >= 0, no MIP/R2S qty, and not
-                        // 2BDC/LATER (shared helper — also drives the Ord $ badge).
+                        // A saved order qty is shown as typed. With none saved, MOQ fills in
+                        // only when 2 Ord >= 0, no MIP/R2S, and not 2BDC/LATER.
                         const q = forecastRowOrderQty(rowData);
                         const disp = (q > 0) ? (Number.isInteger(q) ? q : q.toFixed(2).replace(/\.?0+$/, '')) : 0;
                         const ordColor = forecastMslVsOrderColor(rowData);
