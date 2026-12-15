@@ -407,6 +407,9 @@ class BestBuyPricingController extends Controller
             // Set by the server job when the Amz rule raised S PRC to A Price.
             $row['AMZ_CAPPED'] = false;
             $row['SPRICE_UNCAPPED'] = null;
+            // Set by hand (Price Increase modal / page edit): shown as saved, the rule + Amz floor do not replace it,
+            // and the server rule jobs leave it alone. The Amz floor only lifts it when it is BELOW A Price.
+            $row['sprice_manual'] = false;
 
             $raw = null;
             $dvKey = strtoupper(trim((string) $pm->sku));
@@ -434,6 +437,7 @@ class BestBuyPricingController extends Controller
                     $row['SPRICE_PUSHED_AT'] = $raw['SPRICE_PUSHED_AT'] ?? null;
                     $row['AMZ_CAPPED'] = filter_var($raw['AMZ_CAPPED'] ?? false, FILTER_VALIDATE_BOOLEAN);
                     $row['SPRICE_UNCAPPED'] = isset($raw['SPRICE_UNCAPPED']) ? floatval($raw['SPRICE_UNCAPPED']) : null;
+                    $row['sprice_manual'] = (float) ($row['SPRICE'] ?? 0) > 0 && ! empty($raw['SPRICE_MANUAL']);
                 }
             }
 
@@ -1194,8 +1198,13 @@ class BestBuyPricingController extends Controller
             foreach ($updates as $update) {
                 $sku = strtoupper(trim($update['sku'] ?? ''));
                 $sprice = floatval($update['sprice'] ?? 0);
+                // Amz cap: only a price BELOW A Price is raised to A Price. A price at or above it (e.g. a manual
+                // increase) is saved exactly as typed.
+                $requestedSprice = $sprice;
+                $amzCapped = false;
                 if ($sprice > 0) {
                     $sprice = MacysAmazonPriceCap::capForSku($sku, $sprice);
+                    $amzCapped = $sprice > round($requestedSprice, 2) + 0.0001;
                 }
                 
                 if (empty($sku)) {
@@ -1221,6 +1230,7 @@ class BestBuyPricingController extends Controller
                         unset($existingValue['SGPFT']);
                         unset($existingValue['AMZ_CAPPED']);
                         unset($existingValue['SPRICE_UNCAPPED']);
+                        unset($existingValue['SPRICE_MANUAL']); // cleared: the rule jobs price this SKU again
                         unset($existingValue['sprice_updated_at']);
                         
                         // Update the record without SPRICE data
@@ -1284,6 +1294,11 @@ class BestBuyPricingController extends Controller
                     $existingValue['SPFT'] = $spft;
                     $existingValue['SROI'] = $sroi;
                     $existingValue['SGPFT'] = $sgpft;
+                    // Hand-set price: the rule jobs and the page rule leave it alone. Stale rule-cap flags are replaced
+                    // by this save's own result (capped only when it was below A Price).
+                    $existingValue['SPRICE_MANUAL'] = true;
+                    $existingValue['AMZ_CAPPED'] = $amzCapped;
+                    $existingValue['SPRICE_UNCAPPED'] = round($requestedSprice, 2);
                     $existingValue['sprice_updated_at'] = now()->toDateTimeString();
                     
                     $dataViewRecord->update([
@@ -1299,6 +1314,9 @@ class BestBuyPricingController extends Controller
                             'SPFT' => $spft,
                             'SROI' => $sroi,
                             'SGPFT' => $sgpft,
+                            'SPRICE_MANUAL' => true,
+                            'AMZ_CAPPED' => $amzCapped,
+                            'SPRICE_UNCAPPED' => round($requestedSprice, 2),
                             'sprice_updated_at' => now()->toDateTimeString()
                         ]
                     ]);

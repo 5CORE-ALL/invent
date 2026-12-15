@@ -695,6 +695,9 @@
         try {
             // Both switches OFF: no rule prices anything, the saved S PRC stays as it is.
             if (bestbuySpriceRule() === 'none') return null;
+            // Hand-set S PRC (manual increase / decrease, Price Increase modal): shown exactly as saved. The rule price and its
+            // Amz floor do not replace it; bestbuySavedSprice() lifts it to A Price only when it is BELOW A Price.
+            if (data.sprice_manual && bestbuyRawSavedSprice(data) > 0) return null;
             // Clearance (Inv days clearance = YES): only the Clearance Target NROI% prices it, in either mode. No slab, Diff, LMP, Std or A Price rule.
             if (typeof window.chStdIsClearance === 'function' && window.chStdIsClearance(data)) {
                 const cp = typeof window.ebayClearancePriceForRow === 'function' ? (Number(window.ebayClearancePriceForRow(data)) || 0) : 0;
@@ -1161,7 +1164,8 @@
                     SGPFT: sgpft,
                     SPFT: sgpft,
                     SROI: (gross / lp) * 100,
-                    has_custom_sprice: true
+                    has_custom_sprice: true,
+                    sprice_manual: true
                 });
                 updates.push({ sku: sku, sprice: newSprice });
                 updatedCount++;
@@ -1246,7 +1250,8 @@
                         
                         // Update SPRICE in table
                         row.update({
-                            SPRICE: newSprice
+                            SPRICE: newSprice,
+                            sprice_manual: true
                         });
                         
                         // Store update for backend saving
@@ -1294,7 +1299,8 @@
                     if (amazonPrice && amazonPrice > 0) {
                         // Update the row
                         row.update({
-                            SPRICE: amazonPrice
+                            SPRICE: amazonPrice,
+                            sprice_manual: true
                         });
                         
                         // Store update for backend saving
@@ -1401,7 +1407,8 @@
                         SPRICE: 0,
                         SGPFT: 0,
                         SPFT: 0,
-                        SROI: 0
+                        SROI: 0,
+                        sprice_manual: false
                     });
                     
                     // Store update for backend saving
@@ -2856,7 +2863,8 @@
                     SGPFT: sgpft,
                     SPFT: spft,
                     SROI: sroi,
-                    has_custom_sprice: true
+                    has_custom_sprice: true,
+                    sprice_manual: true
                 });
                 saveSpriceUpdates([{ sku: sku, sprice: newSprice }]);
             }

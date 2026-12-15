@@ -4150,6 +4150,8 @@
             // Keep S PRC visible even when it equals listing price (ebay formatter hides matches)
             if (isFinite(n) && n > 0) patch.has_custom_sprice = true;
             if (CHANNEL_PROMO_CHANNEL === 'shopify_b2c') patch.AMZ_SUGG_APPLIED = false;
+            // Best Buy: a hand-set price is shown as saved (the rule price + Amz floor do not replace it).
+            if (CHANNEL_PROMO_CHANNEL === 'bestbuy') patch.sprice_manual = isFinite(n) && n > 0;
             if (CHANNEL_PROMO_CHANNEL === 'shopify_b2b') {
                 patch.calc_price = (isFinite(n) && n > 0) ? n : 0;
             }
