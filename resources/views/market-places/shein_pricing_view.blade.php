@@ -83,12 +83,20 @@
             min-height: 30px;
         }
         .shein-toolbar-row .form-select {
-            padding-right: 24px;
-            background-position: right 6px center;
+            padding-right: 20px;
+            background-position: right 5px center;
             width: auto;
-            max-width: 130px;
+            max-width: 100px;
             display: inline-block;
         }
+        /* Compact toolbar: fits in two rows */
+        .shein-toolbar-row { column-gap: 4px !important; }
+        .shein-toolbar-row > .form-select, .shein-toolbar-row .form-select.pricing-filter-item { padding-left: 6px; font-size: 0.78rem; }
+        .shein-toolbar-row > input.form-control { width: 120px !important; }
+        .shein-toolbar-row > .btn, .shein-toolbar-row > .dropdown > .btn, .shein-toolbar-row > .btn-group > .btn { padding: 3px 7px; }
+        /* The open Columns panel must paint above later toolbar siblings that share its z-index. */
+        .shein-toolbar-row .dropdown:has(> .dropdown-menu.show),
+        .shein-toolbar-row .btn-group:has(> .dropdown-menu.show) { z-index: 10; }
         .shein-toolbar-row .dropdown,
         .shein-toolbar-row .btn-group {
             position: relative;
@@ -261,7 +269,7 @@
                                 <i class="fa fa-eye"></i>
                             </button>
                             <ul class="dropdown-menu" aria-labelledby="ae-column-visibility-dropdown"
-                                id="ae-column-dropdown-menu" style="max-height: 400px; overflow-y: auto;">
+                                id="ae-column-dropdown-menu">
                             </ul>
                         </div>
 
@@ -2930,141 +2938,37 @@
             });
 
             /*
-             * ============================================================================
-             * Column visibility — same pattern as /ebay2-tabulator-view
-             * Persists in `channel_tabulator_column_settings` via
-             * /tabulator-column-visibility, channel = 'shein_pricing'.
-             * ============================================================================
+             * Columns panel: shared with every Tabulator page (resources/views/partials/tabulator-column-manager.blade.php),
+             * same panel as /amazon-tabulator-view. Saved with the same channel as before (shein_pricing).
              */
-            const AE_COLUMN_VIS_URL = '/tabulator-column-visibility';
             const AE_COLUMN_VIS_CHANNEL = 'shein_pricing';
-
-            function aeBuildColumnDropdown() {
-                if (window.AnalyticsColVis) {
-                    window.AnalyticsColVis.install({
-                        getTable: function() { return table; },
-                        menuId: 'ae-column-dropdown-menu',
-                        storageKey: 'shein_col_cats_v1',
-                        skipFields: ['_ae_select', '_select'],
-                        onSave: function() {
-                            if (typeof aeSaveColumnVisibilityToServer === 'function') aeSaveColumnVisibilityToServer();
-                        }
-                    });
-                    window.AnalyticsColVis.rebuild(null, 'ae-column-dropdown-menu');
-                    return;
+            function aeClassifyColumn(field, title) {
+                const s = (String(field || '') + ' ' + String(title || '')).toLowerCase();
+                if (/discount|disc\b/.test(s)) return 'discounts';
+                if (/price|prc|lmp|roi|pft|profit|sprice|sroi|sgpft|snroi|snpft|^lp$|ship|sales|std|promo|pef/.test(s)) return 'pricing';
+                if (/parent|image|sku|link|inv|stock|l30|l7|l60|dil|cvr|status|nr/.test(s)) return 'basic';
+                return 'other';
+            }
+            const tcmConfig = {
+                channel: AE_COLUMN_VIS_CHANNEL,
+                menuId: 'ae-column-dropdown-menu',
+                toggleId: 'ae-column-visibility-dropdown',
+                groups: [
+                    { key: 'basic', label: 'Basic' },
+                    { key: 'pricing', label: 'Pricing' },
+                    { key: 'discounts', label: 'Discounts' },
+                    { key: 'other', label: 'Other' }
+                ],
+                fallbackGroup: 'other',
+                showAll: true
+            };
+            const tcmHooks = {
+                classify: function(field, title) { return aeClassifyColumn(field, title); },
+                skip: function(field, title, def) {
+                    return field === '_ae_select' || field === '_select' || field === '_parent_expand' || !(def && def.title);
                 }
-                const menu = document.getElementById('ae-column-dropdown-menu');
-                if (!menu) return;
-                menu.innerHTML = '';
-
-                fetch(AE_COLUMN_VIS_URL + '?channel=' + encodeURIComponent(AE_COLUMN_VIS_CHANNEL), {
-                        method: 'GET',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                        }
-                    })
-                    .then(response => response.json())
-                    .then(savedVisibility => {
-                        const map = (savedVisibility && typeof savedVisibility === 'object') ? savedVisibility : {};
-                        table.getColumns().forEach(col => {
-                            const def = col.getDefinition();
-                            if (!def.field || def.field === '_ae_select') return;
-
-                            const title = (def.title || '').replace(/<[^>]*>/g, '').trim() || def.field;
-                            const li = document.createElement('li');
-                            const label = document.createElement('label');
-                            label.style.display = 'block';
-                            label.style.padding = '5px 10px';
-                            label.style.cursor = 'pointer';
-
-                            const checkbox = document.createElement('input');
-                            checkbox.type = 'checkbox';
-                            checkbox.value = def.field;
-                            // Prefer saved map; fall back to current column visibility (definition default)
-                            checkbox.checked = map.hasOwnProperty(def.field)
-                                ? (map[def.field] !== false)
-                                : col.isVisible();
-                            checkbox.style.marginRight = '8px';
-                            checkbox.className = 'ae-column-toggle';
-
-                            label.appendChild(checkbox);
-                            label.appendChild(document.createTextNode(title));
-                            li.appendChild(label);
-                            menu.appendChild(li);
-                        });
-                    })
-                    .catch(err => console.error('Error loading Shein column visibility:', err));
-            }
-
-            function aeSaveColumnVisibilityToServer() {
-                const visibility = {};
-                table.getColumns().forEach(col => {
-                    const def = col.getDefinition();
-                    if (def.field && def.field !== '_ae_select') {
-                        visibility[def.field] = col.isVisible();
-                    }
-                });
-
-                fetch(AE_COLUMN_VIS_URL, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                    },
-                    body: JSON.stringify({
-                        channel: AE_COLUMN_VIS_CHANNEL,
-                        visibility: visibility
-                    })
-                }).catch(err => console.error('Error saving Shein column visibility:', err));
-            }
-
-            function aeApplyColumnVisibilityFromServer() {
-                fetch(AE_COLUMN_VIS_URL + '?channel=' + encodeURIComponent(AE_COLUMN_VIS_CHANNEL), {
-                        method: 'GET',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                        }
-                    })
-                    .then(response => response.json())
-                    .then(savedVisibility => {
-                        if (!savedVisibility || typeof savedVisibility !== 'object') return;
-                        table.getColumns().forEach(col => {
-                            const def = col.getDefinition();
-                            if (!def.field || def.field === '_ae_select') return;
-                            // Only apply fields that were explicitly saved (same idea as ebay2 +
-                            // restore true so default-hidden columns can be re-shown and stick).
-                            if (!Object.prototype.hasOwnProperty.call(savedVisibility, def.field)) return;
-                            if (savedVisibility[def.field]) {
-                                col.show();
-                            } else {
-                                col.hide();
-                            }
-                        });
-                    })
-                    .catch(err => console.error('Error applying Shein column visibility:', err));
-            }
-
-            // Keep menu open while toggling checkboxes (multi-select)
-            document.getElementById('ae-column-dropdown-menu').addEventListener('click', function(e) {
-                e.stopPropagation();
-            });
-
-            // Toggle column from dropdown → save immediately (ebay2)
-            document.getElementById('ae-column-dropdown-menu').addEventListener('change', function(e) {
-                if (e.target.type === 'checkbox') {
-                    const field = e.target.value;
-                    const col = table.getColumn(field);
-                    if (!col) return;
-                    if (e.target.checked) {
-                        col.show();
-                    } else {
-                        col.hide();
-                    }
-                    aeSaveColumnVisibilityToServer();
-                }
-            });
+            };
+            @include('partials.tabulator-column-manager')
 
             function sheinRepaintClearance() {
                 const run = function() {
@@ -3086,8 +2990,7 @@
             });
 
             table.on('tableBuilt', function() {
-                aeApplyColumnVisibilityFromServer();
-                aeBuildColumnDropdown();
+                Promise.resolve(applyColumnVisibilityFromServer()).finally(function() { buildColumnDropdown(); });
                 // Clearance SKUs show "C" in S PRC: repaint once the Inv days clearance list is loaded.
                 (function loadClearanceMarks(tries) {
                     if (typeof window.chStdLoadClearance !== 'function') {
