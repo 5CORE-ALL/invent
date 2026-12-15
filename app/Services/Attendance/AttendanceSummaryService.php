@@ -104,6 +104,26 @@ class AttendanceSummaryService
                 ->get()
                 ->keyBy('user_id');
 
+        // Same click / keyboard totals for the rolling last 30 days (ending on the table's last day),
+        // so they stay visible whatever Range the table is showing.
+        [$l30From, $l30To] = $this->l30DateRange($timezone, $to);
+        if ($l30From === $from && $l30To === $to) {
+            $inputL30ByUser = $inputByUser;
+        } else {
+            $l30FromBound = Carbon::parse($l30From, $timezone)->startOfDay()->timezone($appTz)->format('Y-m-d H:i:s');
+            $l30ToBound = Carbon::parse($l30To, $timezone)->endOfDay()->timezone($appTz)->format('Y-m-d H:i:s');
+            $inputL30ByUser = $userIds === []
+                ? collect()
+                : AttendanceActivityLog::query()
+                    ->selectRaw("user_id, COUNT(*) as beats, SUM(keystroke_count) as keys_total, SUM(mouse_click_count) as clicks_total, {$trackedExpr} as tracked_beats")
+                    ->whereIn('user_id', $userIds)
+                    ->where('recorded_at', '>=', $l30FromBound)
+                    ->where('recorded_at', '<=', $l30ToBound)
+                    ->groupBy('user_id')
+                    ->get()
+                    ->keyBy('user_id');
+        }
+
         $rows = [];
         $totals = [
             'worked_seconds' => 0,
@@ -143,6 +163,12 @@ class AttendanceSummaryService
             // sent heartbeats without input data (old agent / no Accessibility permission).
             $inputTracked = (int) ($input?->tracked_beats ?? 0) > 0 || $clickCount > 0 || $keyCount > 0;
             $inputBeats = (int) ($input?->beats ?? 0);
+
+            $inputL30 = $inputL30ByUser->get($employee->id);
+            $clickCountL30 = (int) ($inputL30?->clicks_total ?? 0);
+            $keyCountL30 = (int) ($inputL30?->keys_total ?? 0);
+            $inputTrackedL30 = (int) ($inputL30?->tracked_beats ?? 0) > 0 || $clickCountL30 > 0 || $keyCountL30 > 0;
+            $inputBeatsL30 = (int) ($inputL30?->beats ?? 0);
 
             $userSessions = $sessionsByUser->get($employee->id, collect());
             $activitySpan = $this->activitySpan($userSessions, $fromAt, $toAt, $now, $timezone);
@@ -206,6 +232,10 @@ class AttendanceSummaryService
                 'key_count' => $keyCount,
                 'input_tracked' => $inputTracked,
                 'input_has_activity' => $inputBeats > 0,
+                'click_count_l30' => $clickCountL30,
+                'key_count_l30' => $keyCountL30,
+                'input_tracked_l30' => $inputTrackedL30,
+                'input_has_activity_l30' => $inputBeatsL30 > 0,
                 'idle_seconds' => $idle,
                 'idle_clock' => $this->formatClock($idle),
                 'idle_count' => (int) ($stats['idle_count'] ?? 0),

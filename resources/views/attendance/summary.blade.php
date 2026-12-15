@@ -531,6 +531,8 @@
                                 <th class="es-sort" data-sort="inputPct" data-type="num" style="width:10%" title="(Clicks + Keystrokes) ÷ 60 for {{ $from }} → {{ $to }}">% Min</th>
                                 <th class="es-sort es-input-col" data-sort="clicks" data-type="num" style="width:6%" title="Mouse clicks for {{ $from }} → {{ $to }}">Clicks</th>
                                 <th class="es-sort es-input-col" data-sort="keys" data-type="num" style="width:6%" title="Keystrokes for {{ $from }} → {{ $to }}">Keys</th>
+                                <th class="es-sort es-input-col" data-sort="clicksL30" data-type="num" style="width:6%" title="Mouse clicks for the last 30 days (rolling, ending on the last day of the Range), whatever Range is chosen">Clicks L30</th>
+                                <th class="es-sort es-input-col" data-sort="keysL30" data-type="num" style="width:6%" title="Keystrokes for the last 30 days (rolling, ending on the last day of the Range), whatever Range is chosen">Keys L30</th>
                                 <th class="es-sort" data-sort="worked" data-type="num" style="width:11%">L30 T</th>
                                 <th class="es-sort es-th-idle" data-sort="idle" data-type="num" style="width:9%">Idle L30</th>
                                 <th class="es-sort es-th-idle" data-sort="idleCount" data-type="num" style="width:7%" title="Separate idle episodes for {{ $from }} → {{ $to }}">Idle Count</th>
@@ -553,6 +555,8 @@
                                 data-input-pct="{{ !empty($row['input_tracked']) ? (int) ($row['input_pct'] ?? 0) : (!empty($row['input_has_activity']) ? 0 : -1) }}"
                                 data-clicks="{{ !empty($row['input_tracked']) ? (int) ($row['click_count'] ?? 0) : (!empty($row['input_has_activity']) ? 0 : -1) }}"
                                 data-keys="{{ !empty($row['input_tracked']) ? (int) ($row['key_count'] ?? 0) : (!empty($row['input_has_activity']) ? 0 : -1) }}"
+                                data-clicks-l30="{{ !empty($row['input_tracked_l30']) ? (int) ($row['click_count_l30'] ?? 0) : (!empty($row['input_has_activity_l30']) ? 0 : -1) }}"
+                                data-keys-l30="{{ !empty($row['input_tracked_l30']) ? (int) ($row['key_count_l30'] ?? 0) : (!empty($row['input_has_activity_l30']) ? 0 : -1) }}"
                                 data-idle="{{ (int) ($row['idle_seconds'] ?? 0) }}"
                                 data-idle-count="{{ (int) ($row['idle_count'] ?? 0) }}"
                                 data-wt-current="{{ (int) ($row['wt_current_seconds'] ?? 0) }}"
@@ -692,6 +696,16 @@
                                 <td class="es-input-col text-muted" title="No activity recorded in this period">—</td>
                                 <td class="es-input-col text-muted" title="No activity recorded in this period">—</td>
                                 @endif
+                                @if(!empty($row['input_tracked_l30']))
+                                <td class="es-input-col">{{ number_format((int) ($row['click_count_l30'] ?? 0)) }}</td>
+                                <td class="es-input-col">{{ number_format((int) ($row['key_count_l30'] ?? 0)) }}</td>
+                                @elseif(!empty($row['input_has_activity_l30']))
+                                <td class="es-input-col text-muted" title="Agent sent no click/keyboard data (update the desktop agent and allow Accessibility / Input Monitoring)">0</td>
+                                <td class="es-input-col text-muted" title="Agent sent no click/keyboard data (update the desktop agent and allow Accessibility / Input Monitoring)">0</td>
+                                @else
+                                <td class="es-input-col text-muted" title="No activity recorded in the last 30 days">—</td>
+                                <td class="es-input-col text-muted" title="No activity recorded in the last 30 days">—</td>
+                                @endif
                                 <td><span class="es-pill blue">{{ $row['worked_clock'] }}</span></td>
                                 <td><span class="es-pill red">{{ $row['idle_clock'] }}</span></td>
                                 <td><span class="es-pill red">{{ number_format((int) ($row['idle_count'] ?? 0)) }}</span></td>
@@ -699,7 +713,7 @@
                             @endforeach
                             @if(count($rows) === 0)
                             <tr class="es-empty-row">
-                                <td colspan="{{ $canSeeAlerts ? 19 : 18 }}" class="text-center text-muted py-4">No employees match the current filters.</td>
+                                <td colspan="{{ $canSeeAlerts ? 21 : 20 }}" class="text-center text-muted py-4">No employees match the current filters.</td>
                             </tr>
                             @endif
                         </tbody>
@@ -1192,6 +1206,20 @@
         return '<td class="es-input-col">' + fmt(row.click_count) + '</td><td class="es-input-col">' + fmt(row.key_count) + '</td>';
     }
 
+    // Clicks / Keys for the rolling last 30 days (independent of the Range filter).
+    function inputCellsL30(row) {
+        if (!row.input_tracked_l30) {
+            const noData = !!row.input_has_activity_l30;
+            const t = noData
+                ? 'Agent sent no click/keyboard data (update the desktop agent and allow Accessibility / Input Monitoring)'
+                : 'No activity recorded in the last 30 days';
+            const v = noData ? '0' : '—';
+            return '<td class="es-input-col text-muted" title="' + t + '">' + v + '</td><td class="es-input-col text-muted" title="' + t + '">' + v + '</td>';
+        }
+        const fmt = n => Number(n || 0).toLocaleString();
+        return '<td class="es-input-col">' + fmt(row.click_count_l30) + '</td><td class="es-input-col">' + fmt(row.key_count_l30) + '</td>';
+    }
+
     // First login of the checked day in California and India time, red "Late" when after the joining time.
     function joinCell(row) {
         const label = escapeAttr(row.join_label || '');
@@ -1245,11 +1273,11 @@
         if (!body) return;
         const selectedId = String(executiveSelect?.value || 0);
         if (!rows.length) {
-            body.innerHTML = '<tr class="es-empty-row"><td colspan="' + (canSeeAlerts ? 19 : 18) + '" class="text-center text-muted py-4">No employees match the current filters.</td></tr>';
+            body.innerHTML = '<tr class="es-empty-row"><td colspan="' + (canSeeAlerts ? 21 : 20) + '" class="text-center text-muted py-4">No employees match the current filters.</td></tr>';
             return;
         }
         body.innerHTML = rows.map(row => `
-            <tr class="es-selectable${selectedId !== '0' && String(row.user_id) === selectedId ? ' es-selected' : ''}${row.join_late ? ' es-late-row' : ''}" data-user-id="${row.user_id || ''}" data-late="${row.join_late ? '1' : '0'}" data-join="${row.join_late ? (row.join_late_minutes || 0) : -1}" data-name="${(row.name || '').toLowerCase()}" data-display-name="${escapeAttr(row.name || '')}" data-email="${(row.email || '').toLowerCase()}" data-has-worked="${row.has_worked ? '1' : '0'}" data-span="${row.activity_start_minutes ?? -1}" data-worked="${row.worked_seconds || 0}" data-meeting="${row.meeting_seconds || 0}" data-manual="${row.manual_seconds || 0}" data-input-pct="${row.input_tracked ? (row.input_pct || 0) : (row.input_has_activity ? 0 : -1)}" data-clicks="${row.input_tracked ? (row.click_count || 0) : (row.input_has_activity ? 0 : -1)}" data-keys="${row.input_tracked ? (row.key_count || 0) : (row.input_has_activity ? 0 : -1)}" data-idle="${row.idle_seconds || 0}" data-idle-count="${row.idle_count || 0}" data-wt-current="${row.wt_current_seconds || 0}" data-including="${row.work_time_seconds ?? row.including_idle_seconds ?? 0}" data-live="${row.live_sort ?? 3}" data-live-status="${escapeAttr(row.live_status || 'absent')}" data-last-image="${row.last_image_sort || 0}" data-alert-score="${row.fraud_alert ? (Number(row.fraud_alert.count) || 0) : 0}" data-has-alert="${row.fraud_alert ? '1' : '0'}">
+            <tr class="es-selectable${selectedId !== '0' && String(row.user_id) === selectedId ? ' es-selected' : ''}${row.join_late ? ' es-late-row' : ''}" data-user-id="${row.user_id || ''}" data-late="${row.join_late ? '1' : '0'}" data-join="${row.join_late ? (row.join_late_minutes || 0) : -1}" data-name="${(row.name || '').toLowerCase()}" data-display-name="${escapeAttr(row.name || '')}" data-email="${(row.email || '').toLowerCase()}" data-has-worked="${row.has_worked ? '1' : '0'}" data-span="${row.activity_start_minutes ?? -1}" data-worked="${row.worked_seconds || 0}" data-meeting="${row.meeting_seconds || 0}" data-manual="${row.manual_seconds || 0}" data-input-pct="${row.input_tracked ? (row.input_pct || 0) : (row.input_has_activity ? 0 : -1)}" data-clicks="${row.input_tracked ? (row.click_count || 0) : (row.input_has_activity ? 0 : -1)}" data-keys="${row.input_tracked ? (row.key_count || 0) : (row.input_has_activity ? 0 : -1)}" data-clicks-l30="${row.input_tracked_l30 ? (row.click_count_l30 || 0) : (row.input_has_activity_l30 ? 0 : -1)}" data-keys-l30="${row.input_tracked_l30 ? (row.key_count_l30 || 0) : (row.input_has_activity_l30 ? 0 : -1)}" data-idle="${row.idle_seconds || 0}" data-idle-count="${row.idle_count || 0}" data-wt-current="${row.wt_current_seconds || 0}" data-including="${row.work_time_seconds ?? row.including_idle_seconds ?? 0}" data-live="${row.live_sort ?? 3}" data-live-status="${escapeAttr(row.live_status || 'absent')}" data-last-image="${row.last_image_sort || 0}" data-alert-score="${row.fraud_alert ? (Number(row.fraud_alert.count) || 0) : 0}" data-has-alert="${row.fraud_alert ? '1' : '0'}">
                 <td class="es-avatar-col">${avatarCell(row)}</td>
                 <td>
                     <div class="es-name">${row.name}</div>
@@ -1270,6 +1298,7 @@
                 <td>${row.manual_clock}</td>
                 ${pctCell(row)}
                 ${inputCells(row)}
+                ${inputCellsL30(row)}
                 <td><span class="es-pill blue">${row.worked_clock}</span></td>
                 <td><span class="es-pill red">${row.idle_clock}</span></td>
                 <td><span class="es-pill red">${Number(row.idle_count || 0).toLocaleString()}</span></td>
