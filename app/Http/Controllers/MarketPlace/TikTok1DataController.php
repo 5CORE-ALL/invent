@@ -252,6 +252,28 @@ class TikTok1DataController extends Ebay1DataController
         return $this->pulledMemo = $out;
     }
 
+    /**
+     * The category every SKU has on THIS page (the live TikTok category of a pulled product, else Category Master / CAT-5C
+     * / Product Master), for the pages that mirror this one (TikTok 2).
+     *
+     * @param  iterable<int, object>  $listing
+     * @return array{paths: array<string, string>, ids: array<string, string>}
+     */
+    public function mirrorCategories(iterable $listing = []): array
+    {
+        $paths = $this->categoriesBySku($listing);
+        $ids = [];
+        foreach ($this->pulledSpecificsBySku() as $key => $pulled) {
+            $path = trim((string) ($pulled['category_path'] ?? ''));
+            if ($path !== '') {
+                $paths[$key] = $path;
+                $ids[$key] = (string) ($pulled['category_id'] ?? '');
+            }
+        }
+
+        return ['paths' => $paths, 'ids' => $ids];
+    }
+
     // ---- Attribute columns of every category, without pulling each product ----
 
     /** @var array<string, int>|null lower case category path => TikTok category id (leaf categories) */

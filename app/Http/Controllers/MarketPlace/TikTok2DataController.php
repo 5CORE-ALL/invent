@@ -52,7 +52,51 @@ class TikTok2DataController extends TikTok1DataController
             'page' => 'TikTok 2 Data',
             // "From TikTok 1" button: fetches the TikTok 1 Data page into this one.
             'copy_from' => ['label' => 'TikTok 1', 'path' => '/sync-from-tiktok1'],
+            // Same column heads (item specifics), column groups and Source Data columns as TikTok 1, like eBay 2 / eBay 3 have
+            // eBay 1's: a cell that is blank here takes the value TikTok 1 has for the SKU, a value of this shop is never replaced.
+            'heads_from' => 'tiktok1',
         ]);
+    }
+
+    /** @var array{paths: array<string, string>, ids: array<string, string>}|null */
+    private ?array $mirrorMemo = null;
+
+    /** The category each SKU has on the TikTok 1 page: TikTok 2 shows the same category tabs as TikTok 1. */
+    private function tiktok1Categories(iterable $listing = []): array
+    {
+        if ($this->mirrorMemo === null || $listing !== []) {
+            try {
+                $this->mirrorMemo = app(TikTok1DataController::class)->mirrorCategories($listing);
+            } catch (\Throwable $e) {
+                Log::warning('TikTok 2 item data: could not read the TikTok 1 categories', ['error' => $e->getMessage()]);
+                $this->mirrorMemo = ['paths' => [], 'ids' => []];
+            }
+        }
+
+        return $this->mirrorMemo;
+    }
+
+    protected function categoriesBySku(iterable $listing): array
+    {
+        return array_replace(parent::categoriesBySku($listing), $this->tiktok1Categories($listing)['paths']);
+    }
+
+    protected function pulledSpecificsBySku(): array
+    {
+        $out = parent::pulledSpecificsBySku();
+        $mirror = $this->tiktok1Categories();
+        foreach ($out as $key => $pulled) {
+            $path = $mirror['paths'][$key] ?? '';
+            if ($path === '') {
+                continue;
+            }
+            $out[$key]['category_path'] = $path;
+            if (($mirror['ids'][$key] ?? '') !== '') {
+                $out[$key]['category_id'] = $mirror['ids'][$key];
+            }
+        }
+
+        return $out;
     }
 
     /**
