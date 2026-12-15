@@ -108,28 +108,35 @@
         #ebay1-data-table .tabulator-col .tabulator-col-title { color: #fff; font-size: 12px; font-weight: 700; }
         #ebay1-data-table .tabulator-header .tabulator-col.tabulator-frozen { background: #2c6ed5 !important; }
         .e1g-wrap { position: relative; display: inline-block; }
+        /* Columns box: same look as /amazon-tabulator-view (full-width panel at the top, one card per header, all open). */
         .e1d-toolbar .e1g-panel {
-            position: absolute; top: 100%; left: 0; z-index: 1500; width: min(480px, 92vw); max-height: 65vh; overflow: auto;
-            background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; box-shadow: 0 10px 30px rgba(15,23,42,.2);
-            padding: .4rem; margin-top: 4px; color: #334155; font-size: .84rem;
+            position: fixed; top: 0; left: 0; right: 0; z-index: 2000; width: auto; max-height: 85vh; overflow-y: auto;
+            background: #fff; border: 0; border-radius: 0 0 8px 8px; box-shadow: 0 6px 24px rgba(0,0,0,.25);
+            padding: .6rem 1rem .75rem; margin: 0; color: #334155; font-size: .84rem;
         }
+        .e1g-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
         .e1g-panel[hidden] { display: none; }
         .e1d-toolbar .e1g-panel input[type=checkbox] { height: auto; min-width: 0; width: auto; padding: 0; margin: 0; border-radius: 3px; }
         .e1d-toolbar .e1g-panel input[type=text], .e1d-toolbar .e1g-panel input[type=search] { height: 28px; min-width: 0; width: 100%; font-size: .8rem; }
         .e1d-toolbar .e1g-panel select { height: 26px; font-size: .74rem; max-width: 120px; padding: 0 .2rem; border-radius: 6px; }
         .e1g-label { display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer; }
-        .e1g-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: .35rem .3rem; font-size: .78rem; color: #64748b; border-bottom: 1px solid #e2e8f0; margin-bottom: .3rem; }
-        .e1g-group { border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: .3rem; background: #f8fafc; }
-        .e1g-head { display: flex; align-items: center; gap: 6px; padding: .3rem .5rem; }
-        .e1g-name { font-weight: 700; flex: 1; cursor: pointer; }
-        .e1g-count { color: #64748b; font-size: .75rem; }
-        .e1g-body { padding: .2rem .5rem .5rem 1.6rem; background: #fff; border-top: 1px solid #e2e8f0; border-radius: 0 0 8px 8px; }
-        .e1g-col { display: flex; align-items: center; gap: 6px; padding: .12rem 0; }
-        .e1g-col .e1g-label { flex: 1; }
-        .e1g-icon { border: 0; background: transparent; color: #64748b; padding: 0 .3rem; font-weight: 700; line-height: 1; }
-        .e1g-icon:hover { color: #dc2626; }
-        .e1g-add { display: flex; gap: 6px; margin-top: .35rem; }
-        .e1g-new { display: flex; gap: 6px; padding: .4rem .2rem .1rem; border-top: 1px solid #e2e8f0; margin-top: .3rem; }
+        .e1g-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: .35rem 0; font-size: .78rem; color: #64748b; margin-bottom: .3rem; }
+        .e1g-group { background: #f8f9fa; border: 1px solid #e9ecef; border-radius: 6px; padding: 6px; min-height: 120px; display: flex; flex-direction: column; }
+        .e1g-group.e1g-over { border-color: #0d6efd; background: #eef5ff; box-shadow: inset 0 0 0 1px rgba(13,110,253,.25); }
+        .e1g-head { display: flex; align-items: center; gap: 6px; padding: 2px 4px; margin-bottom: 6px; border-bottom: 1px solid #dee2e6; }
+        .e1g-name { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #495057; flex: 1; user-select: none; }
+        .e1g-count { color: #868e96; font-size: .72rem; }
+        .e1g-body { flex: 1; min-height: 60px; max-height: 300px; overflow-y: auto; }
+        .e1g-col { display: flex; align-items: center; gap: 4px; padding: 0 2px; border-radius: 4px; cursor: grab; }
+        .e1g-col:active { cursor: grabbing; }
+        .e1g-col.e1g-dragging { opacity: .55; }
+        .e1g-col:hover { background: rgba(0,0,0,.04); }
+        .e1g-col .e1g-label { flex: 1 1 auto; min-width: 0; padding: 3px 3px; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .e1g-hint { font-size: .72rem; color: #868e96; margin: -2px 0 8px; }
+        .e1g-icon { border: 0; background: transparent; color: #dc3545; padding: 0 .3rem; font-weight: 700; line-height: 1; opacity: .55; font-size: 1rem; }
+        .e1g-icon:hover { color: #dc3545; opacity: 1; }
+        .e1g-add { display: flex; gap: 6px; margin: 0 0 6px; }
+        .e1g-new { display: flex; gap: 6px; flex: 0 1 200px; }
         /* Frozen columns (select box and SKU on the left, pen on the right) stay solid while the rest scrolls under them. */
         #ebay1-data-table .tabulator-row .tabulator-cell.tabulator-frozen { background: #fff; z-index: 13; }
         #ebay1-data-table .tabulator-row.tabulator-row-even .tabulator-cell.tabulator-frozen { background: #f8fafc; }
@@ -3558,41 +3565,35 @@
                 const allNames = Array.from(map.values());
                 let html = '<datalist id="e1gNames">' + allNames.map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join('') + '</datalist>';
                 html += '<div class="e1g-top"><span>' + (e1gSel.size ? e1gSel.size + ' column' + (e1gSel.size === 1 ? '' : 's') + ' ticked' : 'All columns shown') + '</span>'
-                    + '<button type="button" class="btn btn-sm btn-outline-secondary py-0" data-act="clear"' + (e1gSel.size ? '' : ' disabled') + '>Show all</button></div>';
+                    + '<button type="button" class="btn btn-sm btn-outline-secondary py-0" data-act="clear"' + (e1gSel.size ? '' : ' disabled') + '>Show all</button>'
+                    + '<span class="e1g-new"><input type="text" id="e1gNewGroup" placeholder="New header name" autocomplete="off" maxlength="100">'
+                    + '<button type="button" class="btn btn-sm btn-primary py-0" data-act="newgroup" title="Add a header">+</button></span>'
+                    + '<button type="button" class="btn btn-sm btn-light py-0 ms-auto" data-act="closepanel" title="Close">Close</button></div>';
+                html += '<div class="e1g-hint">Tick columns to show only those. Drag a column to another header to move it (hold Ctrl / Alt to copy). &times; removes it from its header.</div>';
+                html += '<div class="e1g-grid">';
                 e1gGroups.forEach(function (group, gi) {
                     const names = e1gGroupNames(group, map);
                     const nameHit = q !== '' && group.name.toLowerCase().indexOf(q) !== -1;
                     const hits = q !== '' ? names.filter(function (n) { return n.toLowerCase().indexOf(q) !== -1; }) : names;
                     if (q !== '' && !nameHit && !hits.length) return;
-                    const open = q !== '' ? true : e1gOpen.has(group.name);
                     const visibleNames = (q !== '' && !nameHit) ? hits : names;
-                    html += '<div class="e1g-group"><div class="e1g-head">'
+                    html += '<div class="e1g-group" data-gdrop="' + gi + '"><div class="e1g-head">'
                         + '<input type="checkbox" class="e1g-gcb" data-g="' + gi + '" title="Show the columns of this header">'
-                        + '<span class="e1g-name" data-act="toggle" data-g="' + gi + '">' + esc(group.name) + '</span>'
+                        + '<span class="e1g-name">' + esc(group.name) + '</span>'
                         + '<span class="e1g-count">' + names.length + '</span>'
-                        + '<button type="button" class="e1g-icon" data-act="toggle" data-g="' + gi + '" title="Open or close">' + (open ? '&#9662;' : '&#9656;') + '</button>'
                         + '<button type="button" class="e1g-icon" data-act="delgroup" data-g="' + gi + '" title="Delete this header (its columns stay)">&times;</button>'
                         + '</div>';
-                    if (open) {
-                        const others = e1gGroups.map(function (g, i) { return { g: g, i: i }; }).filter(function (o) { return o.i !== gi; });
-                        html += '<div class="e1g-body">';
-                        visibleNames.forEach(function (name) {
-                            const key = gKey(name);
-                            html += '<div class="e1g-col"><label class="e1g-label"><input type="checkbox" class="e1g-ccb" data-key="' + esc(key) + '"' + (e1gSel.has(key) ? ' checked' : '') + '> ' + esc(name) + '</label>';
-                            if (others.length) {
-                                html += '<select data-act="xfer" data-g="' + gi + '" data-name="' + esc(name) + '"><option value="">Move / copy…</option>'
-                                    + '<optgroup label="Move to">' + others.map(function (o) { return '<option value="move:' + o.i + '">' + esc(o.g.name) + '</option>'; }).join('') + '</optgroup>'
-                                    + '<optgroup label="Copy to">' + others.map(function (o) { return '<option value="copy:' + o.i + '">' + esc(o.g.name) + '</option>'; }).join('') + '</optgroup></select>';
-                            }
-                            html += '<button type="button" class="e1g-icon" data-act="remove" data-g="' + gi + '" data-name="' + esc(name) + '" title="Remove from this header">&times;</button></div>';
-                        });
-                        if (!visibleNames.length) html += '<div class="text-muted small">No columns in this header yet.</div>';
-                        html += '<div class="e1g-add"><input type="text" list="e1gNames" data-add="' + gi + '" placeholder="+ Add a column to ' + esc(group.name) + '" autocomplete="off"></div></div>';
-                    }
-                    html += '</div>';
+                    html += '<div class="e1g-add"><input type="text" list="e1gNames" data-add="' + gi + '" placeholder="Search &amp; add column…" autocomplete="off"></div>';
+                    html += '<div class="e1g-body">';
+                    visibleNames.forEach(function (name) {
+                        const key = gKey(name);
+                        html += '<div class="e1g-col" draggable="true" data-g="' + gi + '" data-name="' + esc(name) + '"><label class="e1g-label"><input type="checkbox" class="e1g-ccb" data-key="' + esc(key) + '"' + (e1gSel.has(key) ? ' checked' : '') + '> ' + esc(name) + '</label>'
+                            + '<button type="button" class="e1g-icon" data-act="remove" data-g="' + gi + '" data-name="' + esc(name) + '" title="Remove from this header">&times;</button></div>';
+                    });
+                    if (!visibleNames.length) html += '<div class="text-muted small">No columns in this header yet.</div>';
+                    html += '</div></div>';
                 });
-                html += '<div class="e1g-new"><input type="text" id="e1gNewGroup" placeholder="New header name" autocomplete="off" maxlength="100">'
-                    + '<button type="button" class="btn btn-sm btn-primary py-0" data-act="newgroup" title="Add a header">+</button></div>';
+                html += '</div>';
                 body.innerHTML = html;
                 body.querySelectorAll('.e1g-gcb').forEach(function (cb) {
                     const names = e1gGroupNames(e1gGroups[Number(cb.dataset.g)], map);
@@ -3659,7 +3660,9 @@
                     if (!el || el.tagName === 'SELECT') return;
                     const act = el.dataset.act;
                     const group = e1gGroups[Number(el.dataset.g)];
-                    if (act === 'newgroup') {
+                    if (act === 'closepanel') {
+                        panel.hidden = true;
+                    } else if (act === 'newgroup') {
                         e1gNewGroup();
                     } else if (act === 'clear') {
                         e1gSel.clear();
@@ -3679,6 +3682,41 @@
                         persistColumnGroups();
                         renderColumnGroups();
                     }
+                });
+                // Drag a column onto another header card: move it (Ctrl / Alt / Cmd = copy).
+                let e1gDrag = null;
+                body.addEventListener('dragstart', function (e) {
+                    const col = e.target.closest ? e.target.closest('.e1g-col') : null;
+                    if (!col) return;
+                    e1gDrag = { g: Number(col.dataset.g), name: col.dataset.name };
+                    col.classList.add('e1g-dragging');
+                    e.dataTransfer.effectAllowed = 'copyMove';
+                    try { e.dataTransfer.setData('text/plain', col.dataset.name); } catch (err) {}
+                });
+                body.addEventListener('dragend', function () {
+                    e1gDrag = null;
+                    body.querySelectorAll('.e1g-dragging, .e1g-over').forEach(function (n) { n.classList.remove('e1g-dragging', 'e1g-over'); });
+                });
+                body.addEventListener('dragover', function (e) {
+                    const card = e.target.closest ? e.target.closest('.e1g-group') : null;
+                    if (!card || !e1gDrag) return;
+                    e.preventDefault();
+                    body.querySelectorAll('.e1g-over').forEach(function (n) { if (n !== card) n.classList.remove('e1g-over'); });
+                    card.classList.add('e1g-over');
+                });
+                body.addEventListener('drop', function (e) {
+                    const card = e.target.closest ? e.target.closest('.e1g-group') : null;
+                    if (!card || !e1gDrag) return;
+                    e.preventDefault();
+                    const from = e1gGroups[e1gDrag.g];
+                    const to = e1gGroups[Number(card.dataset.gdrop)];
+                    const name = e1gDrag.name;
+                    e1gDrag = null;
+                    if (!from || !to || from === to) { renderColumnGroups(); return; }
+                    e1gAddTo(to, name);
+                    if (!(e.ctrlKey || e.altKey || e.metaKey)) e1gRemoveFrom(from, name);
+                    persistColumnGroups();
+                    renderColumnGroups();
                 });
                 body.addEventListener('change', function (e) {
                     const t = e.target;
