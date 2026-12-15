@@ -498,14 +498,11 @@
                     </button>
                     <div class="dropdown">
                         <button class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button"
-                                data-bs-toggle="dropdown" id="column-visibility-btn"
+                                data-bs-toggle="dropdown" data-bs-auto-close="outside" id="columnVisibilityDropdown"
                                 title="Show / hide columns" aria-label="Show / hide columns">
                             <i class="fas fa-columns"></i>
                         </button>
-                        <div class="dropdown-menu" id="column-dropdown-menu" style="max-height: 300px; overflow-y: auto;">
-                            <button class="dropdown-item" id="show-all-columns-btn">Show All Columns</button>
-                            <div class="dropdown-divider"></div>
-                        </div>
+                        <ul class="dropdown-menu" id="column-dropdown-menu" aria-labelledby="columnVisibilityDropdown"></ul>
                     </div>
                     {{-- Prc Mode dropdown (same UI as /amazon-tabulator-view) --}}
                     <div class="btn-group">
@@ -3555,147 +3552,58 @@
             }
 
             /**
-             * Column visibility persistence — same as /shopify-b2c-pricing / TikTok.
-             * Restore must show() checked columns and hide() unchecked ones.
-             * Hiding-only left "checked" columns hidden after refresh when the
-             * column def default is visible:false or after table.redraw(true).
+             * Columns panel: shared with every Tabulator page (resources/views/partials/tabulator-column-manager.blade.php),
+             * same panel as /amazon-tabulator-view. Saved with the same channel as before (doba_tabulator).
+             * dobaColumnVisibilityMap keeps the last layout so it can be re-applied after a table redraw.
              */
             let dobaColumnVisibilityMap = {};
 
-            function dobaColumnField(col) {
-                if (!col) return '';
-                const def = (typeof col.getDefinition === 'function') ? (col.getDefinition() || {}) : {};
-                return def.field || (typeof col.getField === 'function' ? col.getField() : '') || '';
+            function dobaRememberColumnVisibility() {
+                const map = {};
+                if (!table) return map;
+                table.getColumns().forEach(function(col) {
+                    const def = col.getDefinition() || {};
+                    const field = def.field;
+                    if (!field || field === '_select' || field === 'sl_no') return;
+                    map[field] = !!col.isVisible();
+                });
+                dobaColumnVisibilityMap = map;
+                return map;
             }
-
-            function dobaVisibilityIsOn(v) {
-                return v === true || v === 1 || v === '1' || v === 'true';
-            }
-
-            function readDobaColumnVisibilityLocal() {
-                try {
-                    const raw = localStorage.getItem(COLUMN_VIS_KEY);
-                    const parsed = raw ? JSON.parse(raw) : {};
-                    return (parsed && typeof parsed === 'object') ? parsed : {};
-                } catch (e) {
-                    return {};
-                }
-            }
-
-            function writeDobaColumnVisibilityLocal(map) {
-                try { localStorage.setItem(COLUMN_VIS_KEY, JSON.stringify(map || {})); } catch (e) {}
-            }
-
             function applyDobaColumnVisibilityMap(map) {
                 if (!table || !map || typeof map !== 'object') return;
-                dobaColumnVisibilityMap = map;
                 table.getColumns().forEach(function(col) {
-                    const field = dobaColumnField(col);
+                    const field = (col.getDefinition() || {}).field;
                     if (!field || field === '_select' || field === 'sl_no') return;
                     if (!Object.prototype.hasOwnProperty.call(map, field)) return;
-                    if (dobaVisibilityIsOn(map[field])) col.show();
-                    else col.hide();
+                    if (map[field]) col.show(); else col.hide();
                 });
             }
-
-            function collectDobaColumnVisibility() {
-                const visibility = {};
-                if (!table) return visibility;
-                table.getColumns().forEach(function(col) {
-                    const field = dobaColumnField(col);
-                    if (!field || field === '_select' || field === 'sl_no') return;
-                    visibility[field] = !!col.isVisible();
-                });
-                return visibility;
+            function dobaClassifyColumn(field, title) {
+                const s = (String(field || '') + ' ' + String(title || '')).toLowerCase();
+                if (/discount|disc\b/.test(s)) return 'discounts';
+                if (/price|prc|roi|pft|profit|sprice|sprc|sroi|snroi|spft|msrp|^map$|\bmap\b|^lp|ship|std|self_pick|self pick|lp_/.test(s)) return 'pricing';
+                if (/image|thumb|parent|sku|inv|l30|l7|dil|link|missing|growth|quantity|s_l30/.test(s)) return 'basic';
+                return 'other';
             }
-
-            function buildColumnDropdown(savedVisibility) {
-                if (window.AnalyticsColVis) {
-                    window.AnalyticsColVis.install({
-                        getTable: function() { return table; },
-                        menuId: 'column-dropdown-menu',
-                        storageKey: 'doba_col_cats_v1',
-                        skipFields: ['_select', 'sl_no'],
-                        onSave: function() {
-                            if (typeof saveColumnVisibilityToServer === 'function') saveColumnVisibilityToServer();
-                        }
-                    });
-                    window.AnalyticsColVis.rebuild(savedVisibility || dobaColumnVisibilityMap || null);
-                    return;
-                }
-                const menu = document.getElementById("column-dropdown-menu");
-                if (!menu) return;
-                const map = (savedVisibility && typeof savedVisibility === 'object')
-                    ? savedVisibility
-                    : dobaColumnVisibilityMap;
-
-                const existingItems = menu.querySelectorAll('.column-toggle-item');
-                existingItems.forEach(item => item.remove());
-
-                table.getColumns().forEach(column => {
-                    const field = dobaColumnField(column);
-                    if (!field || field === 'sl_no' || field === '_select') return;
-
-                    const isVisible = Object.prototype.hasOwnProperty.call(map, field)
-                        ? dobaVisibilityIsOn(map[field])
-                        : column.isVisible();
-                    const item = document.createElement('label');
-                    item.className = 'dropdown-item column-toggle-item d-flex align-items-center';
-                    item.innerHTML = `
-                        <input type="checkbox" class="form-check-input me-2"
-                               data-column="${field}" data-field="${field}"
-                               ${isVisible ? 'checked' : ''}>
-                        ${column.getDefinition().title}
-                    `;
-                    menu.appendChild(item);
-                });
-            }
-
-            function saveColumnVisibilityToServer() {
-                if (!table) return;
-                const visibility = collectDobaColumnVisibility();
-                dobaColumnVisibilityMap = visibility;
-                writeDobaColumnVisibilityLocal(visibility);
-
-                fetch(TABULATOR_COLUMN_VISIBILITY_URL, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
-                    },
-                    body: JSON.stringify({
-                        channel: TABULATOR_COLUMN_CHANNEL,
-                        visibility: visibility
-                    })
-                }).catch(err => console.error('Column visibility save failed:', err));
-            }
-
-            function applyColumnVisibilityFromServer() {
-                if (!table) return Promise.resolve();
-                return fetch(TABULATOR_COLUMN_VISIBILITY_URL + '?channel=' + encodeURIComponent(TABULATOR_COLUMN_CHANNEL), {
-                        method: 'GET',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
-                        }
-                    })
-                    .then(response => response.json())
-                    .then(savedVisibility => {
-                        const serverMap = (savedVisibility && typeof savedVisibility === 'object') ? savedVisibility : {};
-                        const localMap = readDobaColumnVisibilityLocal();
-                        const map = Object.assign({}, serverMap, localMap);
-                        applyDobaColumnVisibilityMap(map);
-                        buildColumnDropdown(map);
-                    })
-                    .catch(err => {
-                        console.error('Column visibility load failed:', err);
-                        const localMap = readDobaColumnVisibilityLocal();
-                        applyDobaColumnVisibilityMap(localMap);
-                        buildColumnDropdown(localMap);
-                    });
-            }
+            const tcmConfig = {
+                channel: TABULATOR_COLUMN_CHANNEL,
+                visibilityUrl: TABULATOR_COLUMN_VISIBILITY_URL,
+                groups: [
+                    { key: 'basic', label: 'Basic' },
+                    { key: 'pricing', label: 'Pricing' },
+                    { key: 'discounts', label: 'Discounts' },
+                    { key: 'other', label: 'Other' }
+                ],
+                fallbackGroup: 'other',
+                showAll: true
+            };
+            const tcmHooks = {
+                classify: function(field, title) { return dobaClassifyColumn(field, title); },
+                skip: function(field) { return field === '_select' || field === 'sl_no' || field === '_parent_expand'; },
+                afterVisibilityChange: function() { dobaRememberColumnVisibility(); }
+            };
+            @include('partials.tabulator-column-manager')
 
             // SPRICE is not editable — auto-saved from Sprc Dil (same as TikTok).
 
@@ -3711,7 +3619,10 @@
 
             // Wait for table to be built
             table.on('tableBuilt', function() {
-                Promise.resolve(applyColumnVisibilityFromServer());
+                Promise.resolve(applyColumnVisibilityFromServer()).finally(function() {
+                    dobaRememberColumnVisibility();
+                    buildColumnDropdown();
+                });
                 if (window.AnalyticsDilBadge) {
                     AnalyticsDilBadge.init({ getRows: function() { return allTableData || []; } });
                 }
@@ -3762,7 +3673,7 @@
                 }
                 setTimeout(function() {
                     applyDobaColumnVisibilityMap(dobaColumnVisibilityMap);
-                    buildColumnDropdown(dobaColumnVisibilityMap);
+                    buildColumnDropdown();
                 }, 800);
                 setTimeout(() => {
                     updateSummary();
@@ -3815,34 +3726,6 @@
                 }
             }
 
-            // Toggle column from dropdown — persist choice (AnalyticsColVis handles its own checkboxes).
-            document.getElementById("column-dropdown-menu").addEventListener("change", function(e) {
-                if (!e.target || e.target.type !== 'checkbox') return;
-                if (e.target.classList.contains('col-vis-field-toggle')
-                    || e.target.classList.contains('col-vis-group-toggle')) {
-                    return;
-                }
-                const columnField = e.target.getAttribute('data-field')
-                    || e.target.getAttribute('data-column');
-                const column = columnField ? table.getColumn(columnField) : null;
-                if (!column) return;
-
-                if (e.target.checked) {
-                    column.show();
-                } else {
-                    column.hide();
-                }
-                saveColumnVisibilityToServer();
-            });
-
-            // Show All Columns button — also persists.
-            document.getElementById("show-all-columns-btn").addEventListener("click", function() {
-                table.getColumns().forEach(column => {
-                    column.show();
-                });
-                buildColumnDropdown();
-                saveColumnVisibilityToServer();
-            });
 
             // Export CSV
             $('#export-csv-btn').on('click', function() {
