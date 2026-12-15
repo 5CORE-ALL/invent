@@ -342,7 +342,8 @@ class Ebay1DataController extends Controller
                                 continue;
                             }
                             $mk = $this->aspectKey((string) $specName);
-                            if (! isset($allowed[$mk]) && ! isset($mainVals[$mk]) && ! $this->keepsOwnColumn($mk)) {
+                            // A page that mirrors the main page exactly shows only its heads, never a column that has just a stored value there.
+                            if (! isset($allowed[$mk]) && (! isset($mainVals[$mk]) || $this->mirrorsHeadsExactly()) && ! $this->keepsOwnColumn($mk)) {
                                 unset($specifics[$specName]);
                             }
                         }

@@ -63,6 +63,24 @@ class TikTok2DataController extends TikTok1DataController
         return true;
     }
 
+    /**
+     * The TikTok 1 heads, without the columns deleted from a TikTok 1 category tab (TikTok 1 hides them, but their stored
+     * values stay in its table, so they must not count as heads here).
+     */
+    protected function mainHeads(): ?array
+    {
+        $heads = parent::mainHeads();
+        if ($heads === null || ! Schema::hasTable('tiktok1_removed_columns')) {
+            return $heads;
+        }
+        foreach (DB::table('tiktok1_removed_columns')->get(['category_hash', 'name_key']) as $removed) {
+            unset($heads['byCat'][(string) $removed->category_hash][(string) $removed->name_key]);
+            unset($heads['sources'][(string) $removed->category_hash][(string) $removed->name_key]);
+        }
+
+        return $heads;
+    }
+
     /** @var array{paths: array<string, string>, ids: array<string, string>}|null */
     private ?array $mirrorMemo = null;
 
