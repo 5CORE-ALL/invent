@@ -322,7 +322,8 @@ async function autoSubmit(page, input, shot, markScheduleClicked) {
   const imported = await productCount(page);
   await showMoreRows(page);
   const removed = await removeFlaggedRows(page);
-  const remaining = await productCount(page);
+  // The on-screen counter lags behind Remove clicks, so derive the expected count instead of reading it.
+  const remaining = Math.max(0, (imported || 0) - removed.length);
   const base = Math.max(imported || 0, cfg.expectedRows || 0, 1);
   const removedPercent = (removed.length / base) * 100;
   if (removedPercent > cfg.maxRemovedPercent) {
