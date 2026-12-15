@@ -78,9 +78,14 @@ class AlibabaAnalyticsController extends Controller
         foreach ($sheetRows as $row) {
             $sheetPidsBySku[strtoupper(trim((string) $row->sku))][trim((string) $row->product_id)] = true;
         }
+        // Normalized product master SKUs: a SKU that product master already has is never renamed by a title / metrics hint.
+        $pmKeys = [];
+        foreach (ProductMaster::query()->whereNotNull('sku')->where('sku', '!=', '')->pluck('sku') as $pmSkuRaw) {
+            $pmKeys[$this->stdKey((string) $pmSkuRaw)] = true;
+        }
         $displaySkus = [];
         foreach ($sheetRows as $row) {
-            $displaySkus[] = $this->listingDisplaySku((string) $row->sku, trim((string) $row->product_id), $namesByProduct[trim((string) $row->product_id)] ?? '', $sheetPidsBySku);
+            $displaySkus[] = $this->listingDisplaySku((string) $row->sku, trim((string) $row->product_id), $namesByProduct[trim((string) $row->product_id)] ?? '', $sheetPidsBySku, $pmKeys);
         }
         $skus = array_values(array_unique(array_filter(array_merge(
             $sheetRows->pluck('sku')->filter()->all(),
@@ -116,7 +121,7 @@ class AlibabaAnalyticsController extends Controller
         $listedPm = [];
         foreach ($sheetRows as $row) {
             $stored = trim((string) $row->sku);
-            $disp = $this->listingDisplaySku($stored, trim((string) $row->product_id), $namesByProduct[trim((string) $row->product_id)] ?? '', $sheetPidsBySku);
+            $disp = $this->listingDisplaySku($stored, trim((string) $row->product_id), $namesByProduct[trim((string) $row->product_id)] ?? '', $sheetPidsBySku, $pmKeys);
             $hit = $pmByNorm[$this->stdKey($disp)] ?? null;
             if ($hit === null && $disp === $stored) {
                 $hit = $pmByNorm[$this->stdKey($stored)] ?? null;
@@ -149,7 +154,7 @@ class AlibabaAnalyticsController extends Controller
         foreach ($listRows as $row) {
             $storedSku = trim((string) $row->sku);
             $productId = trim((string) $row->product_id);
-            $sku = $this->listingDisplaySku($storedSku, $productId, $namesByProduct[$productId] ?? '', $sheetPidsBySku);
+            $sku = $this->listingDisplaySku($storedSku, $productId, $namesByProduct[$productId] ?? '', $sheetPidsBySku, $pmKeys);
             $skuKey = strtoupper($sku);
             $pmExact = $pmByNorm[$this->stdKey($sku)] ?? null;
             $pm = $pmExact ?? $pmByNorm[$this->stdKey($storedSku)] ?? null;
@@ -965,12 +970,18 @@ class AlibabaAnalyticsController extends Controller
      *
      * @param  array<string, array<string, bool>>  $sheetPidsBySku  UPPER(TRIM(sku)) => [product_id => true] over the sheet
      */
-    protected function listingDisplaySku(string $stored, string $productId, string $hint, array $sheetPidsBySku): string
+    protected function listingDisplaySku(string $stored, string $productId, string $hint, array $sheetPidsBySku, array $pmKeys = []): string
     {
         $stored = trim($stored);
         $display = $this->skuWithPieceCount($stored, $hint);
         if ($display === $stored) {
             return $display;
+        }
+        // The stored SKU is already a product master SKU while the suffixed one is not (DM E9 BLU vs DM E9 BLU 9PCS): the
+        // suffix only came from the hint text (e.g. a stale alibaba_metrics row "… 9PCS" for the same product), so the page
+        // would show a SKU that product master does not have and add a second, unmatched row. Product master wins.
+        if ($pmKeys !== [] && isset($pmKeys[$this->stdKey($stored)]) && ! isset($pmKeys[$this->stdKey($display)])) {
+            return $stored;
         }
         $owners = $sheetPidsBySku[strtoupper($display)] ?? [];
         if ($owners !== [] && ! isset($owners[trim($productId)])) {
