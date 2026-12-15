@@ -341,13 +341,19 @@ class WayfairPriceUploadOrchestrator
 
         return WayfairPriceUpload::query()
             ->where('file_sha256', $checksum)
-            ->whereIn('status', [
-                WayfairPriceUpload::QUEUED,
-                WayfairPriceUpload::UPLOADING,
-                WayfairPriceUpload::UPLOADED,
-                WayfairPriceUpload::PROCESSING,
-                WayfairPriceUpload::SUCCESS,
-            ])
+            ->where(function ($q) {
+                $q->whereIn('status', [
+                    WayfairPriceUpload::QUEUED,
+                    WayfairPriceUpload::UPLOADING,
+                    WayfairPriceUpload::UPLOADED,
+                    WayfairPriceUpload::PROCESSING,
+                    WayfairPriceUpload::SUCCESS,
+                ])
+                    // Imported into a Partner Home draft and waiting to be submitted: do not re-import the same file every night.
+                    ->orWhere(function ($draft) {
+                        $draft->where('status', WayfairPriceUpload::REQUIRES_REVIEW)->whereNotNull('uploaded_at');
+                    });
+            })
             ->exists();
     }
 

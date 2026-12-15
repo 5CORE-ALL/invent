@@ -85,6 +85,9 @@ class WayfairBrowserUploadService
         if ($state === 'success') {
             return WayfairUploadResult::success($reference, $message, $decoded);
         }
+        if ($state === 'imported_draft') {
+            return WayfairUploadResult::importedDraft($reference, $message, $decoded);
+        }
         if ($state === 'processing') {
             return WayfairUploadResult::processing($reference, $message, $decoded);
         }

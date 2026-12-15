@@ -24,6 +24,14 @@ class WayfairUploadResult
         return new self(true, 'processing', false, $reference, $message, $response);
     }
 
+    /**
+     * The file was imported into a Partner Home draft but never submitted, so Wayfair's prices are unchanged.
+     */
+    public static function importedDraft(?string $reference, string $message, array $response = []): self
+    {
+        return new self(true, 'imported_draft', false, $reference, $message, $response);
+    }
+
     public static function failed(string $message, bool $retryable, array $response = [], ?string $screenshot = null): self
     {
         return new self(false, 'failed', $retryable, null, $message, $response, $screenshot);

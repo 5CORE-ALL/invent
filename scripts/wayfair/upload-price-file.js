@@ -155,13 +155,24 @@ async function main() {
     const confirmed = onAdjustDetails || needles.some((needle) => bodyText.includes(needle));
     const referenceMatch = bodyText.match(/(?:reference|confirmation|batch)\s*[:#]?\s*([a-z0-9-]{4,})/i);
 
+    if (onAdjustDetails) {
+      // The import only fills a draft cost change. Nothing reaches Wayfair's prices until Confirm Details,
+      // Review and Submit are done, and this script never clicks them. Report that honestly instead of
+      // "processing", which sat in that state forever.
+      emit({
+        state: 'imported_draft',
+        reference: referenceMatch ? referenceMatch[1] : null,
+        message: 'The spreadsheet was imported into a Partner Home cost-change draft (Adjust Details), but it was NOT submitted. '
+          + 'Prices are not applied until Confirm Details, Review and Submit are completed in Partner Home.',
+      });
+      return;
+    }
+
     if (confirmed) {
       emit({
         state: 'processing',
         reference: referenceMatch ? referenceMatch[1] : null,
-        message: onAdjustDetails
-          ? 'The spreadsheet was imported into the open cost change. Partner Home is on Adjust Details. Confirm Details and Review were not clicked.'
-          : 'Wayfair accepted the file submission. Processing is not confirmed until a status page is configured.',
+        message: 'Wayfair accepted the file submission. Processing is not confirmed until a status page is configured.',
       });
       return;
     }

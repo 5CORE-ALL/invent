@@ -195,6 +195,19 @@ class UploadWayfairPriceFile implements ShouldQueue
             return;
         }
 
+        if ($result->state === 'imported_draft') {
+            // Imported into a Partner Home draft only. Not PROCESSING: nothing is being applied until someone
+            // (or a later automation step) confirms, reviews and submits the cost change.
+            $upload->status = WayfairPriceUpload::REQUIRES_REVIEW;
+            $upload->uploaded_at = now();
+            $upload->processed_at = now();
+            $upload->error_message = $result->message;
+            $upload->save();
+            $this->logEnd($logger, $upload, 'error');
+
+            return;
+        }
+
         if ($result->state === 'processing') {
             $upload->status = WayfairPriceUpload::PROCESSING;
             $upload->uploaded_at = now();
