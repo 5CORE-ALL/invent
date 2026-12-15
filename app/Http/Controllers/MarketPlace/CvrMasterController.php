@@ -13481,6 +13481,7 @@ class CvrMasterController extends Controller
                 'google' => GoogleSkuCompetitor::class,
                 'bestbuy' => BestbuySkuCompetitor::class,
                 'macy' => MacySkuCompetitor::class,
+                'vinted' => \App\Models\VintedSkuCompetitor::class,
                 'reverb' => ReverbSkuCompetitor::class,
                 'tiktok' => \App\Models\TiktokSkuCompetitor::class,
                 'newegg' => NeweggSkuCompetitor::class,

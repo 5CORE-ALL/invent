@@ -87,6 +87,17 @@
             background: #fff; border-radius: 10px; padding: 6px;
             box-shadow: 0 8px 28px rgba(0,0,0,.25);
         }
+        /* Sku Link LMP badges (same as macys / reverb tabulator) */
+        .linked-sku-badge-wrap .sku-link-lmp-remove { font-size: 0.55rem; margin-left: 4px; opacity: 0.7; }
+        .linked-sku-badge-wrap .sku-link-lmp-remove:hover { opacity: 1; }
+        .sku-link-lmp-suggestion-item { cursor: pointer; }
+        .sku-link-lmp-suggestion-item .form-check-input { margin-top: 0.2rem; }
+        .sku-link-lmp-selected-chip {
+            display: inline-flex; align-items: center; gap: 4px; background: #e7f1ff;
+            border: 1px solid #b6d4fe; border-radius: 999px; padding: 2px 8px; margin: 0 4px 4px 0; font-size: 12px;
+        }
+        .sku-link-lmp-selected-chip button { border: 0; background: transparent; line-height: 1; padding: 0 2px; cursor: pointer; }
+        @include('partials.lmp-ignore', ['lmpIgnorePart' => 'css'])
         @include('partials.channel-pef-promo', ['channelPromoPart' => 'css', 'channelPromoChannel' => 'vinted'])
         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'css', 'ebaySprcDilChannel' => 'vinted'])
     </style>
@@ -379,6 +390,94 @@
             </div>
         </div>
     </div>
+
+    <!-- LMP Competitors Modal (VintedSkuCompetitor source) -->
+    <div class="modal fade" id="lmpModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title">
+                        <i class="fa fa-shopping-cart"></i> Vinted Competitors for SKU: <span id="lmpSku"></span>
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="card mb-4">
+                        <div class="card-header bg-success text-white">
+                            <h6 class="mb-0"><i class="fa fa-plus-circle"></i> Add New Competitor</h6>
+                        </div>
+                        <div class="card-body">
+                            <form id="addCompetitorForm">
+                                <input type="hidden" id="addCompSku" name="sku">
+                                <div class="row g-3">
+                                    <div class="col-md-3">
+                                        <label class="form-label">Vinted Item ID *</label>
+                                        <input type="text" class="form-control" id="addCompItemId" name="item_id" required placeholder="e.g., item id">
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="form-label">Price *</label>
+                                        <input type="number" class="form-control" id="addCompPrice" name="price" step="0.01" min="0" required placeholder="0.00">
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="form-label">Shipping</label>
+                                        <input type="number" class="form-control" id="addCompShipping" name="shipping_cost" step="0.01" min="0" placeholder="0.00">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label">Product Link</label>
+                                        <input type="url" class="form-control" id="addCompLink" name="product_link" placeholder="https://www.vinted.com/items/...">
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="form-label">&nbsp;</label>
+                                        <button type="submit" class="btn btn-success w-100"><i class="fa fa-plus"></i> Add</button>
+                                    </div>
+                                </div>
+                                <div class="row mt-2">
+                                    <div class="col-12">
+                                        <label class="form-label">Product Title (optional)</label>
+                                        <input type="text" class="form-control" id="addCompTitle" name="product_title" placeholder="Product title">
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    <div id="lmpDataList">
+                        <div class="text-center py-5">
+                            <div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading...</span></div>
+                            <p class="mt-2">Loading competitors...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sku Link LMP Modal -->
+    <div class="modal fade" id="skuLinkLmpModal" tabindex="-1" aria-labelledby="skuLinkLmpModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="skuLinkLmpModalLabel">Sku Link LMP</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted small mb-2">Link one or more SKUs to <strong id="sku-link-lmp-source"></strong>. All linked SKUs will share LMP competitors.</p>
+                    <label for="sku-link-lmp-input" class="form-label mb-1">Search SKU to link</label>
+                    <input type="text" id="sku-link-lmp-input" class="form-control" placeholder="Search or enter SKU..." autocomplete="off">
+                    <div id="sku-link-lmp-suggestions" class="list-group mt-2 d-none" style="max-height: 220px; overflow-y: auto;"></div>
+                    <div id="sku-link-lmp-selected-wrap" class="mt-2 d-none">
+                        <div class="small text-muted mb-1">Selected to link (<span id="sku-link-lmp-selected-count">0</span>):</div>
+                        <div id="sku-link-lmp-selected-skus" class="d-flex flex-wrap"></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="sku-link-lmp-save-btn">
+                        <i class="mdi mdi-link"></i> <span id="sku-link-lmp-save-btn-label">Link SKU(s)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 @endsection
 
 @section('script-bottom')
@@ -388,6 +487,7 @@
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'script', 'channelPromoChannel' => 'vinted'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'script', 'ebaySprcDilChannel' => 'vinted'])
     @include('partials.temu-rule-hover', ['temuRuleHoverKind' => 'generic', 'temuRuleLiveLabel' => 'Price'])
+    @include('partials.lmp-ignore', ['lmpIgnorePart' => 'script'])
 
     const DP_MARGIN = {{ (float) ($marginPercent ?? 95) }} / 100;
     let table = null;
@@ -818,6 +918,475 @@
         }
     }
 
+    // ========== LMP + Sku Link LMP (VintedSkuCompetitor source, same as /macys-pricing) ==========
+    const LMP_DATA_URL = @json(route('vinted.analytics.lmp.data'));
+    const LMP_ADD_URL = @json(route('vinted.analytics.lmp.add'));
+    const LMP_DELETE_URL = @json(route('vinted.analytics.lmp.delete'));
+    const linkedSkuAddUrl = @json(route('sku.link.lmp.linked-skus.add'));
+    const linkedSkuBulkLinkUrl = @json(route('sku.link.lmp.linked-skus.bulk-link'));
+    const linkedSkuRemoveUrl = @json(route('sku.link.lmp.linked-skus.remove'));
+    const filteredSkusUrl = @json(route('sku.link.lmp.filtered-skus'));
+    const lmpCsrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    let currentLmpData = { sku: null, competitors: [], lowestPrice: null, linkedLmpSkus: [] };
+    let linkedSkuModalRow = null;
+    let linkedSkuModalSelectedSkus = new Set();
+    let linkedSkuSuggestionTimer = null;
+    let linkedSkuSuggestionRequestId = 0;
+
+    function lmpEsc(text) {
+        return String(text == null ? '' : text)
+            .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    function lmpModalShow(id) {
+        const el = document.getElementById(id);
+        if (el) bootstrap.Modal.getOrCreateInstance(el).show();
+    }
+    function lmpModalHide(id) {
+        const el = document.getElementById(id);
+        if (el) bootstrap.Modal.getOrCreateInstance(el).hide();
+    }
+    function rowSkuForLinkLmp(rowData) {
+        return String(rowData && rowData.sku || '').trim();
+    }
+
+    function lmpColumnFormatter(cell) {
+        const rowData = cell.getRow().getData();
+        if (window.ParentExpand) {
+            const avgHtml = ParentExpand.parentAvgLmpHtml(rowData, {
+                dataset: typeof allTableData !== 'undefined' ? allTableData : undefined
+            });
+            if (avgHtml !== null) return avgHtml;
+        }
+        if (dpIsParentRow(rowData)) return '';
+        const lmpPrice = cell.getValue();
+        const sku = rowSkuForLinkLmp(rowData);
+        const total = rowData.lmp_entries_total || 0;
+        const linked = Array.isArray(rowData.linked_lmp_skus) ? rowData.linked_lmp_skus : [];
+        const linkedAttr = lmpEsc(JSON.stringify(linked));
+        const price = parseFloat(rowData.price) || 0;
+
+        let html = '<div style="display:flex;flex-direction:row;align-items:center;justify-content:center;gap:4px;flex-wrap:nowrap;">';
+        if (!lmpPrice && total === 0) {
+            html += '<a href="#" class="view-lmp-competitors" data-sku="' + lmpEsc(sku) + '" data-linked-skus="' + linkedAttr
+                + '" style="color:#999;text-decoration:none;cursor:pointer;font-size:12px;" title="Add competitors">N/A</a>';
+        } else if (lmpPrice) {
+            const finalPrice = parseFloat(lmpPrice) || 0;
+            const color = (price > 0 && finalPrice < price) ? '#dc3545' : '#28a745';
+            html += '<span style="color:' + color + ';font-weight:600;font-size:14px;">$' + finalPrice.toFixed(2) + '</span>';
+        }
+        if (total > 0) {
+            html += '<a href="#" class="view-lmp-competitors" data-sku="' + lmpEsc(sku) + '" data-linked-skus="' + linkedAttr
+                + '" style="color:#007bff;text-decoration:none;cursor:pointer;font-size:12px;font-weight:600;" title="View competitors">' + total + '</a>';
+        } else if (lmpPrice) {
+            html += '<a href="#" class="view-lmp-competitors" data-sku="' + lmpEsc(sku) + '" data-linked-skus="' + linkedAttr
+                + '" style="color:#007bff;text-decoration:none;cursor:pointer;font-size:11px;"><i class="fa fa-plus"></i> Add</a>';
+        }
+        return html + '</div>';
+    }
+
+    function linkedLmpSkuFormatter(cell) {
+        const row = cell.getRow().getData();
+        if (dpIsParentRow(row)) return '';
+        const rowSku = rowSkuForLinkLmp(row);
+        let skus = row.linked_lmp_skus || [];
+        if (typeof skus === 'string') {
+            try { skus = JSON.parse(skus) || []; } catch (e) { skus = []; }
+        }
+        if (!Array.isArray(skus)) skus = [];
+        if (!skus.length && rowSku) skus = [rowSku];
+        const seen = new Set();
+        skus = skus.filter(function (s) {
+            const norm = String(s || '').trim().toUpperCase();
+            if (!norm || seen.has(norm)) return false;
+            seen.add(norm);
+            return true;
+        });
+        const badges = skus.length
+            ? skus.map(function (s) {
+                const text = String(s || '').trim();
+                const isSelf = text.toUpperCase() === rowSku.toUpperCase();
+                const removeBtn = isSelf ? '' : '<button type="button" class="btn-close sku-link-lmp-remove" data-linked-sku="'
+                    + lmpEsc(text) + '" aria-label="Remove link"></button>';
+                return '<span class="linked-sku-badge-wrap badge bg-info-subtle text-dark border me-1 mb-1"><span class="linked-sku-badge">'
+                    + lmpEsc(text) + '</span>' + removeBtn + '</span>';
+            }).join('')
+            : '<span class="text-muted fst-italic">No SKUs</span>';
+        return '<div class="d-flex flex-wrap align-items-start py-1" style="line-height:1.6;">' + badges + '</div>';
+    }
+
+    function linkedLmpSkuAddFormatter(cell) {
+        const row = cell.getRow().getData();
+        const rowSku = rowSkuForLinkLmp(row);
+        if (dpIsParentRow(row) || !rowSku) return '';
+        return '<div class="d-flex align-items-center justify-content-center py-1">'
+            + '<button type="button" class="btn btn-sm btn-outline-primary sku-link-lmp-add-btn" title="Link another SKU" style="padding:2px 8px;" data-sku="'
+            + lmpEsc(rowSku) + '"><i class="mdi mdi-plus"></i> +</button></div>';
+    }
+
+    function applyAffectedLinkedSkuRows(affected) {
+        if (!table || !Array.isArray(affected)) return;
+        const bySku = {};
+        affected.forEach(function (item) { if (item && item.sku) bySku[item.sku] = item.linked_lmp_skus || []; });
+        table.getRows().forEach(function (row) {
+            const sku = rowSkuForLinkLmp(row.getData());
+            if (Object.prototype.hasOwnProperty.call(bySku, sku)) row.update({ linked_lmp_skus: bySku[sku] });
+        });
+        table.replaceData();
+    }
+
+    function lmpPostJson(url, body) {
+        return fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': lmpCsrf,
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json',
+            },
+            body: JSON.stringify(body),
+        }).then(function (res) { return res.json(); });
+    }
+
+    function removeLinkedSkuFromRow(rowData, linkedSku) {
+        const sku = rowSkuForLinkLmp(rowData);
+        const target = String(linkedSku || '').trim();
+        if (!sku || !target) return;
+        if (!confirm('Remove LMP link between "' + sku + '" and "' + target + '"?')) return;
+        lmpPostJson(linkedSkuRemoveUrl, { sku: sku, linked_sku: target })
+            .then(function (response) {
+                if (!response.success) throw new Error(response.message || 'Could not remove linked SKU.');
+                applyAffectedLinkedSkuRows(response.affected);
+            })
+            .catch(function (err) { alert(err.message || 'Could not remove linked SKU.'); });
+    }
+
+    function updateLinkedSkuSelectedSummary() {
+        const wrap = document.getElementById('sku-link-lmp-selected-wrap');
+        const listEl = document.getElementById('sku-link-lmp-selected-skus');
+        const countEl = document.getElementById('sku-link-lmp-selected-count');
+        const saveLabel = document.getElementById('sku-link-lmp-save-btn-label');
+        const selected = Array.from(linkedSkuModalSelectedSkus);
+        if (countEl) countEl.textContent = String(selected.length);
+        if (saveLabel) saveLabel.textContent = selected.length > 1 ? ('Link ' + selected.length + ' SKUs') : 'Link SKU(s)';
+        if (!wrap || !listEl) return;
+        if (!selected.length) {
+            wrap.classList.add('d-none');
+            listEl.innerHTML = '';
+            return;
+        }
+        wrap.classList.remove('d-none');
+        listEl.innerHTML = selected.map(function (s) {
+            return '<span class="sku-link-lmp-selected-chip">' + lmpEsc(s)
+                + '<button type="button" class="sku-link-lmp-selected-remove" data-sku="' + lmpEsc(s) + '" title="Remove">&times;</button></span>';
+        }).join('');
+    }
+
+    function renderLinkedSkuSuggestions(term) {
+        const wrap = document.getElementById('sku-link-lmp-suggestions');
+        if (!wrap) return;
+        const query = String(term || '').trim();
+        if (!query) {
+            wrap.classList.add('d-none');
+            wrap.innerHTML = '';
+            return;
+        }
+        clearTimeout(linkedSkuSuggestionTimer);
+        linkedSkuSuggestionTimer = setTimeout(function () {
+            const requestId = ++linkedSkuSuggestionRequestId;
+            fetch(filteredSkusUrl + '?sku=' + encodeURIComponent(query), {
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            })
+                .then(function (res) { return res.json(); })
+                .then(function (response) {
+                    if (requestId !== linkedSkuSuggestionRequestId) return;
+                    if (!response.success) throw new Error(response.message || 'Could not search SKUs.');
+                    const currentSku = rowSkuForLinkLmp(linkedSkuModalRow).toUpperCase();
+                    const existing = new Set(
+                        (Array.isArray(linkedSkuModalRow && linkedSkuModalRow.linked_lmp_skus) ? linkedSkuModalRow.linked_lmp_skus : [])
+                            .map(function (s) { return String(s || '').trim().toUpperCase(); })
+                    );
+                    const matches = (Array.isArray(response.skus) ? response.skus : [])
+                        .map(function (s) { return String(s || '').trim(); })
+                        .filter(function (s) { const n = s.toUpperCase(); return s && n !== currentSku && !existing.has(n); })
+                        .slice(0, 12);
+                    if (!matches.length) {
+                        wrap.classList.add('d-none');
+                        wrap.innerHTML = '';
+                        return;
+                    }
+                    wrap.classList.remove('d-none');
+                    wrap.innerHTML = matches.map(function (s) {
+                        const checked = linkedSkuModalSelectedSkus.has(s) ? 'checked' : '';
+                        return '<label class="list-group-item list-group-item-action py-2 sku-link-lmp-suggestion-item d-flex align-items-center gap-2 mb-0">'
+                            + '<input type="checkbox" class="form-check-input sku-link-lmp-suggestion-cb" value="' + lmpEsc(s) + '" ' + checked + '>'
+                            + '<span class="flex-grow-1">' + lmpEsc(s) + '</span></label>';
+                    }).join('');
+                })
+                .catch(function () {
+                    if (requestId !== linkedSkuSuggestionRequestId) return;
+                    wrap.classList.add('d-none');
+                    wrap.innerHTML = '';
+                });
+        }, 200);
+    }
+
+    function getLinkedSkuModalSelections() {
+        const selected = Array.from(linkedSkuModalSelectedSkus);
+        const inputVal = String(document.getElementById('sku-link-lmp-input')?.value || '').trim();
+        const sourceNorm = rowSkuForLinkLmp(linkedSkuModalRow).toUpperCase();
+        if (inputVal && inputVal.toUpperCase() !== sourceNorm) {
+            if (!selected.some(function (s) { return s.toUpperCase() === inputVal.toUpperCase(); })) selected.push(inputVal);
+        }
+        return selected;
+    }
+
+    function openLinkedSkuModal(rowData) {
+        if (!rowSkuForLinkLmp(rowData)) return;
+        linkedSkuModalRow = rowData;
+        linkedSkuModalSelectedSkus = new Set();
+        document.getElementById('sku-link-lmp-source').textContent = rowSkuForLinkLmp(rowData);
+        const input = document.getElementById('sku-link-lmp-input');
+        input.value = '';
+        renderLinkedSkuSuggestions('');
+        updateLinkedSkuSelectedSummary();
+        lmpModalShow('skuLinkLmpModal');
+        setTimeout(function () { input && input.focus(); }, 200);
+    }
+
+    function saveLinkedSkuFromModal() {
+        const sourceSku = rowSkuForLinkLmp(linkedSkuModalRow);
+        if (!sourceSku) return;
+        const toLink = getLinkedSkuModalSelections();
+        if (!toLink.length) {
+            alert('Select one or more SKUs from the list, or enter a SKU to link.');
+            return;
+        }
+        const unique = [];
+        const seen = new Set();
+        [sourceSku].concat(toLink).forEach(function (s) {
+            const norm = String(s || '').trim().toUpperCase();
+            if (!norm || seen.has(norm)) return;
+            seen.add(norm);
+            unique.push(String(s).trim());
+        });
+        if (unique.length < 2) {
+            alert('Select at least one SKU to link.');
+            return;
+        }
+        const btn = document.getElementById('sku-link-lmp-save-btn');
+        const original = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Linking...';
+        }
+        const isBulk = unique.length > 2 || toLink.length > 1;
+        lmpPostJson(isBulk ? linkedSkuBulkLinkUrl : linkedSkuAddUrl,
+            isBulk ? { skus: unique } : { sku: sourceSku, linked_sku: toLink[0] })
+            .then(function (response) {
+                if (!response.success) throw new Error(response.message || 'Could not link SKU(s).');
+                linkedSkuModalSelectedSkus = new Set();
+                lmpModalHide('skuLinkLmpModal');
+                applyAffectedLinkedSkuRows(response.affected);
+            })
+            .catch(function (err) { alert(err.message || 'Could not link SKU(s).'); })
+            .finally(function () {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = original;
+                }
+            });
+    }
+
+    function loadVintedCompetitorsModal(sku, linkedLmpSkus) {
+        $('#lmpSku').text(sku);
+        $('#addCompSku').val(sku);
+        $('#addCompItemId, #addCompPrice, #addCompShipping, #addCompLink, #addCompTitle').val('');
+        currentLmpData.sku = sku;
+        currentLmpData.linkedLmpSkus = Array.isArray(linkedLmpSkus) ? linkedLmpSkus : [];
+        lmpModalShow('lmpModal');
+        $('#lmpDataList').html('<div class="text-center py-5"><div class="spinner-border text-primary" role="status">'
+            + '<span class="visually-hidden">Loading...</span></div><p class="mt-2">Loading competitors...</p></div>');
+        $.ajax({
+            url: LMP_DATA_URL,
+            method: 'GET',
+            traditional: true,
+            data: { sku: sku, linked_lmp_skus: currentLmpData.linkedLmpSkus },
+            success: function (response) {
+                if (response.success && response.competitors && response.competitors.length > 0) {
+                    currentLmpData.competitors = response.competitors;
+                    currentLmpData.lowestPrice = response.lowest_price;
+                    renderVintedCompetitorsList(response.competitors, response.lowest_price);
+                } else {
+                    currentLmpData.competitors = [];
+                    $('#lmpDataList').html('<div class="alert alert-warning"><i class="fa fa-info-circle"></i> No competitors found yet. Add your first competitor above!</div>');
+                }
+            },
+            error: function () {
+                $('#lmpDataList').html('<div class="alert alert-danger"><i class="fa fa-exclamation-triangle"></i> Could not load competitors. Please try again.</div>');
+            }
+        });
+    }
+
+    function renderVintedCompetitorsList(competitors, lowestPrice) {
+        if (!competitors || competitors.length === 0) {
+            $('#lmpDataList').html('<div class="alert alert-info"><i class="fa fa-info-circle"></i> No competitors found for this SKU</div>');
+            return;
+        }
+        let l1Price = (window.LmpIgnore && LmpIgnore.l1) ? LmpIgnore.l1(competitors) : null;
+        if (l1Price === null && lowestPrice != null) l1Price = parseFloat(lowestPrice);
+        let html = '<div class="table-responsive"><table class="table table-striped table-hover">';
+        html += '<thead class="table-dark"><tr><th>Image</th><th>Item ID</th><th>Price</th><th>Shipping</th><th>Total</th><th>Title</th>'
+            + LmpIgnore.header() + '<th>Actions</th></tr></thead><tbody>';
+        competitors.forEach(function (item) {
+            const ignored = !!item.ignored;
+            const total = parseFloat(item.total_price || 0);
+            const isLowest = !ignored && l1Price != null && Math.abs(total - l1Price) < 0.01;
+            const rowClass = (ignored ? 'lmp-ignored-row ' : '') + (isLowest ? 'table-success' : '');
+            const badge = isLowest ? '<span class="badge bg-success ms-2">Lowest</span>'
+                : (ignored ? '<span class="badge bg-secondary ms-2">Ignored</span>' : '');
+            const link = item.link || '';
+            const imageCell = item.image
+                ? '<img src="' + lmpEsc(item.image) + '" alt="" style="width:48px;height:48px;object-fit:contain;border-radius:4px;" loading="lazy">'
+                : '<span class="text-muted">—</span>';
+            const ship = parseFloat(item.shipping_cost || 0);
+            html += '<tr class="' + rowClass + '">'
+                + '<td>' + imageCell + '</td>'
+                + '<td><span class="text-primary" style="font-weight:600;font-size:11px;">' + lmpEsc(item.item_id || 'N/A') + '</span></td>'
+                + '<td>$' + parseFloat(item.price || 0).toFixed(2) + '</td>'
+                + '<td>' + (ship === 0 ? '<span class="badge bg-info">FREE</span>' : '$' + ship.toFixed(2)) + '</td>'
+                + '<td><strong>$' + total.toFixed(2) + '</strong> ' + badge + '</td>'
+                + '<td style="max-width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + lmpEsc(item.title || 'N/A') + '</td>'
+                + '<td class="text-center align-middle">' + LmpIgnore.checkbox(item, 'vinted', currentLmpData.sku || '') + '</td>'
+                + '<td><div class="btn-group btn-group-sm">'
+                + (link ? '<a href="' + lmpEsc(link) + '" target="_blank" rel="noopener" class="btn btn-sm btn-info" title="Open listing"><i class="fa fa-external-link"></i></a>' : '')
+                + '<button class="btn btn-sm btn-danger delete-vinted-lmp-btn" data-id="' + item.id + '" data-item-id="' + lmpEsc(item.item_id)
+                + '" data-price="' + item.total_price + '" title="Delete"><i class="fa fa-trash"></i></button>'
+                + '</div></td></tr>';
+        });
+        html += '</tbody></table></div>';
+        if (l1Price != null) {
+            html = '<div class="small text-muted mb-2">L1 (lowest non-ignored): <strong>$' + Number(l1Price).toFixed(2) + '</strong></div>' + html;
+        }
+        $('#lmpDataList').html(html);
+    }
+
+    LmpIgnore.bind({
+        marketplace: 'vinted',
+        sku: function () { return currentLmpData.sku || ''; },
+        onToggled: function (id, ignored) {
+            (currentLmpData.competitors || []).forEach(function (c) {
+                if (String(c.id) === String(id)) c.ignored = ignored;
+            });
+            currentLmpData.lowestPrice = LmpIgnore.l1(currentLmpData.competitors);
+            renderVintedCompetitorsList(currentLmpData.competitors, currentLmpData.lowestPrice);
+            if (table) table.replaceData();
+        }
+    });
+
+    $(document).on('click', '.view-lmp-competitors', function (e) {
+        e.preventDefault();
+        const sku = $(this).data('sku');
+        let linkedSkus = $(this).data('linked-skus') || [];
+        if (typeof linkedSkus === 'string') {
+            try { linkedSkus = JSON.parse(linkedSkus) || []; } catch (err) { linkedSkus = []; }
+        }
+        if ((!Array.isArray(linkedSkus) || !linkedSkus.length) && table) {
+            const r = table.getRows().find(function (row) { return row.getData().sku === sku; });
+            const fromRow = r ? r.getData().linked_lmp_skus : null;
+            if (Array.isArray(fromRow)) linkedSkus = fromRow;
+        }
+        loadVintedCompetitorsModal(sku, linkedSkus);
+    });
+
+    $(document).on('submit', '#addCompetitorForm', function (e) {
+        e.preventDefault();
+        const $btn = $(this).find('button[type="submit"]');
+        const originalHtml = $btn.html();
+        $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Adding...');
+        $.ajax({
+            url: LMP_ADD_URL,
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': lmpCsrf },
+            data: {
+                sku: $('#addCompSku').val(),
+                item_id: $('#addCompItemId').val(),
+                price: $('#addCompPrice').val(),
+                shipping_cost: $('#addCompShipping').val() || 0,
+                product_link: $('#addCompLink').val(),
+                product_title: $('#addCompTitle').val()
+            },
+            success: function (response) {
+                if (response.success) {
+                    showToast('Competitor added successfully', 'success');
+                    loadVintedCompetitorsModal($('#addCompSku').val(), currentLmpData.linkedLmpSkus);
+                    if (table) table.replaceData();
+                } else {
+                    showToast(response.error || 'Failed to add competitor', 'error');
+                }
+            },
+            error: function (xhr) {
+                showToast((xhr.responseJSON && xhr.responseJSON.error) || 'Failed to add competitor', 'error');
+            },
+            complete: function () { $btn.prop('disabled', false).html(originalHtml); }
+        });
+    });
+
+    $(document).on('click', '.delete-vinted-lmp-btn', function () {
+        const $btn = $(this);
+        if (!confirm('Delete competitor ' + $btn.data('item-id') + ' ($' + $btn.data('price') + ')?')) return;
+        const originalHtml = $btn.html();
+        $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i>');
+        $.ajax({
+            url: LMP_DELETE_URL,
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': lmpCsrf },
+            data: { id: $btn.data('id') },
+            success: function (response) {
+                if (response.success) {
+                    showToast('Competitor deleted successfully', 'success');
+                    loadVintedCompetitorsModal(currentLmpData.sku, currentLmpData.linkedLmpSkus);
+                    if (table) table.replaceData();
+                } else {
+                    showToast(response.error || 'Failed to delete competitor', 'error');
+                }
+            },
+            error: function (xhr) {
+                showToast((xhr.responseJSON && xhr.responseJSON.error) || 'Failed to delete competitor', 'error');
+            },
+            complete: function () { $btn.prop('disabled', false).html(originalHtml); }
+        });
+    });
+
+    document.getElementById('sku-link-lmp-input')?.addEventListener('input', function () {
+        renderLinkedSkuSuggestions(this.value);
+    });
+    document.getElementById('sku-link-lmp-suggestions')?.addEventListener('click', function (e) {
+        const item = e.target.closest('.sku-link-lmp-suggestion-item');
+        if (!item) return;
+        const cb = item.querySelector('.sku-link-lmp-suggestion-cb');
+        if (!cb || e.target === cb) return;
+        cb.checked = !cb.checked;
+        cb.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    document.getElementById('sku-link-lmp-suggestions')?.addEventListener('change', function (e) {
+        const cb = e.target.closest('.sku-link-lmp-suggestion-cb');
+        if (!cb) return;
+        const s = String(cb.value || '').trim();
+        if (!s) return;
+        if (cb.checked) linkedSkuModalSelectedSkus.add(s); else linkedSkuModalSelectedSkus.delete(s);
+        updateLinkedSkuSelectedSummary();
+    });
+    document.getElementById('sku-link-lmp-selected-skus')?.addEventListener('click', function (e) {
+        const btn = e.target.closest('.sku-link-lmp-selected-remove');
+        if (!btn) return;
+        linkedSkuModalSelectedSkus.delete(String(btn.dataset.sku || '').trim());
+        document.querySelectorAll('.sku-link-lmp-suggestion-cb').forEach(function (cb) {
+            if (cb.value === btn.dataset.sku) cb.checked = false;
+        });
+        updateLinkedSkuSelectedSummary();
+    });
+    document.getElementById('sku-link-lmp-save-btn')?.addEventListener('click', saveLinkedSkuFromModal);
+
     $(document).ready(function() {
         $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
 
@@ -1020,6 +1589,50 @@
                         const lmpTri = (window.PriceGtLmpBadge ? PriceGtLmpBadge.triangleHtml(cell.getValue(), d.lmp_price || d.lmp || d.LMP) : '');
                         const purpleTri = (window.PriceLt80LmpBadge ? PriceLt80LmpBadge.triangleHtml(cell.getValue(), d.lmp_price || d.lmp || d.LMP) : '');
                         return money(cell.getValue()) + lmpTri + purpleTri;
+                    }
+                },
+                {
+                    title: "LMP",
+                    field: "lmp_price",
+                    hozAlign: "center",
+                    sorter: "number",
+                    width: 100,
+                    headerTooltip: "Lowest market price across the SKU's Sku Link LMP group (non-ignored competitors). Green = Price at or below LMP, red = LMP below Price. Click to view / add competitors.",
+                    formatter: lmpColumnFormatter
+                },
+                {
+                    title: "Sku Link LMP",
+                    field: "linked_lmp_skus",
+                    hozAlign: "left",
+                    headerHozAlign: "center",
+                    width: 220,
+                    headerSort: false,
+                    cssClass: "linked-sku-col",
+                    headerTooltip: "SKUs that share LMP competitors with this SKU.",
+                    formatter: linkedLmpSkuFormatter,
+                    cellClick: function (e, cell) {
+                        const btn = e.target.closest('.sku-link-lmp-remove');
+                        if (!btn) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        removeLinkedSkuFromRow(cell.getRow().getData(), btn.dataset.linkedSku || '');
+                    }
+                },
+                {
+                    title: "+",
+                    field: "linked_lmp_sku_add",
+                    hozAlign: "center",
+                    headerHozAlign: "center",
+                    width: 52,
+                    headerSort: false,
+                    cssClass: "linked-sku-add-col",
+                    headerTooltip: "Link another SKU to share its LMP competitors.",
+                    formatter: linkedLmpSkuAddFormatter,
+                    cellClick: function (e, cell) {
+                        if (!e.target.closest('.sku-link-lmp-add-btn')) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        openLinkedSkuModal(cell.getRow().getData());
                     }
                 },
                 {

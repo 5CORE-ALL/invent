@@ -6,9 +6,16 @@ use App\Models\VintedDataView;
 use App\Models\VintedListingStatus;
 use App\Models\VintedPricing;
 use App\Models\VintedSalesData;
+use App\Models\VintedSkuCompetitor;
+use App\Models\LmpCompetitorHistory;
+use App\Models\ProductMaster;
+use App\Services\LmpSkuGroupService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -99,6 +106,7 @@ class VintedAnalyticsController extends DepopStyleAnalyticsController
 
         $payload['data'] = $this->attachStoredOpSprice($payload['data']);
         $payload['data'] = $this->attachStandardPrice($payload['data']);
+        $payload['data'] = $this->attachLmp($payload['data']);
         $payload['data'] = $this->applyLatestSheetPrice($payload['data']);
         $payload['data'] = $this->attachVintedL7($payload['data']);
         $payload['data'] = $this->attachOrderStatus($payload['data']);
@@ -639,5 +647,331 @@ class VintedAnalyticsController extends DepopStyleAnalyticsController
         }
 
         return $out;
+    }
+
+    // ───────────────────────── LMP (competitors) ─────────────────────────
+
+    private function isParentRowArray(array $row): bool
+    {
+        return ! empty($row['is_parent'])
+            || ! empty($row['is_parent_summary'])
+            || stripos(trim((string) ($row['sku'] ?? '')), 'PARENT') === 0;
+    }
+
+    /** @return array<string, mixed> */
+    private static function emptyLmpFields(): array
+    {
+        return [
+            'lmp_price' => null,
+            'lmp_link' => null,
+            'lmp_item_id' => null,
+            'lmp_title' => null,
+            'lmp_entries' => [],
+            'lmp_entries_total' => 0,
+            'linked_lmp_skus' => [],
+        ];
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, mixed>  $entries
+     * @return array<string, mixed>
+     */
+    private static function lmpFieldsFromEntries($entries, array $linked): array
+    {
+        $entries = VintedSkuCompetitor::dedupeByItemId($entries)
+            ->filter(fn ($e) => (float) ($e->total_price ?? 0) > 0)
+            ->values();
+        $lowest = $entries->first(fn ($e) => empty($e->ignored)) ?: $entries->first();
+
+        return [
+            'lmp_price' => ($lowest && is_numeric($lowest->total_price)) ? (float) $lowest->total_price : null,
+            'lmp_link' => $lowest->product_link ?? null,
+            'lmp_item_id' => $lowest->item_id ?? null,
+            'lmp_title' => $lowest->product_title ?? null,
+            'lmp_entries' => $entries->map(fn ($e) => [
+                'id' => $e->id,
+                'item_id' => $e->item_id,
+                'price' => (float) ($e->price ?? 0),
+                'shipping_cost' => (float) ($e->shipping_cost ?? 0),
+                'total_price' => (float) ($e->total_price ?? 0),
+                'ignored' => (bool) ($e->ignored ?? false),
+                'link' => $e->product_link,
+                'title' => $e->product_title,
+                'image' => $e->image ?? null,
+            ])->all(),
+            'lmp_entries_total' => $entries->count(),
+            'linked_lmp_skus' => $linked,
+        ];
+    }
+
+    /**
+     * LMP column: lowest non-ignored competitor total across the SKU's Sku Link LMP group.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function attachLmp(array $rows): array
+    {
+        $skus = [];
+        foreach ($rows as $row) {
+            $sku = trim((string) ($row['sku'] ?? ''));
+            if ($sku !== '' && ! $this->isParentRowArray($row)) {
+                $skus[] = $sku;
+            }
+        }
+
+        $groups = null;
+        try {
+            $groups = app(LmpSkuGroupService::class);
+            $groups->prepareForSkus($skus);
+        } catch (\Throwable $e) {
+            Log::warning('Vinted LMP group lookup failed: ' . $e->getMessage());
+            $groups = null;
+        }
+
+        $details = collect();
+        try {
+            if (Schema::hasTable('vinted_sku_competitors')) {
+                $details = VintedSkuCompetitor::buildGroupedLookup('vinted');
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Vinted LMP lookup failed: ' . $e->getMessage());
+        }
+
+        foreach ($rows as &$row) {
+            $sku = trim((string) ($row['sku'] ?? ''));
+            if ($sku === '' || $this->isParentRowArray($row)) {
+                $row = array_merge($row, self::emptyLmpFields());
+                continue;
+            }
+
+            $linked = [$sku];
+            try {
+                $group = $groups ? $groups->groupContaining($sku) : [];
+                if ($group !== []) {
+                    $linked = array_values(array_unique(array_filter(array_map('trim', $group))));
+                }
+            } catch (\Throwable $e) {
+                // keep the SKU alone
+            }
+
+            $entries = collect();
+            foreach ($linked as $member) {
+                foreach (VintedSkuCompetitor::resolveLookupKeys((string) $member) as $key) {
+                    $found = $details->get($key);
+                    if ($found && $found->isNotEmpty()) {
+                        $entries = $entries->merge($found);
+                    }
+                }
+            }
+
+            $row = array_merge($row, self::lmpFieldsFromEntries($entries, $linked));
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    public function getLmpData(Request $request)
+    {
+        try {
+            $sku = trim((string) $request->input('sku'));
+            if ($sku === '') {
+                return response()->json(['error' => 'SKU is required'], 400);
+            }
+            $linkedSkus = $request->input('linked_lmp_skus', []);
+            if (! is_array($linkedSkus)) {
+                $linkedSkus = [];
+            }
+
+            $groupSkus = [$sku];
+            try {
+                $service = new LmpSkuGroupService();
+                $service->prepareForSkus(array_values(array_filter(array_map('trim', array_merge([$sku], $linkedSkus)))));
+                $resolved = $service->groupContaining($sku);
+                if ($resolved !== []) {
+                    $groupSkus = $resolved;
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Vinted LMP group lookup failed: ' . $e->getMessage());
+            }
+            $groupSkus = array_values(array_unique(array_filter(array_map(
+                fn ($v) => trim((string) $v),
+                array_merge($groupSkus, $linkedSkus, [$sku])
+            ))));
+
+            $competitors = collect();
+            if (Schema::hasTable('vinted_sku_competitors')) {
+                foreach ($groupSkus as $groupSku) {
+                    foreach (VintedSkuCompetitor::resolveLookupKeys($groupSku) as $lookupSku) {
+                        $found = VintedSkuCompetitor::getCompetitorsForSku($lookupSku, 'vinted');
+                        if ($found->isNotEmpty()) {
+                            $competitors = $competitors->merge($found);
+                        }
+                    }
+                }
+            }
+            $competitors = VintedSkuCompetitor::dedupeByItemId($competitors)
+                ->filter(fn ($c) => (float) ($c->total_price ?? 0) > 0)
+                ->values();
+            $lowest = $competitors->first(fn ($c) => empty($c->ignored)) ?: $competitors->first();
+
+            return response()->json([
+                'success' => true,
+                'sku' => $sku,
+                'competitors' => $competitors->map(fn ($c) => [
+                    'id' => $c->id,
+                    'item_id' => $c->item_id,
+                    'price' => (float) ($c->price ?? 0),
+                    'shipping_cost' => (float) ($c->shipping_cost ?? 0),
+                    'total_price' => (float) ($c->total_price ?? 0),
+                    'ignored' => (bool) ($c->ignored ?? false),
+                    'link' => $c->product_link,
+                    'title' => $c->product_title,
+                    'image' => $c->image ?? null,
+                    'created_at' => optional($c->created_at)->format('Y-m-d H:i:s'),
+                ])->all(),
+                'lowest_price' => $lowest ? (float) $lowest->total_price : null,
+                'total_count' => $competitors->count(),
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Error fetching Vinted LMP data', ['error' => $e->getMessage()]);
+
+            return response()->json(['error' => 'Failed to fetch LMP data: ' . $e->getMessage()], 500);
+        }
+    }
+
+    public function addLmp(Request $request)
+    {
+        if (! Schema::hasTable('vinted_sku_competitors')) {
+            return response()->json(['error' => 'Vinted LMP table is missing. Run the vinted_sku_competitors migration.'], 503);
+        }
+
+        try {
+            $validated = $request->validate([
+                'sku' => 'required|string',
+                'item_id' => 'required|string',
+                'price' => 'required|numeric|min:0',
+                'shipping_cost' => 'nullable|numeric|min:0',
+                'product_link' => 'nullable|string',
+                'product_title' => 'nullable|string',
+                'image' => 'nullable|string',
+            ]);
+
+            $sku = trim($validated['sku']);
+            $itemId = trim((string) $validated['item_id']);
+            $price = (float) $validated['price'];
+            $shipping = (float) ($validated['shipping_cost'] ?? 0);
+            $total = $price + $shipping;
+
+            if (VintedSkuCompetitor::where('sku', $sku)->where('item_id', $itemId)->exists()) {
+                return response()->json(['error' => 'This item is already added as a competitor for this SKU'], 409);
+            }
+
+            DB::beginTransaction();
+            $lmp = VintedSkuCompetitor::create([
+                'sku' => $sku,
+                'item_id' => $itemId,
+                'price' => $price,
+                'shipping_cost' => $shipping,
+                'total_price' => $total,
+                'marketplace' => 'vinted',
+                'product_link' => $validated['product_link'] ?? null,
+                'product_title' => $validated['product_title'] ?? null,
+                'image' => $validated['image'] ?? null,
+            ]);
+
+            $parent = ProductMaster::query()
+                ->whereRaw('TRIM(UPPER(sku)) = ?', [strtoupper($sku)])
+                ->value('parent');
+            LmpCompetitorHistory::logAction(
+                sku: $sku,
+                action: 'added',
+                itemId: $itemId,
+                competitorId: (int) $lmp->id,
+                productTitle: $validated['product_title'] ?? null,
+                totalPrice: $total,
+                parent: $parent ? (string) $parent : null,
+                updatedBy: Auth::user()?->name ?? 'N/A',
+            );
+            DB::commit();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Vinted LMP added successfully',
+                'data' => [
+                    'id' => $lmp->id,
+                    'sku' => $lmp->sku,
+                    'item_id' => $lmp->item_id,
+                    'price' => (float) $lmp->price,
+                    'shipping_cost' => (float) $lmp->shipping_cost,
+                    'total_price' => (float) $lmp->total_price,
+                ],
+            ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json(['error' => 'Validation failed', 'errors' => $e->errors()], 422);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            Log::error('Error adding Vinted LMP', ['error' => $e->getMessage()]);
+
+            return response()->json(['error' => 'Failed to add LMP: ' . $e->getMessage()], 500);
+        }
+    }
+
+    public function deleteLmp(Request $request)
+    {
+        try {
+            $id = $request->input('id');
+            if (! $id) {
+                return response()->json(['error' => 'LMP ID is required'], 400);
+            }
+            $lmp = VintedSkuCompetitor::find($id);
+            if (! $lmp) {
+                return response()->json(['error' => 'LMP entry not found'], 404);
+            }
+
+            DB::beginTransaction();
+            $itemId = trim((string) $lmp->item_id);
+            $toDelete = collect([$lmp]);
+            if ($itemId !== '') {
+                // The same item linked to other SKUs of this Sku Link LMP group goes with it.
+                $candidates = VintedSkuCompetitor::query()->where('item_id', $itemId)->get();
+                $filtered = LmpSkuGroupService::filterRowsToSkuGroup($candidates, (string) $lmp->sku);
+                $toDelete = $filtered->isNotEmpty() ? $filtered : collect([$lmp]);
+            }
+
+            $deletedIds = [];
+            foreach ($toDelete as $row) {
+                $parent = ProductMaster::query()
+                    ->whereRaw('TRIM(UPPER(sku)) = ?', [strtoupper(trim((string) $row->sku))])
+                    ->value('parent');
+                LmpCompetitorHistory::logAction(
+                    sku: (string) $row->sku,
+                    action: 'deleted',
+                    itemId: (string) ($row->item_id ?: $itemId),
+                    competitorId: (int) $row->id,
+                    productTitle: $row->product_title,
+                    totalPrice: is_numeric($row->total_price) ? (float) $row->total_price : null,
+                    parent: $parent ? (string) $parent : null,
+                    updatedBy: Auth::user()?->name ?? 'N/A',
+                );
+                $deletedIds[] = (int) $row->id;
+                $row->delete();
+            }
+            DB::commit();
+
+            return response()->json([
+                'success' => true,
+                'message' => count($deletedIds) > 1
+                    ? 'Vinted LMP deleted (' . count($deletedIds) . ' linked rows)'
+                    : 'Vinted LMP deleted successfully',
+                'deleted_ids' => $deletedIds,
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            Log::error('Error deleting Vinted LMP', ['error' => $e->getMessage()]);
+
+            return response()->json(['error' => 'Failed to delete LMP: ' . $e->getMessage()], 500);
+        }
     }
 }

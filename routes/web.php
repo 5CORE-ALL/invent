@@ -4638,6 +4638,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/vinted/analytics/import', [\App\Http\Controllers\MarketPlace\VintedAnalyticsController::class, 'importCsv'])->name('vinted.analytics.import');
     Route::post('/vinted/analytics/save-sprice', [\App\Http\Controllers\MarketPlace\VintedAnalyticsController::class, 'saveSprice'])->name('vinted.analytics.save.sprice');
     Route::post('/vinted/analytics/save-op-sprice', [\App\Http\Controllers\MarketPlace\VintedAnalyticsController::class, 'saveOpSprice'])->name('vinted.analytics.save.op');
+    Route::get('/vinted/analytics/lmp-data', [\App\Http\Controllers\MarketPlace\VintedAnalyticsController::class, 'getLmpData'])->name('vinted.analytics.lmp.data');
+    Route::post('/vinted/analytics/lmp-add', [\App\Http\Controllers\MarketPlace\VintedAnalyticsController::class, 'addLmp'])->name('vinted.analytics.lmp.add');
+    Route::post('/vinted/analytics/lmp-delete', [\App\Http\Controllers\MarketPlace\VintedAnalyticsController::class, 'deleteLmp'])->name('vinted.analytics.lmp.delete');
     Route::post('/vinted/analytics/sop-sheet', [\App\Http\Controllers\MarketPlace\VintedAnalyticsController::class, 'saveSopSheet'])->name('vinted.analytics.sop-sheet');
     Route::get('/vinted/analytics/column-visibility', [\App\Http\Controllers\MarketPlace\VintedAnalyticsController::class, 'getColumnVisibility'])->name('vinted.analytics.column.get');
     Route::post('/vinted/analytics/column-visibility', [\App\Http\Controllers\MarketPlace\VintedAnalyticsController::class, 'setColumnVisibility'])->name('vinted.analytics.column.set');

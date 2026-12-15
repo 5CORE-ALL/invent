@@ -106,6 +106,7 @@ class LmpMissingChannelCounts
             'aliases' => ['vinted'],
             'sku_table' => 'vinted_pricing',
             'sku_col' => 'sku',
+            'competitor' => ['table' => 'vinted_sku_competitors', 'sku' => 'sku', 'price' => 'total_price', 'marketplace' => 'vinted'],
         ],
         'instagram' => [
             'label' => 'Instagram Shop',
