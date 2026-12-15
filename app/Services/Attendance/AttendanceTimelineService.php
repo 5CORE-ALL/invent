@@ -755,7 +755,19 @@ class AttendanceTimelineService
         $heartbeatInterval,
       );
 
+      // Keyboard / mouse activity the desktop agent reported for this day. "Tracked" separates a real 0
+      // from an agent that sent no input data (old agent / no Accessibility permission).
+      $dayClicks = (int) $dayLogs->sum('mouse_click_count');
+      $dayKeys = (int) $dayLogs->sum('keystroke_count');
+      $dayInputTracked = AttendanceService::inputTrackedColumnExists()
+        ? $dayLogs->contains(fn (AttendanceActivityLog $log) => (int) ($log->input_tracked ?? 0) === 1)
+        : ($dayClicks > 0 || $dayKeys > 0);
+
       $days[] = [
+        'click_count' => $dayClicks,
+        'key_count' => $dayKeys,
+        'input_tracked' => $dayInputTracked || $dayClicks > 0 || $dayKeys > 0,
+        'input_has_activity' => $dayLogs->isNotEmpty(),
         'date' => $dateStr,
         'date_label' => $cursor->format('D, M j, Y'),
         'is_today' => $dateStr === $now->toDateString(),

@@ -13,7 +13,7 @@
         .period-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
     @media (min-width: 992px) {
-        .period-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+        .period-stats { grid-template-columns: repeat(7, minmax(0, 1fr)); }
     }
     @media (max-width: 575.98px) {
         .period-stat { padding: .65rem .75rem; }
@@ -31,6 +31,10 @@
     .period-stat.break .value { color: #ca8a04; }
     .period-stat.total .value { color: #0f172a; }
     .period-stat.pct .value { color: #2563eb; }
+    .period-stat.input .value { color: #7c3aed; }
+    .period-stat.input .value.is-empty { color: #94a3b8; font-weight: 500; }
+    .act-summary .input strong, .act-summary .input span { color: #7c3aed; }
+    .act-summary .input.is-empty strong, .act-summary .input.is-empty span { color: #94a3b8; }
     .day-focus-label { font-size: .78rem; color: #64748b; margin-bottom: .5rem; }
     .act-legend span { display: inline-flex; align-items: center; gap: .3rem; font-size: .72rem; color: #64748b; margin-right: .85rem; }
     .act-legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
@@ -137,6 +141,12 @@
     $activityDays = $activity_days['days'] ?? [];
     $activityAxis = $activity_days['axis_hours'] ?? ($day['axis_hours'] ?? []);
     $activityRangeLabel = $activity_days['range_label'] ?? \Carbon\Carbon::parse($date)->format('D, M j, Y');
+    // Clicks and keystrokes for the whole period: the sum of the days below.
+    $periodClicks = (int) collect($activityDays)->sum('click_count');
+    $periodKeys = (int) collect($activityDays)->sum('key_count');
+    $periodInputTracked = collect($activityDays)->contains(fn ($d) => !empty($d['input_tracked']));
+    $periodInputHasActivity = collect($activityDays)->contains(fn ($d) => !empty($d['input_has_activity']));
+    $noInputTip = 'Agent sent no click/keyboard data (update the desktop agent and allow Accessibility / Input Monitoring)';
 @endphp
 <div class="container-fluid" id="employeeActivity"
      data-csrf="{{ csrf_token() }}">
@@ -277,6 +287,26 @@
             <div class="label">Active %</div>
             <div class="value">{{ $periodStats['active_percent'] }}%</div>
         </div>
+        <div class="period-stat input" title="Mouse clicks for {{ $from }} → {{ $to }}">
+            <div class="label">Clicks</div>
+            @if($periodInputTracked)
+            <div class="value">{{ number_format($periodClicks) }}</div>
+            @elseif($periodInputHasActivity)
+            <div class="value is-empty" title="{{ $noInputTip }}">0</div>
+            @else
+            <div class="value is-empty" title="No activity recorded in this period">—</div>
+            @endif
+        </div>
+        <div class="period-stat input" title="Keystrokes for {{ $from }} → {{ $to }}">
+            <div class="label">Keyboard</div>
+            @if($periodInputTracked)
+            <div class="value">{{ number_format($periodKeys) }}</div>
+            @elseif($periodInputHasActivity)
+            <div class="value is-empty" title="{{ $noInputTip }}">0</div>
+            @else
+            <div class="value is-empty" title="No activity recorded in this period">—</div>
+            @endif
+        </div>
     </div>
 
     <div class="row g-2 mb-3">
@@ -344,6 +374,16 @@
                             <span class="item idle"><strong>{{ $dayStats['idle_label'] }}</strong> <span>Idle</span></span>
                             <span class="item break"><strong>{{ $dayStats['break_label'] }}</strong> <span>Break</span></span>
                             <span class="item total"><strong>{{ $dayStats['total_label'] }}</strong> <span>Total</span></span>
+                            @if(!empty($activityDay['input_tracked']))
+                            <span class="item input" title="Mouse clicks that day"><strong>{{ number_format((int) ($activityDay['click_count'] ?? 0)) }}</strong> <span>Clicks</span></span>
+                            <span class="item input" title="Keystrokes that day"><strong>{{ number_format((int) ($activityDay['key_count'] ?? 0)) }}</strong> <span>Keys</span></span>
+                            @elseif(!empty($activityDay['input_has_activity']))
+                            <span class="item input is-empty" title="{{ $noInputTip }}"><strong>0</strong> <span>Clicks</span></span>
+                            <span class="item input is-empty" title="{{ $noInputTip }}"><strong>0</strong> <span>Keys</span></span>
+                            @else
+                            <span class="item input is-empty" title="No activity recorded that day"><strong>—</strong> <span>Clicks</span></span>
+                            <span class="item input is-empty" title="No activity recorded that day"><strong>—</strong> <span>Keys</span></span>
+                            @endif
                         </div>
                     </div>
                     @php
