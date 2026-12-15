@@ -267,6 +267,7 @@ async function showMoreRows(page) {
 
 /** Remove every row on the current page that Wayfair flags. */
 async function removeFlaggedOnPage(page, removed) {
+  let misses = 0;
   for (let guard = 0; guard < 3000; guard++) {
     const rows = page.locator(ROW_SELECTOR)
       .filter({ has: page.getByRole('button', { name: /^Remove$/ }) })
@@ -278,7 +279,17 @@ async function removeFlaggedOnPage(page, removed) {
     const lines = ((await row.innerText().catch(() => '')) || '').split('\n').map((l) => l.trim()).filter(Boolean);
     const sku = lines.find((l) => !l.startsWith('$') && !ROW_ERROR.test(l)) || '?';
     const reason = lines.find((l) => ROW_ERROR.test(l)) || 'flagged by Wayfair';
-    await row.getByRole('button', { name: /^Remove$/ }).first().click();
+    try {
+      await row.getByRole('button', { name: /^Remove$/ }).first().click({ timeout: 8000 });
+    } catch (error) {
+      // The message can disappear (Wayfair revalidates) between finding the row and clicking it.
+      misses++;
+      if (misses > 6) {
+        return;
+      }
+      await page.waitForTimeout(1000);
+      continue;
+    }
     removed.push({ sku: sku.slice(0, 80), reason: reason.slice(0, 160) });
     await page.waitForTimeout(350);
   }
