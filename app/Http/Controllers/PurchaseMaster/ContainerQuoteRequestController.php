@@ -1455,6 +1455,7 @@ class ContainerQuoteRequestController extends Controller
                     'total' => $q && $q->total !== null ? (float) $q->total : null,
                     'quote_id' => $q ? (int) $q->id : null,
                     'approved_by' => $q->approved_by ?? null,
+                    'approval_reason' => ($q && trim((string) ($q->approval_reason ?? '')) !== '') ? $q->approval_reason : null,
                     'approved_at' => ($q && ! empty($q->approved_at))
                         ? \Illuminate\Support\Carbon::parse($q->approved_at)->setTimezone('America/Los_Angeles')->format('j M y, g:i A T')
                         : null,

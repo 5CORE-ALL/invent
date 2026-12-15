@@ -588,6 +588,21 @@
         </div>
     </div>
 
+    {{-- Reason required when an approval is removed or moved to another quote --}}
+    <div id="apReasonBox" class="d-none" style="position:fixed;inset:0;z-index:2000;background:rgba(15,23,42,.45);">
+        <div class="bg-white rounded shadow p-3" style="max-width:480px;margin:12vh auto;">
+            <div class="fw-bold mb-2">Change approval</div>
+            <div class="small mb-2" id="apReasonText"></div>
+            <label class="form-label small fw-semibold mb-1" for="apReasonInput">Reason <span class="text-danger">*</span></label>
+            <textarea id="apReasonInput" class="form-control" rows="3" maxlength="1000" placeholder="Why is this approval being changed?"></textarea>
+            <div id="apReasonErr" class="small text-danger mt-1 d-none">A reason is required.</div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-light" id="apReasonCancel">Cancel</button>
+                <button type="button" class="btn btn-primary" id="apReasonOk">Save change</button>
+            </div>
+        </div>
+    </div>
+
     {{-- Draft email (what will be sent), shown before sending --}}
     <div class="modal fade" id="draftModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-xl my-2">
@@ -897,6 +912,46 @@
             function esc(v) {
                 return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             }
+            function approvalReasonLine(reason) {
+                const t = String(reason || '').trim();
+                if (!t) return '';
+                return '<div class="small text-muted" style="max-width:180px;white-space:normal;" title="' + esc(t) + '">' + esc(t) + '</div>';
+            }
+            function askApprovalReason(text) {
+                return new Promise(function (resolve) {
+                    const box = document.getElementById('apReasonBox');
+                    const input = document.getElementById('apReasonInput');
+                    const err = document.getElementById('apReasonErr');
+                    document.body.appendChild(box);
+                    document.getElementById('apReasonText').textContent = text;
+                    input.value = '';
+                    err.classList.add('d-none');
+                    box.classList.remove('d-none');
+                    // The quotation popups trap focus. Keep keystrokes in this box.
+                    function keepFocus(ev) {
+                        if (box.contains(ev.target)) ev.stopImmediatePropagation();
+                    }
+                    document.addEventListener('focusin', keepFocus, true);
+                    setTimeout(function () { input.focus(); }, 30);
+                    function finish(val) {
+                        box.classList.add('d-none');
+                        document.removeEventListener('focusin', keepFocus, true);
+                        document.getElementById('apReasonOk').onclick = null;
+                        document.getElementById('apReasonCancel').onclick = null;
+                        input.onkeydown = null;
+                        resolve(val);
+                    }
+                    document.getElementById('apReasonCancel').onclick = function () { finish(null); };
+                    document.getElementById('apReasonOk').onclick = function () {
+                        const v = input.value.trim();
+                        if (!v) { err.classList.remove('d-none'); input.focus(); return; }
+                        finish(v);
+                    };
+                    input.onkeydown = function (ev) {
+                        if (ev.key === 'Escape') { ev.preventDefault(); finish(null); }
+                    };
+                });
+            }
             // Any "17 Nov 2026, 10:35" / "18 NOV 26, 10:33 AM PST" / "1 Dec, 10:33 AM PST" -> "17 Nov 26"
             // (withTime keeps the time after the date: "18 Nov 26, 10:33 AM PST").
             function dayOf(s, withTime) {
@@ -1152,10 +1207,11 @@
                       formatter: function (cell) {
                           const ap = (cell.getValue() || []).find(q => q.approved_at);
                           if (ap) {
-                              return '<div style="line-height:1.3" title="Approved quote: ' + esc(ap.forwarder || '') + ' — locked">' +
+                              return '<div style="line-height:1.3" title="Approved quote: ' + esc(ap.forwarder || '') + (ap.approval_reason ? '. Reason: ' + esc(ap.approval_reason) : '') + '. Open to change it — a reason is required.">' +
                                   '<input type="checkbox" class="form-check-input qc-approve-cb" checked disabled style="opacity:1;accent-color:#16a34a;">' +
                                   '<div class="small fw-semibold">' + esc(ap.approved_by || '') + '</div>' +
-                                  '<div class="small text-muted">' + esc(dayOf(ap.approved_at, true)) + '</div></div>';
+                                  '<div class="small text-muted">' + esc(dayOf(ap.approved_at, true)) + '</div>' +
+                                  approvalReasonLine(ap.approval_reason) + '</div>';
                           }
                           return '<input type="checkbox" class="form-check-input qc-approve-cb" title="Open the L1 / L2 / L3 popup to approve a quote">';
                       },
@@ -1173,7 +1229,8 @@
                           const ap = (cell.getValue() || []).find(q => q.approved_at);
                           if (!ap) return '<span class="text-muted">—</span>';
                           return '<div style="line-height:1.3"><div class="fw-semibold">' + esc(ap.forwarder || '') + '</div>' +
-                              (ap.shipping_line ? '<div class="small text-muted">' + esc(ap.shipping_line) + '</div>' : '') + '</div>';
+                              (ap.shipping_line ? '<div class="small text-muted">' + esc(ap.shipping_line) + '</div>' : '') +
+                              approvalReasonLine(ap.approval_reason) + '</div>';
                       } },
                     // Accepted Amount: the approved quote's total, with its rate (freight) underneath.
                     { title: 'Accepted<br>Amount', field: 'quotes', minWidth: 100, widthGrow: 2, hozAlign: 'center', headerHozAlign: 'center',
@@ -1647,29 +1704,47 @@
                 el.classList.remove('d-none');
             }
 
-            // Approve one quote from the L1 / L2 / L3 popup (one-way: locked once ticked)
+            // Approve one quote from the L1 / L2 / L3 popup. A later change (remove or move) needs a reason.
             let lRow = null;
-            async function approveQuote(q, cb) {
-                if (!confirm('Approve the quote from ' + (q.forwarder || 'this forwarder') + ' ($' + Number(q.total || 0).toLocaleString(undefined, { minimumFractionDigits: 2 }) +
-                    ')?\n\nThis is locked after approval and cannot be undone.')) { cb.checked = false; return; }
+            function quoteMoney(q) {
+                return '$' + Number(q.total || 0).toLocaleString(undefined, { minimumFractionDigits: 2 });
+            }
+            async function postApproval(body) {
+                const res = await fetch(@json(route('container.quotations.approve')), {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json', 'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf,
+                    },
+                    body: JSON.stringify(body),
+                });
+                const json = await res.json().catch(() => ({}));
+                if (!res.ok || !json.success) throw new Error(json.message || 'Could not approve.');
+                return json;
+            }
+            async function approveQuote(q, cb, opts) {
+                opts = opts || {};
+                const who = q.forwarder || 'this forwarder';
+                let reason = '';
+                if (opts.clear) {
+                    reason = await askApprovalReason('Remove the approval of ' + who + ' (' + quoteMoney(q) + ')?');
+                    if (reason === null) { cb.checked = true; return; }
+                } else if (opts.changing) {
+                    reason = await askApprovalReason('Move the approval from ' + (opts.from || 'the current quote') + ' to ' + who + ' (' + quoteMoney(q) + ')?');
+                    if (reason === null) { cb.checked = false; return; }
+                } else if (!confirm('Approve the quote from ' + who + ' (' + quoteMoney(q) + ')?\n\nYou can change this later, but a reason will be required.')) {
+                    cb.checked = false;
+                    return;
+                }
                 cb.disabled = true;
                 try {
-                    const res = await fetch(@json(route('container.quotations.approve')), {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json', 'Accept': 'application/json',
-                            'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf,
-                        },
-                        body: JSON.stringify({ quote_id: q.id }),
-                    });
-                    const json = await res.json().catch(() => ({}));
-                    if (!res.ok || !json.success) throw new Error(json.message || 'Could not approve.');
+                    const json = await postApproval({ quote_id: q.id, clear: !!opts.clear, reason: reason });
                     table.updateData([{ container_number: json.container_number, quotes: json.quotes }]);
                     reformatContainer(json.container_number);
                     approvedToBottom();
                     if (lRow) { lRow.quotes = json.quotes; renderLModal(lRow); }
                 } catch (err) {
-                    cb.checked = false;
+                    cb.checked = !!opts.clear;
                     cb.disabled = false;
                     alert(err.message);
                 }
@@ -1684,13 +1759,16 @@
                 const approvedQ = (row.quotes || []).find(q => q.approved_at);
                 const approveCell = function (q) {
                     if (q.approved_at) {
-                        return '<div style="line-height:1.3"><input type="checkbox" class="form-check-input" checked disabled style="opacity:1;accent-color:#16a34a;" title="Approved — locked">' +
-                            '<div class="small fw-semibold">' + esc(q.approved_by || '') + '</div><div class="small text-muted">' + esc(dayOf(q.approved_at, true)) + '</div></div>';
+                        const box = canEdit
+                            ? '<input type="checkbox" class="form-check-input lm-approve" data-id="' + q.id + '" data-approved="1" checked style="accent-color:#16a34a;" title="Untick to remove this approval. A reason is required.">'
+                            : '<input type="checkbox" class="form-check-input" checked disabled style="opacity:1;accent-color:#16a34a;" title="Approved">';
+                        return '<div style="line-height:1.3">' + box +
+                            '<div class="small fw-semibold">' + esc(q.approved_by || '') + '</div><div class="small text-muted">' + esc(dayOf(q.approved_at, true)) + '</div>' +
+                            approvalReasonLine(q.approval_reason) + '</div>';
                     }
-                    // one approved quote per container: the other boxes are switched off
-                    const off = !canEdit || !!approvedQ;
-                    return '<input type="checkbox" class="form-check-input lm-approve" data-id="' + q.id + '"' + (off ? ' disabled' : '') +
-                        ' title="' + (!canEdit ? 'Only 5Core users can approve' : (approvedQ ? 'Another quote is already approved' : 'Tick to approve (cannot be undone)')) + '">';
+                    const changing = !!approvedQ;
+                    return '<input type="checkbox" class="form-check-input lm-approve" data-id="' + q.id + '"' + (changing ? ' data-changing="1"' : '') + (!canEdit ? ' disabled' : '') +
+                        ' title="' + (!canEdit ? 'Only 5Core users can approve' : (changing ? 'Tick to move the approval to this quote. A reason is required.' : 'Tick to approve')) + '">';
                 };
                 const line = function (label, q, hl) {
                     if (!q) return '<tr><td><b>' + label + '</b></td><td colspan="8" class="text-muted">—</td></tr>';
@@ -1715,9 +1793,16 @@
             document.getElementById('lBody').addEventListener('change', function (e) {
                 const cb = e.target.closest('.lm-approve');
                 if (!cb || !lRow) return;
-                if (!cb.checked) return;
                 const q = (lRow.quotes || []).find(x => String(x.id) === cb.dataset.id);
-                if (q) approveQuote(q, cb);
+                if (!q) return;
+                if (cb.dataset.approved === '1') {
+                    if (cb.checked) return;
+                    approveQuote(q, cb, { clear: true });
+                    return;
+                }
+                if (!cb.checked) return;
+                const from = (lRow.quotes || []).find(x => x.approved_at);
+                approveQuote(q, cb, { changing: cb.dataset.changing === '1', from: from && from.forwarder });
             });
 
             // QR Form (combined preview)
@@ -1775,7 +1860,7 @@
                     manual: true, id: 'm' + q.id, forwarder: q.forwarder, email: '', sent_at: null, submitted_at: null, last_error: null,
                     shipping_line: q.shipping_line, landing_sea_port: q.landing_sea_port, est_dt_sail: q.est_dt_sail, pickup_charges: q.pickup_charges,
                     document_charges: q.document_charges, freight: q.freight, total: q.total, quote_id: q.id,
-                    approved_by: q.approved_by, approved_at: q.approved_at, changed: false, url: null,
+                    approved_by: q.approved_by, approved_at: q.approved_at, approval_reason: q.approval_reason || '', changed: false, url: null,
                     mail_text: q.mail_text, screenshot_url: q.screenshot_url, updated_by: q.updated_by,
                 };
             }
@@ -1886,11 +1971,16 @@
                             }).join('') + '</tbody></table></td></tr>';
                     })() : '';
                     const apprCell = r.approved_at
-                        ? '<td class="text-center" style="line-height:1.25" title="Approved — locked"><input type="checkbox" class="form-check-input" checked disabled style="opacity:1;accent-color:#16a34a;">' +
-                            '<div class="small fw-semibold">' + esc(r.approved_by || '') + '</div><div class="small text-muted">' + esc(dayOf(r.approved_at, true)) + '</div></td>'
+                        ? '<td class="text-center" style="line-height:1.25">' +
+                            (canEdit
+                                ? '<input type="checkbox" class="form-check-input qf-approve" data-approved="1" data-quote="' + (r.quote_id || '') + '" data-forwarder="' + esc(r.forwarder) + '" data-total="' + (r.total ?? '') + '" checked style="accent-color:#16a34a;" title="Untick to remove this approval. A reason is required.">'
+                                : '<input type="checkbox" class="form-check-input" checked disabled style="opacity:1;accent-color:#16a34a;" title="Approved">') +
+                            '<div class="small fw-semibold">' + esc(r.approved_by || '') + '</div><div class="small text-muted">' + esc(dayOf(r.approved_at, true)) + '</div>' +
+                            approvalReasonLine(r.approval_reason) + '</td>'
                         : '<td class="text-center"><input type="checkbox" class="form-check-input qf-approve" data-quote="' + (r.quote_id || '') + '" data-forwarder="' + esc(r.forwarder) + '" data-total="' + (r.total ?? '') + '"' +
-                            (!canEdit || !r.quote_id || anyApproved ? ' disabled' : '') +
-                            ' title="' + (!r.quote_id ? 'No quote received from this forwarder yet' : (anyApproved ? 'Another quote is already approved' : 'Tick to approve this quote (cannot be undone)')) + '"></td>';
+                            (anyApproved ? ' data-changing="1"' : '') +
+                            (!canEdit || !r.quote_id ? ' disabled' : '') +
+                            ' title="' + (!r.quote_id ? 'No quote received from this forwarder yet' : (anyApproved ? 'Tick to move the approval to this quote. A reason is required.' : 'Tick to approve this quote')) + '"></td>';
                     // Manual quote: its screenshot and the pasted mail text show right under the row.
                     const extraRow = (r.manual && (r.mail_text || r.screenshot_url))
                         ? '<tr class="qf-extra-row"><td colspan="16"><div class="d-flex gap-3 align-items-start flex-wrap">' +
@@ -2137,28 +2227,37 @@
                 const bulk = e.target.closest('#qfClearSel');
                 if (bulk && !bulk.disabled) qfClear(qfClearable());
             });
-            // Approve one forwarder's quote from the QR Form: green row, locked, shows who approved and when.
+            // Approve one forwarder's quote from the QR Form. Removing it or moving it needs a reason.
             qfModalEl.addEventListener('change', async function (e) {
                 const cb = e.target.closest('.qf-approve');
-                if (!cb || !cb.checked) return;
-                const total = cb.dataset.total === '' ? '' : ' (\$' + Number(cb.dataset.total).toLocaleString(undefined, { minimumFractionDigits: 2 }) + ')';
-                if (!confirm('Approve the quote from ' + (cb.dataset.forwarder || 'this forwarder') + total + '?\n\nThis is locked after approval and cannot be undone.')) { cb.checked = false; return; }
+                if (!cb) return;
+                const clearing = cb.dataset.approved === '1';
+                if (clearing && cb.checked) return;
+                if (!clearing && !cb.checked) return;
+                const who = cb.dataset.forwarder || 'this forwarder';
+                const total = cb.dataset.total === '' ? '' : ' ($' + Number(cb.dataset.total).toLocaleString(undefined, { minimumFractionDigits: 2 }) + ')';
+                let reason = '';
+                if (clearing) {
+                    reason = await askApprovalReason('Remove the approval of ' + who + total + '?');
+                    if (reason === null) { cb.checked = true; return; }
+                } else if (cb.dataset.changing === '1') {
+                    const cur = (qfAllReqs || []).find(r => r.approved_at);
+                    reason = await askApprovalReason('Move the approval from ' + ((cur && cur.forwarder) || 'the current quote') + ' to ' + who + total + '?');
+                    if (reason === null) { cb.checked = false; return; }
+                } else if (!confirm('Approve the quote from ' + who + total + '?\n\nYou can change this later, but a reason will be required.')) {
+                    cb.checked = false;
+                    return;
+                }
                 cb.disabled = true;
                 try {
-                    const res = await fetch(@json(route('container.quotations.approve')), {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf },
-                        body: JSON.stringify({ quote_id: Number(cb.dataset.quote) }),
-                    });
-                    const json = await res.json().catch(() => ({}));
-                    if (!res.ok || !json.success) throw new Error(json.message || 'Could not approve.');
+                    const json = await postApproval({ quote_id: Number(cb.dataset.quote), clear: clearing, reason: reason });
                     table.updateData([{ container_number: json.container_number, quotes: json.quotes, requests: json.requests }]);
                     reformatContainer(json.container_number);
                     approvedToBottom();
                     qfManual = (json.quotes || []).filter(q => q.manual);
                     renderRequestRows(json.requests);
                 } catch (err) {
-                    cb.checked = false;
+                    cb.checked = clearing;
                     cb.disabled = false;
                     alert(err.message);
                 }

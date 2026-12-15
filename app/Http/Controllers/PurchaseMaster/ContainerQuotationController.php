@@ -186,8 +186,8 @@ class ContainerQuotationController extends Controller
     }
 
     /**
-     * Tick "Approved" on one received quote (L1 / L2 / L3 popup). One-way: once approved it is locked
-     * and cannot be undone or edited, and only one quote per container can be approved.
+     * Approve one received quote for a container. Only one quote stays approved.
+     * Removing that approval, or moving it to another quote, requires a reason.
      */
     public function approve(Request $request): JsonResponse
     {
@@ -195,7 +195,11 @@ class ContainerQuotationController extends Controller
             return $this->forbidden();
         }
 
-        $data = $request->validate(['quote_id' => 'required|integer']);
+        $data = $request->validate([
+            'quote_id' => 'required|integer',
+            'clear' => 'nullable|boolean',
+            'reason' => 'nullable|string|max:1000',
+        ]);
 
         if (! Schema::hasColumn('container_quote_received', 'approved_at')) {
             return response()->json([
@@ -209,20 +213,62 @@ class ContainerQuotationController extends Controller
             return response()->json(['success' => false, 'message' => 'Quote not found.'], 404);
         }
 
+        $reason = trim((string) ($data['reason'] ?? ''));
+        $clear = ! empty($data['clear']);
+        $user = trim((string) (Auth::user()->name ?? '')) ?: 'System';
         $already = ContainerQuoteReceived::where('container_number', $quote->container_number)
             ->whereNotNull('approved_at')->first();
-        if ($already && (int) $already->id !== (int) $quote->id) {
+        $changing = $clear || ($already && (int) $already->id !== (int) $quote->id);
+
+        if ($changing && $reason === '') {
             return response()->json([
                 'success' => false,
-                'message' => 'A quote ('.$already->forwarder.') is already approved for this container.',
+                'message' => 'A reason is required to change the approval.',
+            ], 422);
+        }
+        if ($changing && ! $this->approvalChangeReady()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Changing an approval is not set up on the server yet — run: php artisan migrate',
+            ], 500);
+        }
+        if ($clear && (empty($quote->approved_at) || ($already && (int) $already->id !== (int) $quote->id))) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This quote is not the approved one.',
             ], 422);
         }
 
-        if (! $quote->approved_at) {
-            $quote->approved_by = trim((string) (Auth::user()->name ?? '')) ?: 'System';
-            $quote->approved_at = now();
-            $quote->save();
-        }
+        DB::transaction(function () use ($quote, $already, $clear, $reason, $user, $changing) {
+            if ($clear) {
+                $this->logApprovalChange($quote, 'cleared', $reason, null, $user);
+                $quote->approved_by = null;
+                $quote->approved_at = null;
+                $quote->approval_reason = null;
+                $quote->save();
+
+                return;
+            }
+
+            if ($already && (int) $already->id !== (int) $quote->id) {
+                $this->logApprovalChange($quote, 'changed', $reason, $already, $user);
+                $already->approved_by = null;
+                $already->approved_at = null;
+                $already->approval_reason = null;
+                $already->save();
+            } elseif (! $quote->approved_at) {
+                $this->logApprovalChange($quote, 'approved', $reason, null, $user);
+            }
+
+            if (! $quote->approved_at || $changing) {
+                $quote->approved_by = $user;
+                $quote->approved_at = now();
+                if (Schema::hasColumn('container_quote_received', 'approval_reason')) {
+                    $quote->approval_reason = $reason !== '' ? $reason : null;
+                }
+                $quote->save();
+            }
+        });
 
         return response()->json([
             'success' => true,
@@ -231,6 +277,32 @@ class ContainerQuotationController extends Controller
                 ContainerQuoteReceived::where('container_number', $quote->container_number)->orderBy('id')->get()
             ),
             'requests' => app(ContainerQuoteRequestController::class)->requestRows($quote->container_number, true),
+        ]);
+    }
+
+    private function approvalChangeReady(): bool
+    {
+        return Schema::hasColumn('container_quote_received', 'approval_reason')
+            && Schema::hasTable('container_quote_approval_log');
+    }
+
+    private function logApprovalChange(ContainerQuoteReceived $quote, string $action, string $reason, ?ContainerQuoteReceived $previous, string $user): void
+    {
+        if (! Schema::hasTable('container_quote_approval_log')) {
+            return;
+        }
+
+        DB::table('container_quote_approval_log')->insert([
+            'quote_id' => $quote->id,
+            'container_number' => $quote->container_number,
+            'forwarder' => $quote->forwarder,
+            'action' => $action,
+            'previous_quote_id' => $previous?->id,
+            'previous_forwarder' => $previous?->forwarder,
+            'reason' => $reason !== '' ? $reason : null,
+            'changed_by' => $user,
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
     }
 
@@ -724,6 +796,7 @@ class ContainerQuotationController extends Controller
             'id' => $r->id,
             'approved_by' => $r->approved_by ?? null,
             'approved_at' => $this->approvedAtLabel($r->approved_at ?? null),
+            'approval_reason' => trim((string) ($r->approval_reason ?? '')) !== '' ? $r->approval_reason : null,
             'request_id' => $r->request_id,
             'source' => $r->source,
             'manual' => empty($r->request_id),

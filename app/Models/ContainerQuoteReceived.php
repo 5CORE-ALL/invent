@@ -25,6 +25,7 @@ class ContainerQuoteReceived extends Model
         'updated_by',
         'approved_by',
         'approved_at',
+        'approval_reason',
     ];
 
     protected $casts = [
