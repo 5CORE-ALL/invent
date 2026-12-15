@@ -13,6 +13,11 @@ class ShopifyPlsTokenService
 {
     private const CACHE_KEY = 'shopify_pls_access_token';
 
+    /** Why the last client-credentials token request failed ('' when it did not). Shown in the API check message. */
+    public string $lastTokenError = '';
+
+    public string $lastRequestError = '';
+
     public function getDomain(): ?string
     {
         $domain = config('services.prolightsounds.domain')
@@ -92,6 +97,7 @@ class ShopifyPlsTokenService
                 );
 
                 if (! $response->successful()) {
+                    $this->lastTokenError = 'token request HTTP '.$response->status().' '.mb_substr(trim(preg_replace('/\s+/', ' ', strip_tags($response->body())) ?? ''), 0, 160);
                     Log::error('Shopify PLS token refresh failed', [
                         'status' => $response->status(),
                         'body' => $response->body(),
@@ -187,16 +193,21 @@ class ShopifyPlsTokenService
                 'connected' => false,
                 'shop' => null,
                 'domain' => $host,
-                'message' => 'PLS API request failed.',
+                'message' => 'PLS API request failed'.($this->lastRequestError !== '' ? ': '.$this->lastRequestError : '.'),
             ];
         }
 
         if (! $response->successful()) {
+            $why = $response->json('errors');
+            $why = is_array($why) ? json_encode($why) : (string) $why;
+            $why = mb_substr(trim(preg_replace('/\s+/', ' ', strip_tags($why !== '' ? $why : $response->body())) ?? ''), 0, 160);
+            $tokenNote = $this->lastTokenError !== '' ? ' (token: '.$this->lastTokenError.')' : '';
+
             return [
                 'connected' => false,
                 'shop' => null,
                 'domain' => $host,
-                'message' => 'PLS API HTTP '.$response->status(),
+                'message' => 'PLS API HTTP '.$response->status().($why !== '' ? ': '.$why : '').$tokenNote,
             ];
         }
 
@@ -222,6 +233,7 @@ class ShopifyPlsTokenService
 
             return $request->get("https://{$host}/admin/api/2024-01/shop.json");
         } catch (\Throwable $e) {
+            $this->lastRequestError = mb_substr($e->getMessage(), 0, 160);
             Log::warning('Shopify PLS shop ping failed', ['error' => $e->getMessage()]);
 
             return null;
