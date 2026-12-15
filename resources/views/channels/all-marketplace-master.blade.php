@@ -954,17 +954,31 @@
             box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.2);
         }
         #amm-inv-sp-tabulator .amm-inv-row-hist-dot:hover { transform: scale(1.4); }
-        /* Horizontal, wrapping headers (the page-wide rotated 80px headers clip these titles). */
+        /* Full column names, one line. The page-wide vertical 80px headers would clip these. */
+        .amm-inv-sp-tabulator-wrap {
+            overflow-x: auto;
+        }
         #amm-inv-sp-tabulator .tabulator-header .tabulator-col {
             height: auto !important;
+            overflow: visible !important;
         }
-        #amm-inv-sp-tabulator .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title {
-            writing-mode: horizontal-tb;
-            transform: none;
-            height: auto;
-            white-space: normal;
+        #amm-inv-sp-tabulator .tabulator-header .tabulator-col .tabulator-col-content {
+            height: auto !important;
+            padding: 6px 6px !important;
+        }
+        #amm-inv-sp-tabulator .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title,
+        #amm-inv-sp-tabulator .tabulator-header .tabulator-col.tabulator-sortable .tabulator-col-title {
+            writing-mode: horizontal-tb !important;
+            text-orientation: mixed !important;
+            transform: none !important;
+            height: auto !important;
+            display: block !important;
+            white-space: nowrap !important;
+            overflow: visible !important;
+            text-overflow: clip !important;
             text-align: center;
-            padding: 2px 0;
+            line-height: 1.25;
+            padding: 0 !important;
         }
         #amm-inv-sp-tabulator .tabulator-row .tabulator-cell { white-space: nowrap; }
         #ammInvModal .amm-inv-hist-wrap {
@@ -8962,7 +8976,7 @@
             // Inv@SP table columns, one history graph per band: <column>_<band>.
             (function() {
                 const bandLabels = { zero: '0 Sold', red1: 'Red 0.01–10%', red2: 'Red 10–25%', green: 'Green 25–50%', pink: 'Pink ≥50%' };
-                const colLabels = { inv_cnt: 'SKUs', inv_sell: 'Selling SKUs', inv_units: 'Inv', inv_pct: '% of total', inv_today: 'Today Sales', inv_tpft: 'Today Profit', inv_y: 'Y Sales', inv_ypft: 'Y Profit', inv_l30: 'L30 Sales', inv_ypct: 'Y Sales Inv %', inv_tpct: 'T Sales Inv %' };
+                const colLabels = { inv_cnt: 'SKUs', inv_sell: 'Selling SKUs', inv_units: 'Inv', inv_pct: '% of Total', inv_today: 'Today Sales', inv_tpft: 'Today Profit', inv_y: 'Y Sales', inv_ypft: 'Yesterday Profit', inv_l30: 'L30 Sales', inv_ypct: 'Y Sales Inv %', inv_tpct: 'T Sales Inv %' };
                 Object.keys(colLabels).forEach(function(col) {
                     Object.keys(bandLabels).forEach(function(band) {
                         metricLabels[col + '_' + band] = 'Inv@SP ' + bandLabels[band] + ' ' + colLabels[col];
@@ -9267,7 +9281,8 @@
                 };
                 const dotColumn = function(title, field, metric, text, extra) {
                     return Object.assign({
-                        title: title, field: field, hozAlign: 'right', sorter: 'number',
+                        title: title, field: field, hozAlign: 'right', headerSort: false, headerWordWrap: false,
+                        minWidth: Math.max(72, String(title).length * 7 + 28),
                         formatter: function(cell) {
                             return '<span class="amm-inv-row-val">' + text(cell.getValue()) + '</span>' + ammInvRowDotHtml(cell.getData(), metric);
                         },
@@ -9308,7 +9323,7 @@
                     height: false,
                     columns: [
                         {
-                            title: 'Band', field: 'band', headerSort: false, widthGrow: 2,
+                            title: 'Band', field: 'band', headerSort: false, minWidth: 148, widthGrow: 2,
                             formatter: function(cell) {
                                 const d = cell.getData();
                                 const t = tones[d.key] || tones.red1;
@@ -9320,17 +9335,17 @@
                             bottomCalc: function() { return 'Total'; },
                         },
                         dotColumn('SKUs', 'count', 'inv_cnt', intText),
-                        salesColumn('Selling', 'selling', 'inv_sell', nullableIntText, 'Active SKUs in this slab with marketplace sales in the last 30 days.'),
+                        salesColumn('Selling SKUs', 'selling', 'inv_sell', nullableIntText, 'Active SKUs in this slab with marketplace sales in the last 30 days.'),
                         dotColumn('Inv', 'units', 'inv_units', intText),
                         dotColumn('Inv@SP $', 'inv_at_sp', 'inv_sp', ammInvMoneyCompact),
                         dotColumn('Inv@LP $', 'inv_at_lp', 'inv_lp', ammInvMoneyCompact),
-                        dotColumn('% of total', 'pct', 'inv_pct', function(v) { return (Number(v) || 0) + '%'; }, {
+                        dotColumn('% of Total', 'pct', 'inv_pct', function(v) { return (Number(v) || 0) + '%'; }, {
                             bottomCalc: function(values) { return values.some(function(v) { return v > 0; }) ? 100 : 0; },
                         }),
                         salesColumn('Today Sales', 'sales_today', 'inv_today'),
-                        salesColumn('T PFT', 'pft_today', 'inv_tpft', signedMoneyText, 'Today net profit $ = Σ (SKU today sales × that SKU\'s Pricing Master NPFT%). Active SKUs in this slab.'),
+                        salesColumn('Today Profit', 'pft_today', 'inv_tpft', signedMoneyText, 'Today net profit $ = Σ (SKU today sales × that SKU\'s Pricing Master NPFT%). Active SKUs in this slab.'),
                         salesColumn('Y Sales', 'sales_y', 'inv_y'),
-                        salesColumn('Y PFT', 'pft_y', 'inv_ypft', signedMoneyText, 'Yesterday net profit $ = Σ (SKU yesterday sales × that SKU\'s Pricing Master NPFT%). Active SKUs in this slab.'),
+                        salesColumn('Yesterday Profit', 'pft_y', 'inv_ypft', signedMoneyText, 'Yesterday net profit $ = Σ (SKU yesterday sales × that SKU\'s Pricing Master NPFT%). Active SKUs in this slab.'),
                         salesColumn('L30 Sales', 'sales_l30', 'inv_l30'),
                         // Sales ÷ band Inv@SP $; the Total row is Σ sales ÷ Σ Inv@SP $.
                         dotColumn('Y Sales Inv %', 'y_pct', 'inv_ypct', pctText, { bottomCalc: totalSalesPct('sales_y') }),
