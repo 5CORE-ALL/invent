@@ -1467,6 +1467,12 @@
             pointer-events: none;
         }
 
+        /* The disabled button ignores the mouse, so the wrapper carries the hover tooltip. */
+        .action-btn-lock-wrap {
+            display: inline-flex;
+            cursor: not-allowed;
+        }
+
         .action-btn-delete-disabled:hover {
             transform: none !important;
             box-shadow: none !important;
@@ -5844,15 +5850,19 @@
                                 `;
                             } else if (taskCountsAsMissed(rowData) && (canDeleteOthersTasks || currentUserIsAssigneeOnTask(rowData))) {
                                 buttons += `
-                                    <button type="button" class="action-btn-icon action-btn-delete-disabled" disabled title="A missed task can only be deleted by the person who assigned it">
-                                        <i class="mdi mdi-lock-outline"></i>
-                                    </button>
+                                    <span class="action-btn-lock-wrap" title="A missed task can only be deleted by the person who assigned it">
+                                        <button type="button" class="action-btn-icon action-btn-delete-disabled" disabled tabindex="-1">
+                                            <i class="mdi mdi-lock-outline"></i>
+                                        </button>
+                                    </span>
                                 `;
                             } else if (wouldDeleteWithoutCa && taskIsCorrectiveAction(rowData)) {
                                 buttons += `
-                                    <button type="button" class="action-btn-icon action-btn-delete-disabled" disabled title="Corrective action tasks can only be deleted by the assignee or president@5core.com">
-                                        <i class="mdi mdi-lock-outline"></i>
-                                    </button>
+                                    <span class="action-btn-lock-wrap" title="Corrective action tasks can only be deleted by the assignee or president@5core.com">
+                                        <button type="button" class="action-btn-icon action-btn-delete-disabled" disabled tabindex="-1">
+                                            <i class="mdi mdi-lock-outline"></i>
+                                        </button>
+                                    </span>
                                 `;
                             }
 
