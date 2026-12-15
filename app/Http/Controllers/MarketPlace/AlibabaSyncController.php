@@ -494,6 +494,15 @@ class AlibabaSyncController extends Controller
             $counts['linked_zero_inv'] = $counts['zero'];
         }
 
+        // Listings Alibaba keeps no stock for (sourcing / customization) cannot take a quantity: not a mismatch.
+        $noStock = array_flip(array_map('strtoupper', AlibabaApiService::skusHoldingNoStock(array_merge($mismatchQty, $linkedMismatchQty))));
+        if ($noStock !== []) {
+            $keep = static fn ($s): bool => ! isset($noStock[strtoupper(trim((string) $s))]);
+            $mismatchQty = array_values(array_filter($mismatchQty, $keep));
+            $linkedMismatchQty = array_values(array_filter($linkedMismatchQty, $keep));
+            $counts['mismatch'] = count($mismatchQty);
+        }
+
         $liveRows = $liveService->peekCached();
         if (! is_array($liveRows) || $liveRows === []) {
             $liveRows = $liveService->all(false);
@@ -1611,6 +1620,12 @@ class AlibabaSyncController extends Controller
         $liveRows = $liveService->peekCached();
         if (! is_array($liveRows) || $liveRows === []) {
             $liveRows = $liveService->all(false);
+        }
+        $noStock = array_flip(array_map('strtoupper', AlibabaApiService::skusHoldingNoStock(array_merge($mismatchQty, $linkedMismatchQty))));
+        if ($noStock !== []) {
+            $keep = static fn ($s): bool => ! isset($noStock[strtoupper(trim((string) $s))]);
+            $mismatchQty = array_values(array_filter($mismatchQty, $keep));
+            $linkedMismatchQty = array_values(array_filter($linkedMismatchQty, $keep));
         }
         $overlay = MarketplacePortalStatusTabs::overlayQtyAndPortal(
             $classified['counts'] ?? [],

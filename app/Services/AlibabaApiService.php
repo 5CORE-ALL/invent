@@ -517,7 +517,7 @@ class AlibabaApiService extends AliExpressApiService
                     }
                 } elseif ($holdsNoStock) {
                     try {
-                        \Illuminate\Support\Facades\Cache::put(self::NO_STOCK_PREFIX.$productId, 1, now()->addDay());
+                        \Illuminate\Support\Facades\Cache::put(self::NO_STOCK_PREFIX.$productId, 1, now()->addDays(7));
                     } catch (\Throwable) {
                         // Cache is optional.
                     }
@@ -601,6 +601,54 @@ class AlibabaApiService extends AliExpressApiService
 
     /** Cache key prefix: product ids whose listing holds no stock at all (stock writes are skipped for a week). */
     public const NO_STOCK_PREFIX = 'alibaba.inventory.no_stock.';
+
+    /**
+     * SKUs whose Alibaba listing keeps no stock (a "sourcing" / customization listing: no SKU variations, no
+     * inventory record, Alibaba answers "Inventory is invalid." to every stock write). Nothing can be pushed to
+     * them, so they are not a quantity mismatch to chase.
+     *
+     * @param  array<int, string>  $skus
+     * @return array<int, string> the SKUs (as given) that are flagged
+     */
+    public static function skusHoldingNoStock(array $skus): array
+    {
+        $skus = array_values(array_filter(array_map('strval', $skus), static fn ($s) => trim($s) !== ''));
+        if ($skus === []) {
+            return [];
+        }
+        try {
+            $productBySku = [];
+            foreach (array_chunk($skus, 500) as $chunk) {
+                foreach (\App\Models\AlibabaMetric::query()
+                    ->whereIn('sku', $chunk)->whereNotNull('product_id')->where('product_id', '!=', '')
+                    ->get(['sku', 'product_id']) as $m) {
+                    $productBySku[strtoupper(trim((string) $m->sku))][] = (string) $m->product_id;
+                }
+            }
+            $out = [];
+            foreach ($skus as $sku) {
+                $ids = $productBySku[strtoupper(trim($sku))] ?? [];
+                if ($ids === []) {
+                    continue;
+                }
+                // Flagged only when every product the SKU is linked to keeps no stock.
+                $all = true;
+                foreach ($ids as $id) {
+                    if (! \Illuminate\Support\Facades\Cache::has(self::NO_STOCK_PREFIX.$id)) {
+                        $all = false;
+                        break;
+                    }
+                }
+                if ($all) {
+                    $out[] = $sku;
+                }
+            }
+
+            return $out;
+        } catch (\Throwable) {
+            return [];
+        }
+    }
 
     /** Cache key of the last Alibaba inventory-write rejection (shown as a banner). */
     public const WRITE_BLOCK_KEY = 'alibaba.inventory.write_block';

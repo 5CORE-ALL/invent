@@ -66,6 +66,14 @@ final class MarketplaceListingQtyMatchService
             return [];
         }
 
+        // Alibaba sourcing / customization listings keep no stock (Alibaba rejects every write): not a mismatch.
+        if (strtolower(trim($mmChannel)) === 'alibaba') {
+            $noStock = array_flip(array_map('strtoupper', \App\Services\AlibabaApiService::skusHoldingNoStock($skus)));
+            if ($noStock !== []) {
+                $skus = array_values(array_filter($skus, static fn ($s): bool => ! isset($noStock[strtoupper(trim((string) $s))])));
+            }
+        }
+
         // A SKU the marketplace no longer lists (it was listed before, the local row is just old) is not a
         // qty mismatch: nothing can be pushed to it. Drop SKUs that have no row at all in the live listings.
         try {
