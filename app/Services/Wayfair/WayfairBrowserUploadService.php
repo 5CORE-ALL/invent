@@ -8,10 +8,27 @@ use Symfony\Component\Process\Process;
 
 class WayfairBrowserUploadService
 {
+    public static function autoSubmitEnabled(): bool
+    {
+        return (bool) config('wayfair_upload.auto_submit.enabled', false);
+    }
+
+    /** Seconds the whole browser session may run. Auto-submit needs far longer than a plain import. */
+    public static function processTimeout(): int
+    {
+        $base = (int) config('wayfair_upload.upload_timeout', 120) + 30;
+        if (config('wayfair_upload.mode') === 'browser' && self::autoSubmitEnabled()) {
+            return max($base, (int) config('wayfair_upload.auto_submit.process_timeout', 900));
+        }
+
+        return $base;
+    }
+
     public function upload(string $absolutePath, int $uploadId): WayfairUploadResult
     {
+        $autoSubmit = self::autoSubmitEnabled();
         $uploadUrl = trim((string) config('wayfair_upload.upload_url', ''));
-        if ($uploadUrl === '') {
+        if ($uploadUrl === '' && ! $autoSubmit) {
             return WayfairUploadResult::failed(
                 'WAYFAIR_UPLOAD_URL is empty. Partner Home file upload needs the exact Wayfair upload page URL. It is not stored in this project.',
                 false
@@ -45,6 +62,13 @@ class WayfairBrowserUploadService
             'selectors' => config('wayfair_upload.selectors', []),
             'confirmationText' => (string) config('wayfair_upload.confirmation_text', ''),
             'uploadId' => $uploadId,
+            'autoSubmit' => $autoSubmit ? [
+                'newChangeUrl' => (string) config('wayfair_upload.auto_submit.new_change_url'),
+                'reason' => (string) config('wayfair_upload.auto_submit.reason', 'Neutral Base Cost'),
+                'dryRun' => (bool) config('wayfair_upload.auto_submit.dry_run', false),
+                'maxRemovedPercent' => (float) config('wayfair_upload.auto_submit.max_removed_percent', 60),
+                'expectedRows' => $this->expectedRows($absolutePath),
+            ] : null,
         ];
         file_put_contents($payloadPath, json_encode($payload));
         chmod($payloadPath, 0600);
@@ -55,7 +79,7 @@ class WayfairBrowserUploadService
                 $script,
                 $payloadPath,
             ]);
-            $process->setTimeout((int) config('wayfair_upload.upload_timeout', 120) + 30);
+            $process->setTimeout(self::processTimeout());
             $process->run();
             $output = trim($process->getOutput()."\n".$process->getErrorOutput());
         } catch (\Throwable $e) {
@@ -88,6 +112,10 @@ class WayfairBrowserUploadService
         if ($state === 'imported_draft') {
             return WayfairUploadResult::importedDraft($reference, $message, $decoded);
         }
+        if ($state === 'scheduled_unconfirmed') {
+            // Schedule was clicked but the portal showed no recognisable confirmation. Never report that as success.
+            return WayfairUploadResult::importedDraft($reference, $message, $decoded);
+        }
         if ($state === 'processing') {
             return WayfairUploadResult::processing($reference, $message, $decoded);
         }
@@ -110,6 +138,15 @@ class WayfairBrowserUploadService
         }
 
         return WayfairUploadResult::processing($reference, 'Browser status checks use WAYFAIR_STATUS_URL only when an adapter that can read it is selected. No status page result was captured.');
+    }
+
+    private function expectedRows(string $absolutePath): int
+    {
+        try {
+            return count(app(WayfairPriceFileGenerator::class)->read($absolutePath)['rows']);
+        } catch (\Throwable) {
+            return 0;
+        }
     }
 
     private function lastJson(string $output): ?array

@@ -25,6 +25,30 @@ return [
     // Only the New Base Cost column (BaseCost) is written. Pre-filled columns stay as exported.
     'template' => env('WAYFAIR_COST_CHANGE_TEMPLATE', resource_path('wayfair/cost-change-template.xlsx')),
 
+    // Build the upload from the newest Partner Home export (fresh Current Base Cost / MAP / status) when it is
+    // younger than export_max_age_hours; otherwise from the bundled template.
+    'use_latest_export' => filter_var(env('WAYFAIR_USE_LATEST_EXPORT', true), FILTER_VALIDATE_BOOLEAN),
+    'export_max_age_hours' => (int) env('WAYFAIR_EXPORT_MAX_AGE_HOURS', 36),
+
+    /*
+    | Automatic submission. After the spreadsheet is imported the browser job starts a NEW cost-change project,
+    | removes the rows Wayfair flags (above MAP, change over the allowed limit), then Confirm Details -> Review ->
+    | Schedule, so the prices really change on Wayfair. Without it the file only lands in a draft.
+    */
+    'auto_submit' => [
+        'enabled' => filter_var(env('WAYFAIR_AUTO_SUBMIT', true), FILTER_VALIDATE_BOOLEAN),
+        // Do everything except the final Schedule click (used to test against the live portal).
+        'dry_run' => filter_var(env('WAYFAIR_AUTO_SUBMIT_DRY_RUN', false), FILTER_VALIDATE_BOOLEAN),
+        'new_change_url' => env('WAYFAIR_NEW_COST_CHANGE_URL', 'https://partners.wayfair.com/d/pricing-home/cost-changes/select-change'),
+        'reason' => env('WAYFAIR_COST_CHANGE_REASON', 'Neutral Base Cost'),
+        // Leave the date at Wayfair's default (ASAP).
+        'skip_above_map' => filter_var(env('WAYFAIR_SKIP_ABOVE_MAP', true), FILTER_VALIDATE_BOOLEAN),
+        // If more than this share of imported rows is flagged by Wayfair the run stops for a human instead of submitting.
+        'max_removed_percent' => (float) env('WAYFAIR_AUTO_MAX_REMOVED_PERCENT', 60),
+        // Whole browser session (login, import, confirm, review, schedule). Large files need minutes.
+        'process_timeout' => (int) env('WAYFAIR_AUTO_SUBMIT_TIMEOUT', 900),
+    ],
+
     // Optional page used to read processing status after the file is accepted.
     'status_url' => env('WAYFAIR_STATUS_URL', ''),
 

@@ -35,6 +35,7 @@ async function main() {
     return;
   }
 
+  let scheduleClicked = false;
   const browser = await playwright.chromium.launch({ headless: true });
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
@@ -113,7 +114,11 @@ async function main() {
       return;
     }
 
-    await page.goto(input.uploadUrl, { waitUntil: 'domcontentloaded' });
+    if (input.autoSubmit) {
+      await startNewCostChange(page, input.autoSubmit);
+    } else {
+      await page.goto(input.uploadUrl, { waitUntil: 'domcontentloaded' });
+    }
     if (page.url().includes('/auth/realms/')) {
       const screenshot = await shot('session-lost');
       emit({
@@ -145,6 +150,11 @@ async function main() {
       await attachSpreadsheet(page, input.filePath);
     }
     await page.waitForTimeout(2500);
+
+    if (input.autoSubmit) {
+      await autoSubmit(page, input, shot, (flag) => { scheduleClicked = flag; });
+      return;
+    }
 
     const bodyText = ((await page.locator('body').innerText().catch(() => '')) || '').toLowerCase();
     const needles = String(input.confirmationText || '')
@@ -187,6 +197,16 @@ async function main() {
   } catch (error) {
     const screenshot = await shot('error');
     const message = scrub(error && error.message ? error.message : 'Browser crashed');
+    if (scheduleClicked) {
+      // Schedule was already pressed: never let the job retry (and double-submit) after this point.
+      emit({
+        state: 'scheduled_unconfirmed',
+        screenshot,
+        message: 'Schedule was clicked but the browser failed before Wayfair confirmed it: ' + message
+          + '. Check Partner Home > Pricing Home > Cost Changes before re-running.',
+      });
+      return;
+    }
     emit({
       state: 'failed',
       retryable: /timeout|closed|crash|net::/i.test(message),
@@ -197,6 +217,204 @@ async function main() {
     input.password = '';
     await browser.close();
   }
+}
+
+const ROW_SELECTOR = 'tr, [role="row"]';
+// Messages Wayfair prints inside a product row when it will not accept the new base cost.
+const ROW_ERROR = /less than or equal to MAP|not go into effect|must be|can ?not|invalid|not allowed|exceed/i;
+
+/**
+ * Select Change step of a brand-new cost-change project (the projectId in WAYFAIR_UPLOAD_URL goes stale).
+ * Ends on Select Products, where Import Product Spreadsheet is available.
+ */
+async function startNewCostChange(page, cfg) {
+  await page.goto(cfg.newChangeUrl, { waitUntil: 'domcontentloaded' });
+  const reasonLabel = page.getByText('Cost Change Reason').first();
+  await reasonLabel.waitFor({ state: 'visible', timeout: 45000 });
+  await page.locator('text=Cost Change Reason').first().click({ force: true });
+  await page.waitForTimeout(1000);
+  const option = page.locator('li[role="option"]').filter({ hasText: cfg.reason }).first();
+  await option.waitFor({ state: 'visible', timeout: 20000 });
+  await option.click({ force: true });
+  await page.waitForTimeout(1000);
+  await page.getByRole('button', { name: /Save\s*&\s*Continue/i }).first().click();
+  await page.getByRole('button', { name: 'Import Product Spreadsheet' }).first()
+    .waitFor({ state: 'visible', timeout: 60000 });
+}
+
+async function bodyText(page) {
+  return ((await page.locator('body').innerText().catch(() => '')) || '').replace(/\s+/g, ' ');
+}
+
+async function productCount(page) {
+  const match = (await bodyText(page)).match(/(\d[\d,]*)\s+Products?\b/);
+  return match ? parseInt(match[1].replace(/,/g, ''), 10) : null;
+}
+
+async function showMoreRows(page) {
+  try {
+    await page.getByText('Items per page').first().click({ force: true, timeout: 5000 });
+    await page.waitForTimeout(700);
+    const hundred = page.locator('li[role="option"]').filter({ hasText: /^\s*100\s*$/ }).first();
+    if (await hundred.count()) {
+      await hundred.click({ force: true });
+      await page.waitForTimeout(2500);
+    }
+  } catch (error) {
+    // The default page size of 10 still works, it just takes more pages.
+  }
+}
+
+/** Remove every row on the current page that Wayfair flags. */
+async function removeFlaggedOnPage(page, removed) {
+  for (let guard = 0; guard < 3000; guard++) {
+    const rows = page.locator(ROW_SELECTOR)
+      .filter({ has: page.getByRole('button', { name: /^Remove$/ }) })
+      .filter({ hasText: ROW_ERROR });
+    if (!(await rows.count())) {
+      return;
+    }
+    const row = rows.first();
+    const lines = ((await row.innerText().catch(() => '')) || '').split('\n').map((l) => l.trim()).filter(Boolean);
+    const sku = lines.find((l) => !l.startsWith('$') && !ROW_ERROR.test(l)) || '?';
+    const reason = lines.find((l) => ROW_ERROR.test(l)) || 'flagged by Wayfair';
+    await row.getByRole('button', { name: /^Remove$/ }).first().click();
+    removed.push({ sku: sku.slice(0, 80), reason: reason.slice(0, 160) });
+    await page.waitForTimeout(350);
+  }
+}
+
+async function removeFlaggedRows(page) {
+  const removed = [];
+  const nextButton = () => page.locator('button[aria-label*="next" i], button[aria-label*="Next page" i]').first();
+  for (let pageNo = 0; pageNo < 200; pageNo++) {
+    await removeFlaggedOnPage(page, removed);
+    const next = nextButton();
+    if (!(await next.count()) || (await next.isDisabled().catch(() => true))) {
+      break;
+    }
+    await next.click();
+    await page.waitForTimeout(1200);
+  }
+
+  return removed;
+}
+
+async function autoSubmit(page, input, shot, markScheduleClicked) {
+  const cfg = input.autoSubmit;
+  const draft = (message, extra = {}) => ({ state: 'imported_draft', message, ...extra });
+
+  // Wait for the import to finish loading into Adjust Details.
+  let loaded = false;
+  for (let i = 0; i < 120; i++) {
+    const text = await bodyText(page);
+    if (/Adjust Details/.test(text) && /New Base Cost/i.test(text) && (await productCount(page))) {
+      loaded = true;
+      break;
+    }
+    await page.waitForTimeout(1000);
+  }
+  if (!loaded) {
+    emit(draft('The spreadsheet was imported but Adjust Details never listed any products. Nothing was submitted.', { screenshot: await shot('import-empty') }));
+    return;
+  }
+
+  const imported = await productCount(page);
+  await showMoreRows(page);
+  const removed = await removeFlaggedRows(page);
+  const remaining = await productCount(page);
+  const base = Math.max(imported || 0, cfg.expectedRows || 0, 1);
+  const removedPercent = (removed.length / base) * 100;
+  if (removedPercent > cfg.maxRemovedPercent) {
+    emit(draft(`Wayfair flagged ${removed.length} of ${imported} rows (${Math.round(removedPercent)}%), above the ${cfg.maxRemovedPercent}% safety limit. `
+      + 'Nothing was submitted; review the draft in Partner Home.', { removed, screenshot: await shot('too-many-flagged') }));
+    return;
+  }
+  if (!remaining) {
+    emit(draft('Every imported row was flagged by Wayfair, so nothing was submitted.', { removed, screenshot: await shot('all-flagged') }));
+    return;
+  }
+
+  const confirm = page.getByRole('button', { name: 'Confirm Details' }).first();
+  for (let i = 0; i < 90 && (await confirm.isDisabled().catch(() => true)); i++) {
+    await page.waitForTimeout(1000);
+  }
+  if (await confirm.isDisabled().catch(() => true)) {
+    emit(draft('Confirm Details stayed disabled after the flagged rows were removed. Nothing was submitted.', {
+      removed,
+      screenshot: await shot('confirm-disabled'),
+    }));
+    return;
+  }
+  await confirm.click();
+  try {
+    await page.waitForURL(/review-cost-change/, { timeout: 240000 });
+  } catch (error) {
+    emit(draft('Confirm Details did not reach the Review step. Nothing was submitted.', { removed, screenshot: await shot('confirm-stuck') }));
+    return;
+  }
+  await page.getByRole('button', { name: /^Schedule$/ }).first().waitFor({ state: 'visible', timeout: 60000 });
+  await page.waitForTimeout(1500);
+
+  const reviewText = await bodyText(page);
+  const project = (reviewText.match(/Project\s*#\s*(\d+)/i) || [])[1] || null;
+  const reviewCount = parseInt(((reviewText.match(/#\s*of Products Included\s*(\d+)/i) || [])[1]) || '0', 10);
+  if (!reviewCount) {
+    emit(draft('The Review step did not show any products. Nothing was submitted.', { reference: project, removed, screenshot: await shot('review-empty') }));
+    return;
+  }
+  if (reviewCount !== remaining) {
+    emit(draft(`The Review step lists ${reviewCount} products but ${remaining} were expected. Nothing was submitted.`, {
+      reference: project, removed, screenshot: await shot('review-mismatch'),
+    }));
+    return;
+  }
+
+  if (cfg.dryRun) {
+    emit(draft(`Dry run: reached the Review step for project #${project} with ${reviewCount} products (${removed.length} flagged rows removed). Schedule was NOT clicked.`, {
+      reference: project, removed, products: reviewCount, screenshot: await shot('dry-run-review'),
+    }));
+    return;
+  }
+
+  await page.getByRole('button', { name: /^Schedule$/ }).first().click();
+  markScheduleClicked(true);
+  await page.waitForTimeout(2500);
+
+  // Some Partner Home versions ask for a last confirmation in a dialog.
+  const dialog = page.locator('[role="dialog"], [role="alertdialog"]').first();
+  if (await dialog.count()) {
+    const confirmDialog = dialog.getByRole('button', { name: /^(Confirm|Yes|Submit|Schedule|OK|Continue)$/i }).first();
+    if (await confirmDialog.count()) {
+      await confirmDialog.click();
+    }
+  }
+
+  for (let i = 0; i < 90; i++) {
+    const text = await bodyText(page);
+    const left = !/review-cost-change/.test(page.url());
+    const stillReview = /Review Cost Change/i.test(text) && /Return To Drafts/i.test(text) && /Schedule/.test(text);
+    if (left || (!stillReview && /scheduled|submitted|success|has been (created|scheduled|submitted)/i.test(text))) {
+      emit({
+        state: 'success',
+        reference: project,
+        removed,
+        products: reviewCount,
+        message: `Cost change project #${project} was scheduled on Wayfair with ${reviewCount} products`
+          + (removed.length ? ` (${removed.length} flagged rows left out).` : '.'),
+      });
+      return;
+    }
+    await page.waitForTimeout(1000);
+  }
+
+  emit({
+    state: 'scheduled_unconfirmed',
+    reference: project,
+    removed,
+    screenshot: await shot('schedule-unconfirmed'),
+    message: `Schedule was clicked for project #${project}, but Partner Home did not show a recognisable confirmation. Check Pricing Home > Cost Changes.`,
+  });
 }
 
 async function attachSpreadsheet(page, filePath) {

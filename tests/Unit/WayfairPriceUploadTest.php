@@ -56,6 +56,70 @@ class WayfairPriceUploadTest extends TestCase
         config()->set('wayfair_upload.job_timeout', 30);
         config()->set('wayfair_upload.stuck_after', 60);
         config()->set('wayfair_upload.template', $this->miniTemplate());
+        config()->set('wayfair_upload.use_latest_export', false);
+        config()->set('wayfair_upload.auto_submit.enabled', false);
+    }
+
+    public function test_rows_above_map_are_left_out_and_retried_instead_of_recorded_as_done(): void
+    {
+        Bus::fake();
+        WayfairPriceUpload::query()->create([
+            'status' => WayfairPriceUpload::SUCCESS,
+            'price_snapshot' => ['A' => 5.00, 'MAPPED' => 5.50],
+            'total_rows' => 2,
+            'changed_rows' => 2,
+            'file_type' => 'csv',
+        ]);
+
+        $record = app(WayfairPriceUploadOrchestrator::class)->generate(true, false, ['A' => 10.00, 'MAPPED' => 9.00, 'C' => 2.00], 'test');
+
+        $parsed = (new WayfairPriceFileGenerator())->read(storage_path('app/'.$record->file_path));
+        $this->assertSame(['A' => '10.00', 'C' => '2.00'], $parsed['rows']);
+        $this->assertSame(2, (int) $record->total_rows);
+        // MAPPED (new 9.00 > MAP 6.00) keeps its old snapshot value so tomorrow it is "changed" again.
+        $this->assertSame(5.5, (float) $record->price_snapshot['MAPPED']);
+        $this->assertSame(10.0, (float) $record->price_snapshot['A']);
+    }
+
+    public function test_flagged_rows_removed_by_wayfair_do_not_count_as_applied(): void
+    {
+        WayfairPriceUpload::query()->create([
+            'status' => WayfairPriceUpload::SUCCESS,
+            'price_snapshot' => ['A' => 5.00, 'B' => 7.00],
+            'total_rows' => 2,
+            'changed_rows' => 2,
+            'file_type' => 'csv',
+        ]);
+        $upload = $this->queuedUpload(['A' => 10.00, 'B' => 12.00]);
+        config()->set('wayfair_upload.mock_result', 'success');
+        $result = \App\Services\Wayfair\Upload\WayfairUploadResult::success('4119171', 'ok', [
+            'removed' => [['sku' => 'b', 'reason' => 'Cost changes higher than average adjustment can not go into effect within 7 days.']],
+        ]);
+        $method = new \ReflectionMethod(UploadWayfairPriceFile::class, 'applyResult');
+        $method->setAccessible(true);
+        $method->invoke(
+            app(UploadWayfairPriceFile::class, ['uploadId' => $upload->id]),
+            $upload,
+            $result,
+            app(WayfairUploadLogger::class),
+            app(WayfairPriceUploadOrchestrator::class)
+        );
+
+        $upload->refresh();
+        $this->assertSame(WayfairPriceUpload::SUCCESS, $upload->status);
+        $this->assertSame(1, $upload->successful_rows);
+        $this->assertSame(1, $upload->failed_rows);
+        $this->assertSame(7.0, (float) $upload->price_snapshot['B']);
+        $this->assertSame(10.0, (float) $upload->price_snapshot['A']);
+        $this->assertStringContainsString('left out', (string) $upload->error_message);
+    }
+
+    public function test_prefilled_base_cost_from_another_draft_is_cleared(): void
+    {
+        $written = (new WayfairPriceFileGenerator())->write(['WF-1' => 10.5], 'wayfair_price_clear.xlsx');
+        $parsed = (new WayfairPriceFileGenerator())->read($written['absolute_path']);
+        $this->assertSame(['WF-1' => '10.50'], $parsed['rows']);
+        @unlink($written['absolute_path']);
     }
 
     protected function tearDown(): void
@@ -365,6 +429,7 @@ class WayfairPriceUploadTest extends TestCase
             'C' => 'skus',
             'D' => 'CurrentBaseCost',
             'E' => 'BaseCost',
+            'F' => 'CurrentMapUSD',
         ] as $col => $key) {
             $sheet->setCellValue($col.'2', $key);
             $sheet->setCellValue($col.'3', $key);
@@ -376,12 +441,16 @@ class WayfairPriceUploadTest extends TestCase
             8 => ['B', 'Live', 'B', 1],
             9 => ['C', 'Live', 'C', 1],
             10 => ['OLD', 'Discontinued', 'OLD', 9],
+            11 => ['MAPPED', 'Live', 'MAPPED', 1],
         ];
         foreach ($rows as $row => $values) {
             foreach (['A', 'B', 'C', 'D'] as $i => $col) {
                 $sheet->setCellValue($col.$row, $values[$i]);
             }
         }
+        $sheet->setCellValue('F11', 6);
+        // Prefilled BaseCost carried over from some other draft must never reach the new file.
+        $sheet->setCellValue('E9', 77);
         (new Xlsx($sheet->getParent()))->save($path);
 
         return $path;

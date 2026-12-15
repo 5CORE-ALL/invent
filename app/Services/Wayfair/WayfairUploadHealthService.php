@@ -28,7 +28,10 @@ class WayfairUploadHealthService
         $stuck = WayfairPriceUpload::query()->where('status', WayfairPriceUpload::STUCK)->exists()
             || WayfairPriceUpload::query()
                 ->where('status', WayfairPriceUpload::UPLOADING)
-                ->where('upload_started_at', '<', now()->subSeconds((int) config('wayfair_upload.stuck_after', 300)))
+                ->where('upload_started_at', '<', now()->subSeconds(max(
+                    (int) config('wayfair_upload.stuck_after', 300),
+                    config('wayfair_upload.mode') === 'browser' ? WayfairBrowserUploadService::processTimeout() + 120 : 0
+                )))
                 ->exists();
 
         return [

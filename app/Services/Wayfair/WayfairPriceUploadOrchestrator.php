@@ -52,6 +52,37 @@ class WayfairPriceUploadOrchestrator
         }
 
         $written = $this->files->write($decision['lines']);
+
+        // Rows left out of the file (e.g. above MAP) are not applied on Wayfair, so they must not enter the
+        // "already uploaded" snapshot; they are picked up again on the next run.
+        $skippedKeys = (array) ($written['skipped_keys'] ?? []);
+        if ($skippedKeys !== []) {
+            $map = $this->withoutKeys($map, $previous, $skippedKeys);
+            $changed = array_filter(
+                $changed,
+                fn ($price, $sku) => ! in_array(strtoupper((string) $sku), $skippedKeys, true),
+                ARRAY_FILTER_USE_BOTH
+            );
+        }
+
+        if ((int) ($written['filled'] ?? 0) === 0 && ! empty($written['skipped'])) {
+            $record = $this->storeAudit(
+                WayfairPriceUpload::NO_CHANGES,
+                $map,
+                $changed,
+                $written,
+                0,
+                count($written['skipped']).' changed SKU(s) were left out because the new price is above Wayfair MAP. Nothing to upload.',
+                $createdBy
+            );
+            @unlink($written['absolute_path']);
+            $record->file_path = null;
+            $record->save();
+
+            return $record;
+        }
+
+        $rowCount = (int) ($written['filled'] ?? count($decision['lines']));
         $parsed = $this->files->read($written['absolute_path']);
         $errors = $this->validator->errors($parsed);
         if ($errors !== []) {
@@ -60,7 +91,7 @@ class WayfairPriceUploadOrchestrator
                 $map,
                 $changed,
                 $written,
-                count($decision['lines']),
+                $rowCount,
                 implode(' ', $errors),
                 $createdBy
             );
@@ -79,7 +110,7 @@ class WayfairPriceUploadOrchestrator
                 $map,
                 $changed,
                 $written,
-                count($decision['lines']),
+                $rowCount,
                 'No price changes — upload skipped. This exact file was already uploaded.',
                 $createdBy
             );
@@ -91,14 +122,14 @@ class WayfairPriceUploadOrchestrator
                 $map,
                 $changed,
                 $written,
-                count($decision['lines']),
+                $rowCount,
                 $decision['message'],
                 $createdBy
             );
             $this->logger->info('Wayfair upload blocked for review', [
                 'upload_id' => $record->id,
                 'filename' => $written['filename'],
-                'sku_count' => count($decision['lines']),
+                'sku_count' => $rowCount,
                 'changed_sku_count' => count($changed),
                 'status' => $record->status,
             ]);
@@ -111,7 +142,7 @@ class WayfairPriceUploadOrchestrator
             $map,
             $changed,
             $written,
-            count($decision['lines']),
+            $rowCount,
             null,
             $createdBy
         );
@@ -223,7 +254,10 @@ class WayfairPriceUploadOrchestrator
 
     public function recoverStuck(): int
     {
-        $cutoff = now()->subSeconds((int) config('wayfair_upload.stuck_after', 300));
+        $cutoff = now()->subSeconds(max(
+            (int) config('wayfair_upload.stuck_after', 300),
+            config('wayfair_upload.mode') === 'browser' ? \App\Services\Wayfair\WayfairBrowserUploadService::processTimeout() + 120 : 0
+        ));
         $stuck = WayfairPriceUpload::query()
             ->where('status', WayfairPriceUpload::UPLOADING)
             ->whereNotNull('upload_started_at')
@@ -320,6 +354,48 @@ class WayfairPriceUploadOrchestrator
         }
 
         return $lock;
+    }
+
+    /**
+     * Take SKUs that Wayfair did not apply back out of this upload's snapshot (restoring the previous value),
+     * so the next run treats them as changed again. The caller saves the model.
+     *
+     * @param  array<int, string>  $skus
+     */
+    public function forgetSnapshotKeys(WayfairPriceUpload $upload, array $skus): void
+    {
+        $upper = array_values(array_filter(array_map(fn ($s) => strtoupper(trim((string) $s)), $skus)));
+        if ($upper === []) {
+            return;
+        }
+        $upload->price_snapshot = $this->withoutKeys((array) $upload->price_snapshot, $this->lastSuccessfulSnapshot(), $upper);
+    }
+
+    /**
+     * @param  array<string, mixed>  $map
+     * @param  array<string, mixed>|null  $previous
+     * @param  array<int, string>  $upperKeys
+     * @return array<string, mixed>
+     */
+    private function withoutKeys(array $map, ?array $previous, array $upperKeys): array
+    {
+        $previousUpper = [];
+        foreach ((array) $previous as $sku => $price) {
+            $previousUpper[strtoupper((string) $sku)] = $price;
+        }
+        foreach (array_keys($map) as $sku) {
+            $upper = strtoupper((string) $sku);
+            if (! in_array($upper, $upperKeys, true)) {
+                continue;
+            }
+            if (array_key_exists($upper, $previousUpper)) {
+                $map[$sku] = $previousUpper[$upper];
+            } else {
+                unset($map[$sku]);
+            }
+        }
+
+        return $map;
     }
 
     private function lastSuccessfulSnapshot(): ?array

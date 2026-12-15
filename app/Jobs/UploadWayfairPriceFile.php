@@ -30,7 +30,10 @@ class UploadWayfairPriceFile implements ShouldQueue
     public function __construct(public int $uploadId)
     {
         $this->onQueue((string) config('wayfair_upload.queue', 'wayfair-upload'));
-        $this->timeout = (int) config('wayfair_upload.job_timeout', 240);
+        $this->timeout = max(
+            (int) config('wayfair_upload.job_timeout', 240),
+            config('wayfair_upload.mode') === 'browser' ? \App\Services\Wayfair\WayfairBrowserUploadService::processTimeout() + 60 : 0
+        );
         $this->tries = max(1, (int) config('wayfair_upload.max_retries', 3));
     }
 
@@ -186,9 +189,22 @@ class UploadWayfairPriceFile implements ShouldQueue
             $upload->status = WayfairPriceUpload::SUCCESS;
             $upload->uploaded_at = $upload->uploaded_at ?: now();
             $upload->processed_at = now();
-            $upload->successful_rows = $upload->total_rows;
-            $upload->failed_rows = 0;
+            $removed = array_values(array_filter((array) ($result->response['removed'] ?? []), 'is_array'));
+            $upload->successful_rows = max(0, (int) $upload->total_rows - count($removed));
+            $upload->failed_rows = count($removed);
             $upload->error_message = null;
+            if ($removed !== []) {
+                $upload->error_message = 'Submitted to Wayfair. '.count($removed).' row(s) were left out because Wayfair flagged them: '
+                    .implode('; ', array_map(
+                        fn ($row) => trim(($row['sku'] ?? '?').' - '.($row['reason'] ?? '')),
+                        array_slice($removed, 0, 15)
+                    )).(count($removed) > 15 ? '; …' : '');
+                // Those SKUs were not applied, so they must be picked up again next run instead of being treated as done.
+                $orchestrator->forgetSnapshotKeys(
+                    $upload,
+                    array_map(fn ($row) => (string) ($row['sku'] ?? ''), $removed)
+                );
+            }
             $upload->save();
             $this->logEnd($logger, $upload, 'info');
 

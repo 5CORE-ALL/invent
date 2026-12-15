@@ -75,8 +75,8 @@ class WayfairPriceFileGenerator
      */
     public function write(array $prices, ?string $filename = null): array
     {
-        $template = (string) config('wayfair_upload.template');
-        if ($template === '' || ! is_file($template)) {
+        $template = $this->baseWorkbook();
+        if ($template === null) {
             throw new \RuntimeException('Wayfair cost-change template is missing. Export Product Spreadsheet from Partner Home and set WAYFAIR_COST_CHANGE_TEMPLATE.');
         }
 
@@ -111,10 +111,25 @@ class WayfairPriceFileGenerator
         $skuCol = $columns['skus'] ?? null;
         $statusCol = $columns['Status'] ?? null;
         $currentCol = $columns['CurrentBaseCost'] ?? null;
+        $mapCol = $columns['CurrentMapUSD'] ?? null;
         $newCol = $columns['BaseCost'];
         $filled = [];
+        $skipped = [];
+        $skippedKeys = [];
+        $filterMap = (bool) config('wayfair_upload.auto_submit.skip_above_map', true);
 
         $highest = (int) $sheet->getHighestRow();
+
+        // A Partner Home export carries the BaseCost values of whatever draft it was exported from. Only the
+        // prices generated here may be imported, so every New Base Cost starts empty.
+        $newLetter = Coordinate::stringFromColumnIndex($newCol);
+        for ($row = 5; $row <= $highest; $row++) {
+            $existing = $sheet->getCell($newLetter.$row)->getValue();
+            if ($existing !== null && $existing !== '') {
+                $sheet->setCellValue($newLetter.$row, null);
+            }
+        }
+
         for ($row = 5; $row <= $highest; $row++) {
             $part = trim((string) $sheet->getCell(Coordinate::stringFromColumnIndex($partCol).$row)->getValue());
             if ($part === '') {
@@ -137,9 +152,11 @@ class WayfairPriceFileGenerator
             }
 
             $matched = [];
+            $matchedKeys = [];
             foreach (array_unique($keys) as $key) {
                 if (isset($lookup[$key])) {
                     $matched[] = $lookup[$key];
+                    $matchedKeys[] = $key;
                 }
             }
             $matched = array_values(array_unique($matched));
@@ -154,7 +171,20 @@ class WayfairPriceFileGenerator
                 }
             }
 
-            $sheet->setCellValue(Coordinate::stringFromColumnIndex($newCol).$row, $price);
+            // Wayfair rejects a base cost above MAP ("Base cost must be less than or equal to MAP"), which would
+            // block Confirm Details for the whole project. Leave those rows out and report them.
+            if ($filterMap && $mapCol) {
+                $map = $sheet->getCell(Coordinate::stringFromColumnIndex($mapCol).$row)->getValue();
+                if (is_numeric($map) && (float) $map > 0 && (int) round($price * 100) > (int) round(((float) $map) * 100)) {
+                    $skipped[$part] = ['reason' => 'above_map', 'price' => $price, 'map' => round((float) $map, 2)];
+                    foreach ($matchedKeys as $key) {
+                        $skippedKeys[$key] = true;
+                    }
+                    continue;
+                }
+            }
+
+            $sheet->setCellValue($newLetter.$row, $price);
             $filled[$part] = number_format($price, 2, '.', '');
         }
 
@@ -175,7 +205,33 @@ class WayfairPriceFileGenerator
             'file_type' => 'xlsx',
             'file_sha256' => hash('sha256', $canonical),
             'filled' => count($filled),
+            'skipped' => $skipped,
+            'skipped_keys' => array_keys($skippedKeys),
+            'base_file' => basename($template),
         ];
+    }
+
+    /**
+     * The workbook New Base Cost is written into: the newest Partner Home export (fresh Current Base Cost, MAP
+     * and Live status for every product) when there is a recent one, otherwise the bundled template.
+     */
+    public function baseWorkbook(): ?string
+    {
+        if ((bool) config('wayfair_upload.use_latest_export', true)) {
+            $dir = storage_path('app/'.trim((string) config('wayfair_upload.base_cost_pull.directory', 'wayfair/exports'), '/'));
+            $files = glob($dir.'/base-cost-*.xlsx') ?: [];
+            rsort($files);
+            $maxAge = (int) config('wayfair_upload.export_max_age_hours', 36);
+            foreach (array_slice($files, 0, 1) as $file) {
+                if (is_readable($file) && ($maxAge <= 0 || filemtime($file) >= time() - $maxAge * 3600)) {
+                    return $file;
+                }
+            }
+        }
+
+        $template = (string) config('wayfair_upload.template');
+
+        return ($template !== '' && is_file($template)) ? $template : null;
     }
 
     /**
