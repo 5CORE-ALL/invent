@@ -239,26 +239,23 @@
                                 <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                             </ul>
                         </div>
+                    </div>
+
+                    {{-- Second (and last) toolbar row — search boxes, Search button and the
+                         action buttons (Ship / Sprc Dil / Std prc vs dil / Clear SPRICE) share one
+                         line, so the whole toolbar is two rows. The search boxes take the free
+                         width (flex-grow) and the buttons keep their natural size. --}}
+                    <div class="px-2 py-1 bg-light border-bottom d-flex flex-wrap gap-1 align-items-center">
+                        <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent..." style="flex:1 1 160px;min-width:120px;width:auto;">
+                        <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU..." style="flex:1 1 160px;min-width:120px;width:auto;">
+                        <button type="button" id="td-search-btn" class="btn btn-sm btn-primary" title="Search Parent / SKU">
+                            <i class="fas fa-search"></i> Search
+                        </button>
                         @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'topdawg'])
                         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'topdawg'])
                         <button id="clear-sprice-btn" class="btn btn-danger btn-sm">
                             <i class="fas fa-eraser"></i> Clear SPRICE
                         </button>
-                    </div>
-
-                    {{-- Dedicated search row — Search SKU + Search Parent each take
-                         half the row (col-6) so they span the full table width.
-                         Tight px-2 py-1 keeps this strip slim. Sits BELOW the
-                         filter/action row so search inputs are nearest to the
-                         table they affect (per the user's "interchange rows" ask). --}}
-                    <div class="px-2 py-1 bg-light border-bottom">
-                        <div class="d-flex gap-1 align-items-center">
-                            <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent..." style="flex:1;">
-                            <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU..." style="flex:1;">
-                            <button type="button" id="td-search-btn" class="btn btn-sm btn-primary" title="Search Parent / SKU">
-                                <i class="fas fa-search"></i> Search
-                            </button>
-                        </div>
                     </div>
                     <div id="topdawg-pricing-table" style="flex:1;"></div>
                 </div>
