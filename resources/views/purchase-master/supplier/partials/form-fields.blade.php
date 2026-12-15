@@ -72,6 +72,12 @@
                             <input type="text" name="company" class="form-control" placeholder="Company name" value="{{ $val('company') }}">
                         </div>
                     </div>
+                    <div class="col-12 sup-reference-wrap {{ $isEdit && strcasecmp(trim((string) $s->type), 'Forwarders') === 0 ? '' : 'd-none' }}">
+                        <label class="sup-label">Reference</label>
+                        <div class="sup-input"><i class="mdi mdi-pound"></i>
+                            <input type="text" name="reference" class="form-control" placeholder="Forwarder reference" maxlength="100" value="{{ $val('reference') }}">
+                        </div>
+                    </div>
                     <div class="col-12">
                         <label class="sup-label">Category ( Main Items ) <span class="sup-req">*</span></label>
                         <div class="sup-select-wrap">

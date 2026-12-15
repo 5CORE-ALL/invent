@@ -87,6 +87,7 @@ class ContainerQuoteRequestController extends Controller
 
         $data = $request->validate([
             'name' => 'required|string|max:100',
+            'reference' => 'nullable|string|max:100',
             'company' => 'nullable|string|max:100',
             'email' => 'nullable|email|max:100',
             'type' => 'required|string|in:'.implode(',', self::TYPES),
@@ -107,6 +108,9 @@ class ContainerQuoteRequestController extends Controller
         $supplier->category_id = '';
         $supplier->name = $name;
         $supplier->company = ! empty($data['company']) ? trim($data['company']) : null;
+        if (Schema::hasColumn('suppliers', 'reference')) {
+            $supplier->reference = trim((string) ($data['reference'] ?? '')) !== '' ? trim((string) $data['reference']) : null;
+        }
         $supplier->email = ! empty($data['email']) ? trim($data['email']) : null;
         try {
             $supplier->save();
@@ -139,6 +143,7 @@ class ContainerQuoteRequestController extends Controller
         $data = $request->validate([
             'id' => 'required|integer',
             'name' => 'required|string|max:100',
+            'reference' => 'nullable|string|max:100',
             'company' => 'nullable|string|max:100',
             'email' => 'nullable|string|max:255',
         ]);
@@ -170,6 +175,9 @@ class ContainerQuoteRequestController extends Controller
         $oldName = trim((string) $supplier->name);
         $supplier->name = $name;
         $supplier->company = ! empty($data['company']) ? trim($data['company']) : null;
+        if (Schema::hasColumn('suppliers', 'reference') && array_key_exists('reference', $data)) {
+            $supplier->reference = trim((string) ($data['reference'] ?? '')) !== '' ? trim((string) $data['reference']) : null;
+        }
         $supplier->email = $email === '' ? null : $email;
 
         DB::transaction(function () use ($supplier, $oldName, $name) {
@@ -1333,9 +1341,15 @@ class ContainerQuoteRequestController extends Controller
     /** @return array<int, array<string, mixed>> */
     private function partyRows($query): array
     {
-        return $query->orderBy('name')->get(['id', 'name', 'company', 'email', 'type'])->map(fn ($s) => [
+        $cols = ['id', 'name', 'company', 'email', 'type'];
+        if (Schema::hasColumn('suppliers', 'reference')) {
+            $cols[] = 'reference';
+        }
+
+        return $query->orderBy('name')->get($cols)->map(fn ($s) => [
             'id' => (int) $s->id,
             'name' => $s->name,
+            'reference' => trim((string) ($s->reference ?? '')) !== '' ? $s->reference : null,
             'company' => $s->company,
             'email' => $s->email,
             'has_email' => count($this->extractEmails((string) $s->email)) > 0,

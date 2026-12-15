@@ -31,19 +31,34 @@ class ContainerQuotationController extends Controller
     public function index()
     {
         // Forwarder dropdown: everyone saved as type "Forwarders" on the Suppliers page,
-        // plus any name already used on a received quote.
-        $forwarders = Supplier::query()
+        // plus any name already used on a received quote. Reference is shown next to the name.
+        $hasReference = Schema::hasColumn('suppliers', 'reference');
+        $forwarderRows = [];
+        Supplier::query()
             ->whereNull('deleted_at')->where('type', 'Forwarders')
             ->whereNotNull('name')->where('name', '!=', '')
-            ->pluck('name')
-            ->merge(
-                ContainerQuoteReceived::query()
-                    ->whereNotNull('forwarder')->where('forwarder', '!=', '')
-                    ->pluck('forwarder')
-            )
-            ->map(fn ($f) => trim((string) $f))->filter()
-            ->unique(fn ($f) => mb_strtolower($f))
-            ->sort(SORT_NATURAL | SORT_FLAG_CASE)->values();
+            ->get($hasReference ? ['name', 'reference'] : ['name'])
+            ->each(function ($s) use (&$forwarderRows) {
+                $name = trim((string) $s->name);
+                if ($name === '') {
+                    return;
+                }
+                $forwarderRows[mb_strtolower($name)] = [
+                    'name' => $name,
+                    'reference' => trim((string) ($s->reference ?? '')) ?: null,
+                ];
+            });
+        ContainerQuoteReceived::query()
+            ->whereNotNull('forwarder')->where('forwarder', '!=', '')
+            ->pluck('forwarder')
+            ->each(function ($name) use (&$forwarderRows) {
+                $name = trim((string) $name);
+                $key = mb_strtolower($name);
+                if ($name !== '' && ! isset($forwarderRows[$key])) {
+                    $forwarderRows[$key] = ['name' => $name, 'reference' => null];
+                }
+            });
+        $forwarders = collect($forwarderRows)->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
 
         // Shipping lines used on any quote so far — offered as a dropdown next time.
         $shippingLines = ContainerQuoteReceived::query()

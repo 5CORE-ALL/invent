@@ -49,8 +49,11 @@ class SupplierController extends Controller
             $query->where(function($q) use ($search) {
                 $q->where('name', 'LIKE', '%' . $search . '%')
                   ->orWhere('company', 'LIKE', '%' . $search . '%')
-                  ->orWhere('alias', 'LIKE', '%' . $search . '%')
-                  ->orWhere('email', 'LIKE', '%' . $search . '%')
+                  ->orWhere('alias', 'LIKE', '%' . $search . '%');
+                if (Schema::hasColumn('suppliers', 'reference')) {
+                    $q->orWhere('reference', 'LIKE', '%' . $search . '%');
+                }
+                $q->orWhere('email', 'LIKE', '%' . $search . '%')
                   ->orWhere('phone', 'LIKE', '%' . $search . '%');
             });
         }
@@ -110,6 +113,7 @@ class SupplierController extends Controller
             'name'     => 'name',
             'approval' => 'approval_status',
             'status'   => 'status',
+            'reference'=> 'reference',
             'company'  => 'company',
             'alias'    => 'alias',
             'parent'   => 'parent',
@@ -123,6 +127,9 @@ class SupplierController extends Controller
             'whatsapp' => 'whatsapp',
             'wechat'   => 'wechat',
         ];
+        if (! Schema::hasColumn('suppliers', 'reference')) {
+            unset($sortableColumns['reference']);
+        }
 
         $sortKey   = $request->get('sort');
         $direction = strtolower((string) $request->get('direction', 'asc')) === 'desc' ? 'desc' : 'asc';
@@ -557,8 +564,11 @@ class SupplierController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'LIKE', '%' . $search . '%')
                   ->orWhere('company', 'LIKE', '%' . $search . '%')
-                  ->orWhere('alias', 'LIKE', '%' . $search . '%')
-                  ->orWhere('email', 'LIKE', '%' . $search . '%')
+                  ->orWhere('alias', 'LIKE', '%' . $search . '%');
+                if (Schema::hasColumn('suppliers', 'reference')) {
+                    $q->orWhere('reference', 'LIKE', '%' . $search . '%');
+                }
+                $q->orWhere('email', 'LIKE', '%' . $search . '%')
                   ->orWhere('phone', 'LIKE', '%' . $search . '%');
             });
         }
@@ -1108,7 +1118,7 @@ class SupplierController extends Controller
         'alias' => 'Alias', 'parent' => 'Parent', 'country_code' => 'Prefix', 'phone' => 'Phone', 'city' => 'City',
         'zone' => 'Zone', 'email' => 'Email', 'whatsapp' => 'WhatsApp', 'wechat' => 'WeChat', 'alibaba' => 'Alibaba',
         'link_1688' => '1688', 'qq' => 'QQ', 'website' => 'Website', 'others' => 'Others', 'address' => 'Address',
-        'bank_details' => 'Bank details', 'approval_status' => 'Approved', 'status' => 'Status', 'photo' => 'Picture',
+        'bank_details' => 'Bank details', 'approval_status' => 'Approved', 'status' => 'Status', 'reference' => 'Reference', 'photo' => 'Picture',
     ];
 
     private const HISTORY_APPROVAL = ['red' => 'Disqualified', 'yellow' => 'Explore', 'green' => 'Qualified'];
@@ -1283,6 +1293,9 @@ class SupplierController extends Controller
                 : null;
             $supplier->name         = trim($inputs['name']);
             $supplier->company      = !empty($inputs['company']) ? trim($inputs['company']) : null;
+            if (Schema::hasColumn('suppliers', 'reference') && array_key_exists('reference', $inputs)) {
+                $supplier->reference = trim((string) $inputs['reference']) !== '' ? trim((string) $inputs['reference']) : null;
+            }
             // The Alias field is no longer on the form; keep any alias already saved.
             if (array_key_exists('alias', $inputs)) {
                 $supplier->alias    = !empty($inputs['alias']) ? trim($inputs['alias']) : null;
@@ -1372,6 +1385,9 @@ class SupplierController extends Controller
 
         $textColumns = ['company', 'parent', 'country_code', 'phone', 'city', 'zone',
             'alibaba', 'link_1688', 'qq', 'website', 'others', 'address', 'bank_details', 'alias'];
+        if (Schema::hasColumn('suppliers', 'reference')) {
+            $textColumns[] = 'reference';
+        }
         $errors = [];
 
         if (array_key_exists('email', $fields) && trim((string) $fields['email']) !== ''
@@ -1504,6 +1520,30 @@ class SupplierController extends Controller
         $this->logSupplierEdit($supplier, 'updated', $dirty, $original);
 
         return response()->json(['success' => true, 'status' => $supplier->status]);
+    }
+
+    /** Short reference on a forwarder (Type = Forwarders). Shown next to that name in the forwarder options. */
+    public function updateSupplierReference(Request $request, $id)
+    {
+        if (! Schema::hasColumn('suppliers', 'reference')) {
+            return response()->json(['success' => false, 'message' => 'Reference is not set up yet — run: php artisan migrate'], 500);
+        }
+
+        $validated = $request->validate([
+            'reference' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $supplier = Supplier::findOrFail($id);
+        if (strcasecmp(trim((string) $supplier->type), 'Forwarders') !== 0) {
+            return response()->json(['success' => false, 'message' => 'Reference can only be set for forwarders (Type = Forwarders).'], 422);
+        }
+        $supplier->reference = trim((string) ($validated['reference'] ?? '')) !== '' ? trim((string) $validated['reference']) : null;
+        $dirty = $supplier->getDirty();
+        $original = $supplier->getOriginal();
+        $supplier->save();
+        $this->logSupplierEdit($supplier, 'updated', $dirty, $original);
+
+        return response()->json(['success' => true, 'reference' => $supplier->reference]);
     }
 
     function deleteSupplier($id)

@@ -141,6 +141,16 @@
             <span class="text-muted" title="Status is for suppliers only">-</span>
         @endif
     </td>
+    <td class="text-center align-middle supplier-reference-cell">
+        @if(strcasecmp(trim((string) $supplier->type), 'Forwarders') === 0)
+            <input type="text" class="form-control form-control-sm supplier-reference-input" maxlength="100"
+                data-id="{{ $supplier->id }}" data-prev="{{ $supplier->reference ?? '' }}"
+                value="{{ $supplier->reference ?? '' }}" placeholder="Reference"
+                aria-label="Reference of {{ $supplier->name }}">
+        @else
+            <span class="text-muted" title="Reference is for forwarders">—</span>
+        @endif
+    </td>
     <td class="text-center align-middle">
         @if(!empty($supplier->company))
             <button type="button"

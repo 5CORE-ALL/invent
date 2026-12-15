@@ -11,7 +11,7 @@ class Supplier extends Model
     use HasFactory;
 
     protected $fillable = [
-        'type', 'category_id', 'name', 'company', 'alias', 'sku', 'parent', 'phone', 'city',
+        'type', 'category_id', 'name', 'company', 'reference', 'alias', 'sku', 'parent', 'phone', 'city',
         'email', 'whatsapp', 'wechat', 'alibaba', 'link_1688', 'qq', 'others', 'address', 'bank_details',
         'approval_status', 'next_followup', 'currency', 'photo', 'status',
     ];

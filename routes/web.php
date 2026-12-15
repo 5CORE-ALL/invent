@@ -6320,6 +6320,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/supplier/bulk-update', [SupplierController::class, 'bulkUpdateSuppliers'])->name('supplier.bulk-update');
     Route::post('/supplier/{id}/approval-status', [SupplierController::class, 'updateApprovalStatus'])->name('supplier.approval-status');
     Route::post('/supplier/{id}/status', [SupplierController::class, 'updateSupplierStatus'])->whereNumber('id')->name('supplier.status');
+    Route::post('/supplier/{id}/reference', [SupplierController::class, 'updateSupplierReference'])->whereNumber('id')->name('supplier.reference');
     Route::delete('/supplier/delete/{id}', [SupplierController::class, 'deleteSupplier'])->name('supplier.delete');
     Route::post('/forecast-analysis/link-supplier-parent', [\App\Http\Controllers\ProductMaster\ForecastAnalysisController::class, 'linkSupplierToParent'])->name('forecast.link-supplier-parent');
 

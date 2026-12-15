@@ -409,7 +409,7 @@
                     </datalist>
                     <datalist id="qcForwarderList">
                         @foreach ($forwarders as $f)
-                            <option value="{{ $f }}"></option>
+                            <option value="{{ $f['name'] }}">{{ !empty($f['reference']) ? $f['name'].' — '.$f['reference'] : $f['name'] }}</option>
                         @endforeach
                     </datalist>
                     <div class="text-muted small d-none" id="qrEmpty">No quotes entered yet — add the first forwarder quote.</div>
@@ -673,9 +673,10 @@
                     <div class="border rounded p-2 bg-light mb-2 d-none" id="fwAddBox">
                         <div class="row g-2">
                             <div class="col-md-3"><input type="text" id="fwNewName" class="form-control form-control-sm" placeholder="Name *" maxlength="100"></div>
-                            <div class="col-md-3"><input type="text" id="fwNewCompany" class="form-control form-control-sm" placeholder="Company" maxlength="100"></div>
+                            <div class="col-md-2 fw-ref-col"><input type="text" id="fwNewReference" class="form-control form-control-sm" placeholder="Reference" maxlength="100"></div>
+                            <div class="col-md-2"><input type="text" id="fwNewCompany" class="form-control form-control-sm" placeholder="Company" maxlength="100"></div>
                             <div class="col-md-3"><input type="email" id="fwNewEmail" class="form-control form-control-sm" placeholder="Email" maxlength="100"></div>
-                            <div class="col-md-3 d-flex gap-1">
+                            <div class="col-md-2 d-flex gap-1">
                                 <button type="button" class="btn btn-sm btn-success flex-fill" id="fwNewSave">Save</button>
                                 <button type="button" class="btn btn-sm btn-light" id="fwNewCancel">Cancel</button>
                             </div>
@@ -888,6 +889,16 @@
             };
             // Pickup address last saved per supplier (from the DB) — prefilled when the same supplier is chosen again.
             const FORWARDER_NAMES = @json($forwarders->values());
+            function forwarderLabel(item) {
+                const name = typeof item === 'string' ? item : String((item && item.name) || '');
+                const ref = typeof item === 'string' ? '' : String((item && item.reference) || '').trim();
+                return ref ? name + ' — ' + ref : name;
+            }
+            function setForwarderOptions(rows) {
+                FORWARDER_NAMES.splice(0, FORWARDER_NAMES.length, ...(rows || []).map(function (f) {
+                    return { name: f.name, reference: f.reference || '' };
+                }));
+            }
             const supplierDefaults = @json((object) $supplierDefaults);
             const supKey = s => String(s || '').trim().toLowerCase();
             const SUPPLIER_FIELDS = ['pickup_address', 'loading_port'];
@@ -1499,12 +1510,14 @@
                 }
                 // Forwarder dropdown (names from the Suppliers page); keep a saved name even if it is no longer in the list.
                 const fwSel = tr.querySelector('.qr-forwarder');
-                const fwNames = FORWARDER_NAMES.slice();
+                const fwListOpts = FORWARDER_NAMES.map(function (f) {
+                    return typeof f === 'string' ? { name: f, reference: '' } : { name: f.name, reference: f.reference || '' };
+                });
                 const fwCur = String(q.forwarder ?? '').trim();
-                if (fwCur && !fwNames.some(n => n.toLowerCase() === fwCur.toLowerCase())) fwNames.push(fwCur);
+                if (fwCur && !fwListOpts.some(n => n.name.toLowerCase() === fwCur.toLowerCase())) fwListOpts.push({ name: fwCur, reference: '' });
                 fwSel.innerHTML = '<option value="">Select forwarder</option>' +
-                    fwNames.map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('');
-                fwSel.value = fwNames.find(n => n.toLowerCase() === fwCur.toLowerCase()) || '';
+                    fwListOpts.map(n => '<option value="' + esc(n.name) + '">' + esc(forwarderLabel(n)) + '</option>').join('');
+                fwSel.value = (fwListOpts.find(n => n.name.toLowerCase() === fwCur.toLowerCase()) || {}).name || '';
                 tr.querySelector('.qr-line').value = q.shipping_line ?? '';
                 tr.querySelector('.qr-port').value = q.landing_sea_port ?? '';
                 tr.querySelector('.qr-sail').value = q.est_dt_sail ?? '';
@@ -1921,6 +1934,7 @@
                             const inp = (cls, type, val, extra) => '<input type="' + type + '" class="form-control ' + cls + '" value="' + esc(String(val ?? '')) + '" ' + (extra || '') + '>';
                             return '<tr class="qf-fe-row"><td colspan="16" class="qf-fe-box" data-totalmanual="0" style="text-align:left !important;background:#f1f5f9;"><div class="row g-2 align-items-end">' +
                                 fld('Forwarder *', '', inp('qf-fe-name', 'text', p ? p.name : r.forwarder, 'maxlength="100" placeholder="Name"')) +
+                                (p && p.type === 'Forwarders' ? fld('Reference', '', inp('qf-fe-reference', 'text', p.reference || '', 'maxlength="100" placeholder="Reference"')) : '') +
                                 (p ? fld('Company', '', inp('qf-fe-company', 'text', p.company || '', 'maxlength="100" placeholder="Company"')) +
                                      fld('Email', '', inp('qf-fe-email', 'text', p.email || '', 'maxlength="255" placeholder="Email"')) : '') +
                                 fld('Shipping Line', '', inp('qf-fe-line', 'text', r.shipping_line || '', 'maxlength="255" list="qcShippingLineList" autocomplete="off"' + lk)) +
@@ -2131,13 +2145,16 @@
                 try {
                     // 1) forwarder details (shared Suppliers record; the new name is copied onto the quotes)
                     if (qfFwEdit.party) {
-                        const j = await api(urls.forwarderUpdate, 'POST', {
+                        const partyPayload = {
                             id: qfFwEdit.party.id,
                             name: name,
                             company: g('.qf-fe-company').value.trim(),
                             email: g('.qf-fe-email').value.trim(),
-                        });
-                        if (j.type === 'Forwarders') FORWARDER_NAMES.splice(0, FORWARDER_NAMES.length, ...(j.forwarders || []).map(f => f.name));
+                        };
+                        const refEl = g('.qf-fe-reference');
+                        if (refEl) partyPayload.reference = refEl.value.trim();
+                        const j = await api(urls.forwarderUpdate, 'POST', partyPayload);
+                        if (j.type === 'Forwarders') setForwarderOptions(j.forwarders);
                     }
                     // 2) the quote itself
                     if (saveQuote) {
@@ -2300,7 +2317,9 @@
             }
             function fwRender() {
                 const q = document.getElementById('fwSearch').value.toLowerCase().trim();
-                const rows = fwRows.filter(r => !q || (r.name + ' ' + (r.company || '') + ' ' + (r.email || '')).toLowerCase().indexOf(q) !== -1);
+                const showRef = document.getElementById('fwTypeFilter').value === 'Forwarders';
+                document.querySelectorAll('.fw-ref-col').forEach(function (el) { el.classList.toggle('d-none', !showRef); });
+                const rows = fwRows.filter(r => !q || (r.name + ' ' + (r.reference || '') + ' ' + (r.company || '') + ' ' + (r.email || '')).toLowerCase().indexOf(q) !== -1);
                 if (!rows.length) {
                     fwList.innerHTML = '<div class="list-group-item text-muted">' + (fwRows.length ? 'Nothing matches your search.' : 'No entries of this type yet.') + '</div>';
                 } else {
@@ -2308,15 +2327,17 @@
                         if (r.id === fwEditId) {
                             return '<div class="list-group-item bg-light" data-fw-edit="' + r.id + '"><div class="row g-2">' +
                                 '<div class="col-md-3"><input type="text" class="form-control form-control-sm fw-ed-name" placeholder="Name *" maxlength="100" value="' + esc(r.name) + '"></div>' +
-                                '<div class="col-md-3"><input type="text" class="form-control form-control-sm fw-ed-company" placeholder="Company" maxlength="100" value="' + esc(r.company || '') + '"></div>' +
+                                (showRef ? '<div class="col-md-2"><input type="text" class="form-control form-control-sm fw-ed-reference" placeholder="Reference" maxlength="100" value="' + esc(r.reference || '') + '"></div>' : '') +
+                                '<div class="col-md-2"><input type="text" class="form-control form-control-sm fw-ed-company" placeholder="Company" maxlength="100" value="' + esc(r.company || '') + '"></div>' +
                                 '<div class="col-md-3"><input type="text" class="form-control form-control-sm fw-ed-email" placeholder="Email" maxlength="255" value="' + esc(r.email || '') + '"></div>' +
-                                '<div class="col-md-3 d-flex gap-1"><button type="button" class="btn btn-sm btn-success flex-fill fw-ed-save">Save</button>' +
+                                '<div class="col-md-2 d-flex gap-1"><button type="button" class="btn btn-sm btn-success flex-fill fw-ed-save">Save</button>' +
                                 '<button type="button" class="btn btn-sm btn-light fw-ed-cancel">Cancel</button></div></div></div>';
                         }
                         const dis = r.has_email ? '' : ' disabled';
                         return '<label class="list-group-item d-flex align-items-center gap-2' + (r.has_email ? '' : ' text-muted') + '">' +
                             '<input class="form-check-input fw-cb m-0" type="checkbox" value="' + r.id + '"' + dis + (fwSelected.has(r.id) ? ' checked' : '') + '>' +
                             '<span class="flex-grow-1"><b>' + esc(r.name) + '</b>' +
+                            (showRef && r.reference ? ' <span class="badge bg-light text-dark border">' + esc(r.reference) + '</span>' : '') +
                             (r.company ? ' <span class="small text-muted">· ' + esc(r.company) + '</span>' : '') +
                             '<div class="small ' + (r.has_email ? 'text-muted' : 'text-danger') + '">' +
                             (r.has_email ? esc(r.email) : 'No email saved — click the pencil to add one') + '</div></span>' +
@@ -2381,15 +2402,13 @@
                     const j = await api(urls.forwarderUpdate, 'POST', {
                         id: Number(box.dataset.fwEdit),
                         name: name,
+                        reference: box.querySelector('.fw-ed-reference') ? box.querySelector('.fw-ed-reference').value.trim() : undefined,
                         company: box.querySelector('.fw-ed-company').value.trim(),
                         email: box.querySelector('.fw-ed-email').value.trim(),
                     });
                     fwEditId = null;
                     fwApply(j);
-                    // The name is copied onto the quotes: refresh the table and the Forwarder dropdown names.
-                    if (j.type === 'Forwarders') {
-                        FORWARDER_NAMES.splice(0, FORWARDER_NAMES.length, ...(j.forwarders || []).map(f => f.name));
-                    }
+                    if (j.type === 'Forwarders') setForwarderOptions(j.forwarders);
                     table.setData();
                 } catch (err) { showMsg(fwErr, err.message); sv.disabled = false; }
             });
@@ -2424,11 +2443,12 @@
                     await api(urls.forwarderSelection, 'POST', { ids: [...fwSelected] });
                     fwApply(await api(urls.forwarders, 'POST', {
                         name: name,
+                        reference: document.getElementById('fwTypeFilter').value === 'Forwarders' ? document.getElementById('fwNewReference').value.trim() : '',
                         company: document.getElementById('fwNewCompany').value.trim(),
                         email: document.getElementById('fwNewEmail').value.trim(),
                         type: document.getElementById('fwTypeFilter').value,
                     }));
-                    ['fwNewName', 'fwNewCompany', 'fwNewEmail'].forEach(id => { document.getElementById(id).value = ''; });
+                    ['fwNewName', 'fwNewReference', 'fwNewCompany', 'fwNewEmail'].forEach(id => { document.getElementById(id).value = ''; });
                     document.getElementById('fwAddBox').classList.add('d-none');
                 } catch (err) { showMsg(fwErr, err.message); }
             });
@@ -2520,6 +2540,7 @@
                         return '<label class="list-group-item d-flex align-items-center gap-2' + (r.has_email ? '' : ' text-muted') + '">' +
                             '<input class="form-check-input send-cb m-0" type="checkbox" value="' + r.id + '"' + dis + (sendSel.has(r.id) ? ' checked' : '') + '>' +
                             '<span class="flex-grow-1"><b>' + esc(r.name) + '</b>' +
+                            (r.reference ? ' <span class="badge bg-light text-dark border">' + esc(r.reference) + '</span>' : '') +
                             (r.company ? ' <span class="small text-muted">· ' + esc(r.company) + '</span>' : '') + note +
                             '<div class="small ' + (r.has_email ? 'text-muted' : 'text-danger') + '">' +
                             (r.has_email ? esc(r.email) : 'No email saved — add it on the Suppliers page to send') + '</div></span></label>';

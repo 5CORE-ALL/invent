@@ -174,6 +174,7 @@
         select.form-select.supplier-status-select.st-OnHold { background-color: #fff6e0; color: #8a6200; border-color: #ffe08a; }
         select.form-select.supplier-status-select.st-Inactive { background-color: #eceff1; color: #495057; border-color: #ced4da; }
         select.form-select.supplier-status-select.st-Blacklisted { background-color: #fde8e8; color: #b02a37; border-color: #f1aeb5; }
+        .supplier-reference-input { width: 120px; min-width: 90px; font-size: .78rem; padding: .15rem .4rem; }
         .miss-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
         .miss-bar-label { font-size: .78rem; font-weight: 600; color: #6c757d; }
         .miss-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px 2px 10px; border-radius: 999px; background: #fff; border: 1px solid #f1b0b0; color: #495057; font-size: .78rem; font-weight: 600; line-height: 1.5; cursor: pointer; user-select: none; }
@@ -1310,6 +1311,7 @@
                                 <th class="sortable" data-sort-key="name">Name <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="sortable text-center" data-sort-key="approval" title="Approved">Appr <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="sortable text-center" data-sort-key="status" title="Manual status (suppliers only)">Status <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
+                                <th class="sortable text-center" data-sort-key="reference" title="Reference for forwarders">Reference <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="sortable" data-sort-key="company">Company <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="sortable parents-col" data-sort-key="parent">Product <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="sortable" data-sort-key="zone">Zone <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
@@ -1941,6 +1943,38 @@
                         alert((xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Could not save the status.');
                     },
                     complete: function () { $sel.prop('disabled', false); }
+                });
+            });
+
+            function syncSupplierReference(form) {
+                var type = $(form).find('select[name="type"]').val();
+                $(form).find('.sup-reference-wrap').toggleClass('d-none', type !== 'Forwarders');
+            }
+            $(document).on('change', '.sup-form select[name="type"]', function () {
+                syncSupplierReference($(this).closest('form'));
+            });
+            $(document).on('shown.bs.modal', '#addSupplierModal, [id^="editSupplierModal"]', function () {
+                syncSupplierReference($(this).find('form'));
+            });
+
+            // Reference on a forwarder, saved when the cell loses focus.
+            $(document).on('change', '.supplier-reference-input', function () {
+                var $inp = $(this), id = $inp.data('id'), val = $.trim($inp.val()), prev = $inp.attr('data-prev') || '';
+                if (val === prev) return;
+                $inp.prop('disabled', true);
+                $.ajax({
+                    url: supplierApprovalBaseUrl + '/' + id + '/reference',
+                    method: 'POST',
+                    data: { _token: '{{ csrf_token() }}', reference: val },
+                    success: function (res) {
+                        var saved = (res && res.reference) ? res.reference : '';
+                        $inp.val(saved).attr('data-prev', saved);
+                    },
+                    error: function (xhr) {
+                        $inp.val(prev);
+                        alert((xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Could not save the reference.');
+                    },
+                    complete: function () { $inp.prop('disabled', false); }
                 });
             });
 
