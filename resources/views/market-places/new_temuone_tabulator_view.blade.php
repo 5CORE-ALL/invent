@@ -52,15 +52,20 @@
         #summary-stats { gap: .35rem !important; margin-bottom: .35rem; }
         #summary-stats .form-select,
         #summary-stats .form-control { height: 31px; font-size: 12px; }
-        #summary-stats .form-select { flex: 0 0 auto; width: auto !important; }
+        /* Compact selects (less right padding for the arrow) so the toolbar fits in two rows. */
+        #summary-stats .form-select {
+            flex: 0 0 auto; width: auto !important;
+            padding-left: .45rem; padding-right: 1.5rem;
+            background-position: right .4rem center;
+        }
         #summary-stats .btn {
-            flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap;
+            flex: 0 0 auto; height: 31px; padding: .2rem .4rem; white-space: nowrap;
             display: inline-flex; align-items: center; gap: .25rem;
         }
         #summary-stats .dropdown,
         #summary-stats #sprice-rule-switch { flex: 0 0 auto; }
         #summary-stats #parent-search,
-        #summary-stats #sku-search { flex: 1 1 140px; min-width: 110px; max-width: 220px; width: auto; }
+        #summary-stats #sku-search { flex: 1 1 100px; min-width: 90px; max-width: 200px; width: auto; }
         #summary-stats #newtemuone-badge-row { display: contents !important; }
         #summary-stats .badge {
             flex: 0 0 auto; font-size: 12px !important; font-weight: 700;
