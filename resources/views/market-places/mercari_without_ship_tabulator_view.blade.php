@@ -171,7 +171,7 @@
                     </div>
                 @endif
 
-                <div class="d-flex align-items-center flex-wrap gap-2 ebay2-toolbar-row">
+                <div class="d-flex align-items-center flex-wrap gap-2 ebay2-toolbar-row" data-tcb-toolbar>
                     {{-- INV filter (0 INV / INV > 0) --}}
                     <select id="inv-filter" class="form-select form-select-sm" style="width: 120px;"
                         title="Filter rows by inventory">
