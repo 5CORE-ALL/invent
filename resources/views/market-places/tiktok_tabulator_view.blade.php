@@ -147,6 +147,12 @@
         .tt-toolbar-row .dropdown-menu {
             z-index: 30 !important;
         }
+        /* Open Columns panel must paint above the later toolbar siblings (CSV, %, Bulk Push),
+           which share z-index 21 and would otherwise show through the panel. */
+        .tt-toolbar-row .dropdown:has(> #column-dropdown-menu.show),
+        .tt-toolbar-row .dropdown:has(> .dropdown-menu.show) {
+            z-index: 40;
+        }
         #summary-stats,
         #utilized-count-section {
             position: relative;
