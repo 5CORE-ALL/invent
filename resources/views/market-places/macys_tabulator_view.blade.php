@@ -632,8 +632,24 @@
     window.ebayDiffLivePrice = function(d) { return parseFloat(d && d['MC Price']) || 0; };
 
     /** S GPFT / S GROI from the shown S PRC (no Ads on Macys): same take-home, Ship and LP as the GPFT / GROI columns. */
+    /**
+     * The S PRC the SPRICE cell actually shows: the rule / saved price, or the live MC Price for rows that were applied,
+     * pushed or hand-set when no rule price is available. SGPFT / SNPFT / SNROI must use this same price so they are not blank
+     * while SPRICE is filled.
+     */
+    function macysShownSprice(rowData) {
+        if (!rowData || isMacysParentRow(rowData)) return 0;
+        const v = macysDisplayedSprice(rowData);
+        if (v > 0) return v;
+        const live = parseFloat(rowData['MC Price']) || 0;
+        const status = rowData.SPRICE_STATUS;
+        if (live > 0 && (rowData.has_custom_sprice || status === 'applied' || status === 'pushed')) return live;
+        return 0;
+    }
+    window.macysShownSprice = macysShownSprice;
+
     function macysSMetrics(rowData) {
-        const p = macysDisplayedSprice(rowData);
+        const p = macysShownSprice(rowData);
         const lp = parseFloat(rowData && rowData.LP_productmaster) || 0;
         const ship = parseFloat(rowData && rowData.Ship_productmaster) || 0;
         if (!(p > 0)) return { sgpft: null, sroi: null };
