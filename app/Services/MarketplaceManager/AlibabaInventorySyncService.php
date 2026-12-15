@@ -120,19 +120,25 @@ class AlibabaInventorySyncService
 
         $inventoryRows = [];
         $skipped = 0;
+        // Why SKUs were skipped, so "Skipped: 47" on the mismatch button can be understood.
+        $whySkipped = ['unlinked' => [], 'no_shopify_qty' => [], 'no_link_row' => []];
+        $foundSkus = [];
 
         foreach ($metrics as $metric) {
             $sku = (string) $metric->sku;
             $productId = (string) $metric->product_id;
+            $foundSkus[strtoupper(trim($sku))] = true;
             // Rule 1: never update unlinked SKUs.
             if (! MarketplaceLiveInventoryRules::isLinked($productId, $sku)) {
                 $skipped++;
+                $whySkipped['unlinked'][] = $sku;
                 continue;
             }
 
             $shopifyStock = $this->resolveShopifyQty($shopifyQty, $sku);
             if ($exactShopifyQty && $shopifyStock === null) {
                 $skipped++;
+                $whySkipped['no_shopify_qty'][] = $sku;
                 continue;
             }
             // Rule 4: missing / 0 live Shopify => push 0 (do not skip leaving stale MP stock).
@@ -154,12 +160,19 @@ class AlibabaInventorySyncService
             ];
         }
 
+        foreach ($skus as $wanted) {
+            if (! isset($foundSkus[strtoupper(trim((string) $wanted))])) {
+                $whySkipped['no_link_row'][] = (string) $wanted;
+            }
+        }
+        $skipNote = $this->skipReasonNote($whySkipped);
+
         if ($inventoryRows === []) {
             return [
                 'updated' => 0,
                 'failed' => 0,
                 'skipped' => $skipped + (count($skus) - $metrics->count()),
-                'message' => 'No linked Alibaba SKUs found for inventory sync.',
+                'message' => 'No linked Alibaba SKUs found for inventory sync.'.$skipNote,
             ];
         }
 
@@ -185,7 +198,8 @@ class AlibabaInventorySyncService
                 'failed' => 0,
                 'skipped' => $skipped,
                 'message' => 'Synced '.$synced.' SKU(s) to Alibaba and local platform.'
-                    .($noStock !== [] ? ' '.count($noStock).' SKU(s) skipped: the Alibaba listing keeps no stock ('.implode(', ', array_slice(array_keys($noStock), 0, 5)).').' : ''),
+                    .($noStock !== [] ? ' '.count($noStock).' SKU(s) skipped: the Alibaba listing keeps no stock ('.implode(', ', array_slice(array_keys($noStock), 0, 5)).').' : '')
+                    .$skipNote,
             ];
             self::rememberSyncResult($result);
 
@@ -210,6 +224,26 @@ class AlibabaInventorySyncService
         self::rememberSyncResult($result);
 
         return $result;
+    }
+
+    /**
+     * @param  array<string, list<string>>  $why
+     */
+    private function skipReasonNote(array $why): string
+    {
+        $labels = [
+            'unlinked' => 'not linked to an Alibaba product',
+            'no_shopify_qty' => 'no live Shopify quantity found',
+            'no_link_row' => 'no Alibaba link-map row (run Sync Alibaba link map)',
+        ];
+        $parts = [];
+        foreach ($labels as $key => $label) {
+            if (($why[$key] ?? []) !== []) {
+                $parts[] = count($why[$key]).' '.$label.' ('.implode(', ', array_slice($why[$key], 0, 4)).(count($why[$key]) > 4 ? ', ...' : '').')';
+            }
+        }
+
+        return $parts === [] ? '' : ' Skipped: '.implode('; ', $parts).'.';
     }
 
     /**

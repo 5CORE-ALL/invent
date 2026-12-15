@@ -23,7 +23,8 @@ class DiagnoseAlibabaInventory extends Command
     protected $signature = 'alibaba:diagnose-inventory
         {--sku= : SKU to probe on Alibaba (default: first Inv SKU Mismatch row)}
         {--title= : Find SKUs by part of the product title (e.g. "Megaphone 30W") and probe the first match}
-        {--push= : Really push this one SKU from Shopify to Alibaba and print the exact result}';
+        {--push= : Really push this one SKU from Shopify to Alibaba and print the exact result}
+        {--reset-no-stock : Forget the "this listing keeps no stock" flags (set for 7 days when Alibaba answered "Inventory is invalid") of every Inv SKU Mismatch product}';
 
     protected $description = 'Check whether Alibaba inventory is syncing from Shopify (read-only unless --push=SKU)';
 
@@ -63,6 +64,24 @@ class DiagnoseAlibabaInventory extends Command
             $this->warn('  mismatch list failed: '.$e->getMessage());
         }
         $this->line('  Inv SKU Mismatch SKUs        : '.count($mismatch));
+
+        // "Listing keeps no stock" flags: a product flagged here is skipped by every stock push for 7 days.
+        $flagged = [];
+        foreach ($mismatch as $mSku) {
+            $mMetric = Schema::hasTable('alibaba_metrics') ? AlibabaMetric::query()->where('sku', $mSku)->whereNotNull('product_id')->first() : null;
+            $pid = $mMetric ? (string) $mMetric->product_id : '';
+            if ($pid !== '' && Cache::has(AlibabaApiService::NO_STOCK_PREFIX.$pid)) {
+                $flagged[$pid][] = $mSku;
+            }
+        }
+        $this->line('  mismatch SKUs flagged "listing keeps no stock" (skipped by every push): '.array_sum(array_map('count', $flagged)).' SKU(s) in '.count($flagged).' product(s)'
+            .($flagged !== [] ? '  e.g. '.implode(', ', array_slice(array_merge(...array_values($flagged)), 0, 6)) : ''));
+        if ($this->option('reset-no-stock')) {
+            foreach (array_keys($flagged) as $pid) {
+                Cache::forget(AlibabaApiService::NO_STOCK_PREFIX.$pid);
+            }
+            $this->info('  flags cleared for '.count($flagged).' product(s). Run the mismatch sync again.');
+        }
 
         $probeSku = trim((string) $this->option('sku'));
         $title = trim((string) $this->option('title'));
