@@ -1813,8 +1813,15 @@
                             const d = cell.getRow().getData();
                             if (d.is_parent) return '<span style="font-weight:700;">' + cell.getValue() + '</span>';
                             const val = parseInt(cell.getValue(), 10) || 0;
-                            if (val === 0) return '<span style="color:#dc3545;font-weight:600;">0</span>';
-                            return '<span style="font-weight:600;">' + val + '</span>';
+                            // Wayfair cannot be read back for inventory, so a quantity we pushed is a target, not a confirmed value.
+                            const at = d.ae_stock_synced_at ? ' (' + String(d.ae_stock_synced_at).replace('T', ' ').slice(0, 16) + ')' : '';
+                            const confirmed = !!d.ae_stock_confirmed;
+                            const tip = confirmed
+                                ? 'Confirmed from Wayfair' + at
+                                : 'Pushed by this app' + at + '. Wayfair has not confirmed it was applied.';
+                            const mark = confirmed ? '' : '<sup style="color:#fd7e14;font-weight:700;">*</sup>';
+                            const color = val === 0 ? 'color:#dc3545;' : '';
+                            return '<span style="' + color + 'font-weight:600;" title="' + tip.replace(/"/g, '&quot;') + '">' + val + mark + '</span>';
                         }
                     },
                     {

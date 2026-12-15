@@ -586,6 +586,7 @@ class WayfairController extends Controller
 
             $updated = 0;
             $trackSource = \Illuminate\Support\Facades\Schema::hasColumns('wayfair_pricing_prices', ['price_po_number', 'price_po_date', 'price_synced_at']);
+            $trackStock = \Illuminate\Support\Facades\Schema::hasColumns('wayfair_pricing_prices', ['wayfair_stock_source', 'wayfair_stock_synced_at']);
             foreach ($allRows as $row) {
                 $sku = $this->normalizeWayfairPricingSku(trim((string) ($row[$indexes['sku']] ?? '')));
                 $raw = trim((string) ($row[$indexes['price']] ?? ''));
@@ -600,6 +601,11 @@ class WayfairController extends Controller
                 $stock = $indexes['stock'] !== false ? trim((string) ($row[$indexes['stock']] ?? '')) : '';
                 if (is_numeric($stock)) {
                     $attrs['wayfair_stock'] = max(0, (int) $stock);
+                    if ($trackStock) {
+                        // A quantity read from a Wayfair sheet is what Wayfair holds, unlike our own push target.
+                        $attrs['wayfair_stock_source'] = WayfairPricingPrice::STOCK_SOURCE_SHEET;
+                        $attrs['wayfair_stock_synced_at'] = now();
+                    }
                 }
                 if ($trackSource) {
                     $attrs += ['price_po_number' => 'BASE_COST_SHEET', 'price_po_date' => null, 'price_synced_at' => now()];
@@ -822,6 +828,10 @@ class WayfairController extends Controller
                     'inv'         => $inv,
                     'ov_l30'      => $ovL30,
                     'ae_stock'    => $wfStock,
+                    // pushed = our own inventory push target (Wayfair has not confirmed it); sheet/wayfair = read from Wayfair.
+                    'ae_stock_source' => $priceRow?->wayfair_stock_source,
+                    'ae_stock_confirmed' => WayfairPricingPrice::stockSourceIsConfirmed($priceRow?->wayfair_stock_source),
+                    'ae_stock_synced_at' => $priceRow?->wayfair_stock_synced_at,
                     'dil_percent' => $inv > 0 ? round(($ovL30 / $inv) * 100, 2) : 0,
                     'nr'          => $nrOut,
                     'cvr'         => $ovL30 > 0 ? round(($al30 / $ovL30) * 100, 2) : 0,
@@ -858,6 +868,7 @@ class WayfairController extends Controller
     public static function countWayfairPricingBadgeTotals(iterable $rows): array
     {
         $map = 0;
+        $mapUnconfirmed = 0;
         $miss = 0;
         $nmap = 0;
 
@@ -885,6 +896,9 @@ class WayfairController extends Controller
                 $diff = abs($inv - $wfStock);
                 if ($diff <= 3) {
                     $map++;
+                    if (empty($row['ae_stock_confirmed'])) {
+                        $mapUnconfirmed++;
+                    }
                 } else {
                     $nmap++;
                 }
@@ -893,6 +907,8 @@ class WayfairController extends Controller
 
         return [
             'map' => $map,
+            // Subset of `map` whose Wayfair stock is our own push target, not a value Wayfair confirmed.
+            'map_unconfirmed' => $mapUnconfirmed,
             'miss' => $miss,
             'nmap' => $nmap,
             'total_views' => 0,

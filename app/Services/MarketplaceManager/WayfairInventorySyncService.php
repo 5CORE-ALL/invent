@@ -326,22 +326,33 @@ class WayfairInventorySyncService
         if ($rows === []) {
             return;
         }
-        $this->persistLocalStock($rows);
+        $this->persistLocalStock($rows, WayfairPricingPrice::STOCK_SOURCE_WAYFAIR);
         MarketplaceListingsAfterPush::refresh('wayfair');
     }
 
-    protected function persistLocalStock(array $rows): void
+    /**
+     * @param  array<int, array{sku: string, quantity: int}>  $rows
+     * @param  string  $source  pushed = our own push target (Wayfair has not confirmed it); wayfair = read back from Wayfair
+     */
+    protected function persistLocalStock(array $rows, string $source = WayfairPricingPrice::STOCK_SOURCE_PUSHED): void
     {
+        $hasProvenance = Schema::hasColumns('wayfair_pricing_prices', ['wayfair_stock_source', 'wayfair_stock_synced_at']);
+
         foreach ($rows as $row) {
             $sku = (string) $row['sku'];
             $qty = (int) $row['quantity'];
+            $update = ['wayfair_stock' => $qty];
+            if ($hasProvenance) {
+                $update['wayfair_stock_source'] = $source;
+                $update['wayfair_stock_synced_at'] = now();
+            }
             WayfairPricingPrice::query()
                 ->where(function ($q) use ($sku) {
                     $q->where('sku', $sku)
                         ->orWhere('sku', strtoupper($sku))
                         ->orWhereRaw('UPPER(TRIM(sku)) = ?', [strtoupper(trim($sku))]);
                 })
-                ->update(['wayfair_stock' => $qty]);
+                ->update($update);
 
             if (Schema::hasTable('product_stock_mappings')
                 && Schema::hasColumn('product_stock_mappings', 'inventory_wayfair')) {
