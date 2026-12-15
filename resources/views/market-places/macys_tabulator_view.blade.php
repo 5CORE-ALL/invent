@@ -637,7 +637,7 @@
      * pushed or hand-set when no rule price is available. SGPFT / SNPFT / SNROI must use this same price so they are not blank
      * while SPRICE is filled.
      */
-    function macysShownSprice(rowData) {
+    function macysSpriceForMetrics(rowData) {
         if (!rowData || isMacysParentRow(rowData)) return 0;
         const v = macysDisplayedSprice(rowData);
         if (v > 0) return v;
@@ -646,10 +646,10 @@
         if (live > 0 && (rowData.has_custom_sprice || status === 'applied' || status === 'pushed')) return live;
         return 0;
     }
-    window.macysShownSprice = macysShownSprice;
+    window.macysSpriceForMetrics = macysSpriceForMetrics;
 
     function macysSMetrics(rowData) {
-        const p = macysShownSprice(rowData);
+        const p = macysSpriceForMetrics(rowData);
         const lp = parseFloat(rowData && rowData.LP_productmaster) || 0;
         const ship = parseFloat(rowData && rowData.Ship_productmaster) || 0;
         if (!(p > 0)) return { sgpft: null, sroi: null };
