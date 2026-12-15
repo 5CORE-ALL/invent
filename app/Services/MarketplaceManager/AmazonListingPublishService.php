@@ -131,6 +131,7 @@ class AmazonListingPublishService
 
         $this->api->disableNonUsMarketplaceOffers($existingSku, $productType);
         ListingManagerPublishStatus::forgetAmazonLiveCache($sku);
+        $this->recordPublishedListing($existingSku, $asin, $title, $qty, $details, $productType);
 
         return [
             'success' => true,
@@ -616,6 +617,53 @@ class AmazonListingPublishService
 
         // Fields Amazon requires for this product type that the user filled in on the Product Identifiers tab.
         return AmazonRequiredAttributes::merge($attributes, $details, $mp, $sku);
+    }
+
+    /**
+     * The Listing page marks a SKU "Listed" from the stored Amazon listings (amazon_listings_raw, filled by the
+     * listings report). The report only runs now and then, so a SKU published just now kept showing "Missing L".
+     * Keep the published SKU + ASIN there right away; the next report import overwrites it with Amazon's own row.
+     *
+     * @param  array<string, mixed>  $details
+     */
+    private function recordPublishedListing(string $sellerSku, string $asin, string $title, ?int $qty, array $details, string $productType): void
+    {
+        $asin = AmazonSpApiService::normalizeAsin($asin);
+        $sellerSku = trim($sellerSku);
+        if ($asin === '' || $sellerSku === '') {
+            return;
+        }
+        try {
+            if (! Schema::hasTable('amazon_listings_raw')) {
+                return;
+            }
+            $want = [
+                'asin1' => $asin,
+                'item_name' => $title !== '' ? $title : null,
+                'quantity' => $qty,
+                'your_price' => (float) ($details['price'] ?? 0) > 0 ? (float) $details['price'] : null,
+                'product_type' => $productType !== '' ? $productType : null,
+                'brand' => self::displayBrand($details),
+                'report_imported_at' => now(),
+            ];
+            $values = [];
+            foreach ($want as $column => $value) {
+                if ($value !== null && Schema::hasColumn('amazon_listings_raw', $column)) {
+                    $values[$column] = $value;
+                }
+            }
+            $row = AmazonListingRaw::query()->whereRaw('LOWER(TRIM(seller_sku)) = ?', [mb_strtolower($sellerSku)])->first();
+            if ($row) {
+                $row->forceFill($values)->save();
+            } else {
+                AmazonListingRaw::query()->create(['seller_sku' => $sellerSku] + $values);
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('AmazonListingPublishService: could not record the published listing', [
+                'sku' => $sellerSku,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     /**
