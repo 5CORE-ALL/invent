@@ -50,6 +50,22 @@
         }
 
         /* ── DIL dropdown (identical to TikTok) ── */
+        /* Compact filter / action bar so it fits in two rows. */
+        #ae-filter-bar { gap: 4px !important; }
+        #ae-filter-bar > select.form-select {
+            width: 98px !important; font-size: 12px; padding: .2rem 1.3rem .2rem .4rem; background-position: right .35rem center;
+        }
+        #ae-filter-bar > #ae-inv-filter { width: 112px !important; }
+        #ae-filter-bar > #ae-al30-filter { display: none !important; }
+        #ae-filter-bar > #pricing-sku-search { max-width: 130px !important; font-size: 12px; padding: .2rem .4rem; }
+        #ae-filter-bar .btn-sm { padding: .2rem .45rem; font-size: 12px; }
+        #ae-filter-bar .ms-1, #ae-filter-bar .ms-2 { margin-left: 0 !important; }
+        #ae-filter-bar #ae-target-roi-controls,
+        #ae-filter-bar #ae-target-gpft-controls { padding: 2px 4px !important; gap: 3px !important; }
+        #ae-filter-bar #ae-target-roi-controls label,
+        #ae-filter-bar #ae-target-gpft-controls label { font-size: 11px; }
+        #ae-filter-bar #ae-target-roi-controls input,
+        #ae-filter-bar #ae-target-gpft-controls input { width: 46px !important; font-size: 12px; padding: .15rem .3rem; }
         .ae-manual-dropdown { position: relative; display: inline-block; }
         .ae-manual-dropdown .dropdown-menu {
             position: absolute; top: 100%; left: 0; z-index: 1050;
@@ -225,7 +241,7 @@
                     </div>
 
                     {{-- ── Row 2: Filter bar ── --}}
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <div id="ae-filter-bar" class="d-flex flex-wrap align-items-center gap-2 mb-2">
 
                         {{-- Row type filter (All Rows / Parents / SKUs) – same as Amazon --}}
                     <select id="ae-row-type-filter" class="form-select form-select-sm" style="width:120px;">
