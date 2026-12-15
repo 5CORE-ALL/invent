@@ -209,6 +209,69 @@ class ImageMasterPushHistory
     }
 
     /**
+     * SKUs whose newest push to a marketplace failed (a later successful push clears it), grouped by marketplace,
+     * each with the reason the marketplace gave.
+     *
+     * @return array<string, list<array{sku: string, at: string, user: string, mode: string, images: int, message: string, tries: int}>>
+     */
+    public static function failedByMarketplace(int $days = 90, int $limitPerMarketplace = 5000): array
+    {
+        if (! self::tableExists()) {
+            return [];
+        }
+        $since = now()->subDays(max(1, $days))->toDateTimeString();
+        $out = [];
+        try {
+            $ids = DB::table(self::TABLE)->where('pushed_at', '>=', $since)
+                ->groupBy('sku', 'marketplace')->selectRaw('MAX(id) as id')->pluck('id')->all();
+            if ($ids === []) {
+                return [];
+            }
+            $tries = [];
+            foreach (array_chunk($ids, 2000) as $chunk) {
+                $rows = DB::table(self::TABLE)->whereIn('id', $chunk)->where('success', false)->orderByDesc('pushed_at')->get();
+                foreach ($rows as $r) {
+                    $mp = (string) $r->marketplace;
+                    if (count($out[$mp] ?? []) >= $limitPerMarketplace) {
+                        continue;
+                    }
+                    $out[$mp][] = [
+                        'sku' => (string) $r->sku,
+                        'at' => substr((string) $r->pushed_at, 0, 16),
+                        'user' => (string) ($r->user_name ?? ''),
+                        'mode' => (string) ($r->mode ?? ''),
+                        'images' => (int) ($r->image_count ?? 0),
+                        'message' => trim((string) ($r->message ?? '')) !== '' ? mb_substr(trim((string) $r->message), 0, 600) : 'No reason was returned by the marketplace.',
+                        'tries' => 1,
+                    ];
+                }
+            }
+            // How many times in a row this SKU failed on the marketplace (since its last success).
+            foreach ($out as $mp => $list) {
+                $skus = array_column($list, 'sku');
+                foreach (array_chunk($skus, 1000) as $chunk) {
+                    $lastOk = DB::table(self::TABLE)->where('marketplace', $mp)->whereIn('sku', $chunk)->where('success', true)
+                        ->groupBy('sku')->selectRaw('sku, MAX(id) as id')->pluck('id', 'sku')->all();
+                    $fails = DB::table(self::TABLE)->where('marketplace', $mp)->whereIn('sku', $chunk)->where('success', false)
+                        ->get(['sku', 'id']);
+                    foreach ($fails as $f) {
+                        if (! isset($lastOk[$f->sku]) || $f->id > $lastOk[$f->sku]) {
+                            $tries[$mp][$f->sku] = ($tries[$mp][$f->sku] ?? 0) + 1;
+                        }
+                    }
+                }
+                foreach ($out[$mp] as $i => $row) {
+                    $out[$mp][$i]['tries'] = max(1, (int) ($tries[$mp][$row['sku']] ?? 1));
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('ImageMasterPushHistory failedByMarketplace failed', ['error' => $e->getMessage()]);
+        }
+
+        return $out;
+    }
+
+    /**
      * The result of a finished push rebuilt from its history rows, for a push whose job file is gone
      * (queue cleared, file overwritten). Null when the history holds nothing for this id.
      *

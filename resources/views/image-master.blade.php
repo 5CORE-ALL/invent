@@ -293,6 +293,7 @@
                             <div class="dropdown-menu im-prompts-menu p-2" id="promptsMenu" style="min-width:260px;max-height:70vh;overflow:auto;"></div>
                         </div>
                         <button type="button" id="pushPickerBtn" class="btn btn-outline-primary btn-sm" title="Push selected rows to marketplaces" aria-label="Push"><i class="fas fa-cloud-upload-alt"></i></button>
+                        <button type="button" id="failedSkusBtn" class="btn btn-outline-danger btn-sm" title="SKUs whose last image update failed, per channel, with the reason"><i class="fas fa-triangle-exclamation"></i> Failed updates <span class="badge bg-danger" id="failedSkusCount" style="display:none;">0</span></button>
                         <div class="form-check form-switch m-0 d-flex align-items-center gap-2 px-3 py-1 border rounded bg-white" id="autoPushWrap" title="When ON, only products whose images were edited, replaced, added or re-ordered are pushed automatically after saving">
                             <input class="form-check-input m-0" type="checkbox" role="switch" id="autoPushSwitch" style="cursor:pointer;">
                             <label class="form-check-label small fw-semibold mb-0" for="autoPushSwitch" id="autoPushLabel" style="cursor:pointer;">Auto Push: OFF</label>
@@ -480,6 +481,42 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-success btn-sm" id="auditSaveBtn"><i class="fas fa-save me-1"></i>Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="failedSkusModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header modal-header-gradient">
+                    <h5 class="modal-title"><i class="fas fa-triangle-exclamation me-2"></i>Failed image updates</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <select id="fsDays" class="form-select form-select-sm" style="width:auto;" title="How far back to look">
+                            <option value="30">Last 30 days</option>
+                            <option value="90" selected>Last 90 days</option>
+                            <option value="365">Last 12 months</option>
+                        </select>
+                        <input type="search" id="fsSearch" class="form-control form-control-sm" style="width:220px;" placeholder="Search SKU or reason">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="fsRefresh" title="Reload"><i class="fas fa-rotate"></i></button>
+                        <span class="ms-auto d-flex gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="fsCopy" title="Copy the SKUs shown"><i class="fas fa-copy"></i> Copy SKUs</button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="fsCsv" title="Download the rows shown as CSV"><i class="fas fa-file-csv"></i> CSV</button>
+                        </span>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 mb-3" id="fsChannels"></div>
+                    <div class="small text-muted mb-2" id="fsInfo"></div>
+                    <div class="table-responsive" style="max-height:55vh;">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead class="table-light" style="position:sticky;top:0;z-index:1;">
+                                <tr><th>SKU</th><th>Channel</th><th>Reason</th><th class="text-center">Fails in a row</th><th>Last tried</th><th>By</th></tr>
+                            </thead>
+                            <tbody id="fsBody"></tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>
@@ -865,6 +902,112 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
+
+    // ---- Failed image updates: SKUs whose newest push to a channel failed, per channel, with the reason ----
+    (function () {
+        const btn = document.getElementById('failedSkusBtn');
+        if (!btn) return;
+        const countEl = document.getElementById('failedSkusCount');
+        let state = { channels: [], total: 0 };
+        let active = '';   // '' = every channel
+
+        const label = (k) => (LABELS && LABELS[k]) || k;
+
+        function setBadge(n) {
+            countEl.textContent = n > 999 ? '999+' : String(n);
+            countEl.style.display = n > 0 ? '' : 'none';
+        }
+
+        function load() {
+            const days = document.getElementById('fsDays').value || '90';
+            document.getElementById('fsInfo').textContent = 'Loading…';
+            return fetch('/image-master/failed-skus?days=' + encodeURIComponent(days), { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+                .then(r => r.json())
+                .then(res => {
+                    state = { channels: Array.isArray(res.channels) ? res.channels : [], total: Number(res.total || 0) };
+                    if (active && !state.channels.some(c => c.key === active)) active = '';
+                    setBadge(state.total);
+                    render();
+                })
+                .catch(() => { document.getElementById('fsInfo').textContent = 'Could not load the failed updates.'; });
+        }
+
+        function rowsShown() {
+            const q = document.getElementById('fsSearch').value.trim().toLowerCase();
+            const out = [];
+            state.channels.forEach(c => {
+                if (active && c.key !== active) return;
+                c.rows.forEach(r => {
+                    if (q && r.sku.toLowerCase().indexOf(q) === -1 && String(r.message).toLowerCase().indexOf(q) === -1) return;
+                    out.push(Object.assign({ channel: c.key }, r));
+                });
+            });
+            return out;
+        }
+
+        function render() {
+            const pills = ['<button type="button" class="btn btn-sm ' + (active === '' ? 'btn-danger' : 'btn-outline-danger') + '" data-fs-ch="">All channels <span class="badge bg-light text-dark">' + state.total + '</span></button>']
+                .concat(state.channels.map(c => '<button type="button" class="btn btn-sm ' + (active === c.key ? 'btn-danger' : 'btn-outline-danger') + '" data-fs-ch="' + esc(c.key) + '">' + esc(label(c.key)) + ' <span class="badge bg-light text-dark">' + c.count + '</span></button>'));
+            document.getElementById('fsChannels').innerHTML = pills.join('');
+
+            const rows = rowsShown();
+            document.getElementById('fsInfo').textContent = state.total === 0
+                ? 'No failed updates. Every channel\'s latest image push worked. 🎉'
+                : rows.length + ' SKU' + (rows.length === 1 ? '' : 's') + ' whose latest image update on ' + (active ? label(active) : 'a channel') + ' failed (a later successful push clears the SKU).';
+            document.getElementById('fsBody').innerHTML = rows.length ? rows.map(r =>
+                '<tr><td class="fw-semibold text-nowrap">' + esc(r.sku) + '</td>'
+                + '<td class="text-nowrap">' + esc(label(r.channel)) + '</td>'
+                + '<td style="min-width:300px;white-space:normal;" class="text-danger">' + esc(r.message) + '</td>'
+                + '<td class="text-center">' + (r.tries > 1 ? '<span class="badge bg-warning text-dark">' + r.tries + '×</span>' : '1') + '</td>'
+                + '<td class="text-nowrap small">' + esc(r.at) + '</td>'
+                + '<td class="small">' + esc(r.user) + '</td></tr>').join('')
+                : '<tr><td colspan="6" class="text-center text-muted py-4">Nothing to show.</td></tr>';
+        }
+
+        document.getElementById('fsChannels').addEventListener('click', function (e) {
+            const b = e.target.closest('[data-fs-ch]');
+            if (!b) return;
+            active = b.getAttribute('data-fs-ch') || '';
+            render();
+        });
+        document.getElementById('fsSearch').addEventListener('input', render);
+        document.getElementById('fsDays').addEventListener('change', load);
+        document.getElementById('fsRefresh').addEventListener('click', load);
+
+        document.getElementById('fsCopy').addEventListener('click', function () {
+            const skus = Array.from(new Set(rowsShown().map(r => r.sku)));
+            if (!skus.length) return;
+            const done = () => { this.innerHTML = '<i class="fas fa-check"></i> Copied ' + skus.length; setTimeout(() => { this.innerHTML = '<i class="fas fa-copy"></i> Copy SKUs'; }, 1800); };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(skus.join('\n')).then(done);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = skus.join('\n'); document.body.appendChild(ta); ta.select();
+                try { document.execCommand('copy'); done(); } catch (_) {}
+                document.body.removeChild(ta);
+            }
+        });
+
+        document.getElementById('fsCsv').addEventListener('click', function () {
+            const rows = rowsShown();
+            if (!rows.length) return;
+            const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+            const lines = [['SKU', 'Channel', 'Reason', 'Fails in a row', 'Last tried', 'By'].map(q).join(',')]
+                .concat(rows.map(r => [r.sku, label(r.channel), r.message, r.tries, r.at, r.user].map(q).join(',')));
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+            a.download = 'image-master-failed-updates' + (active ? '-' + active : '') + '.csv';
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        });
+
+        btn.addEventListener('click', function () {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('failedSkusModal')).show();
+            load();
+        });
+
+        // Badge on the button: how many failed SKU/channel pairs there are right now.
+        load();
+    })();
 
     function pushFailureMessage(j, mp, httpStatus) {
         const rowRes = (j && j.results && j.results[mp]) ? j.results[mp] : null;

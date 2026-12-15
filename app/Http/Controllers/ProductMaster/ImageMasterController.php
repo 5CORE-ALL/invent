@@ -1077,6 +1077,29 @@ class ImageMasterController extends Controller
         ]);
     }
 
+    /**
+     * GET /image-master/failed-skus?days=
+     * SKUs whose newest image push to a marketplace failed, per marketplace, with the reason.
+     */
+    public function failedSkus(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $days = max(1, min(365, (int) $request->query('days', 90)));
+        $byMp = \App\Services\Support\ImageMasterPushHistory::failedByMarketplace($days);
+
+        $channels = [];
+        foreach ($byMp as $mp => $rows) {
+            $channels[] = ['key' => (string) $mp, 'count' => count($rows), 'rows' => $rows];
+        }
+        usort($channels, fn ($a, $b) => $b['count'] <=> $a['count']);
+
+        return response()->json([
+            'success' => true,
+            'days' => $days,
+            'total' => array_sum(array_column($channels, 'count')),
+            'channels' => $channels,
+        ]);
+    }
+
     private const FLAG_DEFAULT_TYPES = ['Missing', 'Wrong details', 'Need improvement'];
 
     /** Error types for flagged images: the defaults plus any added from the editor (stored once, shared by everyone). */
