@@ -59,7 +59,10 @@
         /* Toolbar: compact controls (matches /ebay2-tabulator-view) */
         .fr-toolbar-row {
             row-gap: 4px;
+            column-gap: 4px !important;
         }
+        .fr-toolbar-row > .form-select.pricing-filter-item { padding-left: 6px; padding-right: 20px; background-position: right 4px center; }
+        .fr-toolbar-row > input.form-control { width: 120px !important; }
         .fr-toolbar-row > .form-select,
         .fr-toolbar-row .form-select.pricing-filter-item,
         .fr-toolbar-row > .btn,
@@ -245,10 +248,10 @@
                             <i class="fa fa-upload"></i> Views
                         </button>
                         <div class="dropdown d-inline-block pricing-filter-item">
-                            <button class="btn btn-sm btn-secondary dropdown-toggle" type="button" id="frColumnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Columns" aria-label="Columns">
+                            <button class="btn btn-sm btn-secondary dropdown-toggle" type="button" id="frColumnVisibilityDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Columns" aria-label="Columns">
                                 <i class="fa fa-eye"></i>
                             </button>
-                            <ul class="dropdown-menu py-1" aria-labelledby="frColumnVisibilityDropdown" id="fr-column-dropdown-menu" style="max-height: 400px; overflow-y: auto; min-width: 220px;">
+                            <ul class="dropdown-menu" aria-labelledby="frColumnVisibilityDropdown" id="fr-column-dropdown-menu">
                             </ul>
                         </div>
                         {{-- Prc Mode dropdown (same UI as /amazon-tabulator-view). Same Price keeps this page's behaviour: one SPRICE for every SKU row. --}}
@@ -1935,87 +1938,62 @@
             if (typeof syncFrTriangleBadgeState === 'function') syncFrTriangleBadgeState();
         }
 
+        // Columns panel: shared with every Tabulator page (resources/views/partials/tabulator-column-manager.blade.php),
+        // same panel as /amazon-tabulator-view. Saved with the shared endpoint (channel faire_pricing).
+        function frClassifyColumn(field, title) {
+            const s = (String(field || '') + ' ' + String(title || '')).toLowerCase();
+            if (/discount|disc\b/.test(s)) return 'discounts';
+            if (/price|prc|lmp|roi|pft|profit|sprice|sprc|sroi|sgpft|snroi|snpft|^lp$|ship|sales|std/.test(s)) return 'pricing';
+            if (/parent|image|sku|link|inv|stock|l30|dil|cvr|view|unit|fqty/.test(s)) return 'basic';
+            return 'other';
+        }
+        const tcmConfig = {
+            channel: 'faire_pricing',
+            menuId: 'fr-column-dropdown-menu',
+            toggleId: 'frColumnVisibilityDropdown',
+            groups: [
+                { key: 'basic', label: 'Basic' },
+                { key: 'pricing', label: 'Pricing' },
+                { key: 'discounts', label: 'Discounts' },
+                { key: 'other', label: 'Other' }
+            ],
+            fallbackGroup: 'other',
+            showAll: true,
+            // First time on the shared panel: start from what the old Faire Columns menu saved.
+            legacyUrl: '{{ route("faire.pricing.column.get") }}'
+        };
+        const tcmHooks = {
+            classify: function(field, title) { return frClassifyColumn(field, title); },
+            skip: function(field) { return field === '_fr_select' || field === '_select' || field === '_parent_expand'; },
+            legacyApply: function(col, field, legacy) {
+                if (Object.prototype.hasOwnProperty.call(legacy, field)) {
+                    if (legacy[field]) col.show(); else col.hide();
+                }
+            }
+        };
+        @include('partials.tabulator-column-manager')
+
         function frBuildColumnDropdown() {
             if (!table) return;
-            if (window.AnalyticsColVis) {
-                window.AnalyticsColVis.install({
-                    getTable: function() { return table; },
-                    menuId: 'fr-column-dropdown-menu',
-                    storageKey: 'faire_col_cats_v1',
-                    skipFields: ['_fr_select', '_select'],
-                    onSave: function() {
-                        if (typeof frSaveColumnVisibilityToServer === 'function') frSaveColumnVisibilityToServer();
-                    }
-                });
-                window.AnalyticsColVis.rebuild(null, 'fr-column-dropdown-menu');
-                return;
-            }
-            const menu = document.getElementById('fr-column-dropdown-menu');
-            if (!menu) return;
-            let html = '';
-            table.getColumns().forEach(function(col) {
-                const field = col.getField();
-                const def = col.getDefinition();
-                const titleRaw = def.title;
-                const titleStr = titleRaw != null ? String(titleRaw) : '';
-                const label = titleStr.replace(/<[^>]*>/g, '').trim() || field;
-                if (field && field !== '_fr_select' && label) {
-                    const isVisible = col.isVisible();
-                    const fEsc = String(field).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
-                    const lEsc = String(label).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-                    html += '<li class="dropdown-item px-2 py-1">' +
-                        '<label class="d-flex align-items-center gap-2 mb-0 w-100" style="cursor:pointer;">' +
-                        '<input type="checkbox" class="fr-column-toggle" data-field="' + fEsc + '" ' + (isVisible ? 'checked' : '') + '>' +
-                        '<span>' + lEsc + '</span>' +
-                        '</label></li>';
-                }
-            });
-            menu.innerHTML = html;
+            buildColumnDropdown();
         }
-
         function frSaveColumnVisibilityToServer() {
             if (!table) return;
-            const visibility = {};
-            table.getColumns().forEach(function(col) {
-                const field = col.getField();
-                if (field && field !== '_fr_select') {
-                    visibility[field] = col.isVisible();
-                }
-            });
-            $.ajax({
-                url: '{{ route("faire.pricing.column.set") }}',
-                method: 'POST',
-                data: { visibility: visibility, _token: '{{ csrf_token() }}' }
-            });
+            saveColumnVisibilityToServer();
         }
-
         function frApplyColumnVisibilityFromServer() {
             if (!table) return;
-            $.ajax({
-                url: '{{ route("faire.pricing.column.get") }}',
-                method: 'GET',
-                success: function(visibility) {
-                    if (visibility && typeof visibility === 'object' && Object.keys(visibility).length > 0) {
-                        Object.keys(visibility).forEach(function(field) {
-                            const col = table.getColumn(field);
-                            if (col) {
-                                if (visibility[field]) {
-                                    col.show();
-                                } else {
-                                    col.hide();
-                                }
-                            }
-                        });
-                    }
-                    try {
+            Promise.resolve(applyColumnVisibilityFromServer()).finally(function() {
+                try {
+                    // Show SNPFT once for layouts saved before it existed; after that the user's choice stands.
+                    if (localStorage.getItem('faire_snpft_revealed') !== '1') {
+                        localStorage.setItem('faire_snpft_revealed', '1');
                         const snpftCol = table.getColumn('SNPFT');
-                        if (snpftCol && !(visibility && Object.prototype.hasOwnProperty.call(visibility, 'SNPFT') && !visibility.SNPFT)) {
-                            snpftCol.show();
-                        }
-                    } catch (e) { /* ignore */ }
-                    frBuildColumnDropdown();
-                    if (typeof applyFilters === 'function') applyFilters();
-                }
+                        if (snpftCol) { snpftCol.show(); saveColumnVisibilityToServer(); }
+                    }
+                } catch (e) { /* ignore */ }
+                frBuildColumnDropdown();
+                if (typeof applyFilters === 'function') applyFilters();
             });
         }
 
@@ -2970,23 +2948,6 @@
             });
             frBindPushUi();
 
-            const frColMenu = document.getElementById('fr-column-dropdown-menu');
-            if (frColMenu) {
-                frColMenu.addEventListener('change', function(e) {
-                    if (e.target.classList.contains('fr-column-toggle')) {
-                        const field = e.target.getAttribute('data-field');
-                        const col = field ? table.getColumn(field) : null;
-                        if (col) {
-                            if (e.target.checked) {
-                                col.show();
-                            } else {
-                                col.hide();
-                            }
-                            frSaveColumnVisibilityToServer();
-                        }
-                    }
-                });
-            }
             function frSyncFromApiPage(page, reset) {
                 var $btn = $('#frSyncFromApiBtn');
                 var $status = $('#frSyncFromApiStatus');
