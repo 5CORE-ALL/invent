@@ -502,7 +502,10 @@ class AlibabaApiService extends AliExpressApiService
                 // A listing with no SKU variations and no stock fields at all (e.g. a made-to-order "sourcing"
                 // product) has nowhere to hold stock: Alibaba answers "Inventory is invalid." to a product-level
                 // write. That is not a failure to retry every few minutes, so remember it and skip the product.
+                // A product Alibaba no longer has (deleted, id changed) answers the same way, so it is NOT a
+                // "keeps no stock" listing: flagging it hid the SKU from every later push for a week.
                 $holdsNoStock = $failure !== null
+                    && ($resolved['product_found'] ?? true) !== false
                     && $built['list'] === []
                     && $built['product_level'] !== null
                     && ($resolved['nodes'] ?? []) === []
@@ -514,7 +517,7 @@ class AlibabaApiService extends AliExpressApiService
                     }
                 } elseif ($holdsNoStock) {
                     try {
-                        \Illuminate\Support\Facades\Cache::put(self::NO_STOCK_PREFIX.$productId, 1, now()->addDays(7));
+                        \Illuminate\Support\Facades\Cache::put(self::NO_STOCK_PREFIX.$productId, 1, now()->addDay());
                     } catch (\Throwable) {
                         // Cache is optional.
                     }
@@ -526,7 +529,8 @@ class AlibabaApiService extends AliExpressApiService
                         'skus' => $built['sent'],
                     ]);
                 } else {
-                    if (($resolved['product_found'] ?? true) === false && stripos($failure, 'does not exist') !== false) {
+                    if (($resolved['product_found'] ?? true) === false
+                        && (stripos($failure, 'does not exist') !== false || stripos($failure, 'not found') !== false || stripos($failure, 'inventory is invalid') !== false)) {
                         $failure .= ' Alibaba has no product '.$productId.' (deleted or the id changed) - re-sync the Alibaba link map.';
                     }
                     foreach ($resolved['items'] as $item) {

@@ -87,6 +87,17 @@ class AlibabaLinkMapSyncService
         $totalUpserted = (int) ($state['total_upserted'] ?? 0) + $pageUpserted;
         $itemCount = count($items);
         $done = $this->isLastPage($page, $itemCount, $pageSize, $totalPage);
+        // Alibaba can return fewer products per page than asked (and a page count worked out from the asked size),
+        // which stopped the sync after page 1 and left deleted / changed product ids in the link map. Keep going
+        // until an empty page, or until a page repeats (Alibaba answering the last page again).
+        $first = is_array($items[0] ?? null) ? (string) ($items[0]['product_id'] ?? $items[0]['productId'] ?? $items[0]['id'] ?? '') : '';
+        $repeated = $first !== '' && $first === (string) ($state['first_id'] ?? '') && $page > 1;
+        if ($itemCount > 0 && ! $repeated && $page < self::MAX_PAGES) {
+            $done = false;
+        } elseif ($repeated) {
+            $done = true;
+        }
+        $this->updateProgress(['first_id' => $first]);
         $removed = 0;
         if ($done && $page < self::MAX_PAGES) {
             $removed = MarketplaceLinkMapPruner::prune(AlibabaMetric::class, 'alibaba');
