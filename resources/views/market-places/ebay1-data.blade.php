@@ -390,6 +390,11 @@
                                 <i class="fas fa-folder-plus"></i>
                             </button>
                         @endif
+                        @if (! empty($ebayCfg['copy_from']))
+                            <button type="button" class="btn btn-sm btn-outline-dark" id="e1dSyncMain" title="From {{ $ebayCfg['copy_from']['label'] }}: fetch the category and item specifics of every SKU, and the columns, column groups and cell colours added on the {{ $ebayCfg['copy_from']['label'] }} page. A cell that already has a value here is kept. App only: nothing is sent to {{ $ebayCfg['label'] }}; title, price and product ID are not copied.">
+                                <i class="fas fa-download"></i> From {{ $ebayCfg['copy_from']['label'] }}
+                            </button>
+                        @endif
                         @if ($isTemu)
                             <button type="button" class="btn btn-sm btn-outline-dark{{ $isGeneric ? ' d-none' : '' }}" id="e1dPull" title="Pull from {{ $siteName }}: read the {{ $isAmazon ? 'product type' : 'category' }} and the item specifics of the ticked rows (or of the open tab) from the live {{ $isAmazon ? 'Amazon listings' : $ebayCfg['label'].' products' }}, exactly as {{ $siteName }} holds them">
                                 <i class="fas fa-cloud-download-alt"></i> Pull
@@ -5008,16 +5013,24 @@
                 const syncMainBtn = document.getElementById('e1dSyncMain');
                 if (syncMainBtn) {
                     syncMainBtn.addEventListener('click', async function () {
-                        if (!window.confirm('Bring this page in line with the eBay 1 page?\n\nItem specifics and categories of every SKU, and the columns added there, are copied here. Title and price are not copied and nothing is sent to {{ $ebayCfg['label'] }}.')) return;
+                        const copyFrom = @json($ebayCfg['copy_from'] ?? null);
+                        const fromLabel = copyFrom ? copyFrom.label : 'eBay 1';
+                        const fromPath = copyFrom ? copyFrom.path : '/sync-from-main';
+                        if (!window.confirm(copyFrom
+                            ? 'Fetch the data of the ' + fromLabel + ' page into this page?\n\nThe category and item specifics of every SKU, and the columns, column groups and cell colours added there, are copied here. A cell that already has a value here is kept. Title, price and product ID are not copied and nothing is sent to {{ $ebayCfg['label'] }}.'
+                            : 'Bring this page in line with the eBay 1 page?\n\nItem specifics and categories of every SKU, and the columns added there, are copied here. Title and price are not copied and nothing is sent to {{ $ebayCfg['label'] }}.')) return;
                         const html = syncMainBtn.innerHTML;
                         syncMainBtn.disabled = true;
                         syncMainBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Syncing…';
                         try {
                             const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-                            const res = await fetch(E1_BASE + '/sync-from-main', { method: 'POST', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf } });
+                            const res = await fetch(E1_BASE + fromPath, { method: 'POST', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf } });
                             const json = await res.json().catch(function () { return {}; });
                             if (!res.ok || json.success === false) throw new Error(json.message || 'Sync failed');
-                            rowToast('Synced from eBay 1: ' + json.skus + ' SKUs' + (json.columns ? ', ' + json.columns + ' columns added' : '') + '.', true);
+                            rowToast('Synced from ' + fromLabel + ': ' + json.skus + ' SKUs'
+                                + (json.cells ? ', ' + json.cells + ' cells filled' : '')
+                                + (json.categories ? ', ' + json.categories + ' categories set' : '')
+                                + (json.columns ? ', ' + json.columns + ' columns added' : '') + '.', true);
                             await loadData();
                         } catch (e) {
                             rowToast(e.message || 'Sync failed', false);

@@ -5384,6 +5384,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         ] as $ttPath => $ttMethod) {
             Route::post($ttBase.$ttPath, [$ttCtl, $ttMethod])->name('tiktok'.$ttNo.'.item.data.post'.str_replace('/', '.', $ttPath));
         }
+        if ($ttNo === 2) {
+            Route::post($ttBase.'/sync-from-tiktok1', [$ttCtl, 'syncFromTikTok1'])->name('tiktok2.item.data.sync.from.tiktok1');
+        }
         Route::get($ttBase.'/export-csv', [$ttCtl, 'exportCsv'])->name('tiktok'.$ttNo.'.item.data.export.csv');
         Route::post($ttBase.'/import-csv', [$ttCtl, 'importCsv'])->name('tiktok'.$ttNo.'.item.data.post.import.csv');
     }
