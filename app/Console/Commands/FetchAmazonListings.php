@@ -100,6 +100,7 @@ class FetchAmazonListings extends Command
         $defaultChannelCount = 0;
         $pendingWrites = [];
         $chunkSize = $this->monitoredChunkSize();
+        $pushedSales = app(AmazonPushedPricePullService::class)->pushedSaleLookup();
 
         $flushWrites = function () use (&$pendingWrites, &$processedCount) {
             if ($pendingWrites === []) {
@@ -141,7 +142,11 @@ class FetchAmazonListings extends Command
             $sku = isset($data['seller-sku']) ? preg_replace('/[^\x20-\x7E]/', '', trim($data['seller-sku'])) : null;
             $reportPrice = isset($data['price']) && is_numeric($data['price']) ? (float) $data['price'] : null;
             // Missing report prices must not overwrite a previously observed price.
-            $price = AmazonPushedPricePullService::listingsReportPriceToWrite($reportPrice);
+            // The report price is Your Price; keep the running Sale price instead of overwriting it.
+            $price = AmazonPushedPricePullService::listingsReportPriceForSheet(
+                $reportPrice,
+                $sku ? AmazonPushedPricePullService::lookupPushedSale($pushedSales, $sku) : null
+            );
             $amazonTitle = isset($data['item-name']) ? preg_replace('/[^\x20-\x7E]/', '', trim($data['item-name'])) : null;
             
             // Create Amazon product link

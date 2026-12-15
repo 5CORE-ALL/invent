@@ -142,6 +142,24 @@ class AmazonPushedPricePullService
     }
 
     /**
+     * The merchant listings report "price" is Your Price (base). When a pushed Sale is running below it,
+     * Amazon.com shows the Sale, so writing the report price would put the wrong (higher) price on the
+     * grid every night. Returns null = leave the stored price alone (Buy Box / pull keep it current).
+     */
+    public static function listingsReportPriceForSheet(?float $reportPrice, ?float $pushedSale): ?float
+    {
+        $price = self::listingsReportPriceToWrite($reportPrice);
+        if ($price === null) {
+            return null;
+        }
+        if ($pushedSale !== null && $pushedSale > 0 && $price > round($pushedSale, 2) + 0.004) {
+            return null;
+        }
+
+        return $price;
+    }
+
+    /**
      * Persist the live Amazon customer price, including when it is not the S PRC.
      */
     public static function livePriceToPersist(?float $live, ?float $expectedPushed): ?float

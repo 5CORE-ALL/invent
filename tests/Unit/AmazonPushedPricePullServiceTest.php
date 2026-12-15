@@ -59,6 +59,17 @@ class AmazonPushedPricePullServiceTest extends TestCase
         $this->assertNull(AmazonSpApiService::customerOfferPrice([], 'US'));
     }
 
+    public function test_listings_report_does_not_overwrite_a_running_sale_with_your_price(): void
+    {
+        // WF 672 1 PC: report says 18.99 (Your Price), Amazon.com shows the 18.04 sale.
+        $this->assertNull(AmazonPushedPricePullService::listingsReportPriceForSheet(18.99, 18.04));
+        // No sale on record, or report already at/below the sale: write it.
+        $this->assertSame(18.99, AmazonPushedPricePullService::listingsReportPriceForSheet(18.99, null));
+        $this->assertSame(18.04, AmazonPushedPricePullService::listingsReportPriceForSheet(18.04, 18.04));
+        $this->assertSame(17.0, AmazonPushedPricePullService::listingsReportPriceForSheet(17.0, 18.04));
+        $this->assertNull(AmazonPushedPricePullService::listingsReportPriceForSheet(null, 18.04));
+    }
+
     public function test_running_sale_is_the_customer_price_not_your_price(): void
     {
         // Real shape from Listings Items: offers[] says 49.99 while Amazon.com shows the 39.99 sale.
