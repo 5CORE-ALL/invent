@@ -175,107 +175,6 @@
             justify-content: flex-start !important;
         }
 
-        /* Column visibility — 2 groups (Basics / Pricing)
-           Only style when open (.show); never force display:block or it stays open after refresh. */
-        #column-dropdown-menu.show {
-            min-width: min(92vw, 560px);
-            max-width: min(96vw, 640px);
-            max-height: 70vh;
-            overflow-y: auto;
-            padding: 0.4rem 0.5rem 0.55rem;
-        }
-        #column-dropdown-menu > li.col-vis-full {
-            list-style: none;
-        }
-        #column-dropdown-menu .col-vis-groups {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(140px, 1fr));
-            gap: 8px;
-            list-style: none;
-            margin: 0;
-            padding: 0;
-        }
-        #column-dropdown-menu .col-vis-group {
-            background: #f8f9fa;
-            border: 1px solid #e9ecef;
-            border-radius: 6px;
-            padding: 6px;
-            min-height: 120px;
-            display: flex;
-            flex-direction: column;
-        }
-        #column-dropdown-menu .col-vis-group-title {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            font-size: 0.72rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            color: #495057;
-            margin: 0 0 6px;
-            padding: 2px 4px;
-            border-bottom: 1px solid #dee2e6;
-            user-select: none;
-            cursor: pointer;
-        }
-        #column-dropdown-menu .col-vis-group-title input[type="checkbox"] {
-            margin: 0;
-            flex-shrink: 0;
-            cursor: pointer;
-        }
-        #column-dropdown-menu .col-vis-group-list {
-            flex: 1;
-            min-height: 60px;
-            max-height: 280px;
-            overflow-y: auto;
-            margin: 0;
-            padding: 0;
-            list-style: none;
-        }
-        #column-dropdown-menu .col-vis-item {
-            list-style: none;
-            margin: 0;
-            padding: 0;
-            border-radius: 4px;
-            cursor: grab;
-        }
-        #column-dropdown-menu .col-vis-item:active { cursor: grabbing; }
-        #column-dropdown-menu .col-vis-item.col-vis-dragging { opacity: 0.55; }
-        #column-dropdown-menu .col-vis-item.col-vis-drop-before {
-            box-shadow: inset 0 2px 0 #0d6efd;
-        }
-        #column-dropdown-menu .col-vis-item.col-vis-drop-after {
-            box-shadow: inset 0 -2px 0 #0d6efd;
-        }
-        #column-dropdown-menu .col-vis-group.col-vis-drop-over {
-            outline: 2px dashed #0d6efd;
-            outline-offset: 1px;
-        }
-        #column-dropdown-menu .col-vis-item > label {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            padding: 3px 5px;
-            cursor: grab;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            margin: 0;
-            font-size: 0.8rem;
-            user-select: none;
-        }
-        #column-dropdown-menu .col-vis-item > label input[type="checkbox"] {
-            margin: 0;
-            flex-shrink: 0;
-            width: 14px;
-            height: 14px;
-        }
-        #column-dropdown-menu .col-vis-item > label:hover {
-            background: rgba(0, 0, 0, 0.04);
-            border-radius: 3px;
-        }
-
         .dil-percent-value.purple {
             color: #d63384 !important;
             background: none !important;
@@ -5613,419 +5512,8 @@
         // Initialize iconClicked flag for IN ROAS
         window.iconClicked = false;
 
-        /*
-         * Column visibility — 2 groups (Basics / Pricing)
-         * with group-header checkboxes to select/deselect an entire group.
-         * Persists via /tabulator-column-visibility (channel = 'temu3_decrease').
-         */
-        const COL_VIS_CATEGORY_KEYS = ['basics', 'pricing', 'discounts'];
-        const COL_VIS_CATEGORY_LABELS = {
-            basics: 'Basics',
-            pricing: 'Pricing',
-            discounts: 'Discounts',
-        };
-
-        function classifyTemu2Column(field, title) {
-            const f = String(field || '');
-            // Every discount column goes under one Discounts header.
-            if (/^(age|dil|lmp|moq_m|buss|pricing|roi|zero_sold|cvr|review|sum)_discount(_amt)?$|^t_discounts$/i.test(f)) return 'discounts';
-            const t = String(title || field || '').replace(/<[^>]*>/g, '');
-            const fl = f.toLowerCase();
-            const tl = t.toLowerCase();
-            const blob = fl + ' ' + tl;
-
-            // Advertisement
-            if (
-                /^(spend|spend_l30|ad_sold_l30|acos_ad|ad_clicks|t_clicks|t_clicks_l7|t_clicks_growth|impressions|out_roas_l30|in_roas_l30|net_roas|target|ads_percent)$/i.test(f) ||
-                /\b(spend|ad\s*sold|acos|ad\s*clicks|t\s*clicks?|t\s*click\s*growth|impressions|roas|target|ads\s*%)\b/i.test(tl)
-            ) {
-                return 'advertisement';
-            }
-
-            // Basics — identity / inventory / listing status (incl. Dil%)
-            if (
-                /^(image_path|parent|sku|links_column|goods_id|inventory|temu_stock|ovl30|dil_percent|temu_l30|missing|nr_req|nrp|o_clicks|product_clicks)$/i.test(f) ||
-                /\b(image|parent|sku|links|goods|inv|stock|ovl|dil|temu\s*l\d+|t\s*l\d+|missing|nrl|req|views|o\s*clicks)\b/i.test(tl)
-            ) {
-                return 'basics';
-            }
-
-            // Pricing
-            if (
-                /^(cvr_percent|cvr_30|cvr_45|base_price|temu_price|temu_price_display|s_profit|gpft_dollar|profit|profit_percent|roi_percent|npft_percent|nroi_percent|lmp|sprice|SPRC_DIL|s_recovery|stemu_price|sbase_vs_std_pct|sgroi_percent|sgprft_percent|spft_percent|snpft_percent|sroi_percent|snroi_percent|lp|temu_ship|prmt_pct|cpn_pct|zero_sold|cvr_up_dn|t_discounts|dsc|appr|push_prc|_push)$/i.test(f) ||
-                /\b(cvr|price|prc|gpft|gprft|npft|sgroi|groi|nroi|prft|profit|lmp|s\s*prc|sgprft|spft|sroi|lp|ship|recovery|prmt|cpn|dsc|appr|push\s*prc|queue)\b/i.test(tl)
-            ) {
-                return 'pricing';
-            }
-
-            return 'pricing';
-        }
-
-        function syncGroupHeaderCheckbox(groupEl) {
-            if (!groupEl) return;
-            const headerCb = groupEl.querySelector('.col-vis-group-toggle');
-            const itemCbs = groupEl.querySelectorAll('.col-vis-item input[type="checkbox"]');
-            if (!headerCb || !itemCbs.length) return;
-            let checked = 0;
-            itemCbs.forEach(function(cb) { if (cb.checked) checked++; });
-            headerCb.checked = checked === itemCbs.length;
-            headerCb.indeterminate = checked > 0 && checked < itemCbs.length;
-        }
-
-        function loadTemu2ColCats() {
-            try {
-                const raw = localStorage.getItem(TEMU2_COL_CAT_STORAGE);
-                const parsed = raw ? JSON.parse(raw) : {};
-                return (parsed && typeof parsed === 'object') ? parsed : {};
-            } catch (e) {
-                return {};
-            }
-        }
-        function saveTemu2ColCats(map) {
-            try { localStorage.setItem(TEMU2_COL_CAT_STORAGE, JSON.stringify(map || {})); } catch (e) { /* ignore */ }
-        }
-
-        let temu2ApplyingColumnOrder = false;
-        let temu2ColumnOrderSaveTimer = null;
-
-        function currentTemu2ColumnOrder() {
-            if (!table) return [];
-            return table.getColumns()
-                .map(function(col) { return col.getField(); })
-                .filter(function(f) { return !!f; });
-        }
-
-        function saveTemu2ColumnOrderToServer() {
-            if (!table || temu2ApplyingColumnOrder) return;
-            const order = currentTemu2ColumnOrder();
-            if (!order.length) return;
-            fetch(TABULATOR_COLUMN_ORDER_URL, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                },
-                body: JSON.stringify({
-                    channel: TABULATOR_COLUMN_CHANNEL,
-                    order: order
-                })
-            }).catch(function(err) { console.error('Error saving column order:', err); });
-        }
-
-        function scheduleTemu2ColumnOrderSave() {
-            if (temu2ColumnOrderSaveTimer) clearTimeout(temu2ColumnOrderSaveTimer);
-            temu2ColumnOrderSaveTimer = setTimeout(saveTemu2ColumnOrderToServer, 350);
-        }
-
-        function applyTemu2ColumnOrder(order) {
-            if (!table || !Array.isArray(order) || !order.length) return;
-            const existing = currentTemu2ColumnOrder();
-            if (!existing.length) return;
-
-            const valid = [];
-            const seen = {};
-            order.forEach(function(f) {
-                if (!f || seen[f] || existing.indexOf(f) === -1) return;
-                seen[f] = true;
-                valid.push(f);
-            });
-            existing.forEach(function(f) {
-                if (seen[f]) return;
-                seen[f] = true;
-                let inserted = false;
-                const existingIdx = existing.indexOf(f);
-                for (let j = existingIdx - 1; j >= 0; j--) {
-                    const prevIdx = valid.indexOf(existing[j]);
-                    if (prevIdx !== -1) {
-                        valid.splice(prevIdx + 1, 0, f);
-                        inserted = true;
-                        break;
-                    }
-                }
-                if (!inserted) valid.unshift(f);
-            });
-
-            temu2ApplyingColumnOrder = true;
-            try {
-                for (let i = 0; i < valid.length; i++) {
-                    const field = valid[i];
-                    const cols = table.getColumns().filter(function(c) { return !!c.getField(); });
-                    const currentIdx = cols.findIndex(function(c) { return c.getField() === field; });
-                    if (currentIdx === i || currentIdx < 0) continue;
-                    if (i === 0) {
-                        const firstField = cols[0].getField();
-                        if (firstField && firstField !== field) {
-                            table.moveColumn(field, firstField, false);
-                        }
-                    } else if (valid[i - 1]) {
-                        table.moveColumn(field, valid[i - 1], true);
-                    }
-                }
-            } catch (err) {
-                console.error('Error applying column order:', err);
-            } finally {
-                temu2ApplyingColumnOrder = false;
-            }
-        }
-
-        function applyColumnOrderFromServer() {
-            return fetch(TABULATOR_COLUMN_ORDER_URL + '?channel=' + encodeURIComponent(TABULATOR_COLUMN_CHANNEL), {
-                    method: 'GET',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                    }
-                })
-                .then(function(res) { return res.json(); })
-                .then(function(resp) {
-                    if (resp && resp.success && Array.isArray(resp.order) && resp.order.length) {
-                        applyTemu2ColumnOrder(resp.order);
-                    }
-                })
-                .catch(function(err) { console.error('Error loading column order:', err); });
-        }
-
-        function temu2ClearColVisDropHints() {
-            document.querySelectorAll('#column-dropdown-menu .col-vis-item').forEach(function(el) {
-                el.classList.remove('col-vis-drop-before', 'col-vis-drop-after');
-            });
-            document.querySelectorAll('#column-dropdown-menu .col-vis-group').forEach(function(el) {
-                el.classList.remove('col-vis-drop-over');
-            });
-        }
-
-        function temu2MoveColumnNextTo(field, neighborField, after) {
-            if (!table || !field || !neighborField || field === neighborField) return;
-            temu2ApplyingColumnOrder = true;
-            try {
-                table.moveColumn(field, neighborField, !!after);
-            } catch (e) {
-                console.error('Error moving column:', e);
-            } finally {
-                temu2ApplyingColumnOrder = false;
-            }
-            scheduleTemu2ColumnOrderSave();
-            if (typeof temu2AutofitColumns === 'function') temu2AutofitColumns();
-        }
-
-        function bindTemu2ColVisDrag(li) {
-            li.draggable = true;
-            li.addEventListener('dragstart', function(e) {
-                e.stopPropagation();
-                li.classList.add('col-vis-dragging');
-                e.dataTransfer.setData('text/plain', li.dataset.field || '');
-                e.dataTransfer.setData('text/col-vis-field', li.dataset.field || '');
-                e.dataTransfer.effectAllowed = 'move';
-            });
-            li.addEventListener('dragend', function() {
-                li.classList.remove('col-vis-dragging');
-                temu2ClearColVisDropHints();
-            });
-        }
-
-        function bindTemu2ColVisDropZone(group, list) {
-            function onDragOver(e) {
-                e.preventDefault();
-                e.stopPropagation();
-                e.dataTransfer.dropEffect = 'move';
-                group.classList.add('col-vis-drop-over');
-                const overItem = e.target.closest('.col-vis-item');
-                document.querySelectorAll('#column-dropdown-menu .col-vis-item').forEach(function(el) {
-                    el.classList.remove('col-vis-drop-before', 'col-vis-drop-after');
-                });
-                if (overItem && !overItem.classList.contains('col-vis-dragging')) {
-                    const rect = overItem.getBoundingClientRect();
-                    const before = (e.clientY - rect.top) < (rect.height / 2);
-                    overItem.classList.add(before ? 'col-vis-drop-before' : 'col-vis-drop-after');
-                }
-            }
-            function onDragLeave(e) {
-                if (!group.contains(e.relatedTarget)) group.classList.remove('col-vis-drop-over');
-            }
-            function onDrop(e) {
-                e.preventDefault();
-                e.stopPropagation();
-                const field = e.dataTransfer.getData('text/col-vis-field') || e.dataTransfer.getData('text/plain');
-                temu2ClearColVisDropHints();
-                if (!field) return;
-                const menu = document.getElementById('column-dropdown-menu');
-                const li = menu ? menu.querySelector('.col-vis-item[data-field="' + CSS.escape(field) + '"]') : null;
-                if (!li) return;
-                const nextCat = group.dataset.category;
-                const fromGroup = li.closest('.col-vis-group');
-                const targetItem = e.target.closest('.col-vis-item');
-                let neighborField = null;
-                let after = true;
-
-                if (targetItem && targetItem !== li) {
-                    const rect = targetItem.getBoundingClientRect();
-                    after = (e.clientY - rect.top) >= (rect.height / 2);
-                    if (after) list.insertBefore(li, targetItem.nextSibling);
-                    else list.insertBefore(li, targetItem);
-                    neighborField = targetItem.dataset.field;
-                } else {
-                    list.appendChild(li);
-                    const others = Array.prototype.filter.call(list.querySelectorAll('.col-vis-item'), function(el) {
-                        return el !== li;
-                    });
-                    const last = others[others.length - 1];
-                    if (last) {
-                        neighborField = last.dataset.field;
-                        after = true;
-                    }
-                }
-
-                li.dataset.group = nextCat;
-                const cb = li.querySelector('input[type="checkbox"]');
-                if (cb) cb.dataset.group = nextCat;
-                const cats = loadTemu2ColCats();
-                cats[field] = nextCat;
-                saveTemu2ColCats(cats);
-                syncGroupHeaderCheckbox(fromGroup);
-                syncGroupHeaderCheckbox(group);
-                if (neighborField) temu2MoveColumnNextTo(field, neighborField, after);
-            }
-            [group, list].forEach(function(zone) {
-                zone.addEventListener('dragover', onDragOver);
-                zone.addEventListener('dragleave', onDragLeave);
-                zone.addEventListener('drop', onDrop);
-            });
-        }
-
-        function buildColumnDropdown() {
-            const menu = document.getElementById("column-dropdown-menu");
-            if (!menu) return;
-            menu.innerHTML = '';
-
-            fetch(TABULATOR_COLUMN_VISIBILITY_URL + '?channel=' + encodeURIComponent(TABULATOR_COLUMN_CHANNEL), {
-                    method: 'GET',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                    }
-                })
-                .then(response => response.json())
-                .then(savedVisibility => {
-                    const map = (savedVisibility && typeof savedVisibility === 'object') ? savedVisibility : {};
-                    const catOverrides = loadTemu2ColCats();
-                    const tableOrder = currentTemu2ColumnOrder();
-
-                    const showAllLi = document.createElement("li");
-                    showAllLi.className = "col-vis-full";
-                    showAllLi.innerHTML = '<a class="dropdown-item py-1" href="#" id="show-all-columns-btn"><i class="fa fa-eye"></i> Show All</a>';
-                    menu.appendChild(showAllLi);
-
-                    const groupsLi = document.createElement("li");
-                    groupsLi.className = "col-vis-full";
-                    const groupsWrap = document.createElement("div");
-                    groupsWrap.className = "col-vis-groups";
-
-                    const lists = {};
-                    const groupEls = {};
-                    COL_VIS_CATEGORY_KEYS.forEach(function(cat) {
-                        const group = document.createElement("div");
-                        group.className = "col-vis-group";
-                        group.dataset.category = cat;
-
-                        const titleEl = document.createElement("label");
-                        titleEl.className = "col-vis-group-title";
-                        const groupCb = document.createElement("input");
-                        groupCb.type = "checkbox";
-                        groupCb.className = "col-vis-group-toggle";
-                        groupCb.dataset.group = cat;
-                        groupCb.title = "Select / deselect all in " + COL_VIS_CATEGORY_LABELS[cat];
-                        titleEl.appendChild(groupCb);
-                        titleEl.appendChild(document.createTextNode(COL_VIS_CATEGORY_LABELS[cat]));
-                        group.appendChild(titleEl);
-
-                        const list = document.createElement("ul");
-                        list.className = "col-vis-group-list";
-                        list.dataset.category = cat;
-                        group.appendChild(list);
-                        groupsWrap.appendChild(group);
-                        lists[cat] = list;
-                        groupEls[cat] = group;
-                        bindTemu2ColVisDropZone(group, list);
-                    });
-
-                    const cols = table.getColumns().slice().sort(function(a, b) {
-                        const af = a.getField() || '';
-                        const bf = b.getField() || '';
-                        const ai = tableOrder.indexOf(af);
-                        const bi = tableOrder.indexOf(bf);
-                        return (ai === -1 ? 9999 : ai) - (bi === -1 ? 9999 : bi);
-                    });
-
-                    cols.forEach(col => {
-                        const def = col.getDefinition();
-                        if (!def.field || def.field === '_select') return;
-                        if (alwaysHiddenColumns.indexOf(def.field) !== -1) return;
-                        if (/^(prmt_pct|cvr_up_dn|t_discounts|zero_sold_prmt|gt_sold_pct|push_prmt)$/i.test(def.field)) return;
-                        if (classifyTemu2Column(def.field, String(def.title || '').replace(/<[^>]*>/g, '')) === 'advertisement') return;
-
-                        const rawTitle = def.title || def.field;
-                        const title = String(rawTitle).replace(/<[^>]*>/g, '').trim() || def.field;
-                        let cat = catOverrides[def.field];
-                        if (COL_VIS_CATEGORY_KEYS.indexOf(cat) === -1) {
-                            cat = classifyTemu2Column(def.field, title);
-                        }
-
-                        const li = document.createElement("li");
-                        li.className = "col-vis-item";
-                        li.dataset.field = def.field;
-                        li.dataset.group = cat;
-
-                        const label = document.createElement("label");
-                        const checkbox = document.createElement("input");
-                        checkbox.type = "checkbox";
-                        checkbox.value = def.field;
-                        checkbox.className = "col-vis-field-toggle";
-                        checkbox.dataset.group = cat;
-                        checkbox.checked = map.hasOwnProperty(def.field) ? (map[def.field] !== false) : col.isVisible();
-
-                        label.appendChild(checkbox);
-                        label.appendChild(document.createTextNode(title));
-                        label.title = title + ' (drag to reorder or move group)';
-                        li.appendChild(label);
-                        bindTemu2ColVisDrag(li);
-                        lists[cat].appendChild(li);
-                    });
-
-                    COL_VIS_CATEGORY_KEYS.forEach(function(cat) {
-                        syncGroupHeaderCheckbox(groupEls[cat]);
-                        if (lists[cat] && !lists[cat].children.length && groupEls[cat]) {
-                            groupEls[cat].style.display = 'none';
-                        }
-                    });
-
-                    groupsLi.appendChild(groupsWrap);
-                    menu.appendChild(groupsLi);
-                })
-                .catch(err => console.error('Error loading column visibility:', err));
-        }
-
-        function saveColumnVisibilityToServer() {
-            const visibility = {};
-            table.getColumns().forEach(col => {
-                const def = col.getDefinition();
-                if (def.field && !/^(prmt_pct|cvr_up_dn|t_discounts|zero_sold_prmt|gt_sold_pct|push_prmt)$/i.test(def.field)) {
-                    visibility[def.field] = col.isVisible();
-                }
-            });
-
-            fetch(TABULATOR_COLUMN_VISIBILITY_URL, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                },
-                body: JSON.stringify({
-                    channel: TABULATOR_COLUMN_CHANNEL,
-                    visibility: visibility
-                })
-            }).catch(err => console.error('Error saving column visibility:', err));
-        }
-
+        // Columns panel: shared with every Tabulator page (resources/views/partials/tabulator-column-manager.blade.php),
+        // same panel as /amazon-tabulator-view. Saved with the same channel as before (temu3_decrease).
         // Columns that should ALWAYS stay hidden and stay out of the column box.
         var alwaysHiddenColumns = [
             'cvr_45', 'profit', 'spft_percent',
@@ -6042,6 +5530,66 @@
             });
         }
 
+        function classifyTemu2Column(field, title) {
+            const f = String(field || '');
+            // Every discount column goes under one Discounts header.
+            if (/^(age|dil|lmp|moq_m|buss|pricing|roi|zero_sold|cvr|review|sum)_discount(_amt)?$|^t_discounts$/i.test(f)) return 'discounts';
+            const t = String(title || field || '').replace(/<[^>]*>/g, '');
+            const fl = f.toLowerCase();
+            const tl = t.toLowerCase();
+
+            // Advertisement (kept out of the panel)
+            if (
+                /^(spend|spend_l30|ad_sold_l30|acos_ad|ad_clicks|t_clicks|t_clicks_l7|t_clicks_growth|impressions|out_roas_l30|in_roas_l30|net_roas|target|ads_percent)$/i.test(f) ||
+                /\b(spend|ad\s*sold|acos|ad\s*clicks|t\s*clicks?|t\s*click\s*growth|impressions|roas|target|ads\s*%)\b/i.test(tl)
+            ) {
+                return 'advertisement';
+            }
+
+            // Basics — identity / inventory / listing status (incl. Dil%)
+            if (
+                /^(image_path|parent|sku|links_column|goods_id|inventory|temu_stock|ovl30|dil_percent|temu_l30|missing|nr_req|nrp|o_clicks|product_clicks)$/i.test(f) ||
+                /\b(image|parent|sku|links|goods|inv|stock|ovl|dil|temu\s*l\d+|t\s*l\d+|missing|nrl|req|views|o\s*clicks)\b/i.test(tl)
+            ) {
+                return 'basics';
+            }
+
+            return 'pricing';
+        }
+
+        const tcmConfig = {
+            channel: TABULATOR_COLUMN_CHANNEL,
+            visibilityUrl: TABULATOR_COLUMN_VISIBILITY_URL,
+            orderUrl: TABULATOR_COLUMN_ORDER_URL,
+            groups: [
+                { key: 'basics', label: 'Basics' },
+                { key: 'pricing', label: 'Pricing' },
+                { key: 'discounts', label: 'Discounts' }
+            ],
+            fallbackGroup: 'pricing',
+            showAll: true
+        };
+        const tcmHooks = {
+            classify: function(field, title) {
+                const c = classifyTemu2Column(field, title);
+                return c === 'advertisement' ? 'pricing' : c;
+            },
+            skip: function(field, title) {
+                if (field === '_select' || field === '_parent_expand') return true;
+                if (alwaysHiddenColumns.indexOf(field) !== -1) return true;
+                if (/^(prmt_pct|cvr_up_dn|t_discounts|zero_sold_prmt|gt_sold_pct|push_prmt)$/i.test(field)) return true;
+                return classifyTemu2Column(field, title) === 'advertisement';
+            },
+            forceVisible: function(field) {
+                return alwaysHiddenColumns.indexOf(field) !== -1 ? false : undefined;
+            },
+            afterVisibilityChange: function() {
+                enforceAlwaysHiddenColumns();
+                if (typeof temu2AutofitColumns === 'function') temu2AutofitColumns();
+            }
+        };
+        @include('partials.tabulator-column-manager')
+
         /** Saved layouts hid Sprc Dil while it was forced off. Show it once, then keep the user's choice. */
         function temu3RevealSprcDil() {
             try {
@@ -6050,35 +5598,6 @@
             } catch (e) { /* ignore */ }
             try { table.showColumn('SPRC_DIL'); } catch (e) {}
             saveColumnVisibilityToServer();
-        }
-
-        function applyColumnVisibilityFromServer() {
-            return fetch(TABULATOR_COLUMN_VISIBILITY_URL + '?channel=' + encodeURIComponent(TABULATOR_COLUMN_CHANNEL), {
-                    method: 'GET',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                    }
-                })
-                .then(response => response.json())
-                .then(savedVisibility => {
-                    if (savedVisibility && typeof savedVisibility === 'object') {
-                        table.getColumns().forEach(col => {
-                            const def = col.getDefinition();
-                            if (def.field && savedVisibility.hasOwnProperty(def.field)) {
-                                if (savedVisibility[def.field]) {
-                                    col.show();
-                                } else {
-                                    col.hide();
-                                }
-                            }
-                        });
-                    }
-                    enforceAlwaysHiddenColumns();
-                    temu3RevealSprcDil();
-                    temu2AutofitColumns();
-                })
-                .catch(err => console.error('Error applying column visibility:', err));
         }
 
         // Std Diff follows the row when Std Prc or the Price changes.
@@ -6093,132 +5612,16 @@
 
         table.on('tableBuilt', function() {
             Promise.resolve(applyColumnVisibilityFromServer())
-                .then(function() { return applyColumnOrderFromServer(); })
                 .finally(function() {
-                    temu2ApplyingColumnOrder = true;
                     try { table.moveColumn('s_recovery', 's_profit', false); } catch (e) {}
                     try { table.moveColumn('stemu_price', 's_profit', false); } catch (e) {}
                     try { table.moveColumn('sbase_vs_std_pct', 's_profit', false); } catch (e) {}
-                    temu2ApplyingColumnOrder = false;
                     buildColumnDropdown();
                     enforceAlwaysHiddenColumns();
                     temu3RevealSprcDil();
                     if (typeof temu2AutofitColumns === 'function') temu2AutofitColumns();
                 });
         });
-
-        table.on('columnMoved', function() {
-            if (temu2ApplyingColumnOrder) return;
-            scheduleTemu2ColumnOrderSave();
-            buildColumnDropdown();
-        });
-
-        table.on('dataLoaded', function(data) {
-            if (suppressDataLoadedHandler) {
-                suppressDataLoadedHandler = false;
-                return;
-            }
-            fullDataset = (data && Array.isArray(data)) ? data : (table.getData ? table.getData("all") : []) || [];
-            applyFilters();
-            updateCampaignPeriodUi();
-            // Wait a bit to ensure badgeAvgAds is set from ajaxResponse before calculating NPFT
-            setTimeout(function() {
-                updateSummary();
-            }, 50);
-            if (typeof updateTemuAdsCounts === 'function') updateTemuAdsCounts();
-
-            // Auto-store daily average views if not already stored today
-            autoStoreDailyAvgViews();
-            temu2AutofitColumns();
-
-            setTimeout(function() {
-                $('.sku-select-checkbox').each(function() {
-                    const sku = temu2SkuFromCheckbox(this);
-                    $(this).prop('checked', sku !== '' && selectedSkus.has(sku));
-                });
-                updateSelectAllCheckbox();
-            }, 100);
-            setTimeout(function() {
-                if (typeof temuClearThenApplyAllRules === 'function') {
-                    temuClearThenApplyAllRules();
-                }
-            }, 400);
-        });
-
-        table.on('renderComplete', function() {
-            updateSummary();
-            if (typeof updateTemuAdsCounts === 'function') updateTemuAdsCounts();
-            setTimeout(function() {
-                $('.sku-select-checkbox').each(function() {
-                    const sku = temu2SkuFromCheckbox(this);
-                    $(this).prop('checked', sku !== '' && selectedSkus.has(sku));
-                });
-                updateSelectAllCheckbox();
-            }, 100);
-        });
-
-        (function() {
-            var colMenu = document.getElementById("column-dropdown-menu");
-            if (!colMenu) return;
-            colMenu.addEventListener("change", function(e) {
-                if (e.target.type !== 'checkbox') return;
-
-                // Group header: select / deselect entire group
-                if (e.target.classList.contains('col-vis-group-toggle')) {
-                    const group = e.target.dataset.group;
-                    const checked = e.target.checked;
-                    const groupEl = e.target.closest('.col-vis-group');
-                    const itemCbs = groupEl
-                        ? groupEl.querySelectorAll('.col-vis-item input[type="checkbox"]')
-                        : colMenu.querySelectorAll('.col-vis-field-toggle[data-group="' + group + '"]');
-                    itemCbs.forEach(function(cb) {
-                        const field = cb.value;
-                        if (alwaysHiddenColumns.indexOf(field) !== -1) return;
-                        cb.checked = checked;
-                        const col = table.getColumn(field);
-                        if (!col) return;
-                        if (checked) col.show();
-                        else col.hide();
-                    });
-                    e.target.indeterminate = false;
-                    enforceAlwaysHiddenColumns();
-                    saveColumnVisibilityToServer();
-                    temu2AutofitColumns();
-                    return;
-                }
-
-                // Individual column checkbox
-                const field = e.target.value;
-                if (alwaysHiddenColumns.indexOf(field) !== -1) {
-                    e.target.checked = false;
-                    enforceAlwaysHiddenColumns();
-                    return;
-                }
-                const col = table.getColumn(field);
-                if (!col) return;
-                if (e.target.checked) {
-                    col.show();
-                } else {
-                    col.hide();
-                }
-                syncGroupHeaderCheckbox(e.target.closest('.col-vis-group'));
-                saveColumnVisibilityToServer();
-                temu2AutofitColumns();
-            });
-            // "Show All" — same as /ebay-tabulator-view
-            colMenu.addEventListener("click", function(e) {
-                var showAll = e.target.closest('#show-all-columns-btn');
-                if (showAll) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    table.getColumns().forEach(col => col.show());
-                    enforceAlwaysHiddenColumns();
-                    buildColumnDropdown();
-                    saveColumnVisibilityToServer();
-                    temu2AutofitColumns();
-                }
-            });
-        })();
 
         function updateCampaignPeriodUi() {
             const isL7 = currentCampaignPeriod === 'L7';
