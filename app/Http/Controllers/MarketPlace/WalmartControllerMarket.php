@@ -844,6 +844,26 @@ class WalmartControllerMarket extends Controller
             ->get()
             ->keyBy(fn($item) => $normalizeSku($item->campaignName));
 
+        // W L7 = units sold in the last 7 Pacific days (walmart_daily_data, same DELIVERY / non-Cancelled
+        // rules as the Walmart daily-sales page) — feeds W L7 Sold and PW L30.
+        $wL7Map = [];
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('walmart_daily_data')) {
+                [$l7From, $l7To] = \App\Support\Marketplace\SoldWindows::localBounds(7, 0);
+                $wL7Map = \App\Support\Marketplace\SoldWindows::sumBySku(
+                    \Illuminate\Support\Facades\DB::table('walmart_daily_data')
+                        ->whereBetween('order_date', [$l7From, $l7To])
+                        ->where('fulfillment_option', 'DELIVERY')
+                        ->where('status', '!=', 'Cancelled')
+                        ->whereNotNull('sku')->where('sku', '!=', ''),
+                    'sku',
+                    'quantity'
+                );
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Walmart W L7 lookup failed: ' . $e->getMessage());
+        }
+
         $result = [];
         $slNo = 1;
 
@@ -868,6 +888,7 @@ class WalmartControllerMarket extends Controller
                 'L30' => 0,
                 'E Dil%' => 0,
                 'W_L30' => 0,
+                'W L7' => \App\Support\Marketplace\SoldWindows::lookup($wL7Map, $sku),
                 'CVR_L30' => 0,
                 'Sess30' => 0,
                 'total_review_count' => 0,

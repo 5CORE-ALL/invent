@@ -263,6 +263,13 @@
                         <option value="up">Up</option>
                         <option value="same">Same</option>
                     </select>
+                    <select id="pl30-trend-filter" class="form-select form-select-sm flex-shrink-0" style="width: 110px;"
+                        title="PN L30 arrow: Up = PN L30 &gt; N L30, Down = PN L30 &lt; N L30, Equal = same">
+                        <option value="all" selected>PN L30 &#8593;&#8595;</option>
+                        <option value="up">&#8593; Up</option>
+                        <option value="down">&#8595; Down</option>
+                        <option value="equal">&ndash; Equal</option>
+                    </select>
 
                     <div class="dropdown d-inline-block flex-shrink-0">
                         <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
@@ -539,6 +546,7 @@
         let dilFilter    = 'all';   // 'all' | 'red' | 'green' | 'pink'
         let cvrFilter    = 'all';   // 'all' | 'red' | 'yellow' | 'green' | 'pink'
         let cvrTrendFilter = 'all'; // 'all' | 'down' | 'up' | 'same'
+        let pl30TrendFilter = 'all'; // 'all' | 'up' | 'down' | 'equal'  (PN L30 vs N L30)
 
         // Range helper for numeric bucket filters.
         function inRange(n, lo, hi) { return n >= lo && n < hi; }
@@ -1606,6 +1614,33 @@
                             return v > 0 ? `<span style="color:#28a745;font-weight:bold;">${v}</span>` : '0';
                         }
                     },
+                    { title: "N L7 Sold", field: "l7", hozAlign: "center", width: 60, sorter: "number",
+                        headerTooltip: "Units sold in the last 7 Pacific days (through today), from Newegg order lines (voided excluded).",
+                        formatter: function(cell) {
+                            const rowData = cell.getRow().getData() || {};
+                            if (neIsParentRow(rowData)) return '<span style="color:#6c757d;">-</span>';
+                            return Math.round(parseFloat(cell.getValue()) || 0);
+                        }
+                    },
+                    { title: "PN L30", field: "p_n_l30", hozAlign: "center", width: 70, sorter: "number",
+                        headerTooltip: "Projected units sold (30-day pace) = N L7 Sold \u00f7 7 \u00d7 30. Arrow compares PN L30 vs N L30: green up = projected is higher, red down = projected is lower, grey = equal.",
+                        mutator: function(value, data) {
+                            return ((parseFloat(data["l7"]) || 0) / 7) * 30;
+                        },
+                        formatter: function(cell) {
+                            const rowData = cell.getRow().getData() || {};
+                            if (neIsParentRow(rowData)) return '<span style="color:#6c757d;">-</span>';
+                            const p = Math.round(parseFloat(cell.getValue()) || 0);
+                            const l30 = Math.round(parseFloat(rowData["l30"]) || 0);
+                            let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                            if (p > l30) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                            else if (p < l30) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                            const pct = l30 > 0 ? Math.round(((p - l30) / l30) * 100) : (p > 0 ? 100 : 0);
+                            const tip = 'PN L30 ' + p + ' vs N L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                            return '<span style="white-space:nowrap;">' + p +
+                                ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                        }
+                    },
                     { title: "Views", field: "views", hozAlign: "center", sorter: "number", width: 70,
                         headerTooltip: "Uploaded Page Views (fallback Sessions). Replaced on each Views sheet upload.",
                         formatter: function(cell) {
@@ -2379,6 +2414,15 @@
                         if ((cvrTrendFilter === 'same' || cvrTrendFilter === 'equal') && trend !== 'flat') return false;
                     }
 
+                    // PN L30 trend (projected 30-day units from N L7 vs N L30, rounded like the column arrow)
+                    if (pl30TrendFilter !== 'all' && !neIsParentRow(row)) {
+                        const p = Math.round(((parseFloat(row.l7) || 0) / 7) * 30);
+                        const l30Round = Math.round(parseFloat(row.l30) || 0);
+                        if (pl30TrendFilter === 'up' && !(p > l30Round)) return false;
+                        if (pl30TrendFilter === 'down' && !(p < l30Round)) return false;
+                        if (pl30TrendFilter === 'equal' && p !== l30Round) return false;
+                    }
+
                     // Sold badge filters
                     const l30Val = parseInt(row.l30) || 0;
                     if (neZeroSoldActive && l30Val !== 0) return false;
@@ -2477,6 +2521,7 @@
             $('#dil-filter')      .on('change', function() { dilFilter       = $(this).val(); applyNeFilters(); });
             $('#cvr-filter')      .on('change', function() { cvrFilter       = $(this).val(); applyNeFilters(); });
             $('#cvr-trend-filter').on('change', function() { cvrTrendFilter  = $(this).val(); applyNeFilters(); });
+            $('#pl30-trend-filter').on('change', function() { pl30TrendFilter = $(this).val(); applyNeFilters(); });
 
             // ── SPRICE bulk tools (single Price Mode dropdown) ────────────────
             // Prc Mode dropdown (same as /amazon-tabulator-view): Decrease / Increase / Same Price / Target SNROI% / Target SGROI% / Cancel
@@ -3199,7 +3244,7 @@
                     || inventoryFilter !== 'all' || nStockFilter !== 'all' || l30Filter !== 'all'
                     || nrFilter !== 'all' || statusFilter !== 'all' || pftFilter !== 'all'
                     || roiFilter !== 'all' || dilFilter !== 'all' || cvrFilter !== 'all'
-                    || cvrTrendFilter !== 'all'
+                    || cvrTrendFilter !== 'all' || pl30TrendFilter !== 'all'
                     || neZeroSoldActive || neMoreSoldActive
                     || blueTriangleFilterActive || amzTriangleFilterActive;
                 if (filtered) applyNeFilters({ keepView: true });

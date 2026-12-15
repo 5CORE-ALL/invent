@@ -166,6 +166,13 @@
                             <option value="more">Sold &gt; 0</option>
                             <option value="zero">0 Sold</option>
                         </select>
+                        <select id="pl30-trend-filter" class="form-select form-select-sm" style="width:110px;"
+                            title="PV L30 arrow: Up = PV L30 &gt; V L30, Down = PV L30 &lt; V L30, Equal = same">
+                            <option value="all" selected>PV L30 &#8593;&#8595;</option>
+                            <option value="up">&#8593; Up</option>
+                            <option value="down">&#8595; Down</option>
+                            <option value="equal">&ndash; Equal</option>
+                        </select>
                         <select id="dp-gpft-filter" class="form-select form-select-sm" style="width:130px;">
                             <option value="all">GPFT%</option>
                             <option value="negative">Negative</option>
@@ -481,6 +488,15 @@
         const soldF = $('#dp-sold-filter').val();
         if (soldF === 'zero' && !(inv > 0 && dpSoldQty(d) === 0)) return false;
         if (soldF === 'more' && !(inv > 0 && dpSoldQty(d) > 0)) return false;
+
+        const pl30F = $('#pl30-trend-filter').val();
+        if (pl30F && pl30F !== 'all' && !dpIsParentRow(d)) {
+            const p = Math.round(((parseFloat(d['V L7']) || 0) / 7) * 30);
+            const l30 = Math.round(parseFloat(d.al30) || 0);
+            if (pl30F === 'up' && !(p > l30)) return false;
+            if (pl30F === 'down' && !(p < l30)) return false;
+            if (pl30F === 'equal' && !(p === l30)) return false;
+        }
 
         const gpftF = $('#dp-gpft-filter').val();
         if (gpftF && gpftF !== 'all') {
@@ -929,6 +945,43 @@
                     }
                 },
                 {
+                    title: "V L7 Sold",
+                    field: "V L7",
+                    hozAlign: "center",
+                    width: 60,
+                    sorter: "number",
+                    headerTooltip: "Units sold in the last 7 Pacific days (through today), from marketplace order lines.",
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        if (dpIsParentRow(rowData)) return '<span style="color:#6c757d;">-</span>';
+                        return Math.round(parseFloat(cell.getValue()) || 0);
+                    }
+                },
+                {
+                    title: "PV L30",
+                    field: "p_v_l30",
+                    hozAlign: "center",
+                    width: 70,
+                    sorter: "number",
+                    headerTooltip: "Projected units sold (30-day pace) = V L7 Sold \u00f7 7 \u00d7 30. Arrow compares PV L30 vs V L30: green up = projected is higher, red down = projected is lower, grey = equal.",
+                    mutator: function(value, data) {
+                        return ((parseFloat(data["V L7"]) || 0) / 7) * 30;
+                    },
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        if (dpIsParentRow(rowData)) return '<span style="color:#6c757d;">-</span>';
+                        const p = Math.round(parseFloat(cell.getValue()) || 0);
+                        const l30 = Math.round(parseFloat(rowData.al30) || 0);
+                        let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                        if (p > l30) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                        else if (p < l30) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                        const pct = l30 > 0 ? Math.round(((p - l30) / l30) * 100) : (p > 0 ? 100 : 0);
+                        const tip = 'PV L30 ' + p + ' vs V L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                        return '<span style="white-space:nowrap;">' + p +
+                            ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                    }
+                },
+                {
                     title: "Std Prc",
                     field: "STANDARD_PRICE",
                     sorter: "number",
@@ -1259,7 +1312,7 @@
             saveColumnVisibilityToServer();
         });
 
-        $('#dp-inv-filter, #dp-sold-filter, #dp-gpft-filter, #dp-cvr-filter, #dp-roi-filter, #dp-nroi-filter, #dp-npft-filter').on('change', applyDepopFilters);
+        $('#dp-inv-filter, #dp-sold-filter, #pl30-trend-filter, #dp-gpft-filter, #dp-cvr-filter, #dp-roi-filter, #dp-nroi-filter, #dp-npft-filter').on('change', applyDepopFilters);
         $('#sku-search').on('input', applyDepopFilters);
         $('#refresh-pricing-table').on('click', function() { if (table) table.setData(); });
 

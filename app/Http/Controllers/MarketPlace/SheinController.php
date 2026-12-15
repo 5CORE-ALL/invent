@@ -568,6 +568,27 @@ class SheinController extends Controller
                 ->selectRaw('seller_sku, SUM(GREATEST(COALESCE(quantity, 0), 1)) as al30, SUM(COALESCE(product_price, 0) * GREATEST(COALESCE(quantity, 0), 1)) as sales, SUM(COALESCE(commission, 0)) as commission, COUNT(*) as orders')
                 ->groupBy('seller_sku')
                 ->get();
+            // Sh L7 = units sold in the last 7 Pacific days (shein_daily_data, same status exclusions as the L30 above)
+            // — feeds "Sh L7 Sold" and "PSh L30".
+            $shL7Map = [];
+            try {
+                [$l7Start, $l7End] = \App\Support\Marketplace\SoldWindows::bounds(7, 0);
+                [$l7From, $l7To] = SheinApiService::shanghaiSqlBounds($l7Start, $l7End);
+                $shL7Map = \App\Support\Marketplace\SoldWindows::sumBySku(
+                    DB::table('shein_daily_data')
+                        ->whereNotNull('seller_sku')->where('seller_sku', '!=', '')
+                        ->whereBetween('order_processed_on', [$l7From, $l7To])
+                        ->where(function ($q) use ($excludedStatuses) {
+                            foreach ($excludedStatuses as $s) {
+                                $q->whereRaw('LOWER(COALESCE(order_status, "")) NOT LIKE ?', ["%{$s}%"]);
+                            }
+                        }),
+                    'seller_sku',
+                    'quantity'
+                );
+            } catch (\Throwable $e) {
+                Log::warning('Shein Sh L7 lookup failed: ' . $e->getMessage());
+            }
             $salesAggArr = [];
             $spCogs = 0.0;
             $spPft = 0.0;
@@ -905,6 +926,7 @@ class SheinController extends Controller
                     'profit'       => round($profit, 2),
                     'sales'        => round($sales,  2),
                     'al30'         => (int) round($al30),
+                    'Sh L7'        => \App\Support\Marketplace\SoldWindows::lookup($shL7Map, $productMaster->sku ?? null, (string) $normalizedSku),
                     'lp'           => round($lp,   2),
                     'ship'         => round($ship,  2),
                     'sprice'       => round($sprice, 2),

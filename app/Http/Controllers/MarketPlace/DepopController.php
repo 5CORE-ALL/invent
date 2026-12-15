@@ -82,6 +82,25 @@ class DepopController extends Controller
             $skus = $productMasters->pluck('sku')->filter()->unique()->values()->all();
             $shopifyByPmSku = ShopifySku::mapByProductSkus($skus);
             $salesBySku = self::salesL30BySku();
+
+            // D L7 = units sold in the last 7 Pacific days (depop_sales_data) — feeds "D L7 Sold" and "PD L30".
+            $dL7Map = [];
+            try {
+                if (Schema::hasTable('depop_sales_data')) {
+                    [$l7Start, $l7End] = \App\Support\Marketplace\SoldWindows::bounds(7, 0);
+                    $dL7Map = \App\Support\Marketplace\SoldWindows::sumBySku(
+                        DB::table('depop_sales_data')
+                            ->whereNotNull('sku_code')
+                            ->where('sku_code', '!=', '')
+                            ->whereBetween('sale_date', [$l7Start->toDateString(), $l7End->toDateString()]),
+                        'sku_code',
+                        'quantity'
+                    );
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Depop D L7 lookup failed: ' . $e->getMessage());
+            }
+
             $pricingBySku = $skus === []
                 ? collect()
                 : DepopPricing::whereIn('sku', $skus)->get()->keyBy('sku');
@@ -147,6 +166,7 @@ class DepopController extends Controller
                     'al30' => $al30,
                     'l30' => $al30,
                     'D L30' => $al30,
+                    'D L7' => \App\Support\Marketplace\SoldWindows::lookup($dL7Map, $sku),
                     'price' => round($price, 2),
                     'sprice' => $sprice > 0 ? round($sprice, 2) : null,
                     'SPRICE' => $sprice > 0 ? round($sprice, 2) : null,

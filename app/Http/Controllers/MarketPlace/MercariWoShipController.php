@@ -108,6 +108,9 @@ class MercariWoShipController extends Controller
         $l30Data = $this->getL30OrderCounts($skus, $productMastersBySku);
         $orderCounts = $l30Data['orderCounts'];
 
+        // MM L7 = units sold in the last 7 Pacific days (mercari_daily_data) — feeds MM L7 Sold and PMM L30.
+        $l7OrderCounts = $this->getL7OrderCounts($skus, $productMastersBySku);
+
         // MercariWoShip percentage (profit factor) from marketplace_percentages
         $percentage = MarketplacePercentage::where('marketplace', 'MercariWoShip')->value('percentage');
         $factor = ($percentage !== null ? (float) $percentage : 100) / 100;
@@ -208,6 +211,7 @@ class MercariWoShipController extends Controller
                 'Dil' => $dilPct,
                 'price' => $price,
                 'sold' => $soldL30,
+                'MM L7' => (int) ($l7OrderCounts[$sku] ?? 0),
                 'PFT' => round($pft, 2),
                 'ROI' => round($roi, 2),
                 'sprice' => $sprice,
@@ -501,6 +505,45 @@ class MercariWoShipController extends Controller
             'orderCounts' => $orderCounts,
             'matchedSkus' => $matchedSkus,
         ];
+    }
+
+    /**
+     * Units sold in the last 7 Pacific days (mercari_daily_data) per ProductMaster SKU.
+     * Same order filter and title→SKU matching as getL30OrderCounts(), so it is like-for-like with "L30".
+     */
+    private function getL7OrderCounts($skus, $productMastersBySku)
+    {
+        $orderCounts = array_fill_keys($skus, 0);
+
+        try {
+            [$l7From, $l7To] = \App\Support\Marketplace\SoldWindows::localBounds(7, 0);
+
+            $mercariOrders = MercariDailyData::where('buyer_shipping_fee', '>', 0)
+                ->where('sold_date', '>=', $l7From)
+                ->where('sold_date', '<=', $l7To)
+                ->whereNull('canceled_date')
+                ->where(function ($query) {
+                    $query->whereNull('order_status')
+                        ->orWhereRaw('LOWER(order_status) NOT LIKE ?', ['%cancel%']);
+                })
+                ->get(['item_title']);
+
+            foreach ($mercariOrders as $order) {
+                if (empty($order->item_title)) {
+                    continue;
+                }
+
+                $matchedSku = $this->extractAndMatchSkuFromTitle($order->item_title, $productMastersBySku);
+
+                if ($matchedSku && isset($orderCounts[$matchedSku])) {
+                    $orderCounts[$matchedSku]++;
+                }
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Mercari w/o Ship L7 lookup failed: ' . $e->getMessage());
+        }
+
+        return $orderCounts;
     }
 
     public function importMercariWoShipPriceSold(Request $request)

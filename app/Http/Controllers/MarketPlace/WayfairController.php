@@ -679,6 +679,22 @@ class WayfairController extends Controller
                 ->get()
                 ->keyBy(fn ($row) => $normalizeSku($row->sku));
 
+            // W L7 = units on POs dated in the last 7 Pacific days (wayfair_daily_data) — feeds "W L7 Sold" and "PW L30".
+            $wL7Map = [];
+            try {
+                [$l7Start, $l7End] = \App\Support\Marketplace\SoldWindows::bounds(7, 0);
+                $wL7Map = \App\Support\Marketplace\SoldWindows::sumBySku(
+                    DB::table('wayfair_daily_data')
+                        ->whereNotNull('sku')
+                        ->where('sku', '!=', '')
+                        ->whereBetween('po_date', [$l7Start->toDateString(), $l7End->toDateString()]),
+                    'sku',
+                    'quantity'
+                );
+            } catch (\Throwable $e) {
+                Log::warning('Wayfair W L7 lookup failed: ' . $e->getMessage());
+            }
+
             // 5. Uploaded Wayfair prices / stock.
             $uploadedPriceBySku = WayfairPricingPrice::all()
                 ->keyBy(fn ($row) => $normalizeSku($row->sku));
@@ -793,6 +809,7 @@ class WayfairController extends Controller
                     'profit'      => round($profit, 2),
                     'sales'       => round($sales, 2),
                     'al30'        => (int) round($al30),
+                    'W L7'        => \App\Support\Marketplace\SoldWindows::lookup($wL7Map, $productMaster->sku),
                     'lp'          => round($lp, 2),
                     'LP_productmaster' => round($lp, 2),
                     'ship'        => round($ship, 2),

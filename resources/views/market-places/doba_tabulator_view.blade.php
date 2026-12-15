@@ -441,6 +441,14 @@
                         <option value="zero">0 Sold</option>
                     </select>
 
+                    <select id="pl30-trend-filter" class="form-select form-select-sm" style="width:110px;"
+                            title="PD L30 arrow: Up = PD L30 &gt; L30, Down = PD L30 &lt; L30, Equal = same">
+                        <option value="all" selected>PD L30 &#8593;&#8595;</option>
+                        <option value="up">&#8593; Up</option>
+                        <option value="down">&#8595; Down</option>
+                        <option value="equal">&ndash; Equal</option>
+                    </select>
+
                     <!-- DIL Filter -->
                     <div class="dropdown manual-dropdown-container">
                         <button class="btn btn-light btn-sm dropdown-toggle" type="button" id="dilFilterDropdown"
@@ -2263,6 +2271,7 @@
                             const dobaL30 = Number(item['doba L30']) || 0;
                             const dobaL60 = Number(item['doba L60']) || 0;
                             const dobaL45 = Number(item['doba L45']) || 0;
+                            const dobaL7 = Number(item['doba L7']) || 0;
                             const quantityL7 = Number(item.quantity_l7) || 0;
                             const quantityL7Prev = Number(item.quantity_l7_prev) || 0;
                             const ovDil = shopInv > 0 ? l30 / shopInv : 0;
@@ -2305,6 +2314,7 @@
                                 L30: l30,
                                 ov_dil: ovDil,
                                 'doba L30': dobaL30,
+                                'doba L7': dobaL7,
                                 'doba L60': dobaL60,
                                 'doba L45': dobaL45,
                                 quantity_l7: quantityL7,
@@ -2497,6 +2507,43 @@
                         sorter: dobaNumberSorter,
                         formatter: function(cell, formatterParams) {
                             return parseFloat(cell.getValue()) || 0;
+                        }
+                    },
+                    {
+                        title: "D L7 Sold",
+                        field: "doba L7",
+                        hozAlign: "center",
+                        width: 60,
+                        sorter: dobaNumberSorter,
+                        headerTooltip: "Units sold in the last 7 Pacific days (through today), from marketplace order lines.",
+                        formatter: function(cell) {
+                            const rowData = cell.getRow().getData() || {};
+                            if (isDobaParentRow(rowData)) return '<span style="color:#6c757d;">-</span>';
+                            return Math.round(parseFloat(cell.getValue()) || 0);
+                        }
+                    },
+                    {
+                        title: "PD L30",
+                        field: "p_doba_l30",
+                        hozAlign: "center",
+                        width: 70,
+                        sorter: dobaNumberSorter,
+                        headerTooltip: "Projected units sold (30-day pace) = D L7 Sold \u00f7 7 \u00d7 30. Arrow compares PD L30 vs L30: green up = projected is higher, red down = projected is lower, grey = equal.",
+                        mutator: function(value, data) {
+                            return ((parseFloat(data["doba L7"]) || 0) / 7) * 30;
+                        },
+                        formatter: function(cell) {
+                            const rowData = cell.getRow().getData() || {};
+                            if (isDobaParentRow(rowData)) return '<span style="color:#6c757d;">-</span>';
+                            const p = Math.round(parseFloat(cell.getValue()) || 0);
+                            const l30 = Math.round(parseFloat(rowData["doba L30"]) || 0);
+                            let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                            if (p > l30) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                            else if (p < l30) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                            const pct = l30 > 0 ? Math.round(((p - l30) / l30) * 100) : (p > 0 ? 100 : 0);
+                            const tip = 'PD L30 ' + p + ' vs L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                            return '<span style="white-space:nowrap;">' + p +
+                                ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
                         }
                     },
                     {
@@ -3088,6 +3135,19 @@
                     });
                 }
 
+                const pl30TrendFilter = $('#pl30-trend-filter').val();
+                if (pl30TrendFilter && pl30TrendFilter !== 'all') {
+                    table.addFilter(function(data) {
+                        if (isDobaParentRow(data)) return true;
+                        const p = Math.round(((parseFloat(data["doba L7"]) || 0) / 7) * 30);
+                        const l30 = Math.round(parseFloat(data["doba L30"]) || 0);
+                        if (pl30TrendFilter === 'up') return p > l30;
+                        if (pl30TrendFilter === 'down') return p < l30;
+                        if (pl30TrendFilter === 'equal') return p === l30;
+                        return true;
+                    });
+                }
+
                 // DIL Filter (based on inventory and L30)
                 if (dilFilter !== 'all') {
                     table.addFilter(function(data) {
@@ -3330,7 +3390,7 @@
                 if (el) el.textContent = 'Visible rows: ' + visibleNonParentRows.length;
             }
 
-            $('#inventory-filter, #parent-filter, #missing-filter, #gpft-filter, #nroi-filter, #npft-filter, #cvr-filter, #sold-filter').on('change', function() {
+            $('#inventory-filter, #parent-filter, #missing-filter, #gpft-filter, #nroi-filter, #npft-filter, #cvr-filter, #sold-filter, #pl30-trend-filter').on('change', function() {
                 applyFilters();
             });
 

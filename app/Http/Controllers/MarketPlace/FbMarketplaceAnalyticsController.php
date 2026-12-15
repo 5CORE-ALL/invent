@@ -49,6 +49,29 @@ class FbMarketplaceAnalyticsController extends Controller
         $fbL30BySku = FacebookMarketplaceController::l30MetricsBySku();
         $fbLatestPriceBySku = FacebookMarketplaceController::latestSoldPriceBySku();
 
+        // FB L7 = units sold in the last 7 Pacific days (facebook_marketplace_sales) — feeds FB L7 Sold and PFB L30.
+        // Window ends on Pacific "yesterday", same end as the L30 above (and the channel master's L7).
+        $fbL7BySku = [];
+        try {
+            $l7End = \Carbon\Carbon::yesterday('America/Los_Angeles');
+            $l7Start = $l7End->copy()->subDays(6);
+            $l7Query = \App\Models\FacebookMarketplaceSale::query()
+                ->select('sku', \Illuminate\Support\Facades\DB::raw('SUM(qty_sold) as total_sold'))
+                ->groupBy('sku');
+            FacebookMarketplaceController::constrainToPacificDateRange($l7Query, $l7Start->toDateString(), $l7End->toDateString());
+            foreach ($l7Query->get() as $l7Row) {
+                $l7Key = strtoupper(trim((string) $l7Row->sku));
+                if ($l7Key === '') {
+                    continue;
+                }
+                $l7Qty = ($fbL7BySku[$l7Key] ?? 0) + (int) $l7Row->total_sold;
+                $fbL7BySku[$l7Key] = $l7Qty;
+                $fbL7BySku[str_replace(' ', '', $l7Key)] = $l7Qty;
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('FB Marketplace FB L7 lookup failed: ' . $e->getMessage());
+        }
+
         // Margin from marketplace_percentages (same source as /facebook-marketplace)
         $mpRow = MarketplacePercentage::where('marketplace', 'FB Marketplace')->first()
             ?: MarketplacePercentage::where('marketplace', 'FBMarketplace')->first();
@@ -134,6 +157,7 @@ class FbMarketplaceAnalyticsController extends Controller
                 'Dil' => round($dil, 2),
                 'price' => $price,
                 'sold' => $soldL30,
+                'FB L7' => (int) ($fbL7BySku[$skuKey] ?? $fbL7BySku[$skuKeyNs] ?? 0),
                 'views' => $views,
                 'CVR%' => round($cvr, 2),
                 'PFT' => round($pft, 2),

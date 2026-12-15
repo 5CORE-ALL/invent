@@ -584,6 +584,14 @@
                         <option value="zero">0 Sold</option>
                     </select>
 
+                    <select id="pl30-trend-filter" class="form-select form-select-sm"
+                        title="PB2B L30 arrow: Up = PB2B L30 &gt; B2B L30, Down = PB2B L30 &lt; B2B L30, Equal = same">
+                        <option value="all" selected>PB2B L30 &#8593;&#8595;</option>
+                        <option value="up">&#8593; Up</option>
+                        <option value="down">&#8595; Down</option>
+                        <option value="equal">&ndash; Equal</option>
+                    </select>
+
                     <select id="nroi-filter" class="form-select form-select-sm"
                             title="NROI% — same bands as the NROI% colours">
                         <option value="all">NROI%</option>
@@ -2190,6 +2198,43 @@
                     }
                 },
                 {
+                    title: "B2B L7 Sold",
+                    field: "B2B L7",
+                    hozAlign: "center",
+                    width: 60,
+                    sorter: "number",
+                    headerTooltip: "Units sold in the last 7 Pacific days (through today), from Shopify B2B order lines.",
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        if (isShopifyB2bParentRow(rowData)) return '<span style="color:#6c757d;">-</span>';
+                        return Math.round(parseFloat(cell.getValue()) || 0);
+                    }
+                },
+                {
+                    title: "PB2B L30",
+                    field: "p_b2b_l30",
+                    hozAlign: "center",
+                    width: 70,
+                    sorter: "number",
+                    headerTooltip: "Projected units sold (30-day pace) = B2B L7 Sold \u00f7 7 \u00d7 30. Arrow compares PB2B L30 vs B2B L30: green up = projected is higher, red down = projected is lower, grey = equal.",
+                    mutator: function(value, data) {
+                        return ((parseFloat(data["B2B L7"]) || 0) / 7) * 30;
+                    },
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        if (isShopifyB2bParentRow(rowData)) return '<span style="color:#6c757d;">-</span>';
+                        const p = Math.round(parseFloat(cell.getValue()) || 0);
+                        const l30 = Math.round(parseFloat(rowData["B2B L30"]) || 0);
+                        let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                        if (p > l30) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                        else if (p < l30) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                        const pct = l30 > 0 ? Math.round(((p - l30) / l30) * 100) : (p > 0 ? 100 : 0);
+                        const tip = 'PB2B L30 ' + p + ' vs B2B L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                        return '<span style="white-space:nowrap;">' + p +
+                            ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                    }
+                },
+                {
                     title: "Views",
                     field: "Views",
                     hozAlign: "center",
@@ -2957,6 +3002,20 @@
             }
             syncSoldBadgeState();
 
+            // PB2B L30 arrow filter (same rounded rule as the column arrow)
+            const pl30TrendFilter = $('#pl30-trend-filter').val();
+            if (pl30TrendFilter && pl30TrendFilter !== 'all') {
+                table.addFilter(function(data) {
+                    if (isShopifyB2bParentRow(data)) return true;
+                    const p = Math.round(((parseFloat(data["B2B L7"]) || 0) / 7) * 30);
+                    const l30 = Math.round(parseFloat(data["B2B L30"]) || 0);
+                    if (pl30TrendFilter === 'up') return p > l30;
+                    if (pl30TrendFilter === 'down') return p < l30;
+                    if (pl30TrendFilter === 'equal') return p === l30;
+                    return true;
+                });
+            }
+
             if (lmpMissingFilterActive && window.LmpMissingBadge) {
                 table.addFilter(function(data) {
                     return LmpMissingBadge.isMissingLmp(data);
@@ -3040,7 +3099,7 @@
             applyFilters();
         });
 
-        $('#inventory-filter, #nrl-filter, #gpft-filter, #roi-filter, #nroi-filter, #npft-filter, #cvr-filter, #sold-filter, #parent-filter').on('change', function() {
+        $('#inventory-filter, #nrl-filter, #gpft-filter, #roi-filter, #nroi-filter, #npft-filter, #cvr-filter, #sold-filter, #pl30-trend-filter, #parent-filter').on('change', function() {
             applyFilters();
         });
 

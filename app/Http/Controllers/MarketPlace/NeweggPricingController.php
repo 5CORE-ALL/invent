@@ -140,6 +140,44 @@ class NeweggPricingController extends Controller
             $neweggL30ByNorm[$norm] = ($neweggL30ByNorm[$norm] ?? 0) + $qty;
         }
 
+        // N L7 = units sold in the last 7 Pacific days (newegg_orders / newegg_order_items, voided excluded —
+        // same source as ChannelMasterController::computeNeweggL7SalesLikeAmazon) — feeds N L7 Sold and PN L30.
+        $neweggL7ByExact = [];
+        $neweggL7ByNorm = [];
+        try {
+            if (Schema::hasTable('newegg_order_items') && Schema::hasTable('newegg_orders')) {
+                [$l7From, $l7To] = \App\Support\Marketplace\SoldWindows::localBounds(7, 0);
+                $neweggL7Raw = DB::table('newegg_order_items as i')
+                    ->join('newegg_orders as o', 'o.order_number', '=', 'i.order_number')
+                    ->whereBetween('o.order_date', [$l7From, $l7To])
+                    ->where(function ($q) {
+                        $q->whereNull('o.order_status_description')
+                          ->orWhere('o.order_status_description', 'not like', '%void%');
+                    })
+                    ->where(function ($q) {
+                        $q->whereNull('o.order_status')->orWhere('o.order_status', '!=', 4);
+                    })
+                    ->whereNotNull('i.seller_part_number')
+                    ->groupBy('i.seller_part_number')
+                    ->select('i.seller_part_number', DB::raw('SUM(i.ordered_qty) as qty'))
+                    ->pluck('qty', 'seller_part_number');
+
+                foreach ($neweggL7Raw as $spn => $qty) {
+                    $exact = $this->exactSkuKey((string) $spn);
+                    $norm = $this->normalizeSkuKey((string) $spn);
+                    $qty = (int) $qty;
+                    if ($exact !== '') {
+                        $neweggL7ByExact[$exact] = ($neweggL7ByExact[$exact] ?? 0) + $qty;
+                    }
+                    if ($norm !== '') {
+                        $neweggL7ByNorm[$norm] = ($neweggL7ByNorm[$norm] ?? 0) + $qty;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Newegg N L7 lookup failed: '.$e->getMessage());
+        }
+
         // Prior 30 days (L31–L60) for CVR up/down vs current L30.
         $neweggL60Raw = collect();
         try {
@@ -239,6 +277,7 @@ class NeweggPricingController extends Controller
             $price = $newegg && $newegg->selling_price !== null ? (float) $newegg->selling_price : null;
             $l30   = (int) ($neweggL30ByExact[$exact] ?? $neweggL30ByNorm[$norm] ?? 0);
             $l60   = (int) ($neweggL60ByExact[$exact] ?? $neweggL60ByNorm[$norm] ?? 0);
+            $l7    = (int) ($neweggL7ByExact[$exact] ?? $neweggL7ByNorm[$norm] ?? 0);
 
             $itemNo = strtoupper(trim((string) ($newegg?->newegg_item_number ?? '')));
             if ($itemNo === '') {
@@ -371,6 +410,7 @@ class NeweggPricingController extends Controller
                 'a_price'            => $aPrice,
                 'l30'                => $l30,
                 'l60'                => $l60,
+                'l7'                 => $l7,
                 'views'              => $views,
                 'sessions'           => $sessions,
                 'cvr'                => $cvr,

@@ -186,6 +186,14 @@
                             <option value="more">>0</option>
                         </select>
 
+                        <select id="pl30-trend-filter" class="form-select form-select-sm pricing-filter-item"
+                            title="PSh L30 arrow: Up = PSh L30 &gt; Sh L30, Down = PSh L30 &lt; Sh L30, Equal = same">
+                            <option value="all" selected>PSh L30 &#8593;&#8595;</option>
+                            <option value="up">&#8593; Up</option>
+                            <option value="down">&#8595; Down</option>
+                            <option value="equal">&ndash; Equal</option>
+                        </select>
+
                         <select id="ae-nrl-filter" class="form-select form-select-sm pricing-filter-item">
                             <option value="all">Status</option>
                             <option value="REQ" selected>REQ Only</option>
@@ -1342,6 +1350,7 @@
             const gpftFilter = $('#ae-gpft-filter').val();
             const roiFilter  = $('#ae-roi-filter').val();
             const al30Filter = $('#ae-al30-filter').val();
+            const pl30TrendFilter = $('#pl30-trend-filter').val();
             const nrlFilter  = $('#ae-nrl-filter').val() || 'all';
             const spriceFilter = $('#ae-sprice-filter').val() || 'all';
             const dilColor   = $('#ae-dil-filter').val() || 'all';
@@ -1430,6 +1439,14 @@
                     if (npftBand === '20-33' && !(n >= 20 && n < 33)) return false;
                     if (npftBand === 'gte-33' && !(n >= 33)) return false;
                 }
+            }
+
+            if (pl30TrendFilter && pl30TrendFilter !== 'all' && !isParent) {
+                const p = Math.round(((parseFloat(d['Sh L7']) || 0) / 7) * 30);
+                const l30 = Math.round(parseFloat(d.al30) || 0);
+                if (pl30TrendFilter === 'up' && !(p > l30)) return false;
+                if (pl30TrendFilter === 'down' && !(p < l30)) return false;
+                if (pl30TrendFilter === 'equal' && !(p === l30)) return false;
             }
 
             if (al30Filter && al30Filter !== 'all') {
@@ -2175,6 +2192,43 @@
                         }
                     },
                     {
+                        title: "Sh L7 Sold",
+                        field: "Sh L7",
+                        hozAlign: "center",
+                        width: 60,
+                        sorter: "number",
+                        headerTooltip: "Units sold in the last 7 Pacific days (through today), from marketplace order lines.",
+                        formatter: function(cell) {
+                            const rowData = cell.getRow().getData() || {};
+                            if (rowData.is_parent === true) return '<span style="color:#6c757d;">-</span>';
+                            return Math.round(parseFloat(cell.getValue()) || 0);
+                        }
+                    },
+                    {
+                        title: "PSh L30",
+                        field: "p_sh_l30",
+                        hozAlign: "center",
+                        width: 70,
+                        sorter: "number",
+                        headerTooltip: "Projected units sold (30-day pace) = Sh L7 Sold \u00f7 7 \u00d7 30. Arrow compares PSh L30 vs Sh L30: green up = projected is higher, red down = projected is lower, grey = equal.",
+                        mutator: function(value, data) {
+                            return ((parseFloat(data["Sh L7"]) || 0) / 7) * 30;
+                        },
+                        formatter: function(cell) {
+                            const rowData = cell.getRow().getData() || {};
+                            if (rowData.is_parent === true) return '<span style="color:#6c757d;">-</span>';
+                            const p = Math.round(parseFloat(cell.getValue()) || 0);
+                            const l30 = Math.round(parseFloat(rowData.al30) || 0);
+                            let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                            if (p > l30) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                            else if (p < l30) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                            const pct = l30 > 0 ? Math.round(((p - l30) / l30) * 100) : (p > 0 ? 100 : 0);
+                            const tip = 'PSh L30 ' + p + ' vs Sh L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                            return '<span style="white-space:nowrap;">' + p +
+                                ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                        }
+                    },
+                    {
                         title: "Std Prc",
                         field: "STANDARD_PRICE",
                         hozAlign: "center",
@@ -2637,6 +2691,7 @@
             $('#ae-nroi-filter').on('change',   function() { applyFilters(); });
             $('#ae-npft-filter').on('change',   function() { applyFilters(); });
             $('#ae-al30-filter').on('change',   function() { applyFilters(); });
+            $('#pl30-trend-filter').on('change', function() { applyFilters(); });
             $('#ae-nrl-filter').on('change',    function() { applyFilters(); });
             $('#ae-sprice-filter').on('change', function() { applyFilters(); });
             $('#ae-dil-filter').on('change',    function() { applyFilters(); });

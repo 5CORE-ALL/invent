@@ -386,6 +386,24 @@ class DobaController extends Controller
             ->get()
             ->keyBy(fn ($r) => $normalizeSku($r->sku));
 
+        // doba L7 = units sold in the last 7 Pacific days (doba_daily_data, same order filters as doba L30) — feeds "L7 Sold" and "PD L30".
+        $dobaL7Map = [];
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('doba_daily_data')) {
+                [$dobaL7From, $dobaL7To] = \App\Support\Marketplace\SoldWindows::localBounds(7, 0);
+                $dobaL7Map = \App\Support\Marketplace\SoldWindows::sumBySku(
+                    DB::table('doba_daily_data')
+                        ->whereBetween('order_time', [$dobaL7From, $dobaL7To])
+                        ->tap($applyDailyFilters)
+                        ->whereNotNull('sku')->where('sku', '!=', ''),
+                    'sku',
+                    'quantity'
+                );
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Doba doba L7 lookup failed: ' . $e->getMessage());
+        }
+
         // 6. Get marketplace percentage (no cache)
         $percentage = (MarketplacePercentage::where("marketplace", "Doba")->value("percentage") ?? 100) / 100;
 
@@ -443,6 +461,7 @@ class DobaController extends Controller
             $row["doba L60"] = (int) ($l60Daily?->total_quantity ?? 0);
             $row["quantity_l7"] = (int) ($dailyL7[$normSku]->total_quantity ?? 0);
             $row["quantity_l7_prev"] = (int) ($dailyL7Prev[$normSku]->total_quantity ?? 0);
+            $row["doba L7"] = \App\Support\Marketplace\SoldWindows::lookup($dobaL7Map, $pm->sku);
             $row['doba L45'] = (int) ($dobaDailyL45[$normSku]->total_quantity ?? 0);
             $listPrice = floatval($dobaMetric->anticipated_income ?? 0);
             $selfPickMetric = floatval($dobaMetric->self_pick_price ?? 0);

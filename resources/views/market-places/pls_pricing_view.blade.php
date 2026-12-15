@@ -108,6 +108,14 @@
                         <option value="zero">0 Sold</option>
                     </select>
 
+                    <select id="pl30-trend-filter" class="form-select form-select-sm" style="width: auto;"
+                        title="PPLS L30 arrow: Up = PPLS L30 &gt; PLS L30, Down = PPLS L30 &lt; PLS L30, Equal = same">
+                        <option value="all" selected>PPLS L30 &#8593;&#8595;</option>
+                        <option value="up">&#8593; Up</option>
+                        <option value="down">&#8595; Down</option>
+                        <option value="equal">&ndash; Equal</option>
+                    </select>
+
                     <select id="gpft-filter" class="form-select form-select-sm" style="width: auto;">
                         <option value="all">GPFT%</option>
                         <option value="negative">Negative</option>
@@ -615,7 +623,7 @@
             });
         });
 
-        $('#inventory-filter, #gpft-filter, #roi-filter, #nroi-filter, #npft-filter, #dil-filter').on('change', function () { applyFilters(); });
+        $('#inventory-filter, #pl30-trend-filter, #gpft-filter, #roi-filter, #nroi-filter, #npft-filter, #dil-filter').on('change', function () { applyFilters(); });
         $('#sku-search, #parent-search').on('keyup', function () { applyFilters(); });
 
         function applyFilters() {
@@ -660,6 +668,7 @@
             const nroiFilter = $('#nroi-filter').val();
             const npftFilter = $('#npft-filter').val();
             const dilFilter = $('#dil-filter').val();
+            const pl30TrendFilter = $('#pl30-trend-filter').val();
             const skuSearch = ($('#sku-search').val() || '').toString().trim().toLowerCase();
             const parentSearch = ($('#parent-search').val() || '').toString().trim().toLowerCase();
             
@@ -670,7 +679,16 @@
                 const inv = parseInt(data.inventory) || 0;
                 if (invFilter === 'zero' && inv !== 0) return false;
                 if (invFilter === 'more' && inv <= 0) return false;
-                
+
+                // PPLS L30 arrow (projected 30-day units vs PLS L30)
+                if (pl30TrendFilter && pl30TrendFilter !== 'all' && !plsIsParentRow(data)) {
+                    const p = Math.round(((parseFloat(data['PLS L7']) || 0) / 7) * 30);
+                    const l30 = Math.round(parseFloat(data.pls_l30) || 0);
+                    if (pl30TrendFilter === 'up' && !(p > l30)) return false;
+                    if (pl30TrendFilter === 'down' && !(p < l30)) return false;
+                    if (pl30TrendFilter === 'equal' && !(p === l30)) return false;
+                }
+
                 // GPFT slabs — same as /ebay-tabulator-view (Above 40%)
                 if (gpftFilter !== 'all') {
                     const gpft = parseFloat(data.gpft_pct) || 0;
@@ -1022,6 +1040,43 @@
                     formatter: function(cell) {
                         const v = parseInt(cell.getValue() || 0);
                         return `<span style="font-weight:600; color: #17a2b8;">${v}</span>`;
+                    }
+                },
+                {
+                    title: "PLS L7 Sold",
+                    field: "PLS L7",
+                    hozAlign: "center",
+                    width: 60,
+                    sorter: "number",
+                    headerTooltip: "Units sold in the last 7 Pacific days (through today), from marketplace order lines.",
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        if (plsIsParentRow(rowData)) return '<span style="color:#6c757d;">-</span>';
+                        return Math.round(parseFloat(cell.getValue()) || 0);
+                    }
+                },
+                {
+                    title: "PPLS L30",
+                    field: "p_pls_l30",
+                    hozAlign: "center",
+                    width: 70,
+                    sorter: "number",
+                    headerTooltip: "Projected units sold (30-day pace) = PLS L7 Sold \u00f7 7 \u00d7 30. Arrow compares PPLS L30 vs PLS L30: green up = projected is higher, red down = projected is lower, grey = equal.",
+                    mutator: function(value, data) {
+                        return ((parseFloat(data["PLS L7"]) || 0) / 7) * 30;
+                    },
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        if (plsIsParentRow(rowData)) return '<span style="color:#6c757d;">-</span>';
+                        const p = Math.round(parseFloat(cell.getValue()) || 0);
+                        const l30 = Math.round(parseFloat(rowData.pls_l30) || 0);
+                        let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                        if (p > l30) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                        else if (p < l30) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                        const pct = l30 > 0 ? Math.round(((p - l30) / l30) * 100) : (p > 0 ? 100 : 0);
+                        const tip = 'PPLS L30 ' + p + ' vs PLS L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                        return '<span style="white-space:nowrap;">' + p +
+                            ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
                     }
                 },
                 {

@@ -220,6 +220,13 @@
                             <option value="0-10">1–10</option>
                             <option value="10plus">10+</option>
                         </select>
+                        <select id="pl30-trend-filter" class="form-select form-select-sm pricing-filter-item"
+                            title="PF L30 arrow: Up = PF L30 &gt; F L30, Down = PF L30 &lt; F L30, Equal = same">
+                            <option value="all" selected>PF L30 &#8593;&#8595;</option>
+                            <option value="up">&#8593; Up</option>
+                            <option value="down">&#8595; Down</option>
+                            <option value="equal">&ndash; Equal</option>
+                        </select>
                         <select id="fr-dil-filter" class="form-select form-select-sm pricing-filter-item">
                             <option value="all">DIL%</option>
                             <option value="red">Red &lt;25%</option>
@@ -1899,6 +1906,18 @@
                 });
             }
             if (typeof frSyncFilterBadgeActiveClasses === 'function') frSyncFilterBadgeActiveClasses();
+            const frPl30Filter = $('#pl30-trend-filter').val();
+            if (frPl30Filter && frPl30Filter !== 'all') {
+                table.addFilter(function(d) {
+                    if (frIsParentRow(d)) return true;
+                    const p = Math.round(((parseFloat(d['F L7']) || 0) / 7) * 30);
+                    const l30 = Math.round(parseFloat(d.al30) || 0);
+                    if (frPl30Filter === 'up') return p > l30;
+                    if (frPl30Filter === 'down') return p < l30;
+                    if (frPl30Filter === 'equal') return p === l30;
+                    return true;
+                });
+            }
             if (frZeroSoldActive) table.addFilter(d => (parseFloat(d.al30) || 0) === 0);
             if (frMoreSoldActive) table.addFilter(d => (parseFloat(d.al30) || 0) > 0);
             if (blueTriangleFilterActive) {
@@ -2287,6 +2306,43 @@
                         formatter: function(cell) {
                             const v = parseInt(cell.getValue(), 10) || 0;
                             return '<span style="font-weight:700;">' + v + '</span>';
+                        }
+                    },
+                    {
+                        title: "F L7 Sold",
+                        field: "F L7",
+                        hozAlign: "center",
+                        width: 60,
+                        sorter: "number",
+                        headerTooltip: "Units sold in the last 7 Pacific days (through today), from marketplace order lines.",
+                        formatter: function(cell) {
+                            const rowData = cell.getRow().getData() || {};
+                            if (frIsParentRow(rowData)) return '<span style="color:#6c757d;">-</span>';
+                            return Math.round(parseFloat(cell.getValue()) || 0);
+                        }
+                    },
+                    {
+                        title: "PF L30",
+                        field: "p_f_l30",
+                        hozAlign: "center",
+                        width: 70,
+                        sorter: "number",
+                        headerTooltip: "Projected units sold (30-day pace) = F L7 Sold \u00f7 7 \u00d7 30. Arrow compares PF L30 vs F L30: green up = projected is higher, red down = projected is lower, grey = equal.",
+                        mutator: function(value, data) {
+                            return ((parseFloat(data["F L7"]) || 0) / 7) * 30;
+                        },
+                        formatter: function(cell) {
+                            const rowData = cell.getRow().getData() || {};
+                            if (frIsParentRow(rowData)) return '<span style="color:#6c757d;">-</span>';
+                            const p = Math.round(parseFloat(cell.getValue()) || 0);
+                            const l30 = Math.round(parseFloat(rowData.al30) || 0);
+                            let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                            if (p > l30) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                            else if (p < l30) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                            const pct = l30 > 0 ? Math.round(((p - l30) / l30) * 100) : (p > 0 ? 100 : 0);
+                            const tip = 'PF L30 ' + p + ' vs F L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                            return '<span style="white-space:nowrap;">' + p +
+                                ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
                         }
                     },
                     {
@@ -2851,7 +2907,7 @@
             });
 
             $('#fr-pricing-parent-search, #fr-pricing-sku-search').on('input', function() { applyFilters(); });
-            $('#fr-row-type-filter, #fr-inv-filter, #fr-stock-filter, #fr-gpft-filter, #fr-cvr-filter, #fr-roi-filter, #fr-nroi-filter, #fr-npft-filter, #fr-fqty-filter, #fr-dil-filter').on('change', function() { applyFilters(); });
+            $('#fr-row-type-filter, #fr-inv-filter, #fr-stock-filter, #fr-gpft-filter, #fr-cvr-filter, #fr-roi-filter, #fr-nroi-filter, #fr-npft-filter, #fr-fqty-filter, #fr-dil-filter, #pl30-trend-filter').on('change', function() { applyFilters(); });
 
             $('#fr-zero-sold-badge').on('click', function() {
                 frZeroSoldActive = !frZeroSoldActive;

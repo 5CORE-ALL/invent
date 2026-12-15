@@ -102,6 +102,13 @@
                         <option value="sold">Sold &gt; 0</option>
                         <option value="zero">0 Sold</option>
                     </select>
+                    <select id="pl30-trend-filter" class="form-select form-select-sm flex-shrink-0" style="width: 110px;"
+                        title="PFB L30 arrow: Up = PFB L30 &gt; FB L30, Down = PFB L30 &lt; FB L30, Equal = same">
+                        <option value="all" selected>PFB L30 &#8593;&#8595;</option>
+                        <option value="up">&#8593; Up</option>
+                        <option value="down">&#8595; Down</option>
+                        <option value="equal">&ndash; Equal</option>
+                    </select>
 
                     {{-- NROI% / NPFT% band filters. FB has no Ads%, so NROI = GROI (row.ROI) and NPFT = GPFT (row.PFT). --}}
                     <select id="nroi-filter" class="form-select form-select-sm" style="width: 120px;"
@@ -609,6 +616,40 @@
                         }
                     },
                     {
+                        title: "FB L7 Sold",
+                        field: "FB L7",
+                        hozAlign: "center",
+                        width: 60,
+                        sorter: "number",
+                        headerTooltip: "Units sold in the last 7 Pacific days (through yesterday), from FB Marketplace sales.",
+                        formatter: function(cell) {
+                            return Math.round(parseFloat(cell.getValue()) || 0);
+                        }
+                    },
+                    {
+                        title: "PFB L30",
+                        field: "p_fb_l30",
+                        hozAlign: "center",
+                        width: 70,
+                        sorter: "number",
+                        headerTooltip: "Projected units sold (30-day pace) = FB L7 Sold \u00f7 7 \u00d7 30. Arrow compares PFB L30 vs FB L30: green up = projected is higher, red down = projected is lower, grey = equal.",
+                        mutator: function(value, data) {
+                            return ((parseFloat(data["FB L7"]) || 0) / 7) * 30;
+                        },
+                        formatter: function(cell) {
+                            const rowData = cell.getRow().getData() || {};
+                            const p = Math.round(parseFloat(cell.getValue()) || 0);
+                            const l30 = Math.round(parseFloat(rowData["sold"]) || 0);
+                            let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                            if (p > l30) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                            else if (p < l30) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                            const pct = l30 > 0 ? Math.round(((p - l30) / l30) * 100) : (p > 0 ? 100 : 0);
+                            const tip = 'PFB L30 ' + p + ' vs FB L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                            return '<span style="white-space:nowrap;">' + p +
+                                ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                        }
+                    },
+                    {
                         title: "CVR%",
                         field: "CVR%",
                         hozAlign: "center",
@@ -1083,7 +1124,7 @@
             if (soldFilterEl) soldFilterEl.addEventListener('change', applyAllFilters);
 
             // NROI% / NPFT% band dropdowns — same funnel.
-            ['nroi-filter', 'npft-filter'].forEach(function(id) {
+            ['nroi-filter', 'npft-filter', 'pl30-trend-filter'].forEach(function(id) {
                 const el = document.getElementById(id);
                 if (el) el.addEventListener('change', applyAllFilters);
             });
@@ -1409,6 +1450,7 @@
             const soldEl = document.getElementById('sold-filter');
             const nroiEl = document.getElementById('nroi-filter');
             const npftEl = document.getElementById('npft-filter');
+            const pl30El = document.getElementById('pl30-trend-filter');
             return {
                 skuSearch: (searchEl ? (searchEl.value || '') : '').trim().toLowerCase(),
                 invFilter: invEl ? invEl.value : 'all',
@@ -1416,6 +1458,7 @@
                 soldFilter: soldEl ? soldEl.value : 'all',
                 nroiFilter: nroiEl ? nroiEl.value : 'all',
                 npftFilter: npftEl ? npftEl.value : 'all',
+                pl30TrendFilter: pl30El ? pl30El.value : 'all',
             };
         }
 
@@ -1476,6 +1519,15 @@
                 if (st.npftFilter === '10-20' && !(v > 10 && v < 20)) return false;
                 if (st.npftFilter === '20-33' && !(v >= 20 && v < 33)) return false;
                 if (st.npftFilter === 'gte-33' && !(v >= 33)) return false;
+            }
+
+            // PFB L30 arrow filter (same rounded rule as the PFB L30 column arrow)
+            if (st.pl30TrendFilter && st.pl30TrendFilter !== 'all') {
+                const p = Math.round(((parseFloat(row["FB L7"]) || 0) / 7) * 30);
+                const l30 = Math.round(parseFloat(row.sold) || 0);
+                if (st.pl30TrendFilter === 'up' && !(p > l30)) return false;
+                if (st.pl30TrendFilter === 'down' && !(p < l30)) return false;
+                if (st.pl30TrendFilter === 'equal' && !(p === l30)) return false;
             }
 
             return true;

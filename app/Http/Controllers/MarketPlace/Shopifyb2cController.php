@@ -889,6 +889,24 @@ class Shopifyb2cController extends Controller
         $shopifyData = $this->shopifyB2cSlimSkuMap($skus);
         $shopifyB2COrders = $this->shopifyB2cL30QtyBySku();
         $shopifyB2COrdersL60 = $this->shopifyB2cL60QtyBySku();
+        // B2C L7 = units sold in the last 7 Pacific days (shopify_b2c_daily_data, same exclusions as Channel Master B2C L7)
+        // — feeds the B2C L7 Sold and PB2C L30 columns.
+        $b2cL7Map = [];
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('shopify_b2c_daily_data')) {
+                [$l7From, $l7To] = \App\Support\Marketplace\SoldWindows::localBounds(7, 0);
+                $b2cL7Map = \App\Support\Marketplace\SoldWindows::sumBySku(
+                    DB::table('shopify_b2c_daily_data')
+                        ->whereBetween('order_date', [$l7From, $l7To])
+                        ->whereNotIn('financial_status', ['refunded', 'cancelled', 'canceled'])
+                        ->whereNotNull('sku')->where('sku', '!=', ''),
+                    'sku',
+                    'quantity'
+                );
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Shopify B2C L7 lookup failed: ' . $e->getMessage());
+        }
         // CVR Price Rule on its own (both S PRC switches OFF): the SKUs it priced last run. Only those can show a blue triangle / be pushed.
         $cvrOnlySkus = [];
         try {
@@ -980,6 +998,7 @@ class Shopifyb2cController extends Controller
             }
 
             $processedItem["B2B L30"] = $shopifyB2COrders[$skuKey] ?? ($shopifyB2COrders[$sku] ?? 0);
+            $processedItem["B2C L7"] = \App\Support\Marketplace\SoldWindows::lookup($b2cL7Map, (string) $sku);
 
             // Check if SKU exists in Shopify (Missing column)
             if ($shopifyItem) {

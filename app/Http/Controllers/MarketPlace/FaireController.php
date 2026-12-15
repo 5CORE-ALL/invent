@@ -974,6 +974,27 @@ class FaireController extends Controller
 
             $salesBySku = $salesAgg->keyBy(fn ($row) => $normalizeSku($row->sku));
 
+            // F L7 = units sold in the last 7 Pacific days (faire_order_metrics, same filter as the L30 above)
+            // — feeds "F L7 Sold" and "PF L30".
+            $fL7Map = [];
+            try {
+                if (Schema::hasTable('faire_order_metrics')) {
+                    [$l7From, $l7To] = \App\Support\Marketplace\SoldWindows::localBounds(7, 0);
+                    $fL7Map = \App\Support\Marketplace\SoldWindows::sumBySku(
+                        DB::table('faire_order_metrics')
+                            ->whereBetween('order_date', [$l7From, $l7To])
+                            ->where(fn ($q) => self::applyFaireApiOrderFilter($q))
+                            ->where('quantity', '>', 0)
+                            ->whereNotNull('sku')
+                            ->where('sku', '!=', ''),
+                        'sku',
+                        'quantity'
+                    );
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Faire F L7 lookup failed: ' . $e->getMessage());
+            }
+
             $productMastersBySku = ProductMaster::query()
                 ->whereNotNull('sku')
                 ->where('sku', '!=', '')
@@ -1179,6 +1200,7 @@ class FaireController extends Controller
                     'profit' => round($profit, 2),
                     'sales' => round($sales, 2),
                     'al30' => (int) round($al30),
+                    'F L7' => \App\Support\Marketplace\SoldWindows::lookup($fL7Map, $productMaster->sku ?? null, (string) $normalizedSku),
                     'views' => $pageViews,
                     'orders' => $sheetOrders,
                     'units_sold' => $sheetUnits,

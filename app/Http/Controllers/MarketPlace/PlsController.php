@@ -297,6 +297,24 @@ class PlsController extends Controller
             }
         }
 
+        // PLS L7 = units sold in the last 7 Pacific days (pls_sales order lines) — feeds "PLS L7 Sold" and "PPLS L30".
+        $plsL7Map = [];
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('pls_sales')) {
+                [$l7From, $l7To] = \App\Support\Marketplace\SoldWindows::localBounds(7, 0);
+                $plsL7Map = \App\Support\Marketplace\SoldWindows::sumBySku(
+                    \Illuminate\Support\Facades\DB::table('pls_sales')
+                        ->whereBetween('order_date', [$l7From, $l7To])
+                        ->whereNotNull('sku')
+                        ->where('sku', '!=', ''),
+                    'sku',
+                    'quantity'
+                );
+            }
+        } catch (\Throwable $e) {
+            Log::warning('PLS L7 lookup failed: ' . $e->getMessage());
+        }
+
         // 7. Build Result
         $data = [];
 
@@ -386,6 +404,7 @@ class PlsController extends Controller
             $row['pls_inventory'] = $plsInventory;  // PLS marketplace inventory
             $row['l30'] = $ovl30;  // OV L30 - Our Velocity from Shopify
             $row['pls_l30'] = $plsL30;  // PLS marketplace L30 sold
+            $row['PLS L7'] = \App\Support\Marketplace\SoldWindows::lookup($plsL7Map, $pm->sku, $skuNorm);  // PLS marketplace L7 sold (pls_sales)
             $row['pls_l60'] = $l60;     // PLS marketplace L60 sold
             
             // Calculate GPFT (with marketplace percentage)

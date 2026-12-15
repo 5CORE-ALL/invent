@@ -190,6 +190,25 @@ class Shopifyb2bController extends Controller
             ->get()
             ->keyBy('sku');
 
+        // B2B L7 = units sold in the last 7 Pacific days (shopify_b2b_daily_data, same exclusions as Channel Master B2B L7)
+        // — feeds the B2B L7 Sold and PB2B L30 columns.
+        $b2bL7Map = [];
+        try {
+            if (Schema::hasTable('shopify_b2b_daily_data')) {
+                [$l7From, $l7To] = \App\Support\Marketplace\SoldWindows::localBounds(7, 0);
+                $b2bL7Map = \App\Support\Marketplace\SoldWindows::sumBySku(
+                    \Illuminate\Support\Facades\DB::table('shopify_b2b_daily_data')
+                        ->whereBetween('order_date', [$l7From, $l7To])
+                        ->whereNotIn('financial_status', ['refunded', 'cancelled', 'canceled'])
+                        ->whereNotNull('sku')->where('sku', '!=', ''),
+                    'sku',
+                    'quantity'
+                );
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Shopify B2B B2B L7 lookup failed: ' . $e->getMessage());
+        }
+
         // PRMT%/CPN%/DSC%/Appr/Push Prc — shopify_b2b_promo_pricing (site-specific)
         $promoMap = app(ChannelPromoPricingService::class)->mapForSkus('shopify_b2b', $skus);
 
@@ -267,6 +286,7 @@ class Shopifyb2bController extends Controller
 
             $b2bOrder = $shopifyB2BOrders[$sku] ?? null;
             $processedItem['B2B L30'] = $b2bOrder ? $b2bOrder->total_quantity : 0;
+            $processedItem['B2B L7'] = \App\Support\Marketplace\SoldWindows::lookup($b2bL7Map, (string) $sku);
 
             // NR/REQ stored in shopifyb2b_data_view (no separate listing-status table for B2B)
             $processedItem['nr_req'] = 'REQ';

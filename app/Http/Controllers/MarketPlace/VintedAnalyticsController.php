@@ -100,9 +100,43 @@ class VintedAnalyticsController extends DepopStyleAnalyticsController
         $payload['data'] = $this->attachStoredOpSprice($payload['data']);
         $payload['data'] = $this->attachStandardPrice($payload['data']);
         $payload['data'] = $this->applyLatestSheetPrice($payload['data']);
+        $payload['data'] = $this->attachVintedL7($payload['data']);
         $payload['sheet_l30_qty'] = $this->sheetL30Qty();
 
         return response()->json($payload);
+    }
+
+    /**
+     * V L7 = units sold in the last 7 Pacific days (vinted_sales_data) — feeds "V L7 Sold" and "PV L30".
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function attachVintedL7(array $rows): array
+    {
+        $l7Map = [];
+        try {
+            if (Schema::hasTable('vinted_sales_data')) {
+                [$l7Start, $l7End] = \App\Support\Marketplace\SoldWindows::bounds(7, 0);
+                $l7Map = \App\Support\Marketplace\SoldWindows::sumBySku(
+                    \Illuminate\Support\Facades\DB::table('vinted_sales_data')
+                        ->whereNotNull('sku_code')
+                        ->where('sku_code', '!=', '')
+                        ->whereBetween('sale_date', [$l7Start->toDateString(), $l7End->toDateString()]),
+                    'sku_code',
+                    'quantity'
+                );
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Vinted V L7 lookup failed: ' . $e->getMessage());
+        }
+
+        foreach ($rows as &$row) {
+            $row['V L7'] = \App\Support\Marketplace\SoldWindows::lookup($l7Map, (string) ($row['sku'] ?? ''));
+        }
+        unset($row);
+
+        return $rows;
     }
 
     /**
