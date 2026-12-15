@@ -1939,7 +1939,7 @@
                 height: "calc(100vh - 260px)",
                 pagination: true,
                 paginationSize: 100,
-                paginationSizeSelector: [10, 25, 50, 100, 200],
+                paginationSizeSelector: [10, 25, 50, 100, 200, true],
                 langs: {
                     "default": {
                         "pagination": {

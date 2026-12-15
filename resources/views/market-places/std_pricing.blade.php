@@ -559,7 +559,7 @@
                 pagination: true,
                 paginationMode: 'local',
                 paginationSize: 100,
-                paginationSizeSelector: [50, 100, 250, 500],
+                paginationSizeSelector: [50, 100, 250, 500, true],
                 ajaxURL: @json(route('std.pricing.data')),
                 ajaxConfig: 'GET',
                 ajaxResponse: function (url, params, response) {

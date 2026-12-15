@@ -587,7 +587,7 @@
                     layout: 'fitDataFill',
                     pagination: true,
                     paginationSize: 100,
-                    paginationSizeSelector: [25, 50, 100, 250, 500],
+                    paginationSizeSelector: [25, 50, 100, 250, 500, true],
                     paginationCounter: 'rows',
                     placeholder: 'No live {{ $vt['label'] }} listings with variations found. Pull listings on the Variation Verify page first.',
                     columns: [

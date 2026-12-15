@@ -2136,7 +2136,7 @@
                 layoutColumnsOnNewData: true,
                 pagination: true,
                 paginationSize: 100,
-                paginationSizeSelector: [10, 25, 50, 100, 200],
+                paginationSizeSelector: [10, 25, 50, 100, 200, true],
                 paginationCounter: function(pageSize, currentRow, currentPage, totalRows, totalPages) {
                     var start = currentRow;
                     var end = Math.min(currentRow + pageSize - 1, totalRows);

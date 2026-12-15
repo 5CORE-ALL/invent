@@ -973,7 +973,7 @@
                     placeholder: 'No Alibaba API products yet. Use Sync from API.',
                     pagination: true,
                     paginationSize: 50,
-                    paginationSizeSelector: [25, 50, 100, 250],
+                    paginationSizeSelector: [25, 50, 100, 250, true],
                     initialSort: [{ column: 'al30', dir: 'desc' }],
                     rowFormatter: function (row) {
                         if (isAbParentRow(row.getData())) {

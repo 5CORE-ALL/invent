@@ -3055,7 +3055,7 @@
             rowHeight: 36,
             pagination: true,
             paginationSize: 100,
-            paginationSizeSelector: [25, 50, 100, 200],
+            paginationSizeSelector: [25, 50, 100, 200, true],
             paginationCounter: "rows",
             renderVertical: "virtual",
             ajaxRequestTimeout: 180000,

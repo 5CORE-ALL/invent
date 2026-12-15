@@ -419,7 +419,7 @@
             layout: 'fitDataStretch',
             pagination: true,
             paginationSize: 100,
-            paginationSizeSelector: [50, 100, 200, 500],
+            paginationSizeSelector: [50, 100, 200, 500, true],
             initialSort: [{ column: 'parent', dir: 'asc' }, { column: 'sku', dir: 'asc' }],
             placeholder: 'Loading SKUs…',
             columns: [
@@ -898,7 +898,7 @@
             layout: "fitDataStretch",
             pagination: true,
             paginationSize: 50,
-            paginationSizeSelector: [25, 50, 100, 200, 500],
+            paginationSizeSelector: [25, 50, 100, 200, 500, true],
             initialSort: [{ column: "cp_inactive_child", dir: "desc" }],
             placeholder: "Loading channels…",
             columns: [

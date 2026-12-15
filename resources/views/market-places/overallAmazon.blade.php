@@ -2716,7 +2716,7 @@
                     pagination: true,
                     paginationMode: "local",
                     paginationSize: 50,
-                    paginationSizeSelector: [10, 25, 50, 100, 200],
+                    paginationSizeSelector: [10, 25, 50, 100, 200, true],
                     paginationCounter: "rows",
                     langs: {
                         "default": {

@@ -119,7 +119,7 @@
             layout: 'fitDataStretch',
             pagination: true,
             paginationSize: 50,
-            paginationSizeSelector: [25, 50, 100, 200],
+            paginationSizeSelector: [25, 50, 100, 200, true],
             initialSort: [{ column: 'price_lt80_lmp', dir: 'desc' }],
             placeholder: 'No analytics channels found.',
             columns: [

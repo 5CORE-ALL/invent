@@ -1674,7 +1674,7 @@
                 layout: 'fitDataStretch',
                 pagination: true,
                 paginationSize: 50,
-                paginationSizeSelector: [50, 100, 150, 200],
+                paginationSizeSelector: [50, 100, 150, 200, true],
                 initialSort: [],
                 rowFormatter: function(row) {
                     if (row.getData().is_parent === true) {

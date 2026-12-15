@@ -86,7 +86,7 @@
             layout: "fitDataStretch",
             pagination: true,
             paginationSize: 50,
-            paginationSizeSelector: [25, 50, 100, 200, 500],
+            paginationSizeSelector: [25, 50, 100, 200, 500, true],
             initialSort: [{ column: "diff", dir: "desc" }],
             placeholder: "No linked mismatch SKUs.",
             columns: [

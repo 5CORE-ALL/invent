@@ -102,7 +102,7 @@
             layout: "fitDataStretch",
             pagination: true,
             paginationSize: 100,
-            paginationSizeSelector: [10, 25, 50, 100, 200],
+            paginationSizeSelector: [10, 25, 50, 100, 200, true],
             paginationCounter: "rows",
             ajaxError: function(err) {
                 showToast("Error loading data: " + (err.message || "Unknown error"), "error");

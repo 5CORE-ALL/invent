@@ -1702,7 +1702,7 @@
                 selectableRowsRollingSelection: true,
                 pagination: true,
                 paginationSize: 100,
-                paginationSizeSelector: [50, 100, 250, 500],
+                paginationSizeSelector: [50, 100, 250, 500, true],
                 ajaxURL: @json(route('lmp.overall.data')),
                 ajaxConfig: 'GET',
                 ajaxResponse: function (url, params, response) {

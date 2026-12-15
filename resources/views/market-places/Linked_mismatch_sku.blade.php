@@ -142,7 +142,7 @@
             layout: "fitDataStretch",
             pagination: true,
             paginationSize: 50,
-            paginationSizeSelector: [25, 50, 100, 200, 500],
+            paginationSizeSelector: [25, 50, 100, 200, 500, true],
             initialSort: [{ column: "linked_mismatch_sku", dir: "desc" }],
             placeholder: "No channels found.",
             columns: [

@@ -201,7 +201,7 @@
             paginationMode: "local",
             pagination: true,
             paginationSize: 100,
-            paginationSizeSelector: [10, 25, 50, 100, 200],
+            paginationSizeSelector: [10, 25, 50, 100, 200, true],
             paginationCounter: "rows",
             ajaxResponse: function(url, params, response) {
                 console.log("AJAX Response received:", response && response.source, response && (response.data || response).length);

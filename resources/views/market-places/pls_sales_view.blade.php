@@ -166,7 +166,7 @@
             layout: 'fitDataStretch',
             pagination: true,
             paginationSize: 100,
-            paginationSizeSelector: [25, 50, 100, 200, 500],
+            paginationSizeSelector: [25, 50, 100, 200, 500, true],
             paginationCounter: 'rows',
             langs: { default: { pagination: { page_size: 'Rows' } } },
             initialSort: [{ column: 'order_date', dir: 'desc' }],

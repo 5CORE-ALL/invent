@@ -1246,7 +1246,7 @@
                 selectableRowsPersistence: true,
                 pagination: true,
                 paginationSize: 100,
-                paginationSizeSelector: [50, 100, 250, 500],
+                paginationSizeSelector: [50, 100, 250, 500, true],
                 ajaxURL: @json(route('amz.titles.data')),
                 ajaxConfig: 'GET',
                 ajaxResponse: function(url, params, response) {

@@ -227,7 +227,7 @@
                         placeholder: 'No Offer Up SKUs found.',
                         pagination: true,
                         paginationSize: 50,
-                        paginationSizeSelector: [25, 50, 100, 250],
+                        paginationSizeSelector: [25, 50, 100, 250, true],
                         rowFormatter: function (row) {
                             if (window.pmParentRowFormatter) window.pmParentRowFormatter(row);
                         },

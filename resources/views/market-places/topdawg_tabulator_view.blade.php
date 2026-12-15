@@ -1123,7 +1123,7 @@
             layout: 'fitDataStretch',
             pagination: true,
             paginationSize: 100,
-            paginationSizeSelector: [50, 100, 200, 500, 1000],
+            paginationSizeSelector: [50, 100, 200, 500, 1000, true],
             initialSort: [{ column: 'TD L30', dir: 'desc' }],
             columns: [
                 {
