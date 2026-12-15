@@ -1410,34 +1410,35 @@
                                 'basics' => [
                                     'label' => 'Basics',
                                     'icon' => 'ri-user-3-line',
-                                    'cols' => [1, 2, 3, 4, 5, 6, 34 + $tsBotShift],
+                                    // Col 7 is the "Shift" column (added after Role); everything after it moved right by 1.
+                                    'cols' => [1, 2, 3, 4, 5, 6, 7, 35 + $tsBotShift],
                                 ],
                                 'attendance' => [
                                     'label' => 'Attendance',
                                     'icon' => 'ri-time-line',
-                                    'cols' => [14, 20 + $tsBotShift],
+                                    'cols' => [15, 21 + $tsBotShift],
                                 ],
                                 'rrcl' => [
                                     'label' => 'R&R and CL',
                                     'icon' => 'ri-checkbox-multiple-line',
-                                    'cols' => [7, 8, 9, 10],
+                                    'cols' => [8, 9, 10, 11],
                                 ],
                                 'tasks' => [
                                     'label' => 'Tasks',
                                     'icon' => 'ri-task-line',
                                     'cols' => array_merge(
-                                        [11, 12, 13],
-                                        range(18 + $tsBotShift, 19 + $tsBotShift),
-                                        range(21 + $tsBotShift, 28 + $tsBotShift)
+                                        [12, 13, 14],
+                                        range(19 + $tsBotShift, 20 + $tsBotShift),
+                                        range(22 + $tsBotShift, 29 + $tsBotShift)
                                     ),
                                 ],
                                 'other' => [
                                     'label' => 'Other',
                                     'icon' => 'ri-more-2-line',
                                     'cols' => array_merge(
-                                        $tsShowBotCol ? [15] : [],
-                                        range(15 + $tsBotShift, 17 + $tsBotShift),
-                                        range(29 + $tsBotShift, 33 + $tsBotShift)
+                                        $tsShowBotCol ? [16] : [],
+                                        range(16 + $tsBotShift, 18 + $tsBotShift),
+                                        range(30 + $tsBotShift, 34 + $tsBotShift)
                                     ),
                                 ],
                             ];
@@ -1689,6 +1690,9 @@
                                     <th scope="col" class="task-summary-th-sort" data-sort-key="org_level" data-sort-type="text" title="Sort by org level (Mgr / Director / Exec)" role="button" tabindex="0">
                                         Role <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
+                                    <th scope="col" class="task-summary-th-sort" data-sort-key="shift" data-sort-type="text" title="Shift — each person's work timing (start–end). Click the header to sort." role="button" tabindex="0">
+                                        Shift <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
+                                    </th>
                                     <th scope="col" title="Open Roles &amp; Responsibilities (per designation, AI-seeded, tracks per-person progress)">
                                         R&amp;R
                                     </th>
@@ -1803,6 +1807,7 @@
                                         data-sort-member="{{ e($row['team_member']) }}"
                                         data-sort-designation="{{ e($row['designation'] ?? '') }}"
                                         data-sort-org_level="{{ e($row['org_level'] ?? '') }}"
+                                        data-sort-shift="{{ e(trim((string) ($row['shift_start'] ?? '')) !== '' ? ($row['shift_start'] . '-' . ($row['shift_end'] ?? '')) : '~') }}"
                                         data-sort-task="{{ (int) ($row['task'] ?? 0) }}"
                                         data-sort-l30_hrs="{{ (int) ($row['att_l30_pct'] ?? 0) }}"
                                         data-sort-chat_red="{{ (int) ($row['chat_red'] ?? 0) }}"
@@ -1956,6 +1961,26 @@
                                                         title="Open tags — assign the people this {{ $roleLevel === 'director' ? 'director' : 'manager' }} is responsible for"
                                                         aria-label="Open tags for {{ e($row['team_member']) }}"
                                                         @if(! in_array($roleLevel, ['mgr', 'director'], true) || $roleDisabled) style="display:none;" @endif></button>
+                                            @endif
+                                        </td>
+                                        @php
+                                            $shiftStart = (string) ($row['shift_start'] ?? '');
+                                            $shiftEnd = (string) ($row['shift_end'] ?? '');
+                                            $shiftLabel = ($shiftStart !== '' && $shiftEnd !== '') ? $shiftStart . '–' . $shiftEnd : '—';
+                                            $shiftUserId = (int) ($row['user_id'] ?? 0);
+                                        @endphp
+                                        <td class="task-summary-shift-cell text-center text-nowrap">
+                                            @if(! empty($tsIsPresident) && $shiftUserId > 0)
+                                                <button type="button"
+                                                        class="ts-shift-btn"
+                                                        data-user-id="{{ $shiftUserId }}"
+                                                        data-user-name="{{ e($row['team_member']) }}"
+                                                        data-shift-start="{{ e($shiftStart) }}"
+                                                        data-shift-end="{{ e($shiftEnd) }}"
+                                                        title="Set shift timing for {{ e($row['team_member']) }}"
+                                                        aria-label="Set shift timing for {{ e($row['team_member']) }}">{{ $shiftLabel }}</button>
+                                            @else
+                                                <span class="ts-shift-text">{{ $shiftLabel }}</span>
                                             @endif
                                         </td>
                                         <td class="task-summary-rr-cell text-center">
@@ -2350,7 +2375,7 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="{{ $tsShowBotCol ? 35 : 34 }}" class="text-center text-muted py-4">
+                                        <td colspan="{{ $tsShowBotCol ? 36 : 35 }}" class="text-center text-muted py-4">
                                             @if (($visibility['scope'] ?? 'all') !== 'all')
                                                 No team members visible to you. Ask an admin to update your Role (Mgr/Director) or tag juniors under you.
                                             @else
@@ -2361,7 +2386,7 @@
                                 @endforelse
                                 @if (!empty($rows) && count($rows))
                                     <tr id="task-summary-filter-empty" class="d-none">
-                                        <td colspan="{{ $tsShowBotCol ? 35 : 34 }}" class="text-center text-muted py-4">No matching team members.</td>
+                                        <td colspan="{{ $tsShowBotCol ? 36 : 35 }}" class="text-center text-muted py-4">No matching team members.</td>
                                     </tr>
                                 @endif
                             </tbody>
@@ -2583,6 +2608,7 @@
     @endif
     @if(! empty($tsIsPresident))
         @include('partials.ts-name-edit')
+        @include('partials.ts-shift-edit')
     @endif
     @if ($tsShowBotCol)
         @include('partials.ts-chat-rules')

@@ -101,6 +101,7 @@ class VintedAnalyticsController extends DepopStyleAnalyticsController
         $payload['data'] = $this->attachStandardPrice($payload['data']);
         $payload['data'] = $this->applyLatestSheetPrice($payload['data']);
         $payload['data'] = $this->attachVintedL7($payload['data']);
+        $payload['data'] = $this->attachOrderStatus($payload['data']);
         $payload['sheet_l30_qty'] = $this->sheetL30Qty();
 
         return response()->json($payload);
@@ -133,6 +134,57 @@ class VintedAnalyticsController extends DepopStyleAnalyticsController
 
         foreach ($rows as &$row) {
             $row['V L7'] = \App\Support\Marketplace\SoldWindows::lookup($l7Map, (string) ($row['sku'] ?? ''));
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /**
+     * Order Status = status of the latest order per SKU on /vinted/sheet, from the manual
+     * confirmations: Delivered (Delivery Conf = Yes), Paid (Pmt Recd Conf = Yes), else Pending.
+     * SKUs with no order on the sheet get an empty status.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function attachOrderStatus(array $rows): array
+    {
+        $status = [];
+        try {
+            if (Schema::hasTable('vinted_sales_data')) {
+                $hasPmt = Schema::hasColumn('vinted_sales_data', 'pmt_recd_conf');
+                $hasDel = Schema::hasColumn('vinted_sales_data', 'delivery_conf');
+                $cols = ['sku_code'];
+                if ($hasPmt) {
+                    $cols[] = 'pmt_recd_conf';
+                }
+                if ($hasDel) {
+                    $cols[] = 'delivery_conf';
+                }
+
+                VintedSalesData::query()
+                    ->whereNotNull('sku_code')
+                    ->where('sku_code', '!=', '')
+                    ->orderByDesc('sale_date')
+                    ->orderByDesc('id')
+                    ->get($cols)
+                    ->each(function ($r) use (&$status, $hasPmt, $hasDel) {
+                        $key = strtoupper(trim((string) $r->sku_code));
+                        if ($key === '' || isset($status[$key])) {
+                            return;
+                        }
+                        $delivered = $hasDel && strcasecmp(trim((string) $r->delivery_conf), 'Yes') === 0;
+                        $paid = $hasPmt && strcasecmp(trim((string) $r->pmt_recd_conf), 'Yes') === 0;
+                        $status[$key] = $delivered ? 'Delivered' : ($paid ? 'Paid' : 'Pending');
+                    });
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Vinted order status lookup failed: ' . $e->getMessage());
+        }
+
+        foreach ($rows as &$row) {
+            $row['order_status'] = $status[strtoupper(trim((string) ($row['sku'] ?? '')))] ?? '';
         }
         unset($row);
 

@@ -31,6 +31,8 @@ class User extends Authenticatable
         'role',
         'designation',
         'org_level',
+        'shift_start',
+        'shift_end',
         'date_of_joining',
         'is_active',
         'show_in_salary',

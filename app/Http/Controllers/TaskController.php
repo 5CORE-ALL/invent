@@ -727,7 +727,10 @@ class TaskController extends Controller
 
         $members = $this->activeTeamUsersQuery()
             ->orderBy('name')
-            ->get(['id', 'name', 'email', 'avatar', 'designation', 'org_level']);
+            ->get(array_merge(
+                ['id', 'name', 'email', 'avatar', 'designation', 'org_level'],
+                Schema::hasColumn('users', 'shift_end') ? ['shift_start', 'shift_end'] : []
+            ));
 
         $scoresByUser = $this->bulkComputeCLScores(
             $members->pluck('id')->all(),
@@ -877,6 +880,8 @@ class TaskController extends Controller
                 'avatar' => $member->avatar,
                 'designation' => $member->designation,
                 'org_level' => $member->org_level,
+                'shift_start' => $member->shift_start ?? null,
+                'shift_end' => $member->shift_end ?? null,
                 'task' => $counts['task'],
                 'l30_hrs' => $l30Hours,
                 'att_l30_target' => $attMetrics['att_l30_target'],
@@ -10996,6 +11001,50 @@ class TaskController extends Controller
                 'id' => $user->id,
                 'designation' => $user->designation,
             ],
+        ]);
+    }
+
+    /**
+     * Update a member's work shift (HH:MM 24h start / end) from the Task Summary "Shift" column.
+     * president@5core.com only. Send both empty to clear.
+     */
+    public function updateUserShift(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'user_id' => 'required|integer|exists:users,id',
+            'shift_start' => ['nullable', 'date_format:H:i'],
+            'shift_end' => ['nullable', 'date_format:H:i'],
+        ]);
+
+        if (! $this->isTaskSummaryProfileEditor(Auth::user())) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only '.self::INCENTIVE_EDITOR_EMAIL.' can change shift timing.',
+            ], 403);
+        }
+
+        if (! Schema::hasColumn('users', 'shift_start')) {
+            return response()->json(['success' => false, 'message' => 'Shift columns missing. Run php artisan migrate.'], 500);
+        }
+
+        $start = ($validated['shift_start'] ?? '') !== '' ? $validated['shift_start'] : null;
+        $end = ($validated['shift_end'] ?? '') !== '' ? $validated['shift_end'] : null;
+
+        if (($start === null) !== ($end === null)) {
+            return response()->json(['success' => false, 'message' => 'Set both start and end time, or clear both.'], 422);
+        }
+        if ($start !== null && $start === $end) {
+            return response()->json(['success' => false, 'message' => 'Start and end time cannot be the same.'], 422);
+        }
+
+        $user = User::findOrFail($validated['user_id']);
+        $user->shift_start = $start;
+        $user->shift_end = $end;
+        $user->save();
+
+        return response()->json([
+            'success' => true,
+            'user' => ['id' => $user->id, 'shift_start' => $user->shift_start, 'shift_end' => $user->shift_end],
         ]);
     }
 

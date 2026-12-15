@@ -982,6 +982,20 @@
                     }
                 },
                 {
+                    title: "Order Status",
+                    field: "order_status",
+                    hozAlign: "center",
+                    width: 95,
+                    headerTooltip: "Status of the latest order for this SKU on /vinted/sheet: Delivered (Delivery Conf = Yes), Paid (Pmt Recd Conf = Yes), otherwise Pending.",
+                    formatter: function(cell) {
+                        const d = cell.getRow().getData();
+                        const v = String(cell.getValue() || '');
+                        if (dpIsParentRow(d) || !v) return '<span style="color:#6c757d;">–</span>';
+                        const color = v === 'Delivered' ? 'success' : (v === 'Paid' ? 'info' : 'warning');
+                        return '<span class="badge bg-' + color + (color === 'warning' ? ' text-dark' : '') + '">' + v + '</span>';
+                    }
+                },
+                {
                     title: "Std Prc",
                     field: "STANDARD_PRICE",
                     sorter: "number",
