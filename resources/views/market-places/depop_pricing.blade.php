@@ -117,6 +117,13 @@
                                     <span class="badge fs-6 p-2" id="dp-avg-roi-badge"
                                         style="background-color:#6f42c1;color:#fff;"
                                         title="L30 GROI % = PFT ÷ COGS. COGS = Σ (LP × D L30) only on SKUs with sheet sales. No ship.">GROI: 0%</span>
+                                    <span class="badge bg-warning text-dark fs-6 p-2" id="dp-boost-badge"
+                                        title="Boost % = Depop boosting fee (ad spend from /depop-ads) ÷ L30 Sales.">Boost: $0 (0%)</span>
+                                    <span class="badge bg-info fs-6 p-2" id="dp-avg-npft-badge"
+                                        title="L30 NPFT % = GPFT % − Boost %.">NPFT: 0%</span>
+                                    <span class="badge fs-6 p-2" id="dp-avg-nroi-badge"
+                                        style="background-color:#6f42c1;color:#fff;"
+                                        title="L30 NROI % = (PFT − boosting fee) ÷ COGS.">NROI: 0%</span>
                                 </x-analytics-card>
                                 <x-analytics-card title="Rows & Sold">
                                     <span class="badge bg-dark fs-6 p-2" id="dp-rows-count-badge" title="Rows after filters">Row: 0</span>
@@ -198,7 +205,7 @@
                             <option value="75-125">75–125%</option>
                             <option value="gt125">125%+</option>
                         </select>
-                        {{-- NROI% / NPFT% band filters (Depop has no Ads% column — NROI% = GROI%, NPFT% = GPFT%). --}}
+                        {{-- NROI% / NPFT% band filters (net of Boost %: NPFT% = GPFT% − Boost%, NROI% = GROI% − boost fee ÷ COGS). --}}
                         <select id="dp-nroi-filter" class="form-select form-select-sm" style="width:130px;"
                             title="NROI% — same bands as the NROI% colours">
                             <option value="all">NROI%</option>
@@ -527,10 +534,10 @@
             else if (roiF === 'gt125' && !(v >= 125)) return false;
         }
 
-        // NROI% / NPFT% bands (no Ads% on this page: NROI% = GROI% column, NPFT% = GPFT% column).
+        // NROI% / NPFT% bands (net of Boost %: NROI% = nroi column, NPFT% = npft column).
         const nroiF = $('#dp-nroi-filter').val();
         if (nroiF && nroiF !== 'all' && !dpIsParentRow(d)) {
-            const v = parseFloat(d.groi) || 0;
+            const v = parseFloat(d.nroi) || 0;
             if (nroiF === 'lt-40' && !(v < 40)) return false;
             else if (nroiF === '40-70' && !(v >= 40 && v < 70)) return false;
             else if (nroiF === '70-125' && !(v >= 70 && v < 125)) return false;
@@ -538,7 +545,7 @@
         }
         const npftF = $('#dp-npft-filter').val();
         if (npftF && npftF !== 'all' && !dpIsParentRow(d)) {
-            const v = parseFloat(d.gpft) || 0;
+            const v = parseFloat(d.npft) || 0;
             if (npftF === 'lte-10' && !(v <= 10)) return false;
             else if (npftF === '10-20' && !(v > 10 && v < 20)) return false;
             else if (npftF === '20-33' && !(v >= 20 && v < 33)) return false;
@@ -928,7 +935,7 @@
             }
         }
 
-        let totalSales = 0, totalProfit = 0, totalCogs = 0, zeroSold = 0, moreSold = 0, visible = 0;
+        let totalSales = 0, totalProfit = 0, totalCogs = 0, totalBoost = 0, zeroSold = 0, moreSold = 0, visible = 0;
         rows.forEach(function(row) {
             if (dpIsParentRow(row)) return;
             visible++;
@@ -942,6 +949,7 @@
                 totalSales += sales;
                 totalProfit += (sales * margin) - (lp * al30);
                 totalCogs += lp * al30;
+                totalBoost += parseFloat(row.boost_fee) || 0;
             }
             if (dpInv(row) <= 0) return;
             if (al30 === 0) zeroSold++; else moreSold++;
@@ -953,6 +961,12 @@
         $('#dp-total-profit-badge').text('PFT: $' + Math.round(totalProfit).toLocaleString());
         $('#dp-avg-gpft-badge').text('GPFT: ' + gpft + '%');
         $('#dp-avg-roi-badge').text('GROI: ' + groi + '%');
+        const boostPct = totalSales > 0 ? (totalBoost / totalSales) * 100 : 0;
+        const npft = totalSales > 0 ? Math.round(((totalProfit - totalBoost) / totalSales) * 100) : 0;
+        const nroi = totalCogs > 0 ? Math.round(((totalProfit - totalBoost) / totalCogs) * 100) : 0;
+        $('#dp-boost-badge').text('Boost: $' + Math.round(totalBoost).toLocaleString() + ' (' + boostPct.toFixed(1) + '%)');
+        $('#dp-avg-npft-badge').text('NPFT: ' + npft + '%');
+        $('#dp-avg-nroi-badge').text('NROI: ' + nroi + '%');
         $('#dp-more-sold-count').text(moreSold.toLocaleString());
         $('#dp-zero-sold-count').text(zeroSold.toLocaleString());
         const lmpRows = (allTableData && allTableData.length) ? allTableData : rows;
@@ -1184,6 +1198,46 @@
                     sorter: "number",
                     hozAlign: "right",
                     headerTooltip: "GPFT = ((Price × margin) − LP) ÷ Price. No ship.",
+                    formatter: function(cell) {
+                        const d = cell.getRow().getData();
+                        const v = parseFloat(cell.getValue());
+                        if (isNaN(v) || (v === 0 && dpIsParentRow(d))) return '<span style="color:#6c757d;">–</span>';
+                        return dpPctHtml(v, 'gpft');
+                    }
+                },
+                {
+                    title: "Boost%",
+                    field: "boost_pct",
+                    sorter: "number",
+                    hozAlign: "right",
+                    headerTooltip: "Boost % = Depop boosting fee (ad spend, /depop-ads upload) ÷ L30 Sales for this SKU.",
+                    formatter: function(cell) {
+                        const d = cell.getRow().getData();
+                        if (dpIsParentRow(d)) return '<span style="color:#6c757d;">–</span>';
+                        const v = parseFloat(cell.getValue()) || 0;
+                        if (v <= 0) return '<span style="color:#6c757d;">–</span>';
+                        const fee = parseFloat(d.boost_fee) || 0;
+                        return '<span style="color:#b45309;font-weight:600;" title="Boosting fee L30: $' + fee.toFixed(2) + '">' + v.toFixed(1) + '%</span>';
+                    }
+                },
+                {
+                    title: "NROI",
+                    field: "nroi",
+                    sorter: "number",
+                    hozAlign: "right",
+                    headerTooltip: "NROI = GROI − (boosting fee ÷ COGS). COGS = LP × D L30. Same bands as GROI.",
+                    formatter: function(cell) {
+                        const d = cell.getRow().getData();
+                        if (dpIsParentRow(d)) return '<span style="color:#6c757d;">–</span>';
+                        return dpPctHtml(parseFloat(cell.getValue()) || 0, 'groi');
+                    }
+                },
+                {
+                    title: "NPFT",
+                    field: "npft",
+                    sorter: "number",
+                    hozAlign: "right",
+                    headerTooltip: "NPFT = GPFT − Boost %.",
                     formatter: function(cell) {
                         const d = cell.getRow().getData();
                         const v = parseFloat(cell.getValue());

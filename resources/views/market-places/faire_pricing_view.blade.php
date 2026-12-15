@@ -289,6 +289,13 @@
                                 <i class="fas fa-step-forward"></i>
                             </button>
                         </div>
+
+                        {{-- Sync API sits in the toolbar's 2nd row (was its own row above the filters) --}}
+                        <button type="button" class="btn btn-sm btn-warning text-dark fw-bold pricing-filter-item fr-sync-badge" id="frSyncFromApiBtn"
+                            title="Pulls live listings, wholesale price, and stock into faire_metric (API only)">
+                            <i class="fas fa-cloud-download-alt me-1"></i>Sync API
+                        </button>
+                        <span id="frSyncFromApiStatus" class="small text-muted text-nowrap"></span>
                     </div>
 
                     <div id="fr-discount-container" class="p-2 bg-light border rounded mb-2" style="display:none;">
@@ -311,12 +318,6 @@
 
                     <div id="fr-summary-stats" class="mt-2 p-3 bg-light rounded">
                         <div class="ebay2-summary-badge-row" role="group" aria-label="Summary metrics">
-                            <button type="button" class="badge bg-warning text-dark fs-6 p-2 border-0 fr-sync-badge" id="frSyncFromApiBtn"
-                                style="font-weight:700;cursor:pointer;flex:0 0 auto;"
-                                title="Pulls live listings, wholesale price, and stock into faire_metric (API only)">
-                                <i class="fas fa-cloud-download-alt me-1"></i>Sync API
-                            </button>
-                            <span id="frSyncFromApiStatus" class="small text-muted align-self-center text-nowrap" style="flex:0 0 auto;"></span>
                             <div id="analytics-cards">
                                 <x-analytics-card title="L30 · Sales & Profit">
                                     <span class="badge bg-primary fs-6 p-2 fr-badge-chart fr-hover-chart" id="fr-total-sales-badge" data-metric="total_sales" style="font-weight:700;cursor:pointer;" title="Click or hover (½s) for daily trend">Sales: $0</span>

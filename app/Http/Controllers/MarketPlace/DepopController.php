@@ -82,6 +82,7 @@ class DepopController extends Controller
             $skus = $productMasters->pluck('sku')->filter()->unique()->values()->all();
             $shopifyByPmSku = ShopifySku::mapByProductSkus($skus);
             $salesBySku = self::salesL30BySku();
+            $boostBySku = self::boostFeeL30BySku();
 
             // D L7 = units sold in the last 7 Pacific days (depop_sales_data) — feeds "D L7 Sold" and "PD L30".
             $dL7Map = [];
@@ -134,6 +135,15 @@ class DepopController extends Controller
                 $profit = self::unitProfit($sellPrice, $lp, $margin);
                 $gpft = self::gpftPercent($sellPrice, $lp, $margin);
                 $groi = self::groiPercent($sellPrice, $lp, $margin);
+
+                // Boost % = Depop boosting fee (ad spend, /depop-ads upload) ÷ sheet sales, same L30 window.
+                // NPFT% = GPFT% − Boost %.  NROI% = GROI% − (boosting fee ÷ COGS).
+                $boostFee = (float) ($boostBySku[$skuUpper] ?? 0.0);
+                $boostPct = ($sales > 0 && $boostFee > 0) ? round(($boostFee / $sales) * 100, 1) : 0.0;
+                $cogs = $lp * $al30;
+                $boostRoiPct = ($cogs > 0 && $boostFee > 0) ? ($boostFee / $cogs) * 100 : 0.0;
+                $npft = (int) round($gpft - $boostPct);
+                $nroi = (int) round($groi - $boostRoiPct);
                 $sgpft = $sprice > 0 ? self::gpftPercent($sprice, $lp, $margin) : 0;
                 $sroi = $sprice > 0 ? self::groiPercent($sprice, $lp, $margin) : 0;
                 $dil = $inv > 0 ? round(($ovL30 / $inv) * 100, 2) : 0.0;
@@ -175,7 +185,13 @@ class DepopController extends Controller
                     'GPFT%' => $gpft,
                     'groi' => $groi,
                     'ROI%' => $groi,
-                    'NROI' => $groi,
+                    'boost_fee' => round($boostFee, 2),
+                    'boost_pct' => $boostPct,
+                    'Boost%' => $boostPct,
+                    'npft' => $npft,
+                    'NPFT%' => $npft,
+                    'nroi' => $nroi,
+                    'NROI' => $nroi,
                     'profit' => round($profit, 2),
                     'Profit' => round($profit, 2),
                     'sales' => round($sales, 2),
@@ -658,6 +674,44 @@ class DepopController extends Controller
             $out[$key]['qty'] += $qty;
             $out[$key]['sales'] += $sales;
         }
+
+        return $out;
+    }
+
+    /**
+     * Depop "Boosting fee" (ad spend) per SKU for the same last-30-day window as salesL30BySku().
+     * Source: the sales/fees export uploaded on /depop-ads (depop_ads_sheet_rows).
+     *
+     * @return array<string, float> uppercase SKU => boosting fee
+     */
+    public static function boostFeeL30BySku(): array
+    {
+        if (! Schema::hasTable('depop_sales_data') || ! Schema::hasTable('depop_ads_sheet_rows')) {
+            return [];
+        }
+
+        $latestSaleDate = DepopSalesData::whereNotNull('sale_date')->max('sale_date');
+        if (! $latestSaleDate) {
+            return [];
+        }
+
+        $latestCarbon = Carbon::parse($latestSaleDate);
+        $l30Start = $latestCarbon->copy()->subDays(29)->format('Y-m-d');
+        $l30End = $latestCarbon->format('Y-m-d');
+
+        $out = [];
+        DB::table('depop_ads_sheet_rows')
+            ->whereNotNull('sku')
+            ->where('sku', '!=', '')
+            ->where('boosting_fee', '>', 0)
+            ->whereBetween('sale_date', [$l30Start, $l30End])
+            ->get(['sku', 'boosting_fee'])
+            ->each(function ($row) use (&$out) {
+                $key = strtoupper(trim((string) $row->sku));
+                if ($key !== '') {
+                    $out[$key] = ($out[$key] ?? 0.0) + (float) $row->boosting_fee;
+                }
+            });
 
         return $out;
     }
