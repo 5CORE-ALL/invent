@@ -30,13 +30,28 @@ class AmazonRequiredAttributes
         'supplier_declared_has_product_identifier_exemption', 'item_package_dimensions', 'item_package_weight',
         'item_dimensions', 'item_weight', 'main_product_image_locator', 'batteries_required',
         'item_length_width_height', 'item_display_dimensions', 'item_display_weight', 'website_shipping_weight',
+        'item_depth_width_height',
     ];
 
     private const VALUE_KEYS = ['value', 'marketplace_id', 'language_tag'];
 
+    /**
+     * Fields whose value is not a single plain value, when Amazon's field list could not be read:
+     * 'measure' = number + unit (250 watts), 'typed' = number + type (2 Count).
+     */
+    private const FALLBACK_SHAPES = [
+        'unit_count' => 'typed',
+        'speaker_maximum_output_power' => 'measure',
+    ];
+
+    private const UNIT_WORDS = [
+        'w' => 'watts', 'watt' => 'watts', 'kw' => 'kilowatts', 'mw' => 'milliwatts',
+        'v' => 'volts', 'a' => 'amps', 'hz' => 'hertz', 'khz' => 'kilohertz',
+    ];
+
     private const CACHE_HOURS = 12;
 
-    private const CACHE_PREFIX = 'lm:amz-required-attrs:v2:';
+    private const CACHE_PREFIX = 'lm:amz-required-attrs:v3:';
 
     public const AMZ_TABLE = 'amz1_item_specifics';
 
@@ -69,6 +84,7 @@ class AmazonRequiredAttributes
 
         $fields = [];
         $unsupported = [];
+        $props = [];
         $message = '';
         $ok = false;
         $result = $this->api->productTypeSchema($type);
@@ -76,6 +92,7 @@ class AmazonRequiredAttributes
             $parsed = self::parseSchema((array) ($result['schema'] ?? []));
             $fields = $parsed['fields'];
             $unsupported = $parsed['unsupported'];
+            $props = array_map('strval', array_keys((array) ($result['schema']['properties'] ?? [])));
             $ok = true;
         } else {
             $message = (string) ($result['message'] ?? 'Could not load the fields.');
@@ -111,7 +128,7 @@ class AmazonRequiredAttributes
             $ok = true;
             $message = '';
         }
-        $out = ['ok' => $ok, 'message' => $message, 'fields' => $fields, 'unsupported' => $unsupported];
+        $out = ['ok' => $ok, 'message' => $message, 'fields' => $fields, 'unsupported' => $unsupported, 'props' => $props];
         if ($ok) {
             Cache::put($cacheKey, $out, now()->addHours(self::CACHE_HOURS));
         }
@@ -168,7 +185,22 @@ class AmazonRequiredAttributes
         $items = is_array($def['items'] ?? null) ? $def['items'] : [];
         $itemProps = is_array($items['properties'] ?? null) ? $items['properties'] : [];
         $value = is_array($itemProps['value'] ?? null) ? $itemProps['value'] : null;
-        if ($value === null || array_diff(array_keys($itemProps), self::VALUE_KEYS) !== []) {
+        if ($value === null) {
+            return null;
+        }
+        // A value with one companion: a unit (250 watts) or a type (2 Count). Anything bigger is not handled.
+        $extra = array_values(array_diff(array_keys($itemProps), self::VALUE_KEYS));
+        $shape = '';
+        $units = [];
+        $typeEnum = [];
+        if ($extra === ['unit'] && is_array($itemProps['unit'])) {
+            $shape = 'measure';
+            $units = is_array($itemProps['unit']['enum'] ?? null) ? array_values(array_map('strval', $itemProps['unit']['enum'])) : [];
+        } elseif ($extra === ['type'] && is_array($itemProps['type']) && is_array($itemProps['type']['properties']['value'] ?? null)) {
+            $shape = 'typed';
+            $typeValue = $itemProps['type']['properties']['value'];
+            $typeEnum = is_array($typeValue['enum'] ?? null) ? array_values(array_map('strval', $typeValue['enum'])) : [];
+        } elseif ($extra !== []) {
             return null;
         }
         $type = (string) ($value['type'] ?? 'string');
@@ -192,6 +224,74 @@ class AmazonRequiredAttributes
             'lang' => array_key_exists('language_tag', $itemProps),
             'max_length' => isset($value['maxLength']) ? (int) $value['maxLength'] : 0,
             'required' => $required,
+            'shape' => $shape,
+            'units' => $units,
+            'type_enum' => $typeEnum,
+        ];
+    }
+
+    /**
+     * One of $enum for a word the user typed ("w" => watts); with no word, the preferred one, else the first.
+     *
+     * @param  list<string>  $enum
+     * @param  list<string>  $prefer
+     */
+    private static function pickChoice(string $word, array $enum, array $prefer): string
+    {
+        $word = strtolower(trim($word, " \t."));
+        if ($word !== '') {
+            $word = self::UNIT_WORDS[$word] ?? $word;
+            foreach ($enum as $option) {
+                if (strtolower($option) === $word) {
+                    return $option;
+                }
+            }
+            foreach ($enum as $option) {
+                if (str_starts_with(strtolower($option), $word)) {
+                    return $option;
+                }
+            }
+
+            return $enum === [] ? $word : '';
+        }
+        foreach ($prefer as $want) {
+            foreach ($enum as $option) {
+                if (strtolower($option) === strtolower($want)) {
+                    return $option;
+                }
+            }
+        }
+
+        return $enum[0] ?? ($prefer[0] ?? '');
+    }
+
+    /**
+     * The nested value Amazon wants for a number + unit / number + type field, from what the user typed ("250", "250 W").
+     *
+     * @param  array<string, mixed>  $field
+     * @return array<string, mixed>|null
+     */
+    private static function compositeEntry(string $shape, array $field, string $text, string $marketplaceId): ?array
+    {
+        if (preg_match('/^\s*(\d+(?:[.,]\d+)?)\s*(\D.*)?$/u', $text, $m) !== 1) {
+            return null;
+        }
+        $number = (float) str_replace(',', '.', $m[1]);
+        $word = trim((string) ($m[2] ?? ''));
+        if ($shape === 'measure') {
+            $unit = self::pickChoice($word, array_values(array_map('strval', (array) ($field['units'] ?? []))), ['watts']);
+            if ($unit === '') {
+                return null;
+            }
+
+            return ['value' => $number, 'unit' => $unit, 'marketplace_id' => $marketplaceId];
+        }
+        $type = self::pickChoice($word, array_values(array_map('strval', (array) ($field['type_enum'] ?? []))), ['Count']);
+
+        return [
+            'value' => floor($number) === $number ? (int) $number : $number,
+            'type' => ['value' => $type !== '' ? $type : 'Count', 'language_tag' => 'en_US'],
+            'marketplace_id' => $marketplaceId,
         ];
     }
 
@@ -324,7 +424,10 @@ class AmazonRequiredAttributes
                     || self::normalizeTitle((string) ($field['key'] ?? '')) === $normalized
                     || self::looseKey((string) ($field['title'] ?? '')) === self::looseKey($title)
                     || self::looseKey((string) ($field['key'] ?? '')) === self::looseKey($title)
-                    || (isset($issueKeys[$normalized]) && $issueKeys[$normalized] === ($field['key'] ?? null))) {
+                    || (isset($issueKeys[$normalized]) && $issueKeys[$normalized] === ($field['key'] ?? null))
+                    // "Speaker Maximum Output Power Unit" / "Unit Count Type" name a part of a number + unit / type field.
+                    || (! empty($field['shape'])
+                        && self::looseKey((string) ($field['title'] ?? '')) === self::looseKey((string) preg_replace('/\s+(unit|type)$/i', '', $title)))) {
                     $hit = $normalized;
                     break;
                 }
@@ -342,6 +445,10 @@ class AmazonRequiredAttributes
         foreach ($named as $normalized => $title) {
             $key = $issueKeys[$normalized] ?? self::snake($title);
             if (isset($matched[$normalized]) || $key === '' || self::isHandled($key)) {
+                continue;
+            }
+            // "Item depth Unit" is a part of the item size the publisher builds from the package size.
+            if (preg_match('/^item[\s_]*(depth|width|height|length)/i', $title) === 1) {
                 continue;
             }
             $guess = self::guessField($key, $title);
@@ -378,13 +485,21 @@ class AmazonRequiredAttributes
             }
             $title = (string) ($field['title'] ?? $key);
             $enum = array_values(array_map('strval', (array) ($field['enum'] ?? [])));
+            $hint = mb_substr((string) ($field['description'] ?? ''), 0, 200);
+            $shape = (string) ($field['shape'] ?? self::FALLBACK_SHAPES[$key] ?? '');
+            if ($shape === 'measure') {
+                $unitList = array_values(array_map('strval', (array) ($field['units'] ?? [])));
+                $hint = 'A number, e.g. 250 (unit: '.(self::pickChoice('', $unitList, ['watts']) ?: 'as Amazon lists').').';
+            } elseif ($shape === 'typed') {
+                $hint = 'A number, e.g. 2.';
+            }
             $asks[] = [
                 'sku' => $sku,
                 'name' => $title,
                 'sensitive' => true,
                 'control' => $enum !== [] ? 'select' : 'text',
                 'options' => $enum,
-                'hint' => mb_substr((string) ($field['description'] ?? ''), 0, 200),
+                'hint' => $hint,
                 'unit' => '',
             ];
             $asked[$key] = $title;
@@ -678,9 +793,26 @@ class AmazonRequiredAttributes
             if (preg_match('/^[a-z][a-z0-9_]*$/', $key) !== 1 || self::isHandled($key) || isset($attributes[$key])) {
                 continue;
             }
+            // A made-up name (an earlier guess such as "speaker_maximum_output_power_unit") is not an Amazon
+            // attribute: sending it fails the whole listing.
+            if ($meta !== [] && ! isset($meta[$key]) && ! in_array($key, $realKeys, true) && ! isset(self::FALLBACK_SHAPES[$key])) {
+                continue;
+            }
             $field = $meta[$key] ?? self::guessField($key);
             $values = self::cleanValues($raw);
             if ($values === []) {
+                continue;
+            }
+            $shape = (string) ($field['shape'] ?? '');
+            if ($shape === '' && isset(self::FALLBACK_SHAPES[$key])) {
+                $shape = self::FALLBACK_SHAPES[$key];
+            }
+            if ($shape !== '') {
+                $entry = self::compositeEntry($shape, $field, $values[0], $marketplaceId);
+                if ($entry !== null) {
+                    $attributes[$key] = [$entry];
+                }
+
                 continue;
             }
             $type = (string) ($field['type'] ?? 'string');

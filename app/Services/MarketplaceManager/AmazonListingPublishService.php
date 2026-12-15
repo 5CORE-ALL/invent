@@ -572,7 +572,7 @@ class AmazonListingPublishService
             ]],
         ];
 
-        $attributes = array_merge($attributes, self::sizeAttributesFromDetails($details));
+        $attributes = array_merge($attributes, self::sizeAttributesFromDetails($details), $this->depthWidthHeightAttribute($details));
         if ($price > 0) {
             $attributes['purchasable_offer'] = [[
                 'marketplace_id' => $mp,
@@ -616,6 +616,43 @@ class AmazonListingPublishService
 
         // Fields Amazon requires for this product type that the user filled in on the Product Identifiers tab.
         return AmazonRequiredAttributes::merge($attributes, $details, $mp, $sku);
+    }
+
+    /**
+     * Product types such as SPEAKERS want the item size as depth / width / height (each with a unit) instead of
+     * length / width / height. Sent only when the product type's field list has it, from the package size.
+     *
+     * @param  array<string, mixed>  $details
+     * @return array<string, mixed>
+     */
+    private function depthWidthHeightAttribute(array $details): array
+    {
+        $productType = trim((string) ($details['product_type'] ?? $details['category'] ?? $details['primary_category_id'] ?? ''));
+        if ($productType === '') {
+            return [];
+        }
+        try {
+            $definition = app(AmazonRequiredAttributes::class)->definition($productType);
+        } catch (\Throwable) {
+            return [];
+        }
+        if (! in_array('item_depth_width_height', (array) ($definition['props'] ?? []), true)) {
+            return [];
+        }
+        $length = (float) ($details['package_length'] ?? $details['item_length'] ?? 0);
+        $width = (float) ($details['package_width'] ?? $details['item_width'] ?? 0);
+        $height = (float) ($details['package_height'] ?? $details['item_height'] ?? 0);
+        if ($length <= 0 || $width <= 0 || $height <= 0) {
+            return [];
+        }
+        $mp = 'ATVPDKIKX0DER';
+
+        return ['item_depth_width_height' => [[
+            'depth' => ['value' => $length, 'unit' => 'inches'],
+            'width' => ['value' => $width, 'unit' => 'inches'],
+            'height' => ['value' => $height, 'unit' => 'inches'],
+            'marketplace_id' => $mp,
+        ]]];
     }
 
     /**
