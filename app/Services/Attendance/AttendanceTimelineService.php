@@ -148,6 +148,20 @@ class AttendanceTimelineService
 
       $stats = $this->rowStats($userSessions, $summary, $activeSession, $now, $segStart, $segEnd);
 
+      // Clicks and keystrokes the desktop agent reported in this window. "Tracked" separates a real 0
+      // from an agent that sent no input data (old agent / no Accessibility permission).
+      $clicks = (int) $userLogs->sum('mouse_click_count');
+      $keys = (int) $userLogs->sum('keystroke_count');
+      $inputTracked = AttendanceService::inputTrackedColumnExists()
+        ? $userLogs->contains(fn (AttendanceActivityLog $log) => (int) ($log->input_tracked ?? 0) === 1)
+        : false;
+      $inputTracked = $inputTracked || $clicks > 0 || $keys > 0;
+      $stats['click_count'] = $clicks;
+      $stats['key_count'] = $keys;
+      $stats['input_tracked'] = $inputTracked;
+      $stats['clicks_label'] = $inputTracked ? number_format($clicks) : '—';
+      $stats['keys_label'] = $inputTracked ? number_format($keys) : '—';
+
       $segments = $this->buildDisplaySegments(
         $userSessions,
         $userLogs,

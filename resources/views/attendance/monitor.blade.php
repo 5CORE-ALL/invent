@@ -51,6 +51,9 @@
     .tl-summary .item.idle strong, .tl-summary .item.idle span { color: #dc2626; }
     .tl-summary .item.break strong, .tl-summary .item.break span { color: #ca8a04; }
     .tl-summary .item.total strong, .tl-summary .item.total span { color: #0f172a; }
+    .tl-summary .item.clicks strong, .tl-summary .item.clicks span { color: #2563eb; }
+    .tl-summary .item.keys strong, .tl-summary .item.keys span { color: #7c3aed; }
+    .tl-summary .item.is-empty strong, .tl-summary .item.is-empty span { color: #94a3b8; }
     .tl-axis-times {
         display: flex;
         justify-content: space-between;
@@ -178,6 +181,8 @@
                                 <span class="item idle"><strong>{{ $row['stats']['idle_label'] }}</strong> <span>Idle</span></span>
                                 <span class="item break"><strong>{{ $row['stats']['break_label'] }}</strong> <span>Break</span></span>
                                 <span class="item total"><strong>{{ $row['stats']['total_label'] }}</strong> <span>Total</span></span>
+                                <span class="item clicks {{ empty($row['stats']['input_tracked']) ? 'is-empty' : '' }}" title="{{ empty($row['stats']['input_tracked']) ? 'No click data from the desktop agent (old agent version or no Accessibility permission)' : 'Mouse clicks in this day' }}"><strong>{{ $row['stats']['clicks_label'] }}</strong> <span>Clicks</span></span>
+                                <span class="item keys {{ empty($row['stats']['input_tracked']) ? 'is-empty' : '' }}" title="{{ empty($row['stats']['input_tracked']) ? 'No keyboard data from the desktop agent (old agent version or no Accessibility permission)' : 'Keystrokes in this day' }}"><strong>{{ $row['stats']['keys_label'] }}</strong> <span>Keys</span></span>
                             </div>
                         </div>
                         <div class="tl-timeline">
@@ -228,7 +233,9 @@
         return '<span class="item worked"><strong>' + s.worked_label + '</strong> <span>Worked</span></span>' +
             '<span class="item idle"><strong>' + s.idle_label + '</strong> <span>Idle</span></span>' +
             '<span class="item break"><strong>' + s.break_label + '</strong> <span>Break</span></span>' +
-            '<span class="item total"><strong>' + s.total_label + '</strong> <span>Total</span></span>';
+            '<span class="item total"><strong>' + s.total_label + '</strong> <span>Total</span></span>' +
+            '<span class="item clicks' + (s.input_tracked ? '' : ' is-empty') + '" title="' + (s.input_tracked ? 'Mouse clicks in this day' : 'No click data from the desktop agent (old agent version or no Accessibility permission)') + '"><strong>' + s.clicks_label + '</strong> <span>Clicks</span></span>' +
+            '<span class="item keys' + (s.input_tracked ? '' : ' is-empty') + '" title="' + (s.input_tracked ? 'Keystrokes in this day' : 'No keyboard data from the desktop agent (old agent version or no Accessibility permission)') + '"><strong>' + s.keys_label + '</strong> <span>Keys</span></span>';
     }
 
     function segmentsHtml(segments) {
