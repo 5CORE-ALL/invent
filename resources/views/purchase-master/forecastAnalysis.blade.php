@@ -4291,6 +4291,49 @@
                     }
                 },
                 {
+                    title: "MOQ",
+                    field: "MOQ",
+                    headerTooltip: "Minimum Order Quantity",
+                    accessor: row => (row ? row["MOQ"] : ''),
+                    headerSort: true,
+                    hozAlign: "center",
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData();
+                        const moqNum = displayMoqForRow(rowData);
+                        const esc = function(s) {
+                            return String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                        };
+
+                        if (rowData.is_parent || rowData.isParent) {
+                            return `<div 
+                                style="outline:none; min-width:40px; text-align:center; font-weight:bold;color:#6c757d;"
+                                title="Total MOQ for this parent (edit MOQ on each SKU row below)">
+                                ${esc(moqNum)}
+                            </div>`;
+                        }
+
+                        if (apprReqHideRowForNrp2BdcOrLater(rowData)) {
+                            return `<span class="forecast-moq-cell" style="display:block;outline:none;min-width:40px;text-align:center;font-weight:bold;color:#212529;"
+                                title="2BDC / LATER — MOQ shown as 0">0</span>`;
+                        }
+
+                        let moqColor = '#212529';
+                        const moq = moqNum;
+                        const msl = parseFloat(rowData.msl);
+                        if (Number.isFinite(moq) && Number.isFinite(msl) && msl > 0) {
+                            if (moq < msl) {
+                                moqColor = '#1b5e20';
+                            } else if (moq > msl) {
+                                moqColor = '#b71c1c';
+                            }
+                        }
+
+                        const disp = Number.isInteger(moq) ? String(moq) : moq.toFixed(2).replace(/\.?0+$/, '');
+                        return `<span class="forecast-moq-cell" style="display:block;outline:none;min-width:40px;text-align:center;font-weight:bold;color:${moqColor};"
+                            title="${Number.isFinite(parseFloat(rowData.msl)) && parseFloat(rowData.msl) > 0 ? 'Green: MOQ &lt; MSL · Red: MOQ &gt; MSL' : 'MOQ'}">${esc(disp)}</span>`;
+                    },
+                },
+                {
                     title: "2 Ord",
                     field: "to_order",
                     formatter: function(cell) {
@@ -4346,49 +4389,6 @@
                             markers +
                             '</div>'
                         );
-                    },
-                },
-                {
-                    title: "MOQ",
-                    field: "MOQ",
-                    headerTooltip: "Minimum Order Quantity",
-                    accessor: row => (row ? row["MOQ"] : ''),
-                    headerSort: true,
-                    hozAlign: "center",
-                    formatter: function(cell) {
-                        const rowData = cell.getRow().getData();
-                        const moqNum = displayMoqForRow(rowData);
-                        const esc = function(s) {
-                            return String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                        };
-
-                        if (rowData.is_parent || rowData.isParent) {
-                            return `<div 
-                                style="outline:none; min-width:40px; text-align:center; font-weight:bold;color:#6c757d;"
-                                title="Total MOQ for this parent (edit MOQ on each SKU row below)">
-                                ${esc(moqNum)}
-                            </div>`;
-                        }
-
-                        if (apprReqHideRowForNrp2BdcOrLater(rowData)) {
-                            return `<span class="forecast-moq-cell" style="display:block;outline:none;min-width:40px;text-align:center;font-weight:bold;color:#212529;"
-                                title="2BDC / LATER — MOQ shown as 0">0</span>`;
-                        }
-
-                        let moqColor = '#212529';
-                        const moq = moqNum;
-                        const msl = parseFloat(rowData.msl);
-                        if (Number.isFinite(moq) && Number.isFinite(msl) && msl > 0) {
-                            if (moq < msl) {
-                                moqColor = '#1b5e20';
-                            } else if (moq > msl) {
-                                moqColor = '#b71c1c';
-                            }
-                        }
-
-                        const disp = Number.isInteger(moq) ? String(moq) : moq.toFixed(2).replace(/\.?0+$/, '');
-                        return `<span class="forecast-moq-cell" style="display:block;outline:none;min-width:40px;text-align:center;font-weight:bold;color:${moqColor};"
-                            title="${Number.isFinite(parseFloat(rowData.msl)) && parseFloat(rowData.msl) > 0 ? 'Green: MOQ &lt; MSL · Red: MOQ &gt; MSL' : 'MOQ'}">${esc(disp)}</span>`;
                     },
                 },
                 {
