@@ -2778,7 +2778,12 @@
             // Page columns such as L7, Price and Views. Hiding one removes it from the table only.
             const E1_HIDE_KEY = '{{ $ebayCfg['key'] }}_data_hidden_fields_v1';
             let hiddenFields = new Set();
-            try { hiddenFields = new Set(JSON.parse(localStorage.getItem(E1_HIDE_KEY) || '[]')); } catch (e) { hiddenFields = new Set(); }
+            try {
+                let storedHidden = localStorage.getItem(E1_HIDE_KEY);
+                // TikTok 2 starts with the columns hidden on TikTok 1 (same heads, same Missing specifics count) until it has its own list.
+                if (storedHidden === null && E1_HIDE_KEY === 'tiktok2_data_hidden_fields_v1') storedHidden = localStorage.getItem('tiktok1_data_hidden_fields_v1');
+                hiddenFields = new Set(JSON.parse(storedHidden || '[]'));
+            } catch (e) { hiddenFields = new Set(); }
 
             function pageColumns() {
                 return baseColumns().filter(function (col) {
