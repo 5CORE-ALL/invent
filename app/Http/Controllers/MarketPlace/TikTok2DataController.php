@@ -70,7 +70,20 @@ class TikTok2DataController extends TikTok1DataController
     protected function mainHeads(): ?array
     {
         $heads = parent::mainHeads();
-        if ($heads === null || ! Schema::hasTable('tiktok1_removed_columns')) {
+        if ($heads === null) {
+            return $heads;
+        }
+        // The columns TikTok 1 adds from TikTok's attribute list of the category are heads too (blank until a value is known).
+        try {
+            foreach (app(TikTok1DataController::class)->mirrorTemplateHeads() as $hash => $names) {
+                foreach ($names as $nameKey => $name) {
+                    $heads['byCat'][$hash][$nameKey] ??= $name;
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('TikTok 2 item data: could not read the TikTok 1 attribute columns', ['error' => $e->getMessage()]);
+        }
+        if (! Schema::hasTable('tiktok1_removed_columns')) {
             return $heads;
         }
         foreach (DB::table('tiktok1_removed_columns')->get(['category_hash', 'name_key']) as $removed) {

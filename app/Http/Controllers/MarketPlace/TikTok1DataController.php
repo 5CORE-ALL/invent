@@ -274,6 +274,39 @@ class TikTok1DataController extends Ebay1DataController
         return ['paths' => $paths, 'ids' => $ids];
     }
 
+    /**
+     * The columns TikTok 1 adds to every SKU of a category from TikTok's attribute list (shown blank until a value is known),
+     * minus the ones deleted from that tab: category hash => [name key => name]. For the page that mirrors this one.
+     *
+     * @return array<string, array<string, string>>
+     */
+    public function mirrorTemplateHeads(): array
+    {
+        $mirror = $this->mirrorCategories([]);
+        $idByPath = [];
+        foreach ($mirror['ids'] as $key => $id) {
+            if ((int) $id > 0 && isset($mirror['paths'][$key])) {
+                $idByPath[$mirror['paths'][$key]] ??= (int) $id;
+            }
+        }
+        $out = [];
+        foreach (array_unique(array_values($mirror['paths'])) as $path) {
+            $id = $idByPath[$path] ?? $this->categoryIdForPath((string) $path);
+            if ($id <= 0) {
+                continue;
+            }
+            $removed = $this->removedKeys((string) $path);
+            foreach (TikTokDataService::columnNames(TikTokDataService::cachedTemplate($id, $this->shopKey())['props']) as $name) {
+                $nameKey = $this->aspectKey($name);
+                if ($nameKey !== '' && ! isset($removed[$nameKey])) {
+                    $out[$this->categoryHash((string) $path)][$nameKey] = $name;
+                }
+            }
+        }
+
+        return $out;
+    }
+
     // ---- Attribute columns of every category, without pulling each product ----
 
     /** @var array<string, int>|null lower case category path => TikTok category id (leaf categories) */
