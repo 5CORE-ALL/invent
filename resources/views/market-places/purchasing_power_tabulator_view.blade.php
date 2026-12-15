@@ -32,8 +32,11 @@
         }
         #pp-toolbar #parent-search,
         #pp-toolbar #sku-search { flex: 1 1 140px; min-width: 110px; max-width: 220px; width: auto; }
+        /* Bootstrap's .d-flex is !important, so the wrapper needs !important too or it shrinks the cards to their content. */
         #pp-toolbar #summary-stats,
-        #pp-toolbar #summary-stats > .d-flex { display: contents; }
+        #pp-toolbar #summary-stats > .d-flex { display: contents !important; }
+        /* Cards take the whole toolbar row (4 equal cards), kept below the filters as before. */
+        #pp-toolbar #analytics-cards { order: 0; flex: 0 0 100%; width: 100%; }
         .pp-sprice-amz-lbl {
             color: #fd7e14;
             font-weight: 800;
