@@ -761,6 +761,10 @@ class TaskController extends Controller
             $members->pluck('id')->all(),
             $this->yesterdayDoneWindow()['date']
         );
+        $yInputByUser = $this->yesterdayInputByUser(
+            $members->pluck('id')->all(),
+            $this->yesterdayDoneWindow()['date']
+        );
 
         $kpiByUser = TeamMemberKpi::query()
             ->whereIn('user_id', $members->pluck('id'))
@@ -920,6 +924,9 @@ class TaskController extends Controller
                 'need_approval' => $counts['need_approval'],
                 'done' => $counts['done'],
                 'y_time_seconds' => (int) ($yTimeByUser[(int) $member->id] ?? 0),
+                'y_clicks' => (int) ($yInputByUser[(int) $member->id]['clicks'] ?? 0),
+                'y_keys' => (int) ($yInputByUser[(int) $member->id]['keys'] ?? 0),
+                'y_input_tracked' => (bool) ($yInputByUser[(int) $member->id]['tracked'] ?? false),
                 'y_done' => (int) ($yDoneByEmail[strtolower((string) $email)] ?? 0),
             ], $kpiFields, [
                 'soi_count' => (int) ($soiCounts[$member->id] ?? 0),
@@ -1956,6 +1963,54 @@ class TaskController extends Controller
         foreach ($userIds as $id) {
             $attendance = max((int) ($summaryByUser[$id] ?? 0), (int) ($sessionByUser[$id] ?? 0));
             $out[$id] = max($attendance, (int) ($teamLoggerByUser[$id] ?? 0));
+        }
+
+        return $out;
+    }
+
+    /**
+     * Mouse clicks and keystrokes the desktop agent reported for one Pacific date (the Y Time day).
+     * "tracked" tells a real 0 from an agent that sent no input data (old agent / no Accessibility permission).
+     *
+     * @param  list<int>  $userIds
+     * @return array<int, array{clicks: int, keys: int, tracked: bool}>
+     */
+    protected function yesterdayInputByUser(array $userIds, string $date): array
+    {
+        $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds))));
+        $out = [];
+        foreach ($userIds as $id) {
+            $out[$id] = ['clicks' => 0, 'keys' => 0, 'tracked' => false];
+        }
+        if ($userIds === [] || ! Schema::hasTable('attendance_activity_logs')) {
+            return $out;
+        }
+
+        try {
+            $appTz = (string) config('app.timezone', 'UTC');
+            $start = \Carbon\Carbon::parse($date, 'America/Los_Angeles')->startOfDay()->timezone($appTz)->format('Y-m-d H:i:s');
+            $end = \Carbon\Carbon::parse($date, 'America/Los_Angeles')->addDay()->startOfDay()->timezone($appTz)->format('Y-m-d H:i:s');
+            $hasTracked = \App\Services\Attendance\AttendanceService::inputTrackedColumnExists();
+
+            $rows = \Illuminate\Support\Facades\DB::table('attendance_activity_logs')
+                ->whereIn('user_id', $userIds)
+                ->where('recorded_at', '>=', $start)
+                ->where('recorded_at', '<', $end)
+                ->selectRaw('user_id, SUM(mouse_click_count) AS clicks, SUM(keystroke_count) AS keys_sum'
+                    .($hasTracked ? ', MAX(input_tracked) AS tracked' : ''))
+                ->groupBy('user_id')
+                ->get();
+            foreach ($rows as $r) {
+                $clicks = (int) $r->clicks;
+                $keys = (int) $r->keys_sum;
+                $out[(int) $r->user_id] = [
+                    'clicks' => $clicks,
+                    'keys' => $keys,
+                    'tracked' => ($hasTracked && (int) ($r->tracked ?? 0) === 1) || $clicks > 0 || $keys > 0,
+                ];
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Task summary: Y Clicks/Keys lookup failed', ['error' => $e->getMessage()]);
         }
 
         return $out;

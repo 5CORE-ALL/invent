@@ -369,6 +369,7 @@
             font-variant-numeric: tabular-nums;
             color: #d97706 !important;
         }
+        .task-summary-table td.ts-in-empty { color: #94a3b8; }
         .task-summary-col-ann.is-zero {
             color: #94a3b8 !important;
             font-weight: 600;
@@ -1411,12 +1412,13 @@
                                     'label' => 'Basics',
                                     'icon' => 'ri-user-3-line',
                                     // Col 7 is the "Shift" column (added after Role); everything after it moved right by 1.
-                                    'cols' => [1, 2, 3, 4, 5, 6, 7, 35 + $tsBotShift],
+                                    'cols' => [1, 2, 3, 4, 5, 6, 7, 37 + $tsBotShift],
                                 ],
                                 'attendance' => [
                                     'label' => 'Attendance',
                                     'icon' => 'ri-time-line',
-                                    'cols' => [15, 21 + $tsBotShift],
+                                    // 21 = Y Time, 22 and 23 = Y Clicks / Y Keys (right after it).
+                                    'cols' => [15, 21 + $tsBotShift, 22 + $tsBotShift, 23 + $tsBotShift],
                                 ],
                                 'rrcl' => [
                                     'label' => 'R&R and CL',
@@ -1429,7 +1431,7 @@
                                     'cols' => array_merge(
                                         [12, 13, 14],
                                         range(19 + $tsBotShift, 20 + $tsBotShift),
-                                        range(22 + $tsBotShift, 29 + $tsBotShift)
+                                        range(24 + $tsBotShift, 31 + $tsBotShift)
                                     ),
                                 ],
                                 'other' => [
@@ -1438,7 +1440,7 @@
                                     'cols' => array_merge(
                                         $tsShowBotCol ? [16] : [],
                                         range(16 + $tsBotShift, 18 + $tsBotShift),
-                                        range(30 + $tsBotShift, 34 + $tsBotShift)
+                                        range(32 + $tsBotShift, 36 + $tsBotShift)
                                     ),
                                 ],
                             ];
@@ -1741,6 +1743,12 @@
                                     <th scope="col" class="task-summary-th-sort" data-sort-key="y_time" data-sort-type="number" title="Y Time — active attendance time yesterday (PT). Shobha and Mariya use Team Logger." role="button" tabindex="0">
                                         Y Time <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
+                                    <th scope="col" class="task-summary-th-sort" data-sort-key="y_clicks" data-sort-type="number" title="Y Clicks — mouse clicks yesterday (PT) from the desktop agent. A dash means the agent sent no click data." role="button" tabindex="0">
+                                        Clicks <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
+                                    </th>
+                                    <th scope="col" class="task-summary-th-sort" data-sort-key="y_keys" data-sort-type="number" title="Y Keys — keystrokes yesterday (PT) from the desktop agent. A dash means the agent sent no keyboard data." role="button" tabindex="0">
+                                        Keys <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
+                                    </th>
                                     <th scope="col" class="task-summary-th-sort" data-sort-key="y_done" data-sort-type="number" title="Y Done — tasks this member completed yesterday (PT). Click a badge to open the list. Click the green dot for history." role="button" tabindex="0">
                                         <span class="summary-trend-dot none task-summary-col-history" data-ts-metric="y_done" title="Y Done history" role="button" tabindex="0" aria-label="Y Done history"></span>
                                         Y Done <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
@@ -1824,6 +1832,8 @@
                                         data-sort-a_task_h="{{ (int) ($row['a_task_h'] ?? 0) }}"
                                         data-sort-done="{{ (int) ($row['done'] ?? 0) }}"
                                         data-sort-y_time="{{ (int) ($row['y_time_seconds'] ?? 0) }}"
+                                        data-sort-y_clicks="{{ ! empty($row['y_input_tracked']) ? (int) ($row['y_clicks'] ?? 0) : -1 }}"
+                                        data-sort-y_keys="{{ ! empty($row['y_input_tracked']) ? (int) ($row['y_keys'] ?? 0) : -1 }}"
                                         data-sort-y_done="{{ (int) ($row['y_done'] ?? 0) }}"
                                         data-sort-soi_count="{{ (int) ($row['soi_count'] ?? 0) }}"
                                         data-sort-incentive_amount="{{ (float) ($row['incentive_amount'] ?? 0) }}">
@@ -2186,6 +2196,11 @@
                                                    aria-label="Open {{ e($row['team_member']) }}'s time in Team Monitoring"></a>
                                             @endif
                                         </td>
+                                        @php $yInTracked = ! empty($row['y_input_tracked']); @endphp
+                                        <td class="task-summary-num {{ $yInTracked ? '' : 'ts-in-empty' }}"
+                                            title="{{ $yInTracked ? number_format((int) ($row['y_clicks'] ?? 0)).' mouse clicks yesterday (PT)' : 'No click data from the desktop agent yesterday (old agent version or no Accessibility permission)' }}">{{ $yInTracked ? number_format((int) ($row['y_clicks'] ?? 0)) : '—' }}</td>
+                                        <td class="task-summary-num {{ $yInTracked ? '' : 'ts-in-empty' }}"
+                                            title="{{ $yInTracked ? number_format((int) ($row['y_keys'] ?? 0)).' keystrokes yesterday (PT)' : 'No keyboard data from the desktop agent yesterday (old agent version or no Accessibility permission)' }}">{{ $yInTracked ? number_format((int) ($row['y_keys'] ?? 0)) : '—' }}</td>
                                         @php $yDone = (int) ($row['y_done'] ?? 0); @endphp
                                         <td class="text-center">
                                             <span class="summary-trend-dot none ts-yhist-dot"
@@ -2375,7 +2390,7 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="{{ $tsShowBotCol ? 36 : 35 }}" class="text-center text-muted py-4">
+                                        <td colspan="{{ $tsShowBotCol ? 38 : 37 }}" class="text-center text-muted py-4">
                                             @if (($visibility['scope'] ?? 'all') !== 'all')
                                                 No team members visible to you. Ask an admin to update your Role (Mgr/Director) or tag juniors under you.
                                             @else
@@ -2386,7 +2401,7 @@
                                 @endforelse
                                 @if (!empty($rows) && count($rows))
                                     <tr id="task-summary-filter-empty" class="d-none">
-                                        <td colspan="{{ $tsShowBotCol ? 36 : 35 }}" class="text-center text-muted py-4">No matching team members.</td>
+                                        <td colspan="{{ $tsShowBotCol ? 38 : 37 }}" class="text-center text-muted py-4">No matching team members.</td>
                                     </tr>
                                 @endif
                             </tbody>
