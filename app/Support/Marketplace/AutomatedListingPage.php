@@ -224,7 +224,11 @@ class AutomatedListingPage
                 );
             }
             $idOrNull = $listingId !== '' ? $listingId : null;
-            $item->{$idField} = $idOrNull;
+            // Never write the listing id over the SKU (Purchasing Power's id_field is "sku"): that blanked the SKU of
+            // every row that is not listed, and the Product Master rows are shared by every channel of the request.
+            if (! in_array(strtolower($idField), ['sku', 'parent', 'inv', 'l30'], true)) {
+                $item->{$idField} = $idOrNull;
+            }
             $item->listing_id = $idOrNull;
             // EbayTwo-style blades historically read eBay_item_id for Missing L / links
             $item->eBay_item_id = $idOrNull;
