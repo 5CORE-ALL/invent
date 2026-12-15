@@ -122,83 +122,6 @@
             color: #075985 !important;
         }
 
-        /* Column visibility dropdown — 4 category panels (basics · pricing · advt · other) */
-        #column-dropdown-menu.show {
-            display: block;
-            min-width: min(92vw, 900px);
-            max-width: min(96vw, 960px);
-            padding: 0.4rem 0.5rem 0.55rem;
-            max-height: 420px;
-            overflow-y: auto;
-        }
-        #column-dropdown-menu > li.col-vis-full {
-            list-style: none;
-        }
-        #column-dropdown-menu .col-vis-groups {
-            display: grid;
-            grid-template-columns: repeat(5, minmax(130px, 1fr));
-            gap: 8px;
-            list-style: none;
-            margin: 0;
-            padding: 0;
-        }
-        #column-dropdown-menu .col-vis-group {
-            background: #f8f9fa;
-            border: 1px solid #e9ecef;
-            border-radius: 6px;
-            padding: 6px;
-            min-height: 120px;
-            display: flex;
-            flex-direction: column;
-        }
-        #column-dropdown-menu .col-vis-group-title {
-            font-size: 0.72rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            color: #495057;
-            margin: 0 0 6px;
-            padding: 2px 4px;
-            border-bottom: 1px solid #dee2e6;
-            user-select: none;
-        }
-        #column-dropdown-menu .col-vis-group-list {
-            flex: 1;
-            min-height: 60px;
-            max-height: 300px;
-            overflow-y: auto;
-            margin: 0;
-            padding: 0;
-            list-style: none;
-        }
-        #column-dropdown-menu .col-vis-item {
-            list-style: none;
-            margin: 0;
-            padding: 0;
-        }
-        #column-dropdown-menu .col-vis-item > label {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            padding: 3px 5px;
-            cursor: pointer;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            margin: 0;
-            font-size: 0.8rem;
-            user-select: none;
-        }
-        #column-dropdown-menu .col-vis-item > label:hover {
-            background: rgba(0, 0, 0, 0.04);
-            border-radius: 3px;
-        }
-        @media (max-width: 768px) {
-            #column-dropdown-menu .col-vis-groups {
-                grid-template-columns: repeat(2, minmax(120px, 1fr));
-            }
-        }
-
         /* Toolbar: above summary/table for dropdowns, but BELOW the desktop
            sidebar drawer (z-index 1045) and its backdrop (1040). A prior
            z-index of 1055 made CSV / PRc / Columns paint through the open menu. */
@@ -206,7 +129,15 @@
             position: relative;
             z-index: 20;
             row-gap: 4px;
+            column-gap: 4px !important;
         }
+        /* Compact controls so the toolbar fits in two rows. */
+        .tt-toolbar-row > select.form-select {
+            width: 92px !important; font-size: 12px; padding: .2rem 1.3rem .2rem .4rem; background-position: right .35rem center;
+        }
+        .tt-toolbar-row > #dil-filter { width: 84px !important; }
+        .tt-toolbar-row > input.form-control { width: 120px !important; font-size: 12px; padding: .2rem .4rem; }
+        .tt-toolbar-row > .btn, .tt-toolbar-row .btn-group > .btn, .tt-toolbar-row > .dropdown > .btn { padding: .2rem .45rem; font-size: 12px; }
         .tt-toolbar-row .dropdown,
         .tt-toolbar-row .btn-group,
         .tt-toolbar-row .manual-dropdown-container {
@@ -462,7 +393,7 @@
                     <div class="dropdown d-inline-block flex-shrink-0">
                         <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
                             id="columnVisibilityDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside"
-                            aria-expanded="false" title="Columns">
+                            aria-expanded="false" title="Columns" aria-label="Columns">
                             <i class="fa fa-eye"></i>
                         </button>
                         <ul class="dropdown-menu" aria-labelledby="columnVisibilityDropdown" id="column-dropdown-menu">
@@ -5906,16 +5837,6 @@
                 $('#roas-badge').text('ROAS: ' + Math.round(roas));
             }
 
-            // Build Column Visibility Dropdown — 4 groups: basics · pricing · advt · other
-            const COL_VIS_CATEGORY_KEYS = ['basics', 'pricing', 'discounts', 'advt', 'other'];
-            const COL_VIS_CATEGORY_LABELS = {
-                basics: 'basics',
-                pricing: 'pricing',
-                discounts: 'discounts',
-                advt: 'advt',
-                other: 'other'
-            };
-
             function classifyTtColumn(field, title) {
                 const f = String(field || '');
                 // Every discount column goes under one Discounts header.
@@ -5953,207 +5874,54 @@
                 return 'other';
             }
 
-            function buildColumnDropdown() {
-                const menu = document.getElementById('column-dropdown-menu');
-                if (!menu || !table) return;
-                menu.innerHTML = '';
+            // Columns panel: shared with every Tabulator page (resources/views/partials/tabulator-column-manager.blade.php),
+            // same panel as /amazon-tabulator-view. Saved on the shared /tabulator-column-visibility endpoint, one channel
+            // per shop (tiktok_pricing = TikTok 1, tiktok2_pricing = TikTok 2) - same keys as before, so layouts carry over.
+            const tcmConfig = {
+                channel: TTP_CFG.columnChannel || 'tiktok_pricing',
+                visibilityUrl: TTP_CFG.columnGet || '/tabulator-column-visibility',
+                groups: [
+                    { key: 'basics', label: 'Basics' },
+                    { key: 'pricing', label: 'Pricing' },
+                    { key: 'discounts', label: 'Discounts' },
+                    { key: 'advt', label: 'Advt' },
+                    { key: 'other', label: 'Other' }
+                ],
+                fallbackGroup: 'other',
+                showAll: true
+            };
+            const tcmHooks = {
+                classify: function(field, title) { return classifyTtColumn(field, title); },
+                skip: function(field, title, def) {
+                    if (field === '_select' || field === '_parent_expand') return true;
+                    if (!(def && def.title)) return true;
+                    return ALWAYS_HIDDEN_COLUMNS.includes(field) || ADS_ONLY_COLUMN_FIELDS.includes(field);
+                },
+                forceVisible: function(field) {
+                    // Ads columns and Parent stay hidden; checkbox column and the S-metrics are always on (SPFT off).
+                    if (ALWAYS_HIDDEN_COLUMNS.includes(field) || ADS_ONLY_COLUMN_FIELDS.includes(field)) return false;
+                    if (field === '_select' || field === 'SGPFT' || field === 'SNPFT' || field === 'SNROI') return true;
+                    if (field === 'SPFT') return false;
+                    return undefined;
+                },
+                afterVisibilityChange: function() {
+                    // Never leave the checkbox column hidden.
+                    try { const selectCol = table.getColumn('_select'); if (selectCol) selectCol.show(); } catch (e) {}
+                }
+            };
+            @include('partials.tabulator-column-manager')
 
-                const groupsLi = document.createElement('li');
-                groupsLi.className = 'col-vis-full';
-                const groupsWrap = document.createElement('div');
-                groupsWrap.className = 'col-vis-groups';
-
-                const lists = {};
-                COL_VIS_CATEGORY_KEYS.forEach(function(cat) {
-                    const group = document.createElement('div');
-                    group.className = 'col-vis-group';
-                    const titleEl = document.createElement('div');
-                    titleEl.className = 'col-vis-group-title';
-                    titleEl.textContent = COL_VIS_CATEGORY_LABELS[cat];
-                    group.appendChild(titleEl);
-                    const list = document.createElement('ul');
-                    list.className = 'col-vis-group-list';
-                    group.appendChild(list);
-                    groupsWrap.appendChild(group);
-                    lists[cat] = list;
-                });
-
-                table.getColumns().forEach(function(col) {
-                    const field = col.getField();
-                    const title = col.getDefinition().title;
-                    if (!field || field === '_select' || !title) return;
-                    if (ALWAYS_HIDDEN_COLUMNS.includes(field)) return;
-
-                    const cleanTitle = String(title).replace(/<[^>]*>/g, '').trim();
-                    if (!cleanTitle) return;
-
-                    const cat = classifyTtColumn(field, cleanTitle);
-                    const li = document.createElement('li');
-                    li.className = 'col-vis-item';
-                    const isVisible = col.isVisible();
-                    li.innerHTML =
-                        '<label><input type="checkbox" class="column-toggle" data-field="' +
-                        field.replace(/"/g, '&quot;') + '"' +
-                        (isVisible ? ' checked' : '') + '> ' +
-                        cleanTitle.replace(/</g, '&lt;') + '</label>';
-                    lists[cat].appendChild(li);
-                });
-
-                groupsLi.appendChild(groupsWrap);
-                menu.appendChild(groupsLi);
-            }
-
-            /*
-             * Column visibility is persisted through the shared DB-backed
-             * /tabulator-column-visibility endpoint (same one ebay-tabulator-view uses),
-             * so booleans round-trip cleanly. Channel is unique per shop:
-             *   - tiktok_pricing  (TikTok 1)
-             *   - tiktok2_pricing (TikTok 2)
-             */
-            function saveColumnVisibilityToServer() {
-                const visibility = {};
-                table.getColumns().forEach(col => {
-                    const field = col.getField();
-                    if (field && field !== '_select') {
-                        // Never persist ads columns or Parent as visible
-                        visibility[field] = (ADS_ONLY_COLUMN_FIELDS.includes(field) || ALWAYS_HIDDEN_COLUMNS
-                            .includes(field)) ? false : col.isVisible();
-                    }
-                });
-                // Mark ship-column migration done so later toggles are honored.
-                visibility.ship_col_migrated = true;
-                visibility.lmp_col_migrated = true;
-                visibility.cvr_col_migrated = true;
-                visibility.cvr_basics_migrated = true;
-                visibility.t_views_basics_migrated = true;
-
-                fetch(TTP_CFG.columnSet, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                    },
-                    body: JSON.stringify({
-                        channel: TTP_CFG.columnChannel || ('tiktok_pricing'),
-                        visibility: visibility
-                    })
-                }).catch(err => console.error('Error saving TikTok column visibility:', err));
-            }
-
-            function applyColumnVisibilityFromServer() {
-                const channel = TTP_CFG.columnChannel || 'tiktok_pricing';
-                fetch(TTP_CFG.columnGet + '?channel=' + encodeURIComponent(channel), {
-                        method: 'GET',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                        }
-                    })
-                    .then(r => r.json())
-                    .then(visibility => {
-                        if (visibility && typeof visibility === 'object' && Object.keys(visibility).length > 0) {
-                            Object.keys(visibility).forEach(field => {
-                                if (field === '_select' || ADS_ONLY_COLUMN_FIELDS.includes(field) ||
-                                    ALWAYS_HIDDEN_COLUMNS.includes(field))
-                            return; // never hide checkbox; never show ads/always-hidden from server
-                                const col = table.getColumn(field);
-                                if (col) {
-                                    // Server stores real booleans via boolean validation,
-                                    // but coerce defensively in case of legacy string values.
-                                    const v = visibility[field];
-                                    const visible = v === true || v === 1 || v === '1' || v === 'true';
-                                    if (visible) col.show(); else col.hide();
-                                }
-                            });
-                        }
-                        // Force ads columns and Parent hidden by default
-                        [...ADS_ONLY_COLUMN_FIELDS, ...ALWAYS_HIDDEN_COLUMNS].forEach(field => {
-                            try {
-                                const col = table.getColumn(field);
-                                if (col) col.hide();
-                            } catch (e) {}
+            // Ship column: normal Ship from Shipping Master (not BB Ship).
+            function ttFixShipColumnTitle() {
+                try {
+                    const shipCol = table.getColumn('Ship_productmaster');
+                    if (shipCol) {
+                        shipCol.updateDefinition({
+                            title: 'Ship',
+                            headerTooltip: 'Normal Ship from Shipping Master (not BB Ship)'
                         });
-                        // Ship column + Columns checkbox (both TikTok pages).
-                        // One-time migrate: legacy prefs hid Ship_productmaster as a duplicate
-                        // or kept the old "BB Ship" title.
-                        try {
-                            const shipCol = table.getColumn('Ship_productmaster');
-                            if (shipCol) {
-                                shipCol.updateDefinition({
-                                    title: 'Ship',
-                                    headerTooltip: 'Normal Ship from Shipping Master (not BB Ship)'
-                                });
-                                const v = visibility && typeof visibility === 'object' ? visibility : {};
-                                const migrated = v.ship_col_migrated === true || v.ship_col_migrated === 1 ||
-                                    v.ship_col_migrated === '1' || v.ship_col_migrated === 'true';
-                                const shipOn = v['Ship_productmaster'] === true || v['Ship_productmaster'] === 1 ||
-                                    v['Ship_productmaster'] === '1' || v['Ship_productmaster'] === 'true';
-                                if (!migrated || shipOn) {
-                                    shipCol.show();
-                                }
-                            }
-                        } catch (e) {}
-                        // LMP suite (LMP / Diff / Sku Link) — same on TT1 and TT2.
-                        // One-time migrate: tiktok2_pricing prefs previously hid lmp_price.
-                        try {
-                            const v = visibility && typeof visibility === 'object' ? visibility : {};
-                            const lmpMigrated = v.lmp_col_migrated === true || v.lmp_col_migrated === 1 ||
-                                v.lmp_col_migrated === '1' || v.lmp_col_migrated === 'true';
-                            ['lmp_price', 'lmp_diff_pct', 'linked_lmp_skus', 'linked_lmp_sku_add'].forEach(function(field) {
-                                const col = table.getColumn(field);
-                                if (!col) return;
-                                const on = v[field] === true || v[field] === 1 || v[field] === '1' || v[field] === 'true';
-                                if (!lmpMigrated || on || v[field] === undefined) {
-                                    col.show();
-                                }
-                            });
-                        } catch (e) {}
-                        try {
-                            const sgpftCol = table.getColumn('SGPFT');
-                            const snpftCol = table.getColumn('SNPFT');
-                            const snroiCol = table.getColumn('SNROI');
-                            const spftCol = table.getColumn('SPFT');
-                            if (sgpftCol) sgpftCol.show();
-                            if (snpftCol) snpftCol.show();
-                            if (snroiCol) snroiCol.show();
-                            if (spftCol) spftCol.hide();
-                        } catch (e) {}
-                        // Listing CVR (TT L30 ÷ T views) — force into the Dil / TT L30 cluster.
-                        try {
-                            const v = visibility && typeof visibility === 'object' ? visibility : {};
-                            const cvrMigrated = v.cvr_basics_migrated === true || v.cvr_basics_migrated === 1 ||
-                                v.cvr_basics_migrated === '1' || v.cvr_basics_migrated === 'true';
-                            const cvrCol = table.getColumn('cvr') || table.getColumn('CVR%');
-                            if (cvrCol) {
-                                const on = v.cvr === true || v.cvr === 1 || v.cvr === '1' || v.cvr === 'true' ||
-                                    v['CVR%'] === true || v['CVR%'] === 1 || v['CVR%'] === '1' ||
-                                    v['CVR%'] === 'true';
-                                if (!cvrMigrated || on || v.cvr === undefined) {
-                                    cvrCol.show();
-                                }
-                            }
-                        } catch (e) {}
-                        // T Views (video + ads + affl) — same listing cluster as CVR.
-                        try {
-                            const v = visibility && typeof visibility === 'object' ? visibility : {};
-                            const viewsMigrated = v.t_views_basics_migrated === true || v.t_views_basics_migrated === 1 ||
-                                v.t_views_basics_migrated === '1' || v.t_views_basics_migrated === 'true';
-                            const viewsCol = table.getColumn('t_views');
-                            if (viewsCol) {
-                                const on = v.t_views === true || v.t_views === 1 || v.t_views === '1' || v.t_views === 'true';
-                                if (!viewsMigrated || on || v.t_views === undefined) {
-                                    viewsCol.show();
-                                }
-                            }
-                        } catch (e) {}
-                        // Checkbox column always first & visible
-                        try {
-                            const selectCol = table.getColumn('_select');
-                            if (selectCol) selectCol.show();
-                        } catch (e) {}
-                        buildColumnDropdown();
-                    })
-                    .catch(err => console.error('Error loading TikTok column visibility:', err));
+                    }
+                } catch (e) {}
             }
 
             if (window.ParentExpand) {
@@ -6181,8 +5949,10 @@
             });
 
             table.on('tableBuilt', function() {
-                buildColumnDropdown();
-                applyColumnVisibilityFromServer();
+                Promise.resolve(applyColumnVisibilityFromServer()).finally(function() {
+                    ttFixShipColumnTitle();
+                    buildColumnDropdown();
+                });
                 // Clearance SKUs show "C" in S PRC: repaint once the Inv days clearance list is loaded.
                 const ttRepaintClearance = function() {
                     try { table.getRows('active').forEach(function(r) { try { r.reformat(); } catch (e) { /* ignore */ } }); } catch (e) { /* ignore */ }
@@ -6241,22 +6011,6 @@
                     updateSummary();
                     updateUtilizedCounts();
                 }, 100);
-            });
-
-            // Toggle column from dropdown
-            document.getElementById("column-dropdown-menu").addEventListener("change", function(e) {
-                if (e.target.classList.contains('column-toggle')) {
-                    const field = e.target.dataset.field;
-                    const col = table.getColumn(field);
-                    if (col) {
-                        if (e.target.checked) {
-                            col.show();
-                        } else {
-                            col.hide();
-                        }
-                        saveColumnVisibilityToServer();
-                    }
-                }
             });
 
             // Export CSV button (from CSV dropdown)
