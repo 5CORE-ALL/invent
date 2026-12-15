@@ -137,13 +137,13 @@ class DepopController extends Controller
                 $groi = self::groiPercent($sellPrice, $lp, $margin);
 
                 // Boost % = Depop boosting fee (ad spend, /depop-ads upload) ÷ sheet sales, same L30 window.
-                // NPFT% = GPFT% − Boost %.  NROI% = GROI% − (boosting fee ÷ COGS).
+                // PFT% = GPFT% − Boost %.  ROI% = GROI% − (boosting fee ÷ COGS).  (Boost is included in both.)
                 $boostFee = (float) ($boostBySku[$skuUpper] ?? 0.0);
                 $boostPct = ($sales > 0 && $boostFee > 0) ? round(($boostFee / $sales) * 100, 1) : 0.0;
                 $cogs = $lp * $al30;
                 $boostRoiPct = ($cogs > 0 && $boostFee > 0) ? ($boostFee / $cogs) * 100 : 0.0;
-                $npft = (int) round($gpft - $boostPct);
-                $nroi = (int) round($groi - $boostRoiPct);
+                $gpft = (int) round($gpft - $boostPct);
+                $groi = (int) round($groi - $boostRoiPct);
                 $sgpft = $sprice > 0 ? self::gpftPercent($sprice, $lp, $margin) : 0;
                 $sroi = $sprice > 0 ? self::groiPercent($sprice, $lp, $margin) : 0;
                 $dil = $inv > 0 ? round(($ovL30 / $inv) * 100, 2) : 0.0;
@@ -188,10 +188,6 @@ class DepopController extends Controller
                     'boost_fee' => round($boostFee, 2),
                     'boost_pct' => $boostPct,
                     'Boost%' => $boostPct,
-                    'npft' => $npft,
-                    'NPFT%' => $npft,
-                    'nroi' => $nroi,
-                    'NROI' => $nroi,
                     'profit' => round($profit, 2),
                     'Profit' => round($profit, 2),
                     'sales' => round($sales, 2),
