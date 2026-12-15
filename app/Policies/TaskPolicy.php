@@ -6,6 +6,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Support\BotTasks;
 use App\Support\SuperAdminAccess;
+use App\Support\TaskBusinessTime;
 use Illuminate\Auth\Access\Response;
 
 class TaskPolicy
@@ -325,6 +326,47 @@ class TaskPolicy
     }
 
     /**
+     * Server-side twin of the /tasks page "Missed" rule (taskCountsAsMissed in tasks/index):
+     * status Missed, the is_missed flag, a weekly/monthly automated task past its window,
+     * or any other task whose TID day has already passed. Done / Archived are never missed.
+     */
+    public static function taskIsMissed(Task $task): bool
+    {
+        $status = trim((string) ($task->status ?? ''));
+        if ($status === 'Done' || $status === 'Archived') {
+            return false;
+        }
+        if ($status === 'Missed' || ! empty($task->is_missed)) {
+            return true;
+        }
+
+        try {
+            $isAuto = ! empty($task->is_automate_task);
+            if ($isAuto && TaskBusinessTime::isWeeklyOrMonthly((string) ($task->schedule_type ?? ''))) {
+                $assignees = array_values(array_filter(array_map(
+                    fn ($e) => strtolower(trim($e)),
+                    explode(',', (string) ($task->assign_to ?? ''))
+                )));
+
+                return TaskBusinessTime::isOverdueByTiming(
+                    $task->start_date,
+                    $task->created_at,
+                    $task->schedule_type,
+                    true,
+                    $task->group ?? null,
+                    $assignees
+                );
+            }
+
+            $tid = TaskBusinessTime::businessDateFromStart($task->start_date);
+
+            return $tid !== null && TaskBusinessTime::today()->toDateString() > $tid;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
      * Single source of truth for delete (row + bulk).
      * president@5core.com can delete any task (including CA).
      * The assignee can delete a corrective-action task assigned to them.
@@ -332,6 +374,12 @@ class TaskPolicy
      */
     public static function userCanDeleteTask(User $user, Task $task): bool
     {
+        // A missed task is a record against the assignee, so it can only be deleted by the
+        // person who assigned it. Not even the president / delete-any users, nor the assignee.
+        if (self::taskIsMissed($task)) {
+            return self::userIsAssignor($user, $task->assignor);
+        }
+
         if (self::userCanDeleteAnyTask($user)) {
             return true;
         }

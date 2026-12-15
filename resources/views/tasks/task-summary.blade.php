@@ -2227,6 +2227,15 @@
                                         <td class="task-summary-num task-summary-col-dar {{ $darBandClass }}"
                                             title="{{ $darCount }}/{{ $darTarget }}">
                                             {{ $darPct }}%
+                                            <button type="button" class="ts-dar-view-btn ms-1"
+                                                    data-user-id="{{ (int) ($row['user_id'] ?? 0) }}"
+                                                    data-user-name="{{ e($row['team_member']) }}"
+                                                    data-dar-pct="{{ $darPct }}"
+                                                    data-dar-count="{{ $darCount }}"
+                                                    data-dar-target="{{ $darTarget }}"
+                                                    data-dar-band="{{ e($darBand) }}"
+                                                    title="View {{ e($row['team_member']) }}'s DAR and tasks done, day by day"
+                                                    aria-label="View DAR details for {{ e($row['team_member']) }}"><i class="ri-search-line" aria-hidden="true"></i></button>
                                         </td>
                                         @php
                                             $tat = $row['tat_l30_days'] ?? null;
@@ -2424,6 +2433,7 @@
     @include('partials.user-dashboard')
     @include('partials.score-history')
     @include('partials.dar-history')
+    @include('partials.dar-user-detail')
     @include('partials.overdue-history')
     @include('partials.ydone-history')
     @include('partials.team-member-profile')
@@ -7802,7 +7812,28 @@
                     + renderMetricTile('Y Time', fmtHM(m.y_time_seconds));
             }
 
-            function taskTiles(m) {
+            // DAR tile with a magnifier that opens the DAR vs tasks-done-that-day modal.
+            function darTile(m, u) {
+                var target = parseInt(m.dar_l30_target, 10) || 25;
+                var pct = parseInt(m.dar_l30_pct, 10) || 0;
+                var count = parseInt(m.dar_l30_count, 10) || 0;
+                var btn = (u && u.id)
+                    ? '<button type="button" class="ts-dar-view-btn" style="position:absolute;top:4px;right:4px;"'
+                        + ' data-user-id="' + escapeHtml(String(u.id)) + '"'
+                        + ' data-user-name="' + escapeHtml(u.name || '') + '"'
+                        + ' data-user-avatar="' + escapeHtml(u.avatar || '') + '"'
+                        + ' data-dar-pct="' + pct + '" data-dar-count="' + count + '" data-dar-target="' + target + '"'
+                        + ' data-dar-band="' + escapeHtml(String(m.dar_l30_band || 'low')) + '"'
+                        + ' title="View DAR and tasks done, day by day" aria-label="View DAR details"><i class="ri-search-line" aria-hidden="true"></i></button>'
+                    : '';
+                return '<div class="ts-udash-tile" style="position:relative;">'
+                    + btn
+                    + '<div class="val">' + escapeHtml(pct + '% (' + count + '/' + target + ')') + '</div>'
+                    + '<div class="lbl">DAR</div>'
+                    + '</div>';
+            }
+
+            function taskTiles(m, u) {
                 var tat = (m.tat_l30_days === null || m.tat_l30_days === undefined)
                     ? '—'
                     : (Number(m.tat_l30_days).toFixed(1) + 'd');
@@ -7812,7 +7843,7 @@
                     + renderMetricTile('Task-G', m.assignor_task || 0)
                     + renderMetricTile('Done', m.done || 0, 'is-done')
                     + renderMetricTile('Y Done', m.y_done || 0, 'is-done')
-                    + renderMetricTile('DAR', (m.dar_l30_pct || 0) + '% (' + (m.dar_l30_count || 0) + '/' + darTarget + ')')
+                    + darTile(m, u)
                     + renderMetricTile('TAT', tat)
                     + renderMetricTile('ETC P', (m.etc_pending_h || 0) + 'h')
                     + renderMetricTile('ETC', (m.etc_l30_h || 0) + 'h')
@@ -7872,7 +7903,7 @@
                     + '<div class="ts-udash-charts">' + chartCard('scores', 'CL score history') + '</div>'
                     + '<div class="ts-udash-note">R&amp;R % is a live value only — it has no history. CL scores are snapshots saved when a checkpoint changes.</div>';
 
-                var tasks = '<div class="ts-udash-metrics">' + taskTiles(m) + '</div>'
+                var tasks = '<div class="ts-udash-metrics">' + taskTiles(m, u) + '</div>'
                     + '<div class="ts-udash-charts">'
                     +   chartCard('tat', 'TAT (avg days per day closed)')
                     +   chartCard('time', 'ETC vs ATC (hours)')
