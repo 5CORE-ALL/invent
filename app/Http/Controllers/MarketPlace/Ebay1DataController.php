@@ -336,7 +336,7 @@ class Ebay1DataController extends Controller
                             $allowed[$headKey] = true;
                         }
                     }
-                    if ($allowed !== []) {
+                    if ($allowed !== [] || $this->mirrorsHeadsExactly()) {
                         foreach ($specifics as $specName => $specValue) {
                             if (str_starts_with((string) $specName, '__')) {
                                 continue;
@@ -1498,6 +1498,15 @@ class Ebay1DataController extends Controller
         $from = $this->cfg()['heads_from'] ?? null;
 
         return ($from ?: $this->cfg()['prefix']).'_column_groups';
+    }
+
+    /**
+     * True on a page that must show exactly the column heads of its main page (TikTok 2 = TikTok 1): a category the main
+     * page has no heads for shows no head-less columns here either. eBay 2 / 3 keep their own columns in that case.
+     */
+    protected function mirrorsHeadsExactly(): bool
+    {
+        return false;
     }
 
     /** Columns every eBay page always has (set by the autofill rules), so they are never dropped to match eBay 1. */

@@ -58,6 +58,11 @@ class TikTok2DataController extends TikTok1DataController
         ]);
     }
 
+    protected function mirrorsHeadsExactly(): bool
+    {
+        return true;
+    }
+
     /** @var array{paths: array<string, string>, ids: array<string, string>}|null */
     private ?array $mirrorMemo = null;
 
