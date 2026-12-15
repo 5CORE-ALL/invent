@@ -183,7 +183,7 @@ class ChannelMasterController extends Controller
     private ?array $closedDayOrderYSalesByKey = null;
 
     /** Bump when Inv / Inv@SP / Inv@LP / Dil% formulas change so stale cache is recomputed. */
-    private const INV_METRICS_VERSION = 6;
+    private const INV_METRICS_VERSION = 7;
 
     /** @var array<string, mixed>|null */
     private ?array $shopifyInvLpMetricsCache = null;
@@ -195,6 +195,13 @@ class ChannelMasterController extends Controller
      * @var array<string, list<string>>
      */
     private array $invBandSkuKeys = [];
+
+    /**
+     * Latest Pricing Master NPFT% per compact SKU key, for slab profit $.
+     *
+     * @var array<string, float>|null
+     */
+    private ?array $invSkuNpftRates = null;
 
     public function __construct(ApiController $apiController)
     {
@@ -6574,6 +6581,10 @@ class ChannelMasterController extends Controller
                 'sales_today' => $bandSales[$key]['today'] ?? null,
                 'sales_y' => $bandSales[$key]['yesterday'] ?? null,
                 'sales_l30' => $bandSales[$key]['l30'] ?? null,
+                // Active SKUs in the slab with marketplace sales in L30, and net profit $ for yesterday / today.
+                'selling' => $bandSales[$key]['selling'] ?? null,
+                'pft_today' => $bandSales[$key]['pft_today'] ?? null,
+                'pft_y' => $bandSales[$key]['pft_y'] ?? null,
             ];
         }
         $this->rememberInventoryDilHistory($slices);
@@ -6585,11 +6596,12 @@ class ChannelMasterController extends Controller
     }
 
     /**
-     * Today / Yesterday / L30 sales (all marketplaces, Pacific days) of the SKUs in each INV DIL band,
-     * from the same per-SKU order roll-up the Sales by Dil Slab page uses.
+     * Today / Yesterday / L30 sales (all marketplaces, Pacific days) of the Active SKUs in each INV DIL band,
+     * from the same per-SKU order roll-up the Sales by Dil Slab page uses, plus the count of those SKUs
+     * that sold in L30 and yesterday / today net profit $ (sales × Pricing Master NPFT%).
      *
-     * @return array<string, array{today: float, yesterday: float, l30: float}>|null null when the
-     *                                                                              order data could not be built
+     * @return array<string, array{today: float, yesterday: float, l30: float, selling: int, pft_today: float|null, pft_y: float|null}>|null
+     *               null when the order data could not be built
      */
     private function invBandSalesFromWindow(): ?array
     {
@@ -6602,21 +6614,43 @@ class ChannelMasterController extends Controller
             if ($bySku === []) {
                 return null;
             }
+            $npft = $this->invSkuNpftRates();
             $out = [];
             foreach (array_keys($this->invDilBandDefs()) as $band) {
                 $sum = ['today' => 0.0, 'yesterday' => 0.0, 'l30' => 0.0];
+                $selling = 0;
+                $pftToday = 0.0;
+                $pftY = 0.0;
+                $sawNpft = false;
                 foreach (array_unique($this->invBandSkuKeys[$band] ?? []) as $skuKey) {
                     if (! isset($bySku[$skuKey])) {
                         continue;
                     }
-                    $sum['today'] += (float) ($bySku[$skuKey]['today'] ?? 0);
-                    $sum['yesterday'] += (float) ($bySku[$skuKey]['yesterday'] ?? 0);
-                    $sum['l30'] += (float) ($bySku[$skuKey]['l30'] ?? 0);
+                    $today = (float) ($bySku[$skuKey]['today'] ?? 0);
+                    $yesterday = (float) ($bySku[$skuKey]['yesterday'] ?? 0);
+                    $l30 = (float) ($bySku[$skuKey]['l30'] ?? 0);
+                    $sum['today'] += $today;
+                    $sum['yesterday'] += $yesterday;
+                    $sum['l30'] += $l30;
+                    if ($l30 > 0) {
+                        $selling++;
+                    }
+                    if (! isset($npft[$skuKey])) {
+                        continue;
+                    }
+                    $sawNpft = true;
+                    $rate = (float) $npft[$skuKey] / 100;
+                    $pftToday += $today * $rate;
+                    $pftY += $yesterday * $rate;
                 }
                 $out[$band] = [
                     'today' => round($sum['today'], 2),
                     'yesterday' => round($sum['yesterday'], 2),
                     'l30' => round($sum['l30'], 2),
+                    'selling' => $selling,
+                    // No sold SKU → profit is $0. Sold SKUs with no NPFT rate → unknown (null), not a fake $0.
+                    'pft_today' => ($selling === 0 || $sawNpft) ? round($pftToday, 2) : null,
+                    'pft_y' => ($selling === 0 || $sawNpft) ? round($pftY, 2) : null,
                 ];
             }
 
@@ -6626,6 +6660,46 @@ class ChannelMasterController extends Controller
 
             return null;
         }
+    }
+
+    /**
+     * Latest Pricing Master NPFT% per compact SKU (same snapshot Sales by Dil Slab uses).
+     *
+     * @return array<string, float>
+     */
+    private function invSkuNpftRates(): array
+    {
+        if ($this->invSkuNpftRates !== null) {
+            return $this->invSkuNpftRates;
+        }
+        $out = [];
+        try {
+            if (
+                ! Schema::hasTable('pricing_master_daily_snapshots_sku')
+                || ! Schema::hasColumn('pricing_master_daily_snapshots_sku', 'avg_pft')
+            ) {
+                return $this->invSkuNpftRates = [];
+            }
+            $latest = DB::table('pricing_master_daily_snapshots_sku')->max('snapshot_date');
+            if (! $latest) {
+                return $this->invSkuNpftRates = [];
+            }
+            foreach (DB::table('pricing_master_daily_snapshots_sku')
+                ->where('snapshot_date', $latest)
+                ->whereNotNull('avg_pft')
+                ->select(['sku', 'avg_pft'])
+                ->cursor() as $r) {
+                $key = ShopifySku::compactSkuForLookup((string) $r->sku);
+                if ($key === '') {
+                    continue;
+                }
+                $out[$key] = (float) $r->avg_pft;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('INV band NPFT lookup failed: '.$e->getMessage());
+        }
+
+        return $this->invSkuNpftRates = $out;
     }
 
     /**
@@ -6663,6 +6737,12 @@ class ChannelMasterController extends Controller
                 }
                 if (isset($s['sales_l30'])) {
                     $day[$k.'_l30'] = (float) $s['sales_l30'];
+                }
+                if (isset($s['selling'])) {
+                    $day[$k.'_sell'] = (int) $s['selling'];
+                }
+                if (isset($s['pft_today'])) {
+                    $day[$k.'_tpft'] = (float) $s['pft_today'];
                 }
             }
             $hist[$today] = $day;
@@ -6743,6 +6823,9 @@ class ChannelMasterController extends Controller
                 $fields['inv_l30_'.$band] = $band.'_l30';
                 $fields['inv_ypct_'.$band] = $band.'_ypct';
                 $fields['inv_tpct_'.$band] = $band.'_tpct';
+                $fields['inv_sell_'.$band] = $band.'_sell';
+                $fields['inv_ypft_'.$band] = $band.'_ypft';
+                $fields['inv_tpft_'.$band] = $band.'_tpft';
             }
             $since = now('America/Los_Angeles')->subDays($days)->toDateString();
             $rows = \App\Models\BadgeDataHistory::query()

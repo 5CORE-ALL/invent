@@ -954,7 +954,7 @@
             box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.2);
         }
         #amm-inv-sp-tabulator .amm-inv-row-hist-dot:hover { transform: scale(1.4); }
-        /* Nine columns: horizontal, wrapping headers (the page-wide rotated 80px headers clip these titles). */
+        /* Horizontal, wrapping headers (the page-wide rotated 80px headers clip these titles). */
         #amm-inv-sp-tabulator .tabulator-header .tabulator-col {
             height: auto !important;
         }
@@ -3480,7 +3480,9 @@
                         const piesAreCurrent = response.inventory_pies && Array.isArray(response.inventory_pies.slices)
                             && response.inventory_pies.slices.some(function(s) { return s && s.key === 'red1'; })
                             // Saved pies from before the Today / Y / L30 sales columns have no sales keys: refetch live.
-                            && response.inventory_pies.slices.some(function(s) { return s && ('sales_l30' in s); });
+                            && response.inventory_pies.slices.some(function(s) { return s && ('sales_l30' in s); })
+                            // Saved pies from before Selling / Y PFT / T PFT have no selling key: refetch live.
+                            && response.inventory_pies.slices.some(function(s) { return s && ('selling' in s); });
                         if (piesAreCurrent) {
                             lastInventoryPies = response.inventory_pies;
                         } else if (response.inventory_pies && Array.isArray(response.inventory_pies.slices)) {
@@ -8960,7 +8962,7 @@
             // Inv@SP table columns, one history graph per band: <column>_<band>.
             (function() {
                 const bandLabels = { zero: '0 Sold', red1: 'Red 0.01–10%', red2: 'Red 10–25%', green: 'Green 25–50%', pink: 'Pink ≥50%' };
-                const colLabels = { inv_cnt: 'SKUs', inv_units: 'Inv', inv_pct: '% of total', inv_today: 'Today Sales', inv_y: 'Y Sales', inv_l30: 'L30 Sales', inv_ypct: 'Y Sales Inv %', inv_tpct: 'T Sales Inv %' };
+                const colLabels = { inv_cnt: 'SKUs', inv_sell: 'Selling SKUs', inv_units: 'Inv', inv_pct: '% of total', inv_today: 'Today Sales', inv_tpft: 'Today Profit', inv_y: 'Y Sales', inv_ypft: 'Y Profit', inv_l30: 'L30 Sales', inv_ypct: 'Y Sales Inv %', inv_tpct: 'T Sales Inv %' };
                 Object.keys(colLabels).forEach(function(col) {
                     Object.keys(bandLabels).forEach(function(band) {
                         metricLabels[col + '_' + band] = 'Inv@SP ' + bandLabels[band] + ' ' + colLabels[col];
@@ -9088,6 +9090,9 @@
                         sales_today: (s.sales_today === null || s.sales_today === undefined) ? null : Number(s.sales_today) || 0,
                         sales_y: (s.sales_y === null || s.sales_y === undefined) ? null : Number(s.sales_y) || 0,
                         sales_l30: (s.sales_l30 === null || s.sales_l30 === undefined) ? null : Number(s.sales_l30) || 0,
+                        selling: (s.selling === null || s.selling === undefined) ? null : Number(s.selling) || 0,
+                        pft_today: (s.pft_today === null || s.pft_today === undefined) ? null : Number(s.pft_today) || 0,
+                        pft_y: (s.pft_y === null || s.pft_y === undefined) ? null : Number(s.pft_y) || 0,
                     };
                 });
             }
@@ -9142,8 +9147,11 @@
                 inv_sp:    { hist: '_sp',    eps: 0.5 },
                 inv_lp:    { hist: '_lp',    eps: 0.5 },
                 inv_pct:   { hist: '_pct',   eps: 0.005 },
+                inv_sell:  { hist: '_sell',  eps: 0.5, sales: true },
                 inv_today: { hist: '_today', eps: 0.005, sales: true },
+                inv_tpft:  { hist: '_tpft',  eps: 0.5, sales: true },
                 inv_y:     { hist: '_y',     eps: 0.005, sales: true },
+                inv_ypft:  { hist: '_ypft',  eps: 0.5, sales: true },
                 inv_l30:   { hist: '_l30',   eps: 0.005, sales: true },
                 // Y / Today sales as a % of the band's Inv@SP $ (stock turning into sales: higher is always good).
                 inv_ypct:  { hist: '_ypct',  eps: 0.0005, sales: true },
@@ -9236,6 +9244,9 @@
                         sales_today: s.sales_today,
                         sales_y: s.sales_y,
                         sales_l30: s.sales_l30,
+                        selling: s.selling,
+                        pft_today: s.pft_today,
+                        pft_y: s.pft_y,
                         y_pct: ammInvSalesPct(s.sales_y, s.inv_at_sp),
                         t_pct: ammInvSalesPct(s.sales_today, s.inv_at_sp),
                     };
@@ -9244,6 +9255,16 @@
                 // click opens the standard metric history graph). Total row gets a spacer to stay aligned.
                 const intText = function(v) { return (Math.round(Number(v) || 0)).toLocaleString('en-US'); };
                 const salesText = function(v) { return (v === null || v === undefined) ? '—' : '$' + Math.round(Number(v) || 0).toLocaleString('en-US'); };
+                const signedMoneyText = function(v) {
+                    if (v === null || v === undefined) return '—';
+                    const n = Math.round(Number(v) || 0);
+                    const body = (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US');
+                    const color = n < 0 ? '#dc3545' : (n > 0 ? '#198754' : 'inherit');
+                    return '<span style="color:' + color + ';">' + body + '</span>';
+                };
+                const nullableIntText = function(v) {
+                    return (v === null || v === undefined) ? '—' : (Math.round(Number(v) || 0)).toLocaleString('en-US');
+                };
                 const dotColumn = function(title, field, metric, text, extra) {
                     return Object.assign({
                         title: title, field: field, hozAlign: 'right', sorter: 'number',
@@ -9257,13 +9278,15 @@
                     }, extra || {});
                 };
                 // Sales total: blank ("—") when no band has order data.
-                const salesColumn = function(title, field, metric) {
-                    return dotColumn(title, field, metric, salesText, {
+                const salesColumn = function(title, field, metric, text, tooltip) {
+                    const extra = {
                         bottomCalc: function(values) {
                             const known = values.filter(function(v) { return v !== null && v !== undefined; });
                             return known.length ? known.reduce(function(a, b) { return a + (Number(b) || 0); }, 0) : null;
                         },
-                    });
+                    };
+                    if (tooltip) extra.headerTooltip = tooltip;
+                    return dotColumn(title, field, metric, text || salesText, extra);
                 };
                 const pctText = function(v) { return (v === null || v === undefined) ? '—' : (Number(v) || 0).toFixed(2) + '%'; };
                 const totalSalesPct = function(salesField) {
@@ -9297,6 +9320,7 @@
                             bottomCalc: function() { return 'Total'; },
                         },
                         dotColumn('SKUs', 'count', 'inv_cnt', intText),
+                        salesColumn('Selling', 'selling', 'inv_sell', nullableIntText, 'Active SKUs in this slab with marketplace sales in the last 30 days.'),
                         dotColumn('Inv', 'units', 'inv_units', intText),
                         dotColumn('Inv@SP $', 'inv_at_sp', 'inv_sp', ammInvMoneyCompact),
                         dotColumn('Inv@LP $', 'inv_at_lp', 'inv_lp', ammInvMoneyCompact),
@@ -9304,7 +9328,9 @@
                             bottomCalc: function(values) { return values.some(function(v) { return v > 0; }) ? 100 : 0; },
                         }),
                         salesColumn('Today Sales', 'sales_today', 'inv_today'),
+                        salesColumn('T PFT', 'pft_today', 'inv_tpft', signedMoneyText, 'Today net profit $ = Σ (SKU today sales × that SKU\'s Pricing Master NPFT%). Active SKUs in this slab.'),
                         salesColumn('Y Sales', 'sales_y', 'inv_y'),
+                        salesColumn('Y PFT', 'pft_y', 'inv_ypft', signedMoneyText, 'Yesterday net profit $ = Σ (SKU yesterday sales × that SKU\'s Pricing Master NPFT%). Active SKUs in this slab.'),
                         salesColumn('L30 Sales', 'sales_l30', 'inv_l30'),
                         // Sales ÷ band Inv@SP $; the Total row is Σ sales ÷ Σ Inv@SP $.
                         dotColumn('Y Sales Inv %', 'y_pct', 'inv_ypct', pctText, { bottomCalc: totalSalesPct('sales_y') }),
@@ -9542,8 +9568,11 @@
                         const tot = allSlices.reduce(function(sum, s) { return sum + (Number(s.inv_at_sp) || 0); }, 0);
                         live = tot > 0 ? Math.round(((Number(slice.inv_at_sp) || 0) / tot) * 10000) / 100 : 0;
                     }
+                    else if (metric === 'inv_sell') live = slice.selling === null ? null : Number(slice.selling);
                     else if (metric === 'inv_today') live = slice.sales_today === null ? null : Number(slice.sales_today);
+                    else if (metric === 'inv_tpft') live = slice.pft_today === null ? null : Number(slice.pft_today);
                     else if (metric === 'inv_y') live = slice.sales_y === null ? null : Number(slice.sales_y);
+                    else if (metric === 'inv_ypft') live = slice.pft_y === null ? null : Number(slice.pft_y);
                     else if (metric === 'inv_l30') live = slice.sales_l30 === null ? null : Number(slice.sales_l30);
                     else if (metric === 'inv_ypct') live = ammInvSalesPct(slice.sales_y, slice.inv_at_sp);
                     else if (metric === 'inv_tpct') live = ammInvSalesPct(slice.sales_today, slice.inv_at_sp);
@@ -9652,8 +9681,9 @@
                 // --- Format helper (no decimals for spend/sales) ---
                 const fmtVal = (v) => {
                     const m = currentChartMetric;
-                    if (/^inv_(sp|lp|today|y|l30)_/.test(m)) {
-                        return '$' + Math.round(v).toLocaleString('en-US');
+                    if (/^inv_(sp|lp|today|y|l30|ypft|tpft)_/.test(m)) {
+                        const n = Math.round(v);
+                        return (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US');
                     }
                     if (/^inv_pct_/.test(m)) {
                         return v.toFixed(1) + '%';

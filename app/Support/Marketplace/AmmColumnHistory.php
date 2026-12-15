@@ -41,6 +41,10 @@ class AmmColumnHistory
         // Y Sales / T Sales as a % of the band's Inv@SP $.
         'inv_ypct_zero', 'inv_ypct_red1', 'inv_ypct_red2', 'inv_ypct_green', 'inv_ypct_pink',
         'inv_tpct_zero', 'inv_tpct_red1', 'inv_tpct_red2', 'inv_tpct_green', 'inv_tpct_pink',
+        // Selling SKU count, and yesterday / today net profit $ per DIL band.
+        'inv_sell_zero', 'inv_sell_red1', 'inv_sell_red2', 'inv_sell_green', 'inv_sell_pink',
+        'inv_ypft_zero', 'inv_ypft_red1', 'inv_ypft_red2', 'inv_ypft_green', 'inv_ypft_pink',
+        'inv_tpft_zero', 'inv_tpft_red1', 'inv_tpft_red2', 'inv_tpft_green', 'inv_tpft_pink',
     ];
 
     /**
@@ -153,10 +157,19 @@ class AmmColumnHistory
             if (isset($s['sales_l30'])) {
                 $data['inv_l30_'.$key] = (float) $s['sales_l30'];
             }
-            // Yesterday's sales belong to yesterday's date, so the graph is one point per real day.
+            if (isset($s['selling'])) {
+                $data['inv_sell_'.$key] = (float) $s['selling'];
+            }
+            if (isset($s['pft_today'])) {
+                $data['inv_tpft_'.$key] = (float) $s['pft_today'];
+            }
+            // Yesterday's sales and profit belong to yesterday's date, so the graph is one point per real day.
             if (isset($s['sales_y'])) {
                 $yesterday['inv_y_'.$key] = (float) $s['sales_y'];
                 $yesterday['inv_ypct_'.$key] = $sp > 0 ? round(((float) $s['sales_y'] / $sp) * 100, 4) : 0.0;
+            }
+            if (isset($s['pft_y'])) {
+                $yesterday['inv_ypft_'.$key] = (float) $s['pft_y'];
             }
         }
         if ($data !== []) {
