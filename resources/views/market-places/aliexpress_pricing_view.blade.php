@@ -407,12 +407,12 @@
                         {{-- Column Visibility Dropdown (persists in channel_tabulator_column_settings, channel='aliexpress_pricing') --}}
                         <div class="dropdown d-inline-block ms-2">
                             <button class="btn btn-sm btn-secondary" type="button"
-                                id="ae-column-visibility-dropdown" data-bs-toggle="dropdown" aria-expanded="false"
+                                id="ae-column-visibility-dropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
                                 title="Columns">
                                 <i class="fa fa-eye"></i>
                             </button>
                             <ul class="dropdown-menu" aria-labelledby="ae-column-visibility-dropdown"
-                                id="ae-column-dropdown-menu" style="max-height: 400px; overflow-y: auto;">
+                                id="ae-column-dropdown-menu">
                                 {{-- Populated by JS --}}
                             </ul>
                         </div>
@@ -3228,138 +3228,40 @@
             });
 
             /*
-             * ============================================================================
-             * Column visibility (mirrors shein-pricing-view / ebay-tabulator-view)
-             * Persists in the shared DB table `channel_tabulator_column_settings` via the
-             * /tabulator-column-visibility endpoint, channel = 'aliexpress_pricing'.
-             * ============================================================================
+             * Columns panel: shared with every Tabulator page (resources/views/partials/tabulator-column-manager.blade.php),
+             * same panel as /amazon-tabulator-view. Saved with the same channel as before (aliexpress_pricing).
              */
-            const AE_COLUMN_VIS_URL = '/tabulator-column-visibility';
             const AE_COLUMN_VIS_CHANNEL = 'aliexpress_pricing';
-
-            function aeBuildColumnDropdown() {
-                if (window.AnalyticsColVis) {
-                    window.AnalyticsColVis.install({
-                        getTable: function() { return table; },
-                        menuId: 'ae-column-dropdown-menu',
-                        storageKey: 'aliexpress_col_cats_v1',
-                        skipFields: ['_ae_select', '_select'],
-                        alwaysHidden: ['lp'],
-                        onSave: function() {
-                            if (typeof aeSaveColumnVisibilityToServer === 'function') aeSaveColumnVisibilityToServer();
-                        }
-                    });
-                    window.AnalyticsColVis.rebuild(null, 'ae-column-dropdown-menu');
-                    return;
+            function aeClassifyColumn(field, title) {
+                const s = (String(field || '') + ' ' + String(title || '')).toLowerCase();
+                if (/discount|disc\b/.test(s)) return 'discounts';
+                if (/price|prc|lmp|roi|pft|profit|sprice|sroi|sgpft|snroi|snpft|^lp$|ship|sales|std/.test(s)) return 'pricing';
+                if (/parent|image|sku|link|inv|stock|l30|dil|cvr/.test(s)) return 'basic';
+                return 'other';
+            }
+            const tcmConfig = {
+                channel: AE_COLUMN_VIS_CHANNEL,
+                menuId: 'ae-column-dropdown-menu',
+                toggleId: 'ae-column-visibility-dropdown',
+                groups: [
+                    { key: 'basic', label: 'Basic' },
+                    { key: 'pricing', label: 'Pricing' },
+                    { key: 'discounts', label: 'Discounts' },
+                    { key: 'other', label: 'Other' }
+                ],
+                fallbackGroup: 'other',
+                showAll: true
+            };
+            const tcmHooks = {
+                classify: function(field, title) { return aeClassifyColumn(field, title); },
+                skip: function(field) { return field === '_ae_select' || field === '_select' || field === '_parent_expand' || field === 'lp'; },
+                forceVisible: function(field) {
+                    if (field === 'lp') return false;
+                    if (field === 'ship') return true;
+                    return undefined;
                 }
-                const menu = document.getElementById('ae-column-dropdown-menu');
-                if (!menu) return;
-                menu.innerHTML = '';
-
-                fetch(AE_COLUMN_VIS_URL + '?channel=' + encodeURIComponent(AE_COLUMN_VIS_CHANNEL), {
-                        method: 'GET',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                        }
-                    })
-                    .then(r => r.json())
-                    .then(savedVisibility => {
-                        const map = (savedVisibility && typeof savedVisibility === 'object') ? savedVisibility : {};
-                        table.getColumns().forEach(col => {
-                            const def = col.getDefinition();
-                            if (!def.field || def.field === '_ae_select' || def.field === 'lp') return;
-                            const title = (def.title || '').replace(/<[^>]*>/g, '').trim() || def.field;
-
-                            const li = document.createElement('li');
-                            const label = document.createElement('label');
-                            label.style.display = 'block';
-                            label.style.padding = '5px 10px';
-                            label.style.cursor = 'pointer';
-
-                            const checkbox = document.createElement('input');
-                            checkbox.type = 'checkbox';
-                            checkbox.value = def.field;
-                            checkbox.checked = map.hasOwnProperty(def.field) ? (map[def.field] !== false) : col.isVisible();
-                            checkbox.style.marginRight = '8px';
-                            checkbox.className = 'ae-column-toggle';
-
-                            label.appendChild(checkbox);
-                            label.appendChild(document.createTextNode(title));
-                            li.appendChild(label);
-                            menu.appendChild(li);
-                        });
-                    })
-                    .catch(err => console.error('Error loading AliExpress column visibility:', err));
-            }
-
-            function aeSaveColumnVisibilityToServer() {
-                const visibility = {};
-                table.getColumns().forEach(col => {
-                    const def = col.getDefinition();
-                    if (def.field && def.field !== '_ae_select') {
-                        visibility[def.field] = col.isVisible();
-                    }
-                });
-
-                fetch(AE_COLUMN_VIS_URL, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                    },
-                    body: JSON.stringify({
-                        channel: AE_COLUMN_VIS_CHANNEL,
-                        visibility: visibility
-                    })
-                }).catch(err => console.error('Error saving AliExpress column visibility:', err));
-            }
-
-            function aeApplyColumnVisibilityFromServer() {
-                fetch(AE_COLUMN_VIS_URL + '?channel=' + encodeURIComponent(AE_COLUMN_VIS_CHANNEL), {
-                        method: 'GET',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                        }
-                    })
-                    .then(r => r.json())
-                    .then(savedVisibility => {
-                        if (savedVisibility && typeof savedVisibility === 'object') {
-                            Object.keys(savedVisibility).forEach(field => {
-                                if (field === '_ae_select' || field === 'lp' || field === 'ship') return;
-                                const col = table.getColumn(field);
-                                if (col) {
-                                    if (savedVisibility[field]) {
-                                        col.show();
-                                    } else {
-                                        col.hide();
-                                    }
-                                }
-                            });
-                        }
-                        ['lp'].forEach(function(field) {
-                            const col = table.getColumn(field);
-                            if (col) col.hide();
-                        });
-                        const shipCol = table.getColumn('ship');
-                        if (shipCol) shipCol.show();
-                    })
-                    .catch(err => console.error('Error applying AliExpress column visibility:', err));
-            }
-
-            // Toggle column from dropdown
-            document.getElementById('ae-column-dropdown-menu').addEventListener('change', function(e) {
-                if (e.target.classList && e.target.classList.contains('ae-column-toggle')) {
-                    const field = e.target.value;
-                    const col = table.getColumn(field);
-                    if (col) {
-                        if (e.target.checked) col.show();
-                        else col.hide();
-                        aeSaveColumnVisibilityToServer();
-                    }
-                }
-            });
+            };
+            @include('partials.tabulator-column-manager')
 
             // Build dropdown and apply server visibility once the table is built
             // Std Diff follows the row when Std Prc or the Price changes.
@@ -3373,8 +3275,8 @@
             });
 
             table.on('tableBuilt', function() {
-                aeApplyColumnVisibilityFromServer();
-                aeBuildColumnDropdown();
+                applyColumnVisibilityFromServer();
+                buildColumnDropdown();
                 syncPriceModeUi();
                 updateSelectedCount();
             });
