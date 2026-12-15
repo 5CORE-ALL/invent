@@ -73,8 +73,8 @@
     .es-kpi.red { background: linear-gradient(135deg, #ef4444, #dc2626); }
     .es-kpi.gray { background: #f8fafc; color: #0f172a; border: 1px solid #e2e8f0; }
     .es-kpi.gray .lbl { color: #64748b; }
-    .es-table { font-size: .82rem; margin-bottom: 0; table-layout: fixed; width: 100%; min-width: 1160px; }
-    .es-table.has-alert-col { min-width: 1600px; }
+    .es-table { font-size: .82rem; margin-bottom: 0; table-layout: fixed; width: 100%; min-width: 1400px; }
+    .es-table.has-alert-col { min-width: 1840px; }
     .es-table thead th.es-join-col { width: 150px !important; }
     .es-avatar-col { text-align: center; }
     .es-avatar {
@@ -293,6 +293,7 @@
     .es-alert-badge { display: inline-block; max-width: 100%; padding: .1rem .55rem; border-radius: 999px; background: #dc2626; color: #fff; font-size: .68rem; font-weight: 700; line-height: 1.35; white-space: normal; text-align: center; }
     tr.es-late-row .es-name { color: #b91c1c; }
     .es-pct { min-width: 90px; }
+    .es-table thead th.es-input-col { min-width: 96px; padding-left: .4rem; }
     .es-input-col { min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .es-live-toggles {
         display: inline-flex; align-items: center; flex-wrap: wrap; gap: .35rem;
@@ -531,8 +532,8 @@
                                 <th class="es-sort" data-sort="inputPct" data-type="num" style="width:10%" title="(Clicks + Keystrokes) ÷ 60 for {{ $from }} → {{ $to }}">% Min</th>
                                 <th class="es-sort es-input-col" data-sort="clicks" data-type="num" style="width:6%" title="Mouse clicks for {{ $from }} → {{ $to }}">Clicks</th>
                                 <th class="es-sort es-input-col" data-sort="keys" data-type="num" style="width:6%" title="Keystrokes for {{ $from }} → {{ $to }}">Keys</th>
-                                <th class="es-sort es-input-col" data-sort="clicksL30" data-type="num" style="width:6%" title="Mouse clicks for the last 30 days (rolling, ending on the last day of the Range), whatever Range is chosen">Clicks L30</th>
-                                <th class="es-sort es-input-col" data-sort="keysL30" data-type="num" style="width:6%" title="Keystrokes for the last 30 days (rolling, ending on the last day of the Range), whatever Range is chosen">Keys L30</th>
+                                <th class="es-sort es-input-col" data-sort="clicksL30" data-type="num" style="width:7%" title="Mouse clicks for the last 30 days (rolling, ending on the last day of the Range), whatever Range is chosen">Clicks L30</th>
+                                <th class="es-sort es-input-col" data-sort="keysL30" data-type="num" style="width:7%" title="Keystrokes for the last 30 days (rolling, ending on the last day of the Range), whatever Range is chosen">Keys L30</th>
                                 <th class="es-sort" data-sort="worked" data-type="num" style="width:11%">L30 T</th>
                                 <th class="es-sort es-th-idle" data-sort="idle" data-type="num" style="width:9%">Idle L30</th>
                                 <th class="es-sort es-th-idle" data-sort="idleCount" data-type="num" style="width:7%" title="Separate idle episodes for {{ $from }} → {{ $to }}">Idle Count</th>
