@@ -129,7 +129,7 @@ final class PmtCategoryBidRule
     public const PAUSE_OPERATORS = ['<', '<=', '=', '!=', '>=', '>', 'between'];
 
     /** The Rules column of a condition group: pause the ad, or bid the category Highest / Lowest. */
-    public const PAUSE_ACTIONS = ['pause', 'highest', 'lowest', 'avg', 'highest_plus1', 'lowest_minus1', 'lowest_minus2', 'lowest_minus3'];
+    public const PAUSE_ACTIONS = ['pause', 'highest', 'lowest', 'avg', 'highest_plus1', 'lowest_minus1', 'lowest_minus2', 'lowest_minus3', 'lowest_minus4', 'lowest_minus5'];
 
     public static function keyPause(string $account = 'ebay1'): string
     {
@@ -339,11 +339,11 @@ final class PmtCategoryBidRule
             return ['rule' => '3', 'pause' => false, 'bid' => max(0.0, round($picked, 2)), 'label' => 'PMT rule 3: category '.self::PICK_LABELS[$use], 'fallback' => false];
         }
 
-        return ['rule' => '4', 'pause' => false, 'bid' => null, 'label' => 'PMT rule 4: no '.self::PICK_LABELS[$use].' for this category, old S Bid', 'fallback' => true];
+        return ['rule' => '4', 'pause' => false, 'bid' => null, 'label' => 'PMT rule 4: no '.self::PICK_LABELS[$use].' for this category, no bid', 'fallback' => true];
     }
 
     /** What the Rules column can pick from the category Highest / Lowest. */
-    public const BID_PICKS = ['highest', 'lowest', 'avg', 'highest_plus1', 'lowest_minus1', 'lowest_minus2', 'lowest_minus3'];
+    public const BID_PICKS = ['highest', 'lowest', 'avg', 'highest_plus1', 'lowest_minus1', 'lowest_minus2', 'lowest_minus3', 'lowest_minus4', 'lowest_minus5'];
 
     public const PICK_LABELS = [
         'highest' => 'Highest',
@@ -353,6 +353,8 @@ final class PmtCategoryBidRule
         'lowest_minus1' => 'Lowest - 1',
         'lowest_minus2' => 'Lowest - 2',
         'lowest_minus3' => 'Lowest - 3',
+        'lowest_minus4' => 'Lowest - 4',
+        'lowest_minus5' => 'Lowest - 5',
     ];
 
     /** The bid % a pick gives for a category, or null when the value it needs is not set (Avg needs both). */
@@ -365,6 +367,8 @@ final class PmtCategoryBidRule
             'lowest_minus1' => $lowest !== null ? $lowest - 1 : null,
             'lowest_minus2' => $lowest !== null ? $lowest - 2 : null,
             'lowest_minus3' => $lowest !== null ? $lowest - 3 : null,
+            'lowest_minus4' => $lowest !== null ? $lowest - 4 : null,
+            'lowest_minus5' => $lowest !== null ? $lowest - 5 : null,
             default => $highest,
         };
     }

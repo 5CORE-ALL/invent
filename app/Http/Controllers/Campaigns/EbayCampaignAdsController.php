@@ -636,6 +636,123 @@ class EbayCampaignAdsController extends Controller
         return response()->json($out);
     }
 
+    /**
+     * Ads Rule PMT only changes bids of ads that already exist. An ACTIVE listing with stock that is in no campaign at
+     * all (eBay "promote with ad" = UNDETERMINED / blank, no campaign_id) therefore stays at 0 bidding for ever, and the
+     * Eligible auto-enroll only takes RECOMMENDED ones. This creates the missing ads in the newest RUNNING
+     * cost-per-sale campaign with the bid Ads Rule PMT wants for the listing. A listing with no PMT bid is left alone.
+     *
+     * @return array{success:int,failed:int,skipped:int,results:array<int,array<string,mixed>>,error?:string}
+     */
+    public function enrollMissingWithPmt(bool $dryRun = false, ?int $limit = null): array
+    {
+        $empty = ['success' => 0, 'failed' => 0, 'skipped' => 0, 'results' => []];
+        if (! \App\Support\PmtCategoryBidRule::isOn('ebay1')) {
+            $empty['error'] = 'Ads Rule PMT is off';
+
+            return $empty;
+        }
+
+        $inCampaign = DB::table('ebay_campaign_ads')
+            ->whereNotNull('campaign_id')->where('campaign_id', '!=', '')
+            ->pluck('listing_id')->map(fn ($id) => (string) $id)->unique()->all();
+        $inCampaign = array_flip($inCampaign);
+
+        $listingIds = EbayMetric::query()
+            ->whereRaw("UPPER(TRIM(COALESCE(listing_status, ''))) = 'ACTIVE'")
+            ->whereRaw("COALESCE(sku, '') != ''")
+            ->pluck('item_id')
+            ->map(fn ($id) => (string) $id)
+            ->unique()
+            ->filter(fn ($id) => ! isset($inCampaign[$id]))
+            ->values()
+            ->all();
+        if ($listingIds === []) {
+            return $empty;
+        }
+
+        $wanted = app(\App\Services\EbayPmtPushService::class)->pmtWantedBids('ebay1', $listingIds);
+        $todo = [];
+        foreach ($listingIds as $lid) {
+            $bid = $wanted[$lid]['bid'] ?? null;
+            if ($bid === null || (float) $bid <= 0) {
+                continue; // INV 0, no category value, ... : no ad is needed or wanted
+            }
+            $todo[$lid] = $bid;
+        }
+        if ($limit !== null && $limit > 0) {
+            $todo = array_slice($todo, 0, $limit, true);
+        }
+        if ($todo === []) {
+            return $empty;
+        }
+
+        try {
+            $token = (new \App\Services\EbayApiService())->generateBearerToken();
+        } catch (\Exception $e) {
+            $empty['error'] = 'Token error: '.$e->getMessage();
+
+            return $empty;
+        }
+        $campaign = $this->newestRunningCpsCampaign($token);
+        if (! $campaign) {
+            $empty['error'] = 'No RUNNING cost-per-sale campaign to enroll into.';
+
+            return $empty;
+        }
+
+        $out = $empty;
+        foreach ($todo as $lid => $bid) {
+            $sku = $this->skuForListing((string) $lid);
+            if ($dryRun) {
+                $out['results'][] = ['listing_id' => $lid, 'sku' => $sku, 'status' => 'would_enroll', 'bid' => $bid.'%', 'reason' => $campaign['campaign_name']];
+                $out['success']++;
+                continue;
+            }
+            try {
+                $resp = Http::withToken($token)
+                    ->withHeaders(['Content-Type' => 'application/json'])
+                    ->post("https://api.ebay.com/sell/marketing/v1/ad_campaign/{$campaign['campaign_id']}/ad", [
+                        'listingId' => (string) $lid,
+                        'bidPercentage' => (string) $bid,
+                    ]);
+            } catch (\Exception $e) {
+                $out['results'][] = ['listing_id' => $lid, 'sku' => $sku, 'status' => 'failed', 'reason' => $e->getMessage()];
+                $out['failed']++;
+                continue;
+            }
+
+            if ($resp->successful()) {
+                $fields = [
+                    'campaign_id' => $campaign['campaign_id'],
+                    'campaign_name' => $campaign['campaign_name'],
+                    'funding_strategy' => 'COST_PER_SALE',
+                    'campaign_status' => 'RUNNING',
+                    'bid_percentage' => (float) $bid,
+                    'promote_with_ad' => 'AD_ALREADY_CREATED',
+                    'ad_id' => $resp->json('adId'),
+                    'updated_at' => now(),
+                ];
+                if (DB::table('ebay_campaign_ads')->where('listing_id', $lid)->exists()) {
+                    DB::table('ebay_campaign_ads')->where('listing_id', $lid)->update($fields);
+                } else {
+                    DB::table('ebay_campaign_ads')->insert($fields + ['listing_id' => $lid, 'sku' => $sku, 'created_at' => now()]);
+                }
+                $out['results'][] = ['listing_id' => $lid, 'sku' => $sku, 'status' => 'enrolled', 'bid' => $bid.'%'];
+                $out['success']++;
+            } else {
+                $msg = (string) ($resp->json()['errors'][0]['message'] ?? $resp->status());
+                // Already has an ad on eBay: the next campaign sync brings it in and the PMT push sets its bid.
+                $isSkip = stripos($msg, 'already exists') !== false || $this->isEndedOrInvalidListing($msg);
+                $out['results'][] = ['listing_id' => $lid, 'sku' => $sku, 'status' => $isSkip ? 'skipped' : 'failed', 'reason' => $msg];
+                $isSkip ? $out['skipped']++ : $out['failed']++;
+            }
+            usleep(200000);
+        }
+
+        return $out;
+    }
+
     /** @return list<string> */
     private function eligibleListingIdsForAutoEnroll(): array
     {

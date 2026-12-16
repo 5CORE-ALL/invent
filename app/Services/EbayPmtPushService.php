@@ -313,6 +313,46 @@ class EbayPmtPushService
     }
 
     /**
+     * The bid Ads Rule PMT wants for each listing (formatted, e.g. "7.0"), or null when the rule gives no bid
+     * (INV 0 / pause, no category value, no inventory data). Used to enroll listings that have no ad yet.
+     *
+     * @param  array<int, mixed>  $listingIds
+     * @return array<string, array{bid:?string, reason:string}>  listing id => decision
+     */
+    public function pmtWantedBids(string $account, array $listingIds): array
+    {
+        $cfg = self::PMT_ACCOUNTS[$account] ?? null;
+        $ids = array_values(array_unique(array_filter(array_map(fn ($id) => trim((string) $id), $listingIds), fn ($id) => $id !== '')));
+        if ($cfg === null || $ids === []) {
+            return [];
+        }
+
+        $inputs = $this->pmtRowInputs($account, $ids);
+        $bids = PmtCategoryBidRule::bids($account);
+        $pauseRule = PmtCategoryBidRule::pauseRule($account);
+        $esBids = DB::table($cfg['ads'])->whereIn('listing_id', $ids)->pluck('suggested_bid', 'listing_id');
+
+        $out = [];
+        foreach ($ids as $lid) {
+            if (! isset($inputs[$lid])) {
+                $out[$lid] = ['bid' => null, 'reason' => 'No inputs for this listing'];
+                continue;
+            }
+            $es = $esBids[$lid] ?? null;
+            $d = $this->pmtDecisionFromInputs($inputs[$lid], $bids, $pauseRule, is_numeric($es) && (float) $es > 0 ? (float) $es : null);
+            if ($d['skip'] !== null) {
+                $out[$lid] = ['bid' => null, 'reason' => $d['skip']];
+            } elseif ($d['off']) {
+                $out[$lid] = ['bid' => null, 'reason' => 'INV 0: no ad needed'];
+            } else {
+                $out[$lid] = ['bid' => $d['formatted'], 'reason' => $d['label']];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Read-only: what Ads Rule PMT wants for one listing, what is stored locally and what eBay
      * says is live right now. Pushes nothing.
      *

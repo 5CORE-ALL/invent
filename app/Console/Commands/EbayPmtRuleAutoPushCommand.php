@@ -53,6 +53,22 @@ class EbayPmtRuleAutoPushCommand extends Command
             PmtPushProgress::update($account, $phase, $percent, $detail);
         });
 
+        // eBay 1 morning / evening run: first create the missing ads (active listings with stock in no campaign),
+        // otherwise they stay at 0 bidding because the push only changes bids of ads that exist.
+        if ($account === 'ebay1' && ! $this->option('mismatch') && PmtCategoryBidRule::isOn($account)) {
+            try {
+                $enroll = app(\App\Http\Controllers\Campaigns\EbayCampaignAdsController::class)->enrollMissingWithPmt();
+                $this->line(sprintf('%s PMT enroll: enrolled %d, failed %d, skipped %d%s', $account, $enroll['success'], $enroll['failed'], $enroll['skipped'], ! empty($enroll['error']) ? ' ('.$enroll['error'].')' : ''));
+                foreach ($enroll['results'] as $row) {
+                    if (($row['status'] ?? '') === 'failed') {
+                        $this->line('  enroll failed '.$row['listing_id'].': '.mb_substr((string) ($row['reason'] ?? ''), 0, 200));
+                    }
+                }
+            } catch (Throwable $e) {
+                $this->warn($account.': PMT enroll error: '.$e->getMessage());
+            }
+        }
+
         try {
             $result = $apply->applyPmtChanged($account, (bool) $this->option('mismatch'));
         } catch (Throwable $e) {
