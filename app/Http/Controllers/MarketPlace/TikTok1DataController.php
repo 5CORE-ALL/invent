@@ -213,6 +213,12 @@ class TikTok1DataController extends Ebay1DataController
         return false;
     }
 
+    /** Manufacturer "5 Core", Condition "New" and Country of Origin "China" are the same on every TikTok SKU. */
+    protected function fillsMissingFixedValues(): bool
+    {
+        return true;
+    }
+
     protected function categoryMasterColumn(): string
     {
         return 'category_tiktok';
