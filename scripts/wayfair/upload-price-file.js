@@ -280,7 +280,15 @@ async function removeFlaggedOnPage(page, removed) {
     const sku = lines.find((l) => !l.startsWith('$') && !ROW_ERROR.test(l)) || '?';
     const reason = lines.find((l) => ROW_ERROR.test(l)) || 'flagged by Wayfair';
     try {
+      const handle = await row.elementHandle({ timeout: 8000 });
+      const before = await handle.evaluate((el) => el.innerText);
       await row.getByRole('button', { name: /^Remove$/ }).first().click({ timeout: 8000 });
+      // Wait until that row is really gone (or re-rendered as another product) so it is never clicked twice.
+      await page.waitForFunction(
+        ([el, text]) => !el.isConnected || el.innerText !== text,
+        [handle, before],
+        { timeout: 10000 }
+      ).catch(() => {});
     } catch (error) {
       // The message can disappear (Wayfair revalidates) between finding the row and clicking it.
       misses++;
