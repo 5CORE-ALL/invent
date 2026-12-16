@@ -18,10 +18,26 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class ListingEbayTwoController extends Controller
 {
     use HandlesListingPublishActions;
+    use ManagesEbayAccountListings;
 
     protected function listingPublishChannel(): string
     {
         return 'ebaytwo';
+    }
+
+    protected function ebayAccountKey(): string
+    {
+        return 'ebay2';
+    }
+
+    protected function ebayAccountNumber(): int
+    {
+        return 2;
+    }
+
+    protected function ebayAccountMetricClass(): string
+    {
+        return Ebay2Metric::class;
     }
 
     public function listingEbayTwo(Request $request)
@@ -105,9 +121,12 @@ class ListingEbayTwoController extends Controller
         // /missing-listing and the sidebar must show the same Missing L as this page.
         \App\Support\Marketplace\AutomatedListingPage::syncCountsFromRows('ebaytwo', $processedData);
 
+        $rows = LmpStdPrice::attach($processedData);
+        $this->attachEbaySales($rows);
+
         return response()->json([
             'status' => 200,
-            'data' => LmpStdPrice::attach($processedData),
+            'data' => $rows,
         ]);
     }
 

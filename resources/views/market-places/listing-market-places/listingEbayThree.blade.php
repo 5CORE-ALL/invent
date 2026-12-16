@@ -555,6 +555,12 @@
                             <div class="toolbar-actions">
                                 <button type="button"
                                     class="btn btn-sm btn-primary listing-io-btn"
+                                    id="sales-toggle-btn"
+                                    title="Hide the eBay L30, L90 and All sales columns">
+                                    <i class="fas fa-eye"></i>
+                                </button>
+                                <button type="button"
+                                    class="btn btn-sm btn-primary listing-io-btn"
                                     id="import-btn"
                                     title="Import">
                                     <i class="fas fa-file-import"></i>
@@ -562,7 +568,7 @@
                                 <button type="button"
                                     class="btn btn-sm btn-primary listing-io-btn"
                                     id="export-btn"
-                                    title="Export visible / filtered rows">
+                                    title="Export the filtered rows, only the columns that are showing">
                                     <i class="fas fa-file-export"></i>
                                 </button>
                             </div>
@@ -614,6 +620,7 @@
 
 @section('script')
     <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
+    <script src="{{ asset('js/listing-ebay-actions.js') }}?v={{ @filemtime(public_path('js/listing-ebay-actions.js')) }}"></script>
     <script>
         document.body.style.zoom = "80%";
 
@@ -995,6 +1002,7 @@
                         }
 
                     },
+                    ...EbayAccountListing.salesColumns(),
                     {
                         title: 'NRL/REQ',
                         field: 'nr_req',
@@ -1036,8 +1044,16 @@
                         width: 130,
                         headerTooltip: 'Automatic from ebay_2_metrics.item_id (same Missing Listing logic as /ebay2-tabulator-view)',
                         formatter: formatListed
-                    }
+                    },
+                    EbayAccountListing.actionsColumn()
                 ]
+            });
+
+            // eBay L30 / L90 / All sales show-hide button, Relist and Delete listing.
+            EbayAccountListing.init({
+                table: function () { return ebaythreeListingTable; },
+                rows: function () { return allListingData; },
+                base: '/listing_ebaythree'
             });
 
             ebaythreeListingTable.on('dataProcessed', function () {
@@ -1164,6 +1180,10 @@
 
     <script>
         window.listingPageConfig = {
+            // Export: the filtered rows, and only the columns that are showing.
+            exportVisibleColumns: true,
+            exportSkipFields: EbayAccountListing.exportSkipFields,
+            exportValue: EbayAccountListing.exportValue,
             wrap: '#ebaythree-listing-wrap',
             tableId: 'ebaythreeListing-table',
             exportName: 'ebay3_listing',

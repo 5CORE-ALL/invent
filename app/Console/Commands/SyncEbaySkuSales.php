@@ -2,7 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Ebay2ApiService;
 use App\Services\EbayApiService;
+use App\Services\EbayThreeApiService;
 use App\Support\Marketplace\EbaySkuSales;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
@@ -10,38 +12,74 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Units sold per SKU on eBay 1: L30, L90 and "all sales" (every order eBay still returns, up to --months back),
- * read from the eBay Fulfillment orders. Shown on /listing-ebay. Read only on eBay.
+ * Units sold per SKU on eBay 1, 2 and 3: L30, L90 and "all sales" (every order eBay still returns, up to --months back),
+ * read from the eBay Fulfillment orders. Shown on /listing-ebay, /listing-ebaytwo and /listing-ebaythree. Read only on eBay.
  */
 class SyncEbaySkuSales extends Command
 {
-    protected $signature = 'ebay:sync-sku-sales {--months=24 : How far back "all sales" reads (eBay keeps about two years of orders)}';
+    protected $signature = 'ebay:sync-sku-sales
+        {--account=all : 1, 2, 3 or all}
+        {--months=24 : How far back "all sales" reads (eBay keeps about two years of orders)}';
 
-    protected $description = 'Sum the eBay 1 order lines per SKU into L30 / L90 / all sales (table ebay_sku_sales)';
+    protected $description = 'Sum the eBay order lines per SKU into L30 / L90 / all sales (tables ebay_sku_sales, ebay2_sku_sales, ebay3_sku_sales)';
 
     public function handle(): int
     {
         @set_time_limit(0);
         @ini_set('memory_limit', '1024M');
 
-        if (! EbaySkuSales::ensureTable()) {
-            $this->error('The ebay_sku_sales table could not be created.');
+        $which = strtolower(trim((string) $this->option('account')));
+        $accounts = $which === 'all' || $which === '' ? [1, 2, 3] : [(int) $which];
+        $failed = false;
+        foreach ($accounts as $account) {
+            if (! in_array($account, [1, 2, 3], true)) {
+                $this->error('Unknown account '.$account.' (use 1, 2, 3 or all).');
 
-            return self::FAILURE;
+                return self::FAILURE;
+            }
+            $this->info('== eBay '.$account.' ==');
+            if (! $this->syncAccount($account, max(3, min(36, (int) $this->option('months'))))) {
+                $failed = true;
+            }
+        }
+
+        return $failed ? self::FAILURE : self::SUCCESS;
+    }
+
+    private function syncAccount(int $account, int $months): bool
+    {
+        if (! EbaySkuSales::ensureTable($account)) {
+            $this->error('The '.EbaySkuSales::table($account).' table could not be created.');
+
+            return false;
         }
 
         try {
-            $token = app(EbayApiService::class)->generateBearerToken();
-        } catch (\Throwable $e) {
-            $this->error('eBay token: '.$e->getMessage());
+            $service = match ($account) {
+                2 => app(Ebay2ApiService::class),
+                3 => app(EbayThreeApiService::class),
+                default => app(EbayApiService::class),
+            };
+            if (method_exists($service, 'isConfigured') && ! $service->isConfigured()) {
+                $this->warn('eBay '.$account.' API credentials are not configured, skipped.');
 
-            return self::FAILURE;
+                return true;
+            }
+            $token = $service->generateBearerToken();
+        } catch (\Throwable $e) {
+            $this->error('eBay '.$account.' token: '.$e->getMessage());
+
+            return false;
+        }
+        if (! $token) {
+            $this->error('eBay '.$account.': no access token.');
+
+            return false;
         }
 
         $now = Carbon::now('UTC');
         $cut30 = $now->copy()->subDays(30);
         $cut90 = $now->copy()->subDays(90);
-        $months = max(3, min(36, (int) $this->option('months')));
         $oldest = $now->copy()->subMonths($months);
 
         /** @var array<string, array{sku: string, l30: int, l90: int, all: int}> $sales */
@@ -98,7 +136,7 @@ class SyncEbaySkuSales extends Command
                     // The last 90 days must be complete, or the numbers would be wrong: leave the table as it was.
                     $this->error('The recent orders could not be read, nothing was changed.');
 
-                    return self::FAILURE;
+                    return false;
                 }
                 $this->warn('  eBay returns no orders further back; "all sales" counts from '.$reached->toDateString().'.');
                 break;
@@ -111,12 +149,13 @@ class SyncEbaySkuSales extends Command
         if ($orders === 0) {
             $this->error('eBay returned no orders at all, nothing was changed.');
 
-            return self::FAILURE;
+            return false;
         }
 
         $stamp = now();
-        DB::transaction(function () use ($sales, $reached, $stamp) {
-            DB::table(EbaySkuSales::TABLE)->delete();
+        $table = EbaySkuSales::table($account);
+        DB::transaction(function () use ($sales, $reached, $stamp, $table) {
+            DB::table($table)->delete();
             foreach (array_chunk(array_map(static fn (string $key, array $s): array => [
                 'sku_key' => $key,
                 'sku' => mb_substr($s['sku'], 0, 191),
@@ -128,12 +167,12 @@ class SyncEbaySkuSales extends Command
                 'created_at' => $stamp,
                 'updated_at' => $stamp,
             ], array_keys($sales), array_values($sales)), 500) as $chunk) {
-                DB::table(EbaySkuSales::TABLE)->insert($chunk);
+                DB::table($table)->insert($chunk);
             }
         });
 
         $this->info('Done: '.count($sales).' SKUs from '.$orders.' orders, history back to '.$reached->toDateString().'.');
 
-        return self::SUCCESS;
+        return true;
     }
 }

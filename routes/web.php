@@ -5611,6 +5611,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/listing-ebaytwo', [ListingEbayTwoController::class, 'listingEbayTwo'])->name('listing.ebayTwo');
     Route::get('/listing_ebaytwo/view-data', [ListingEbayTwoController::class, 'getViewListingEbayTwoData']);
     Route::post('/listing_ebaytwo/save-status', [ListingEbayTwoController::class, 'saveStatus']);
+    Route::post('/listing_ebaytwo/delete-listing', [ListingEbayTwoController::class, 'deleteListing']);
+    Route::post('/listing_ebaytwo/relist', [ListingEbayTwoController::class, 'relistListing']);
     Route::post('/listing_ebaytwo/import', [ListingEbayTwoController::class, 'import'])->name('listing_ebaytwo.import');
     Route::get('/listing_ebaytwo/export', [ListingEbayTwoController::class, 'export'])->name('listing_ebaytwo.export');
 
@@ -5629,6 +5631,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/listing-ebaythree', [ListingEbayThreeController::class, 'listingEbayThree'])->name('listing.ebayThree');
     Route::get('/listing_ebaythree/view-data', [ListingEbayThreeController::class, 'getViewListingEbayThreeData']);
     Route::post('/listing_ebaythree/save-status', [ListingEbayThreeController::class, 'saveStatus']);
+    Route::post('/listing_ebaythree/delete-listing', [ListingEbayThreeController::class, 'deleteListing']);
+    Route::post('/listing_ebaythree/relist', [ListingEbayThreeController::class, 'relistListing']);
     Route::post('/listing_ebaythree/import', [ListingEbayThreeController::class, 'import'])->name('listing_ebaythree.import');
     Route::get('/listing_ebaythree/export', [ListingEbayThreeController::class, 'export'])->name('listing_ebaythree.export');
 

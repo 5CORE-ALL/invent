@@ -158,6 +158,10 @@ class ListingEbayController extends Controller
         if ($sku === '') {
             return response()->json(['success' => false, 'message' => 'SKU is required.'], 422);
         }
+        if ($this->ebayChannelId() === null) {
+            // Checked before anything is ended: without the channel the new listing could not be published.
+            return response()->json(['success' => false, 'message' => 'The eBay channel was not found in Channel Master, so it cannot be relisted. Nothing was changed.'], 422);
+        }
         $ended = $this->endLiveListing($sku);
         if (! $ended['success']) {
             return response()->json($ended, 422);

@@ -18,10 +18,26 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class ListingEbayThreeController extends Controller
 {
     use HandlesListingPublishActions;
+    use ManagesEbayAccountListings;
 
     protected function listingPublishChannel(): string
     {
         return 'ebaythree';
+    }
+
+    protected function ebayAccountKey(): string
+    {
+        return 'ebay3';
+    }
+
+    protected function ebayAccountNumber(): int
+    {
+        return 3;
+    }
+
+    protected function ebayAccountMetricClass(): string
+    {
+        return \App\Models\Ebay3Metric::class;
     }
 
     public function listingEbayThree(Request $request)
@@ -41,9 +57,12 @@ class ListingEbayThreeController extends Controller
 
     public function getViewListingEbayThreeData(Request $request)
     {
+        $rows = AutomatedListingPage::rows('ebaythree');
+        $this->attachEbaySales($rows);
+
         return response()->json([
             'status' => 200,
-            'data' => AutomatedListingPage::rows('ebaythree'),
+            'data' => $rows,
         ]);
     }
 
