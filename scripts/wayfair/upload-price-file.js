@@ -251,6 +251,34 @@ async function productCount(page) {
   return match ? parseInt(match[1].replace(/,/g, ''), 10) : null;
 }
 
+/** The "N Products" counter lags behind Remove clicks; wait until it stops changing. */
+async function stableProductCount(page) {
+  let last = await productCount(page);
+  let same = 0;
+  for (let i = 0; i < 30 && same < 3; i++) {
+    await page.waitForTimeout(1000);
+    const now = await productCount(page);
+    same = now === last ? same + 1 : 0;
+    last = now;
+  }
+
+  return last;
+}
+
+function uniqueRemoved(list) {
+  const seen = new Set();
+
+  return list.filter((row) => {
+    const key = `${row.sku}|${row.reason}`;
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+
+    return true;
+  });
+}
+
 async function showMoreRows(page) {
   try {
     await page.locator('[data-enzyme-id="page-size-select-controlButton"]').first().click({ force: true, timeout: 5000 });
@@ -369,19 +397,24 @@ async function autoSubmit(page, input, shot, markScheduleClicked) {
   await showMoreRows(page);
   // Row validation messages render a moment after the table, so scan again after each Confirm attempt.
   const removed = [];
+  let remainingCount = imported;
   let reachedReview = false;
   for (let attempt = 0; attempt < 4 && !reachedReview; attempt++) {
     await page.waitForTimeout(attempt === 0 ? 4000 : 2000);
     removed.push(...(await removeFlaggedRows(page)));
+    // A flagged row can be clicked twice before the table repaints, so count from the page, not from the clicks.
+    const left = removed.length ? await stableProductCount(page) : imported;
+    remainingCount = left;
+    const removedCount = removed.length ? Math.max(0, (imported || 0) - (left || 0)) : 0;
     const base = Math.max(imported || 0, cfg.expectedRows || 0, 1);
-    const removedPercent = (removed.length / base) * 100;
+    const removedPercent = (removedCount / base) * 100;
     if (removedPercent > cfg.maxRemovedPercent) {
-      emit(draft(`Wayfair flagged ${removed.length} of ${imported} rows (${Math.round(removedPercent)}%), above the ${cfg.maxRemovedPercent}% safety limit. `
-        + 'Nothing was submitted; review the draft in Partner Home.', { removed, screenshot: await shot('too-many-flagged') }));
+      emit(draft(`Wayfair flagged ${removedCount} of ${imported} rows (${Math.round(removedPercent)}%), above the ${cfg.maxRemovedPercent}% safety limit. `
+        + 'Nothing was submitted; review the draft in Partner Home.', { removed: uniqueRemoved(removed), screenshot: await shot('too-many-flagged') }));
       return;
     }
-    if ((imported || 0) - removed.length <= 0) {
-      emit(draft('Every imported row was flagged by Wayfair, so nothing was submitted.', { removed, screenshot: await shot('all-flagged') }));
+    if ((left || 0) <= 0) {
+      emit(draft('Every imported row was flagged by Wayfair, so nothing was submitted.', { removed: uniqueRemoved(removed), screenshot: await shot('all-flagged') }));
       return;
     }
 
@@ -401,10 +434,10 @@ async function autoSubmit(page, input, shot, markScheduleClicked) {
     }
   }
   if (!reachedReview) {
-    emit(draft('Confirm Details did not reach the Review step. Nothing was submitted.', { removed, screenshot: await shot('confirm-stuck') }));
+    emit(draft('Confirm Details did not reach the Review step. Nothing was submitted.', { removed: uniqueRemoved(removed), screenshot: await shot('confirm-stuck') }));
     return;
   }
-  const remaining = Math.max(0, (imported || 0) - removed.length);
+  const remaining = remainingCount || 0;
   await page.getByRole('button', { name: /^Schedule$/ }).first().waitFor({ state: 'visible', timeout: 60000 });
   await page.waitForTimeout(1500);
 
@@ -412,19 +445,19 @@ async function autoSubmit(page, input, shot, markScheduleClicked) {
   const project = (reviewText.match(/Project\s*#\s*(\d+)/i) || [])[1] || null;
   const reviewCount = parseInt(((reviewText.match(/#\s*of Products Included\s*(\d+)/i) || [])[1]) || '0', 10);
   if (!reviewCount) {
-    emit(draft('The Review step did not show any products. Nothing was submitted.', { reference: project, removed, screenshot: await shot('review-empty') }));
+    emit(draft('The Review step did not show any products. Nothing was submitted.', { reference: project, removed: uniqueRemoved(removed), screenshot: await shot('review-empty') }));
     return;
   }
   if (reviewCount !== remaining) {
     emit(draft(`The Review step lists ${reviewCount} products but ${remaining} were expected. Nothing was submitted.`, {
-      reference: project, removed, screenshot: await shot('review-mismatch'),
+      reference: project, removed: uniqueRemoved(removed), screenshot: await shot('review-mismatch'),
     }));
     return;
   }
 
   if (cfg.dryRun) {
-    emit(draft(`Dry run: reached the Review step for project #${project} with ${reviewCount} products (${removed.length} flagged rows removed). Schedule was NOT clicked.`, {
-      reference: project, removed, products: reviewCount, screenshot: await shot('dry-run-review'),
+    emit(draft(`Dry run: reached the Review step for project #${project} with ${reviewCount} products (${uniqueRemoved(removed).length} flagged rows removed). Schedule was NOT clicked.`, {
+      reference: project, removed: uniqueRemoved(removed), products: reviewCount, screenshot: await shot('dry-run-review'),
     }));
     return;
   }
@@ -450,10 +483,10 @@ async function autoSubmit(page, input, shot, markScheduleClicked) {
       emit({
         state: 'success',
         reference: project,
-        removed,
+        removed: uniqueRemoved(removed),
         products: reviewCount,
         message: `Cost change project #${project} was scheduled on Wayfair with ${reviewCount} products`
-          + (removed.length ? ` (${removed.length} flagged rows left out).` : '.'),
+          + (removed.length ? ` (${uniqueRemoved(removed).length} flagged rows left out).` : '.'),
       });
       return;
     }
@@ -463,7 +496,7 @@ async function autoSubmit(page, input, shot, markScheduleClicked) {
   emit({
     state: 'scheduled_unconfirmed',
     reference: project,
-    removed,
+    removed: uniqueRemoved(removed),
     screenshot: await shot('schedule-unconfirmed'),
     message: `Schedule was clicked for project #${project}, but Partner Home did not show a recognisable confirmation. Check Pricing Home > Cost Changes.`,
   });
