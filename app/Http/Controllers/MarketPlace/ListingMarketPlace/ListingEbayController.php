@@ -8,6 +8,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\ProductMaster\TechnicalSpecificationsController;
 use App\Support\Marketplace\AutomatedListingPage;
 use App\Support\Marketplace\ChannelListingRegistry;
+use App\Support\Marketplace\EbaySkuSales;
+use App\Support\Marketplace\ListingManagerEbayTradingPublisher;
 use App\Models\ProductMaster;
 use App\Models\ShopifySku;
 use App\Models\EbayDataView;
@@ -44,9 +46,148 @@ class ListingEbayController extends Controller
 
     public function getViewListingEbayData(Request $request)
     {
+        $rows = AutomatedListingPage::rows('ebay');
+        $this->attachSales($rows);
+
         return response()->json([
             'status' => 200,
-            'data' => AutomatedListingPage::rows('ebay'),
+            'data' => $rows,
+        ]);
+    }
+
+    /**
+     * Adds the eBay sales columns to every row: ebay_l30 (the app's eBay L30), ebay_l90 and ebay_all_sales
+     * (from `ebay:sync-sku-sales`). Nothing else on the rows is touched, and a failure here only leaves them blank.
+     */
+    private function attachSales($rows): void
+    {
+        try {
+            $metricL30 = [];
+            if (\Illuminate\Support\Facades\Schema::hasColumn('ebay_metrics', 'ebay_l30')) {
+                foreach (EbayMetric::query()->whereNotNull('sku')->get(['sku', 'ebay_l30', 'listing_status']) as $m) {
+                    $key = EbaySkuSales::key((string) $m->sku);
+                    $ended = \App\Support\Marketplace\EbayListingEnded::isEnded($m->listing_status);
+                    // A live row wins over an ended one for the same SKU.
+                    if (! isset($metricL30[$key]) || (! $ended && $metricL30[$key]['ended'])) {
+                        $metricL30[$key] = ['l30' => (int) $m->ebay_l30, 'ended' => $ended];
+                    }
+                }
+            }
+            $sales = EbaySkuSales::map();
+            foreach ($rows as $row) {
+                $sku = (string) (is_array($row) ? ($row['sku'] ?? $row['SKU'] ?? '') : ($row->sku ?? $row->SKU ?? ''));
+                $key = EbaySkuSales::key($sku);
+                if ($key === '' || str_starts_with($key, 'PARENT ')) {
+                    continue;
+                }
+                $l30 = $metricL30[$key]['l30'] ?? ($sales[$key]['l30'] ?? 0);
+                $l90 = max($sales[$key]['l90'] ?? 0, $l30);
+                $all = max($sales[$key]['all'] ?? 0, $l90);
+                if (is_array($row)) {
+                    $row['ebay_l30'] = $l30;
+                    $row['ebay_l90'] = $l90;
+                    $row['ebay_all_sales'] = $all;
+                } else {
+                    $row->ebay_l30 = $l30;
+                    $row->ebay_l90 = $l90;
+                    $row->ebay_all_sales = $all;
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('ListingEbay: sales columns skipped', ['error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * POST /listing_ebay/end-listing: take this SKU's live listing off eBay (EndItem) and update our own records.
+     * Ending a listing that has variations ends all of them, so every SKU of that listing is returned.
+     *
+     * @return array{success: bool, message: string, item_id?: string, skus?: list<string>}
+     */
+    private function endLiveListing(string $sku): array
+    {
+        $status = \App\Support\Marketplace\ListingManagerPublishStatus::check('ebay', $sku);
+        $itemId = trim((string) ($status['listing_id'] ?? ''));
+        if (! ($status['listed'] ?? false) || $itemId === '') {
+            return ['success' => false, 'message' => $sku.' has no live listing on eBay.'];
+        }
+
+        $ended = ListingManagerEbayTradingPublisher::endItem('ebay', $itemId, 'NotAvailable');
+        $alreadyGone = ! $ended['success'] && (\App\Support\Marketplace\EbayListingEnded::looksEndedError($ended['message']) || stripos($ended['message'], 'has been closed') !== false);
+        if (! $ended['success'] && ! $alreadyGone) {
+            return ['success' => false, 'message' => 'eBay did not end the listing: '.$ended['message']];
+        }
+
+        $skus = [$sku];
+        try {
+            $rows = EbayMetric::query()->where('item_id', $itemId)->get(['id', 'sku']);
+            $skus = array_values(array_unique(array_merge($skus, $rows->pluck('sku')->filter()->map(fn ($s) => trim((string) $s))->all())));
+            if (\Illuminate\Support\Facades\Schema::hasColumn('ebay_metrics', 'listing_status')) {
+                EbayMetric::query()->where('item_id', $itemId)->update(['listing_status' => 'ENDED']);
+            }
+            \App\Support\Marketplace\EbayStaleDrafts::releaseForSkus('ebay', $skus, 'listing ended from Listing eBay');
+        } catch (\Throwable $e) {
+            Log::warning('ListingEbay: listing ended on eBay but local update failed', ['item_id' => $itemId, 'error' => $e->getMessage()]);
+        }
+        Log::info('ListingEbay: listing ended', ['sku' => $sku, 'item_id' => $itemId, 'skus' => $skus, 'user' => optional(auth()->user())->email]);
+
+        return ['success' => true, 'message' => 'Listing '.$itemId.' was ended on eBay.', 'item_id' => $itemId, 'skus' => $skus];
+    }
+
+    /** POST /listing_ebay/delete-listing {sku} */
+    public function deleteListing(Request $request)
+    {
+        @set_time_limit(120);
+        $sku = trim((string) $request->input('sku', ''));
+        if ($sku === '') {
+            return response()->json(['success' => false, 'message' => 'SKU is required.'], 422);
+        }
+        $result = $this->endLiveListing($sku);
+
+        return response()->json($result, $result['success'] ? 200 : 422);
+    }
+
+    /**
+     * POST /listing_ebay/relist {sku}: end the live listing on eBay first, then publish it again with the usual
+     * Publish flow (so the new listing is built from the current Product Master data).
+     */
+    public function relistListing(Request $request)
+    {
+        @set_time_limit(300);
+        $sku = trim((string) $request->input('sku', ''));
+        if ($sku === '') {
+            return response()->json(['success' => false, 'message' => 'SKU is required.'], 422);
+        }
+        $ended = $this->endLiveListing($sku);
+        if (! $ended['success']) {
+            return response()->json($ended, 422);
+        }
+
+        $payload = [];
+        $http = 500;
+        try {
+            $response = $this->publishDraft(Request::create('/', 'POST', ['sku' => $sku]));
+            $payload = (array) $response->getData(true);
+            $http = $response->getStatusCode();
+        } catch (\Throwable $e) {
+            $payload = ['success' => false, 'message' => $e->getMessage()];
+        }
+        $published = ($payload['success'] ?? false) && $http < 400;
+        $newId = trim((string) ($payload['listing_id'] ?? $payload['item_id'] ?? $payload['external_listing_id'] ?? ''));
+        if ($newId === '') {
+            $newId = (string) (\App\Support\Marketplace\ListingManagerPublishStatus::check('ebay', $sku)['listing_id'] ?? '');
+        }
+
+        return response()->json([
+            'success' => $published,
+            'ended' => true,
+            'published' => $published,
+            'item_id' => $published ? $newId : '',
+            'old_item_id' => $ended['item_id'] ?? '',
+            'skus' => $ended['skus'] ?? [$sku],
+            'message' => $published
+                ? 'Relisted: the old listing was ended and '.$sku.' was published again.'
+                : 'The old listing was ended on eBay, but publishing it again failed: '.trim((string) ($payload['message'] ?? 'unknown error')).' Use Publish on the row to try again.',
         ]);
     }
 

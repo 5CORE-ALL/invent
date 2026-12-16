@@ -683,6 +683,15 @@ class Kernel extends ConsoleKernel
                 ->appendOutputTo($log);
         }
 
+        // Units sold per SKU (L30 / L90 / all sales) for the Listing eBay page.
+        $schedule->command('ebay:sync-sku-sales')
+            ->dailyAt('04:10')
+            ->timezone('Asia/Kolkata')
+            ->name('ebay-sync-sku-sales')
+            ->withoutOverlapping(self::HF_MUTEX_HOURLY)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         foreach (['09:40', '13:40', '18:40'] as $slot) {
             $schedule->command('app:fetch-ebay2-orders')
                 ->dailyAt($slot)

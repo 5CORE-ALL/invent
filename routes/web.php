@@ -6963,6 +6963,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/listing_ebay/drafts', [ListingEbayController::class, 'getDrafts']);
     Route::post('/listing_ebay/create-draft', [ListingEbayController::class, 'createDraft']);
     Route::post('/listing_ebay/publish-draft', [ListingEbayController::class, 'publishDraft']);
+    Route::post('/listing_ebay/delete-listing', [ListingEbayController::class, 'deleteListing']);
+    Route::post('/listing_ebay/relist', [ListingEbayController::class, 'relistListing']);
     Route::post('/listing_ebay/save-status', [ListingEbayController::class, 'updateStatus']);
     Route::post('/listing_ebay/update-status', [ListingEbayController::class, 'updateStatus']);
     Route::post('/ebay-zero/reason-action/update', [EbayZeroController::class, 'updateReasonAction']);

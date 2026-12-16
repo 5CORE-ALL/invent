@@ -196,7 +196,33 @@
         }
         const header = ['parent', 'sku', 'INV', 'nr_req', 'listed', 'buyer_link', 'seller_link'];
         const lines = [header.join(',')];
+
+        // Opt-in (listingPageConfig.exportVisibleColumns): the filtered rows, only the columns showing on screen, in screen order.
+        let visibleCols = null;
+        if (cfg().exportVisibleColumns) {
+            const skip = (cfg().exportSkipFields || []).reduce(function (m, f) { m[f] = true; return m; }, {});
+            visibleCols = table.getColumns().filter(function (col) {
+                const def = col.getDefinition() || {};
+                const field = col.getField();
+                return col.isVisible() && field && !skip[field] && def.formatter !== 'rowSelection' && String(def.title || '').replace(/<[^>]*>/g, '').trim() !== '';
+            }).map(function (col) {
+                return { field: col.getField(), title: String((col.getDefinition() || {}).title || col.getField()).replace(/<[^>]*>/g, '').trim() };
+            });
+            if (!visibleCols.length) {
+                notify('danger', 'No visible columns to export.');
+                return;
+            }
+            lines[0] = visibleCols.map(function (c) { return csvCell(c.title); }).join(',');
+        }
+
         rows.forEach(function (row) {
+            if (visibleCols) {
+                lines.push(visibleCols.map(function (c) {
+                    const custom = typeof cfg().exportValue === 'function' ? cfg().exportValue(c.field, row) : undefined;
+                    return csvCell(custom !== undefined ? custom : row[c.field]);
+                }).join(','));
+                return;
+            }
             const listed = row.listed === 'Pending' ? 'Missing L' : (row.listed || '');
             const nrReq = row.nr_req === 'NR' ? 'NRL' : (row.nr_req || '');
             lines.push([

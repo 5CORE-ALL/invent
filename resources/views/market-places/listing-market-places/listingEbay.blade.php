@@ -581,6 +581,12 @@
                             <div class="toolbar-actions">
                                 <button type="button"
                                     class="btn btn-sm btn-primary listing-io-btn"
+                                    id="sales-toggle-btn"
+                                    title="Hide the eBay L30, L90 and All sales columns">
+                                    <i class="fas fa-eye"></i>
+                                </button>
+                                <button type="button"
+                                    class="btn btn-sm btn-primary listing-io-btn"
                                     id="import-btn"
                                     title="Import">
                                     <i class="fas fa-file-import"></i>
@@ -588,7 +594,7 @@
                                 <button type="button"
                                     class="btn btn-sm btn-primary listing-io-btn"
                                     id="export-btn"
-                                    title="Export visible / filtered rows">
+                                    title="Export the filtered rows, only the columns that are showing">
                                     <i class="fas fa-file-export"></i>
                                 </button>
                             </div>
@@ -677,6 +683,137 @@
 
         function hideLoader() {
             $('#data-loader').fadeOut(100);
+        }
+
+        // ---- eBay L30 / L90 / All sales columns, their show/hide button, and Relist / Delete listing ----
+        const SALES_FIELDS = ['ebay_l30', 'ebay_l90', 'ebay_all_sales'];
+        const SALES_PREF_KEY = 'listingEbaySalesVisible';
+
+        function salesColumn(title, field, tooltip) {
+            return {
+                title: title,
+                field: field,
+                hozAlign: 'center',
+                headerHozAlign: 'center',
+                sorter: 'number',
+                width: 100,
+                headerTooltip: tooltip,
+                formatter: function (cell) {
+                    const data = cell.getRow().getData();
+                    if (data.is_parent) return '';
+                    const v = parseInt(cell.getValue(), 10);
+                    if (!isFinite(v)) return '<span class="text-muted">\u2014</span>';
+                    return v > 0 ? '<span style="font-weight:600;">' + v.toLocaleString() + '</span>' : '<span class="text-muted">0</span>';
+                }
+            };
+        }
+
+        function salesColumnsVisible() {
+            if (!ebayListingTable) return true;
+            return SALES_FIELDS.some(function (f) {
+                const col = ebayListingTable.getColumn(f);
+                return col && col.isVisible();
+            });
+        }
+
+        function setSalesVisible(show) {
+            if (!ebayListingTable) return;
+            SALES_FIELDS.forEach(function (f) {
+                const col = ebayListingTable.getColumn(f);
+                if (col) {
+                    if (show) col.show(); else col.hide();
+                }
+            });
+            const btn = $('#sales-toggle-btn');
+            btn.find('i').attr('class', show ? 'fas fa-eye' : 'fas fa-eye-slash');
+            btn.attr('title', show ? 'Hide the eBay L30, L90 and All sales columns' : 'Show the eBay L30, L90 and All sales columns');
+        }
+
+        function listingActionsFormatter(cell) {
+            const data = cell.getRow().getData();
+            if (data.is_parent) return '';
+            if (data.listed !== 'Listed' || !String(data.eBay_item_id || '').trim()) {
+                return '<span class="text-muted" title="Only a listed SKU can be relisted or deleted">\u2014</span>';
+            }
+            const sku = escapeHtml(data.sku);
+            return '<button type="button" class="btn btn-sm btn-outline-primary ebay-relist-btn me-1" data-sku="' + sku + '" ' +
+                'style="padding:1px 6px;" title="Relist: end the live eBay listing, then publish it again"><i class="fas fa-redo"></i></button>' +
+                '<button type="button" class="btn btn-sm btn-outline-danger ebay-delete-btn" data-sku="' + sku + '" ' +
+                'style="padding:1px 6px;" title="Delete the live eBay listing"><i class="fas fa-trash"></i></button>';
+        }
+
+        function runListingAction(kind, sku) {
+            sku = String(sku || '').trim();
+            if (!sku || !ebayListingTable) return;
+            const key = fieldCountKey(sku);
+            const row = (allListingData || []).find(function (r) { return fieldCountKey(r.sku) === key; });
+            const itemId = row ? String(row.eBay_item_id || '').trim() : '';
+            if (!itemId) {
+                showNotification('danger', sku + ' has no live eBay listing.');
+                return;
+            }
+            const shared = (allListingData || []).filter(function (r) {
+                return !r.is_parent && String(r.eBay_item_id || '').trim() === itemId && fieldCountKey(r.sku) !== key;
+            }).map(function (r) { return r.sku; });
+            let msg = (kind === 'relist'
+                ? 'RELIST ' + sku + '?\n\nThe live eBay listing (item ' + itemId + ') will be ENDED on eBay first, then ' + sku + ' is published again as a new listing.'
+                : 'DELETE the live eBay listing of ' + sku + '?\n\nThe listing (item ' + itemId + ') will be ENDED on eBay. It will show as Missing L here.');
+            if (shared.length) {
+                msg += '\n\nWARNING: this eBay listing is shared with ' + shared.length + ' other SKU' + (shared.length === 1 ? '' : 's') + ' (' +
+                    shared.slice(0, 8).join(', ') + (shared.length > 8 ? ', ...' : '') + '). Ending it ends ALL of them on eBay.';
+            }
+            if (!confirm(msg)) return;
+
+            const buttons = $('#ebay-listing-wrap .ebay-relist-btn, #ebay-listing-wrap .ebay-delete-btn').prop('disabled', true);
+            showLoader();
+            $.ajax({
+                url: kind === 'relist' ? '/listing_ebay/relist' : '/listing_ebay/delete-listing',
+                type: 'POST',
+                data: { sku: sku },
+                timeout: 330000,
+                headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' }
+            }).done(function (res) {
+                applyListingActionResult(res, sku);
+                if (res && res.success) {
+                    showNotification('success', res.message || 'Done.');
+                } else {
+                    alert((res && res.message) || 'Something went wrong.');
+                }
+            }).fail(function (xhr) {
+                const res = xhr.responseJSON || {};
+                alert(res.message || (xhr.status === 0 || xhr.statusText === 'timeout'
+                    ? 'No answer from the server. Check eBay before trying again.'
+                    : 'Failed (' + xhr.status + ').'));
+            }).always(function () {
+                buttons.prop('disabled', false);
+                hideLoader();
+            });
+        }
+
+        // After Delete / Relist: the ended SKUs go to Missing L, the relisted SKU gets its new item id.
+        function applyListingActionResult(res, sku) {
+            if (!res || !ebayListingTable) return;
+            const endedKeys = {};
+            (res.skus || []).forEach(function (s) { endedKeys[fieldCountKey(s)] = true; });
+            const own = fieldCountKey(sku);
+            const patchFor = function (rowSku) {
+                const k = fieldCountKey(rowSku);
+                if (!endedKeys[k]) return null;
+                if (k === own && res.published && res.item_id) {
+                    return { eBay_item_id: String(res.item_id), listed: 'Listed' };
+                }
+                return { eBay_item_id: null, listed: 'Pending', buyer_link: '', seller_link: '' };
+            };
+            (allListingData || []).forEach(function (r) {
+                const p = patchFor(r.sku);
+                if (p) Object.assign(r, p);
+            });
+            ebayListingTable.getRows().forEach(function (r) {
+                const p = patchFor(r.getData().sku);
+                if (p) r.update(p);
+            });
+            applyListingFilters();
+            calculateTotals();
         }
 
         function listingItemId(item) {
@@ -1229,6 +1366,9 @@
                         }
 
                     },
+                    salesColumn('eBay L30', 'ebay_l30', 'Units sold on eBay in the last 30 days.'),
+                    salesColumn('eBay L90', 'ebay_l90', 'Units sold on eBay in the last 90 days (from the eBay orders, refreshed daily).'),
+                    salesColumn('All sales', 'ebay_all_sales', 'Units sold on eBay over all the orders eBay still returns (up to about 2 years back, refreshed daily).'),
                     {
                         title: 'NRL/REQ',
                         field: 'nr_req',
@@ -1303,8 +1443,41 @@
                         cellClick: function (e, cell) {
                             if (e.target.closest && e.target.closest('.md-dot--red')) openMissingDataModal(cell.getRow().getData());
                         }
+                    },
+                    {
+                        title: 'Actions',
+                        field: 'listing_actions',
+                        hozAlign: 'center',
+                        headerHozAlign: 'center',
+                        headerSort: false,
+                        width: 96,
+                        headerTooltip: 'Relist = end the live eBay listing, then publish it again. Delete = end the live eBay listing.',
+                        formatter: listingActionsFormatter
                     }
                 ]
+            });
+
+            // Show / hide button for the eBay L30, L90 and All sales columns (remembered in this browser).
+            ebayListingTable.on('tableBuilt', function () {
+                if (localStorage.getItem(SALES_PREF_KEY) === '0') {
+                    setTimeout(function () { setSalesVisible(false); }, 1500);
+                }
+            });
+            $('#sales-toggle-btn').on('click', function () {
+                const show = !salesColumnsVisible();
+                setSalesVisible(show);
+                localStorage.setItem(SALES_PREF_KEY, show ? '1' : '0');
+            });
+
+            $(document).on('click', '#ebay-listing-wrap .ebay-relist-btn', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                runListingAction('relist', String($(this).attr('data-sku') || ''));
+            });
+            $(document).on('click', '#ebay-listing-wrap .ebay-delete-btn', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                runListingAction('delete', String($(this).attr('data-sku') || ''));
             });
 
             ebayListingTable.on('dataProcessed', function () {
@@ -1446,6 +1619,45 @@
             createDraftUrl: '/listing_ebay/create-draft',
             publishDraftUrl: '/listing_ebay/publish-draft',
             publishDraftUsesModal: true,
+            // Export: the filtered rows, and only the columns that are showing (button / Columns box hide the rest).
+            exportVisibleColumns: true,
+            exportSkipFields: ['listing_actions', 'publish_to_marketplace', 'publish_draft'],
+            exportValue: function (field, row) {
+                switch (field) {
+                    case 'nr_req': return row.nr_req === 'NR' ? 'NRL' : (row.nr_req || '');
+                    case 'listed': return row.listed === 'Pending' ? 'Missing L' : (row.listed || '');
+                    case 'eBay_item_id': {
+                        const id = String(row.eBay_item_id || '').trim();
+                        return id ? 'https://www.ebay.com/itm/' + id : '';
+                    }
+                    case 'seller_item_link': {
+                        const id = String(row.eBay_item_id || '').trim();
+                        return id ? 'https://www.ebay.com/sh/lst/active?keyword=' + id + '&source=filterbar&action=search' : '';
+                    }
+                    case 'field_mandatory': {
+                        const p = fieldCountPair(row, 'm');
+                        return p ? p[0] + '/' + p[1] : '';
+                    }
+                    case 'field_all': {
+                        const p = fieldCountPair(row, 'a');
+                        return p ? (p[1] - p[0]) + '/' + p[1] : '';
+                    }
+                    case 'field_missing_data': {
+                        const info = missingDataFor(row);
+                        if (!info) return '';
+                        const names = (info.all || []).slice();
+                        (info.required || []).forEach(function (n) {
+                            if (!names.some(function (x) { return specNameKey(x) === specNameKey(n); })) names.push(n);
+                        });
+                        return names.join('; ');
+                    }
+                    case 'std_price': {
+                        const v = parseFloat(row.std_price);
+                        return isFinite(v) && v > 0 ? v.toFixed(2) : '';
+                    }
+                }
+                return undefined;
+            },
             // Publish dialog Status column: every specific with data / every specific, and images / 13.
             // Each is green when complete, red when not.
             publishStatusHtml: function (sku) {

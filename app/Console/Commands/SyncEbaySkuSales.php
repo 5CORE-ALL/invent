@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Services\EbayApiService;
+use App\Support\Marketplace\EbaySkuSales;
+use Carbon\Carbon;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * Units sold per SKU on eBay 1: L30, L90 and "all sales" (every order eBay still returns, up to --months back),
+ * read from the eBay Fulfillment orders. Shown on /listing-ebay. Read only on eBay.
+ */
+class SyncEbaySkuSales extends Command
+{
+    protected $signature = 'ebay:sync-sku-sales {--months=24 : How far back "all sales" reads (eBay keeps about two years of orders)}';
+
+    protected $description = 'Sum the eBay 1 order lines per SKU into L30 / L90 / all sales (table ebay_sku_sales)';
+
+    public function handle(): int
+    {
+        @set_time_limit(0);
+        @ini_set('memory_limit', '1024M');
+
+        if (! EbaySkuSales::ensureTable()) {
+            $this->error('The ebay_sku_sales table could not be created.');
+
+            return self::FAILURE;
+        }
+
+        try {
+            $token = app(EbayApiService::class)->generateBearerToken();
+        } catch (\Throwable $e) {
+            $this->error('eBay token: '.$e->getMessage());
+
+            return self::FAILURE;
+        }
+
+        $now = Carbon::now('UTC');
+        $cut30 = $now->copy()->subDays(30);
+        $cut90 = $now->copy()->subDays(90);
+        $months = max(3, min(36, (int) $this->option('months')));
+        $oldest = $now->copy()->subMonths($months);
+
+        /** @var array<string, array{sku: string, l30: int, l90: int, all: int}> $sales */
+        $sales = [];
+        $orders = 0;
+        $windowEnd = $now->copy();
+        $reached = $now->copy();
+        $window = 0;
+        while ($windowEnd->greaterThan($oldest)) {
+            $windowStart = $windowEnd->copy()->subDays(30);
+            if ($windowStart->lessThan($oldest)) {
+                $windowStart = $oldest->copy();
+            }
+            $window++;
+            $from = $windowStart->format('Y-m-d\TH:i:s.000\Z');
+            $to = $windowEnd->format('Y-m-d\TH:i:s.000\Z');
+            $url = "https://api.ebay.com/sell/fulfillment/v1/order?filter=creationdate:[{$from}..{$to}]&limit=200";
+            $ok = true;
+            do {
+                $r = Http::withToken($token)->timeout(60)->get($url);
+                if ($r->failed()) {
+                    $ok = false;
+                    $this->warn("  window {$window} ({$from} .. {$to}) failed: ".mb_substr($r->body(), 0, 200));
+                    break;
+                }
+                foreach ((array) ($r->json('orders') ?? []) as $order) {
+                    if (strtoupper((string) ($order['cancelStatus']['cancelState'] ?? '')) === 'CANCELED') {
+                        continue;
+                    }
+                    $orders++;
+                    $at = Carbon::parse((string) ($order['creationDate'] ?? $now->toIso8601String()));
+                    foreach ((array) ($order['lineItems'] ?? []) as $line) {
+                        $sku = trim((string) ($line['sku'] ?? ''));
+                        $qty = (int) ($line['quantity'] ?? 0);
+                        if ($sku === '' || $qty <= 0) {
+                            continue;
+                        }
+                        $key = EbaySkuSales::key($sku);
+                        $sales[$key] ??= ['sku' => $sku, 'l30' => 0, 'l90' => 0, 'all' => 0];
+                        $sales[$key]['all'] += $qty;
+                        if ($at->greaterThanOrEqualTo($cut90)) {
+                            $sales[$key]['l90'] += $qty;
+                        }
+                        if ($at->greaterThanOrEqualTo($cut30)) {
+                            $sales[$key]['l30'] += $qty;
+                        }
+                    }
+                }
+                $url = $r->json('next');
+            } while ($url);
+
+            if (! $ok) {
+                if ($windowEnd->greaterThan($cut90)) {
+                    // The last 90 days must be complete, or the numbers would be wrong: leave the table as it was.
+                    $this->error('The recent orders could not be read, nothing was changed.');
+
+                    return self::FAILURE;
+                }
+                $this->warn('  eBay returns no orders further back; "all sales" counts from '.$reached->toDateString().'.');
+                break;
+            }
+            $reached = $windowStart->copy();
+            $windowEnd = $windowStart->copy();
+            $this->line("  window {$window} read, {$orders} orders so far, back to ".$reached->toDateString());
+        }
+
+        if ($orders === 0) {
+            $this->error('eBay returned no orders at all, nothing was changed.');
+
+            return self::FAILURE;
+        }
+
+        $stamp = now();
+        DB::transaction(function () use ($sales, $reached, $stamp) {
+            DB::table(EbaySkuSales::TABLE)->delete();
+            foreach (array_chunk(array_map(static fn (string $key, array $s): array => [
+                'sku_key' => $key,
+                'sku' => mb_substr($s['sku'], 0, 191),
+                'l30' => $s['l30'],
+                'l90' => $s['l90'],
+                'all_sales' => $s['all'],
+                'history_from' => $reached->toDateString(),
+                'synced_at' => $stamp,
+                'created_at' => $stamp,
+                'updated_at' => $stamp,
+            ], array_keys($sales), array_values($sales)), 500) as $chunk) {
+                DB::table(EbaySkuSales::TABLE)->insert($chunk);
+            }
+        });
+
+        $this->info('Done: '.count($sales).' SKUs from '.$orders.' orders, history back to '.$reached->toDateString().'.');
+
+        return self::SUCCESS;
+    }
+}
