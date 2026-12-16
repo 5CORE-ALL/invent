@@ -929,7 +929,7 @@
                             @include('partials.analytics-dil-badge', ['dilChannel' => 'ebay'])
                             <span class="badge fs-6 p-2 bg-warning" id="no-category-count-badge"
                                 style="color: #1f2937; font-weight: bold; cursor: pointer;"
-                                title="SKUs with no Category (no Item ID match in /excel). Click badge to filter. Click again to clear.">No Category: 0</span>
+                                title="SKUs with INV > 0 and no Category. Click badge to filter. Click again to clear.">No Category: 0</span>
                             <span class="badge fs-6 p-2 ebay1-badge-chart" id="ebay1-ended-listing-badge"
                                 data-filter-badge="1" data-metric="ended_listing_count" data-invert="1" data-live-value="0" data-format="number"
                                 style="background-color:#6c757d;color:#fff;font-weight:700;cursor:pointer;"
@@ -7088,7 +7088,7 @@
 
                 if (noCategoryFilterActive) {
                     table.addFilter(function(data) {
-                        return !ebayIsParentRowData(data) && !String(data.excel_category || '').trim();
+                        return !ebayIsParentRowData(data) && (parseFloat(data.INV) || 0) > 0 && !String(data.excel_category || '').trim();
                     });
                 }
 
@@ -7366,7 +7366,7 @@
                     ? allTableData
                     : allData;
                 const noCategoryCount = noCatSrc.filter(function(row) {
-                    return !ebayIsParentRowData(row) && !String(row.excel_category || '').trim();
+                    return !ebayIsParentRowData(row) && (parseFloat(row.INV) || 0) > 0 && !String(row.excel_category || '').trim();
                 }).length;
                 $('#no-category-count-badge')
                     .text('No Category: ' + noCategoryCount.toLocaleString())
