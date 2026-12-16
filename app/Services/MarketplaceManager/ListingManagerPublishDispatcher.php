@@ -386,15 +386,79 @@ class ListingManagerPublishDispatcher
             ))))
             : [trim((string) $draft->seller_sku)];
         $this->persistEbayMetrics($key, $skus, $itemId, (string) $draft->title, $draft->price, $draft->quantity);
+        $upcNote = $this->pushUpcAfterPublish($key, $skus, $itemId);
 
         return [
             'success' => true,
-            'message' => $variations !== []
+            'message' => ($variations !== []
                 ? ('Published variation listing with '.count($variations).' child SKUs.')
-                : ($result['message'] ?? 'Published.'),
+                : ($result['message'] ?? 'Published.')).($upcNote !== '' ? ' '.$upcNote : ''),
             'item_id' => $itemId !== '' ? $itemId : null,
             'sibling_skus' => $skus,
         ];
+    }
+
+    /**
+     * A new eBay listing is published with UPC "Does not apply" (the publisher never sends real codes). Right after
+     * publishing, the SKU's real UPC (CP Master, else Amazon) is set on the listing the same way the Data page's
+     * Push UPC does, so eBay does not report "UPC: Not provided" until someone pushes the specifics.
+     * Best effort: a failure only adds a note, the listing is already live.
+     *
+     * @param  list<string>  $skus
+     */
+    private function pushUpcAfterPublish(string $key, array $skus, string $itemId): string
+    {
+        $itemId = trim($itemId);
+        if ($itemId === '' || ! preg_match('/^\d{9,15}$/', $itemId)) {
+            return '';
+        }
+        try {
+            $service = match (true) {
+                in_array($key, ['ebay2', 'ebaytwo'], true) => app(\App\Services\Ebay2ApiService::class),
+                in_array($key, ['ebay3', 'ebaythree'], true) => app(\App\Services\EbayThreeApiService::class),
+                default => app(\App\Services\EbayApiService::class),
+            };
+            $codes = \App\Support\Marketplace\ProductUpc::forSkus(array_values(array_filter($skus, static fn ($s) => stripos((string) $s, 'PARENT ') !== 0)));
+            $todo = [];
+            foreach ($codes as $sku => $info) {
+                $digits = preg_replace('/\D+/', '', (string) ($info['upc'] ?? '')) ?? '';
+                if (preg_match('/^\d{8,14}$/', $digits) === 1) {
+                    $todo[(string) $sku] = $digits;
+                }
+            }
+            if ($todo === []) {
+                return '';
+            }
+            $ctx = $service->tradingReviseContext();
+            $item = $service->getItem($itemId);
+            if (! is_array($item)) {
+                return 'UPC not set yet (could not read the new listing back); use Push UPC on the Data page.';
+            }
+            $done = 0;
+            $failed = [];
+            foreach ($todo as $sku => $upc) {
+                $res = \App\Services\Support\EbayTradingReviseItem::reviseUpc(
+                    $ctx['endpoint'], $ctx['compatLevel'], $ctx['devId'], $ctx['appId'], $ctx['certId'], $ctx['siteId'], $ctx['authToken'],
+                    $item, $sku, $upc
+                );
+                if ($res['success'] ?? false) {
+                    $done++;
+                } else {
+                    $failed[] = $sku.': '.mb_substr((string) ($res['message'] ?? ''), 0, 120);
+                }
+            }
+            if ($failed !== []) {
+                \Illuminate\Support\Facades\Log::warning('eBay publish: UPC push failed', ['item_id' => $itemId, 'failed' => $failed]);
+
+                return 'UPC set on '.$done.' SKU(s); not set for '.count($failed).' (use Push UPC on the Data page): '.implode(' | ', array_slice($failed, 0, 2));
+            }
+
+            return $done > 0 ? 'UPC set on '.$done.' SKU(s).' : '';
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('eBay publish: UPC push error', ['item_id' => $itemId, 'error' => $e->getMessage()]);
+
+            return 'UPC not set yet; use Push UPC on the Data page.';
+        }
     }
 
     /**
