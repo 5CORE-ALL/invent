@@ -994,6 +994,34 @@ class EbayCampaignAdsController extends Controller
         }
     }
 
+    /**
+     * Relist health panel: summary (counts per problem type, last good reconciliation, warnings), or the open items of
+     * one type (?type=GHOST_ROW|MISSING_SKU|OLD_RUNNING_ON_INACTIVE|NEW_LISTING_NO_CAMPAIGN). Read only.
+     */
+    public function relistHealth(Request $request)
+    {
+        $dash = new \App\Services\EbayAds\EbayAdsReconcileDashboard('ebay1');
+        $type = (string) $request->query('type', '');
+        if ($type !== '') {
+            if (! array_key_exists($type, \App\Services\EbayAds\EbayAdsReconcileDashboard::TYPES)) {
+                return response()->json(['error' => 'Unknown type'], 422);
+            }
+
+            return response()->json($dash->items($type, (int) $request->query('limit', 500)));
+        }
+
+        return response()->json($dash->summary());
+    }
+
+    /** "Run now": queue one reconciliation (never writes to eBay). The job is unique per account + mode. */
+    public function relistHealthRun(Request $request)
+    {
+        $mode = $request->input('mode') === 'full' ? 'full' : 'incremental';
+        \App\Jobs\ReconcileEbayCampaignAdsJob::dispatch('ebay1', $mode);
+
+        return response()->json(['queued' => true, 'mode' => $mode]);
+    }
+
     public function getData(Request $request)
     {
         EbayCampaignEndedListingRemap::remapEndedRows('ebay_campaign_ads');

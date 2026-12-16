@@ -34,6 +34,7 @@
         <button class="btn btn-sm btn-outline-secondary" title="CSV" aria-label="CSV" onclick="table.download('csv','ebay_campaign_ads.csv')">
             <i class="fas fa-download"></i>
         </button>
+        @include('campaign.partials.ebay-relist-health', ['part' => 'button'])
         </div>
         </div>
         {{-- Search row: the shared script puts the Columns button here (data-tcb-toolbar). The search field absorbs the free width, so the button never wraps alone onto a line of its own. --}}
@@ -75,6 +76,8 @@
     </div>
 
 </div>
+
+@include('campaign.partials.ebay-relist-health', ['part' => 'modal'])
 
 {{-- Enroll in Campaign Modal --}}
 <div class="modal fade" id="enrollModal" tabindex="-1" aria-labelledby="enrollModalLabel" aria-hidden="true">

@@ -193,6 +193,8 @@ class FetchEbayReports extends Command
                     $existingRecord = EbayMetric::where('sku', $sku)->first();
                     if ($existingRecord && $existingRecord->item_id !== $itemId) {
                         $this->info("🔄 SKU {$sku}: Item ID changed from {$existingRecord->item_id} to {$itemId}");
+                        // The update below overwrites item_id: keep old id → SKU for the campaign-ads relist reconciler.
+                        \App\Services\EbayAds\EbayListingIdHistory::recordRelist('ebay1', (string) $existingRecord->item_id, (string) $itemId, (string) $sku);
                     }
                     
                     $rowData = $skuData[$sku] ?? [];

@@ -752,6 +752,29 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log);
 
+        // eBay 1 relist reconciliation (self-healing ghost rows / missing SKUs / old RUNNING campaigns / relists without
+        // a campaign). Never writes to eBay; a RUNNING campaign row is only ever flagged. Runs 15 min after the
+        // switch command above so it only sees what that command could not fix. A non-zero exit fires the cron-monitor alert.
+        // Gated by EBAY_RECONCILE_SCHEDULE_ENABLED (default off) - see config/ebay_reconcile.php.
+        // Incremental: hourly, 24/7. Full: daily after the 20:30 campaign sync and the 20:45 auto-enroll.
+        $schedule->command('ebay:reconcile-campaign-ads --account=ebay1 --mode=incremental')
+            ->hourlyAt(50)
+            ->timezone('Asia/Kolkata')
+            ->name('ebay1-reconcile-campaign-ads-incremental')
+            ->when(fn () => (bool) config('ebay_reconcile.schedule_enabled'))
+            ->withoutOverlapping(60)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
+        $schedule->command('ebay:reconcile-campaign-ads --account=ebay1 --mode=full')
+            ->dailyAt('21:15')
+            ->timezone('Asia/Kolkata')
+            ->name('ebay1-reconcile-campaign-ads-full')
+            ->when(fn () => (bool) config('ebay_reconcile.schedule_enabled'))
+            ->withoutOverlapping(90)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         // Once a day: refresh listing data for every marketplace (same job as the
         // "Refresh listings" button on each listing page). --queue: one isolated job per marketplace on the
         // listing-refresh queue (each with its own timeout), quick ones first. Run in one process, a single

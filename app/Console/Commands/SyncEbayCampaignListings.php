@@ -59,6 +59,16 @@ class SyncEbayCampaignListings extends Command
         $liveCampaignIds = [];
         $seenAds = [];
 
+        // item_id => SKU of every metrics row. Campaign ads come from eBay without a SKU; stamping it here while the
+        // listing is live is what lets a later relist be matched to its old ad row (ebay_metrics overwrites item_id on a
+        // relist, after which the old id can no longer be tied to its SKU: the cause of the blank-SKU ghost rows).
+        $skuByItem = DB::table('ebay_metrics')
+            ->whereNotNull('item_id')->where('item_id', '!=', '')
+            ->whereNotNull('sku')->where('sku', '!=', '')
+            ->pluck('sku', 'item_id')
+            ->mapWithKeys(fn ($sku, $item) => [(string) $item => trim((string) $sku)])
+            ->all();
+
         // ── Step 1: Fetch ALL campaigns and their ads (skipped in --eligible-only / --bids-only) ──
         if (!$eligibleOnly && !$bidsOnly) {
         // Fetch ALL campaigns (paginated)
@@ -113,7 +123,7 @@ class SyncEbayCampaignListings extends Command
                     continue;
                 }
 
-                $chunkStats = DB::transaction(function () use ($adChunk, $campaignId, $campaignName, $funding, $campaignStatus) {
+                $chunkStats = DB::transaction(function () use ($adChunk, $campaignId, $campaignName, $funding, $campaignStatus, $skuByItem) {
                     $ins = 0;
                     $upd = 0;
                     $skip = 0;
@@ -142,6 +152,9 @@ class SyncEbayCampaignListings extends Command
                                 'listing_id' => $listingId,
                                 'updated_at' => now(),
                             ], $ad);
+                            if (($skuByItem[$listingId] ?? '') !== '') {
+                                $row['sku'] = $skuByItem[$listingId];
+                            }
 
                             if ($exists) {
                                 DB::table('ebay_campaign_ads')

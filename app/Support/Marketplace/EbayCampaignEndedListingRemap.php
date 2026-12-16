@@ -124,10 +124,12 @@ final class EbayCampaignEndedListingRemap
 
         $existingNew = DB::table($adsTable)->where('listing_id', $newId)->first();
         if ($existingNew) {
+            self::audit($adsTable, $oldId, $newId, 'archive_row', 'ended_row_superseded');
             DB::table($adsTable)->where('listing_id', $oldId)->delete();
 
             return $newId;
         }
+        self::audit($adsTable, $oldId, $newId, 'remap_row', 'ended_row_relisted');
 
         $payload = [
             'listing_id' => $newId,
@@ -146,6 +148,33 @@ final class EbayCampaignEndedListingRemap
         DB::table($adsTable)->where('listing_id', $oldId)->update($payload);
 
         return $newId;
+    }
+
+    /**
+     * Keep the whole "before" row of every ad row this remap removes or rewrites, so it is never lost for good.
+     * Best effort: a missing audit table (migration not run yet) must not stop the remap.
+     */
+    private static function audit(string $adsTable, string $oldId, string $newId, string $action, string $reason): void
+    {
+        try {
+            if (! \Illuminate\Support\Facades\Schema::hasTable('ebay_ad_reconcile_audit')) {
+                return;
+            }
+            $account = match ($adsTable) {
+                'ebay2_campaign_ads' => 'ebay2',
+                'ebay3_campaign_ads' => 'ebay3',
+                default => 'ebay1',
+            };
+            foreach (DB::table($adsTable)->where('listing_id', $oldId)->get() as $row) {
+                DB::table('ebay_ad_reconcile_audit')->insert([
+                    'run_id' => null, 'account' => $account, 'action' => $action, 'ads_row_id' => $row->id,
+                    'listing_id' => (string) $row->listing_id, 'new_listing_id' => $newId, 'sku' => $row->sku ?? null,
+                    'reason' => $reason, 'before_row' => json_encode($row), 'created_at' => now(),
+                ]);
+            }
+        } catch (\Throwable) {
+            // never let bookkeeping break the remap
+        }
     }
 
     /**
