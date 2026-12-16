@@ -28,6 +28,7 @@ class EbayPushAllSpecifics extends Command
         {--limit=0 : Stop after this many SKUs (0 = all)}
         {--dry-run : Only count what would be sent}
         {--fresh : Forget what was sent before and send every SKU again}
+        {--retry-failed : Also send the SKUs whose last push failed now (otherwise they wait 12 hours)}
         {--respect-switch : Scheduled mode: an account whose page has Auto Push OFF is skipped}
         {--batch=5 : SKUs per request}';
 
@@ -107,7 +108,9 @@ class EbayPushAllSpecifics extends Command
         $noId = 0;
         $noValues = 0;
         $already = 0;
-        $retryAfter = now()->subHours(self::RETRY_FAILED_HOURS)->getTimestamp();
+        $retryAfter = $this->option('retry-failed')
+            ? now()->addMinute()->getTimestamp()
+            : now()->subHours(self::RETRY_FAILED_HOURS)->getTimestamp();
         foreach ((array) ($payload['data'] ?? []) as $row) {
             $sku = trim((string) ($row['sku'] ?? ''));
             if ($sku === '' || ($only !== [] && ! isset($only[strtoupper($sku)]))) {
@@ -158,6 +161,7 @@ class EbayPushAllSpecifics extends Command
         $failed = 0;
         $refused = 0;
         $badBatches = 0;
+        $blockedInRow = 0;
         $total = count($todo);
         $log = function (string $line) use ($logFile): void {
             file_put_contents($logFile, '['.now()->toDateTimeString().'] '.$line.PHP_EOL, FILE_APPEND);
@@ -175,6 +179,34 @@ class EbayPushAllSpecifics extends Command
             try {
                 $result = $controller->pushSpecifics(Request::create('/', 'POST', ['items' => $items]))->getData(true);
                 $badBatches = 0;
+                // A long run can outlive the access token ("Auth token is hard expired", 932): drop it so a new one is
+                // minted from the refresh token, then send the SKUs it rejected once more.
+                $expired = [];
+                foreach ((array) ($result['results'] ?? []) as $r) {
+                    if (($r['status'] ?? '') === 'failed' && preg_match('/hard expired|\b932\b|\b931\b/i', (string) ($r['message'] ?? '')) === 1) {
+                        $expired[strtoupper((string) ($r['sku'] ?? ''))] = true;
+                    }
+                }
+                if ($expired !== []) {
+                    try {
+                        $cfg = (fn () => $this->cfg())->call($controller);
+                        app($cfg['service'])->forgetBearerToken();
+                        $again = array_values(array_filter($items, static fn (array $e): bool => isset($expired[strtoupper($e['sku'])])));
+                        $second = $controller->pushSpecifics(Request::create('/', 'POST', ['items' => $again]))->getData(true);
+                        $byDone = [];
+                        foreach ((array) ($second['results'] ?? []) as $r) {
+                            $byDone[strtoupper((string) ($r['sku'] ?? ''))] = $r;
+                        }
+                        $merged = [];
+                        foreach ((array) ($result['results'] ?? []) as $r) {
+                            $merged[] = $byDone[strtoupper((string) ($r['sku'] ?? ''))] ?? $r;
+                        }
+                        $result['results'] = $merged;
+                        $log('token expired mid-run: new token requested, '.count($again).' SKU(s) sent again');
+                    } catch (\Throwable $e) {
+                        $log('could not renew the token: '.$e->getMessage());
+                    }
+                }
             } catch (\Throwable $e) {
                 $log('BATCH FAILED: '.$e->getMessage());
                 $this->warn('  batch failed: '.$e->getMessage());
@@ -200,8 +232,16 @@ class EbayPushAllSpecifics extends Command
                 } else {
                     $skipped++;
                 }
-                if (isset($hashes[strtoupper($sku)])) {
-                    $state[strtoupper($sku)] = ['h' => $hashes[strtoupper($sku)], 'ok' => $ok, 'at' => now()->getTimestamp()];
+                // eBay's daily call limit / an expired token is not about this SKU: it is not remembered as a failure,
+                // so the next run tries the SKU again, and the run stops when it keeps happening.
+                $blocked = ! $ok && preg_match('/usage limit|hard expired|invalid.{0,10}token|call limit/i', $message) === 1;
+                if ($blocked) {
+                    $blockedInRow++;
+                } else {
+                    $blockedInRow = 0;
+                    if (isset($hashes[strtoupper($sku)])) {
+                        $state[strtoupper($sku)] = ['h' => $hashes[strtoupper($sku)], 'ok' => $ok, 'at' => now()->getTimestamp()];
+                    }
                 }
                 if (! $ok) {
                     $log("{$sku}: {$status} - {$message}");
@@ -214,6 +254,12 @@ class EbayPushAllSpecifics extends Command
             file_put_contents($stateFile, json_encode($state));
             $count = min($total, ($i + 1) * $batch);
             $this->line("  {$count}/{$total}  pushed {$pushed}, unchanged {$unchanged}, skipped {$skipped}, failed {$failed}, refused fields {$refused}");
+            if ($blockedInRow >= 5) {
+                $log('STOPPED: eBay keeps refusing the account (call limit reached or token expired).');
+                $this->error("  Stopped: eBay {$account} refuses every call (daily call limit reached or the token expired, see the log). Nothing was marked as failed; run again later.");
+
+                return;
+            }
         }
 
         $this->info("== {$label} done: pushed {$pushed}, unchanged {$unchanged}, skipped {$skipped}, failed {$failed}, values eBay refused {$refused}.");

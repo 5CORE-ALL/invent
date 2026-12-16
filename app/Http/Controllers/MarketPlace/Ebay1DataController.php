@@ -1066,6 +1066,10 @@ class Ebay1DataController extends Controller
                 if ($name === '' || $value === '') {
                     continue;
                 }
+                // eBay answers "Unknown Error" (#17460) to an FCC ID of "Not Applicable" on every listing, so it is never sent.
+                if ($this->aspectKey($name) === 'fccid' && in_array(strtolower($value), ['not applicable', 'does not apply', 'n/a'], true)) {
+                    continue;
+                }
                 $overrides[] = ['name' => $name, 'value' => $value];
             }
             $title = trim((string) ($entry['title'] ?? ''));

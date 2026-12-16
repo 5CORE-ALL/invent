@@ -2970,12 +2970,23 @@ final class EbayTradingReviseItem
             $variationKeys[self::aspectKey($name)] = $name;
         }
 
+        // The aspects a multi-variation listing varies by (Color ...) belong to its variations. They cannot be written at item
+        // level (eBay: "Variation Specifics provided does not match ..."), so for a SKU whose own variation does not carry
+        // the aspect they are left alone.
+        $variesBy = [];
+        foreach (array_keys(self::variationAspects($getItemResponse)) as $aspectName) {
+            $variesBy[self::aspectKey((string) $aspectName)] = true;
+        }
+
         $itemRows = self::normalizeItemSpecificsNameValueLists($item['ItemSpecifics'] ?? null);
         $itemChanged = false;
         $variationChanged = false;
         $changedCount = 0;
         foreach ($clean as $row) {
             $key = self::aspectKey($row['name']);
+            if (! isset($variationKeys[$key]) && isset($variesBy[$key])) {
+                continue;
+            }
             if (isset($variationKeys[$key])) {
                 $currentName = $variationKeys[$key];
                 $current = trim((string) ($variationMap[$currentName] ?? ''));
