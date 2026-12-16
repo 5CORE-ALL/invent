@@ -4,6 +4,7 @@ namespace App\Services\CronMonitor;
 
 use App\Models\CronExecutionLog;
 use App\Models\CronMonitorAlert;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -24,26 +25,51 @@ class TaskManagerStatusReporter
             return false;
         }
 
+        // This runs synchronously on every ScheduledTaskStarting/Finished event, so a dead endpoint must never
+        // slow the scheduler down. When a post fails, stop posting for a few minutes (circuit breaker) instead of
+        // retrying on every one of the ~80 tasks due in a minute: with retries, every task start cost ~2.5 s
+        // and one schedule:run pass took 3-4 minutes, so later jobs (such as the :50 slots) were delayed or skipped.
+        if (Cache::has(self::DOWN_KEY)) {
+            return false;
+        }
+
         try {
             $response = Http::withHeaders([
                 'X-TASKMANAGER-KEY' => $key,
                 'Accept' => 'application/json',
             ])
-                ->timeout(10)
-                ->retry(2, 1000)
+                ->connectTimeout(2)
+                ->timeout(3)
                 ->post($url, $payload);
 
             if (! $response->successful()) {
-                Log::warning('TaskManager response (' . $response->status() . '): ' . $response->body());
+                $this->tripBreaker('TaskManager response (' . $response->status() . '): ' . substr($response->body(), 0, 200));
 
                 return false;
             }
 
             return true;
         } catch (\Throwable $e) {
-            Log::error('Failed to post scheduler status: ' . $e->getMessage());
+            $this->tripBreaker('Failed to post scheduler status: ' . $e->getMessage());
 
             return false;
+        }
+    }
+
+    /** Seconds to stop posting after a failed post. */
+    public const DOWN_TTL = 300;
+
+    public const DOWN_KEY = 'taskmanager:status-post-down';
+
+    protected function tripBreaker(string $message): void
+    {
+        try {
+            // Log once per window instead of once per task.
+            if (Cache::add(self::DOWN_KEY, true, self::DOWN_TTL)) {
+                Log::warning($message . ' - pausing Task Manager status posts for ' . self::DOWN_TTL . 's');
+            }
+        } catch (\Throwable) {
+            // never let reporting break the scheduler
         }
     }
 
