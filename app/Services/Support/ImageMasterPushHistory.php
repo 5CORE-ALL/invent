@@ -220,6 +220,11 @@ class ImageMasterPushHistory
             return [];
         }
         $since = now()->subDays(max(1, $days))->toDateTimeString();
+        // "Clear all" on the failed list: failures before that moment are no longer listed (the history itself is kept).
+        $cleared = self::failedClearedAt();
+        if ($cleared !== null && $cleared > $since) {
+            $since = $cleared;
+        }
         $out = [];
         try {
             $ids = DB::table(self::TABLE)->where('pushed_at', '>=', $since)
@@ -253,6 +258,7 @@ class ImageMasterPushHistory
                     $lastOk = DB::table(self::TABLE)->where('marketplace', $mp)->whereIn('sku', $chunk)->where('success', true)
                         ->groupBy('sku')->selectRaw('sku, MAX(id) as id')->pluck('id', 'sku')->all();
                     $fails = DB::table(self::TABLE)->where('marketplace', $mp)->whereIn('sku', $chunk)->where('success', false)
+                        ->where('pushed_at', '>=', $since)
                         ->get(['sku', 'id']);
                     foreach ($fails as $f) {
                         if (! isset($lastOk[$f->sku]) || $f->id > $lastOk[$f->sku]) {
@@ -269,6 +275,32 @@ class ImageMasterPushHistory
         }
 
         return $out;
+    }
+
+    private static function failedClearedFile(): string
+    {
+        return storage_path('app/image_master_failed_cleared_at.txt');
+    }
+
+    /** When the failed-updates list was last cleared (Y-m-d H:i:s), null when it never was. */
+    public static function failedClearedAt(): ?string
+    {
+        $file = self::failedClearedFile();
+        if (! is_file($file)) {
+            return null;
+        }
+        $value = trim((string) @file_get_contents($file));
+
+        return preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $value) === 1 ? $value : null;
+    }
+
+    /** Hide every failure recorded so far; only failures from now on are listed. The push history is kept. */
+    public static function clearFailedList(): string
+    {
+        $now = now()->toDateTimeString();
+        file_put_contents(self::failedClearedFile(), $now);
+
+        return $now;
     }
 
     /**

@@ -505,6 +505,7 @@
                         <span class="ms-auto d-flex gap-2">
                             <button type="button" class="btn btn-sm btn-outline-secondary" id="fsCopy" title="Copy the SKUs shown"><i class="fas fa-copy"></i> Copy SKUs</button>
                             <button type="button" class="btn btn-sm btn-outline-primary" id="fsCsv" title="Download the rows shown as CSV"><i class="fas fa-file-csv"></i> CSV</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger" id="fsClear" title="Empty this list. Only failures from now on are listed again (the push history is kept)."><i class="fas fa-broom"></i> Clear all</button>
                         </span>
                     </div>
                     <div class="d-flex flex-wrap gap-2 mb-3" id="fsChannels"></div>
@@ -924,7 +925,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return fetch('/image-master/failed-skus?days=' + encodeURIComponent(days), { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
                 .then(r => r.json())
                 .then(res => {
-                    state = { channels: Array.isArray(res.channels) ? res.channels : [], total: Number(res.total || 0) };
+                    state = { channels: Array.isArray(res.channels) ? res.channels : [], total: Number(res.total || 0), clearedAt: res.cleared_at || '' };
                     if (active && !state.channels.some(c => c.key === active)) active = '';
                     setBadge(state.total);
                     render();
@@ -951,9 +952,10 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('fsChannels').innerHTML = pills.join('');
 
             const rows = rowsShown();
+            const sinceNote = state.clearedAt ? ' Listed since the last clear (' + state.clearedAt.slice(0, 16) + ').' : '';
             document.getElementById('fsInfo').textContent = state.total === 0
-                ? 'No failed updates. Every channel\'s latest image push worked. 🎉'
-                : rows.length + ' SKU' + (rows.length === 1 ? '' : 's') + ' whose latest image update on ' + (active ? label(active) : 'a channel') + ' failed (a later successful push clears the SKU).';
+                ? 'No failed updates. Every channel\'s latest image push worked. 🎉' + sinceNote
+                : rows.length + ' SKU' + (rows.length === 1 ? '' : 's') + ' whose latest image update on ' + (active ? label(active) : 'a channel') + ' failed (a later successful push clears the SKU).' + sinceNote;
             document.getElementById('fsBody').innerHTML = rows.length ? rows.map(r =>
                 '<tr><td class="fw-semibold text-nowrap">' + esc(r.sku) + '</td>'
                 + '<td class="text-nowrap">' + esc(label(r.channel)) + '</td>'
@@ -973,6 +975,17 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('fsSearch').addEventListener('input', render);
         document.getElementById('fsDays').addEventListener('change', load);
         document.getElementById('fsRefresh').addEventListener('click', load);
+
+        document.getElementById('fsClear').addEventListener('click', function () {
+            if (!window.confirm('Clear all ' + state.total + ' failed image updates?\n\nThe list starts again from now: only pushes that fail from this moment on are shown. The push history itself is kept.')) return;
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            this.disabled = true;
+            fetch('/image-master/failed-skus/clear', { method: 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }, credentials: 'same-origin' })
+                .then(r => r.json())
+                .then(res => { if (!res.success) throw new Error(res.message || 'Could not clear'); return load(); })
+                .catch(e => { document.getElementById('fsInfo').textContent = 'Could not clear: ' + (e.message || 'failed'); })
+                .finally(() => { this.disabled = false; });
+        });
 
         document.getElementById('fsCopy').addEventListener('click', function () {
             const skus = Array.from(new Set(rowsShown().map(r => r.sku)));

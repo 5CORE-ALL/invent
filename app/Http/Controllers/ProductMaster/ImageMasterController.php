@@ -1103,7 +1103,24 @@ class ImageMasterController extends Controller
             'days' => $days,
             'total' => array_sum(array_column($channels, 'count')),
             'channels' => $channels,
+            'cleared_at' => \App\Services\Support\ImageMasterPushHistory::failedClearedAt(),
         ]);
+    }
+
+    /**
+     * POST /image-master/failed-skus/clear
+     * Empties the failed-updates list: only failures recorded from now on are listed. The push history stays.
+     */
+    public function failedSkusClear(Request $request): \Illuminate\Http\JsonResponse
+    {
+        try {
+            $at = \App\Services\Support\ImageMasterPushHistory::clearFailedList();
+        } catch (\Throwable $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+        Log::info('ImageMaster failed-updates list cleared', ['at' => $at, 'user' => $request->user()?->name]);
+
+        return response()->json(['success' => true, 'cleared_at' => $at]);
     }
 
     private const FLAG_DEFAULT_TYPES = ['Missing', 'Wrong details', 'Need improvement'];

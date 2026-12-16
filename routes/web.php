@@ -4962,6 +4962,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/image-master/active-channels', [ImageMasterController::class, 'activeChannels'])->name('image.master.active.channels');
     Route::get('/image-master/marketplace-health', [ImageMasterController::class, 'marketplaceHealth'])->name('image.master.marketplace.health');
     Route::get('/image-master/failed-skus', [ImageMasterController::class, 'failedSkus'])->name('image.master.failed.skus');
+    Route::post('/image-master/failed-skus/clear', [ImageMasterController::class, 'failedSkusClear'])->name('image.master.failed.skus.clear');
     Route::get('/image-master/sku-text', [ImageMasterController::class, 'skuText'])->name('image.master.sku.text');
     Route::get('/image-master/slot-prompts', [ImageMasterController::class, 'slotPrompts'])->name('image.master.slot.prompts');
     Route::post('/image-master/slot-names', [ImageMasterController::class, 'saveSlotName'])->name('image.master.slot.names.save');
