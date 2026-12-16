@@ -189,6 +189,11 @@
         vertical-align: bottom !important;
         padding: 0 !important;
     }
+    /* The rule above forces every header cell to inline-flex, which also un-hid the columns Tabulator hides with an inline
+       display:none (Campaign Name, Campaign ID, Ad ID). Their header cells then took 480px that the body cells (still hidden)
+       did not, so every header sat 350-480px to the right of its data. Keep hidden header cells hidden. */
+    #ebay-campaign-ads-table .tabulator-header .tabulator-col[style*="display: none"],
+    #ebay-campaign-ads-table .tabulator-header .tabulator-col[style*="display:none"] { display: none !important; }
     #ebay-campaign-ads-table .tabulator-col-content { padding: 6px 4px !important; }
     #ebay-campaign-ads-table .tabulator-col-title,
     #ebay-campaign-ads-table .tabulator-col.tabulator-col-vertical .tabulator-col-title {
