@@ -1215,6 +1215,20 @@ class EbayController extends Controller
             Log::warning('eBay data: Category Masters lookup failed: ' . $e->getMessage());
         }
 
+        // Fallback for SKUs with no Category Masters entry: the most common category among the SKUs of the same parent.
+        $categoryByParent = [];
+        foreach ($productMasters as $pmCat) {
+            $pmParent = trim((string) ($pmCat->parent ?? ''));
+            $pmCategory = $categoryMasterEbayBySku[strtoupper(trim(str_replace("\u{00a0}", ' ', (string) $pmCat->sku)))] ?? '';
+            if ($pmParent !== '' && $pmCategory !== '') {
+                $categoryByParent[$pmParent][$pmCategory] = ($categoryByParent[$pmParent][$pmCategory] ?? 0) + 1;
+            }
+        }
+        foreach ($categoryByParent as $pmParent => $counts) {
+            arsort($counts);
+            $categoryByParent[$pmParent] = (string) array_key_first($counts);
+        }
+
         foreach ($productMasters as $pm) {
             $sku = strtoupper($pm->sku);
             $parent = $pm->parent;
@@ -1733,7 +1747,8 @@ class EbayController extends Controller
 
             // eBay category (last level) from Category Masters (/category-masters), by SKU.
             // The "Category" column now shows this instead of the /excel worksheet name.
-            $row['category2'] = $categoryMasterEbayBySku[strtoupper(trim(str_replace("\u{00a0}", ' ', (string) $pm->sku)))] ?? '';
+            $row['category2'] = $categoryMasterEbayBySku[strtoupper(trim(str_replace("\u{00a0}", ' ', (string) $pm->sku)))]
+                ?? ($categoryByParent[trim((string) ($pm->parent ?? ''))] ?? '');
             // Same category the Ads Rule PMT uses (Category Masters by item id, plus the manual "+" Category picks).
             $excelItemKey = \App\Services\ExcelCategoryLookupService::normalizeItemId($ebayMetric?->item_id ?? '');
             $row['excel_category'] = ($excelItemKey !== '' ? ($excelCategoryBySku[$excelItemKey] ?? '') : '') ?: $row['category2'];
