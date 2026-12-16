@@ -2120,6 +2120,17 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log);
 
+        // Read-only Wayfair inventory verification: download Partner Home's "All Inventory" CSV, compare it with the
+        // quantity Laravel wants Wayfair to show and audit the result. Never pushes or submits inventory.
+        // Off until WAYFAIR_INVENTORY_VERIFY_ENABLED=true (the command also checks it).
+        $schedule->command('wayfair:inventory-verify --scheduled')
+            ->cron((string) config('wayfair_inventory.verify.cron', '30 2 * * *'))
+            ->timezone((string) config('wayfair_inventory.verify.timezone', 'America/Los_Angeles'))
+            ->name('wayfair-inventory-verify')
+            ->withoutOverlapping(30)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         // Amazon CVR vs CPN → 5%/10% coupons (1/day) → Listings our_price (4:05 AM ET).
         // Uses shared pef_cvr_vs_cpn rules; pushes only SKUs whose target price/tier changed.
         $schedule->command('amazon:cvr-cpn-auto-push')

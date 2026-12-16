@@ -2285,10 +2285,13 @@ XML;
                     'feed_kind' => $feedKind,
                     'used_feed_kind_var' => $usedWithFeedKindVar,
                 ]);
+                // Audit only (observation; never affects the push).
+                \App\Services\Wayfair\Inventory\WayfairInventoryAudit::recordFeedChunk(null, null, $feedKind, $inventory, [], (string) $lastError);
                 continue;
             }
 
             $errorKeys = [];
+            $errorMessages = [];
             $feedLevelError = false;
             foreach (is_array($save['errors'] ?? null) ? $save['errors'] : [] as $err) {
                 if (! is_array($err)) {
@@ -2298,6 +2301,7 @@ XML;
                 $msg = trim((string) ($err['message'] ?? ''));
                 if ($key !== '') {
                     $errorKeys[strtoupper($key)] = true;
+                    $errorMessages[strtoupper($key)] = $msg;
                 } elseif ($msg !== '') {
                     $feedLevelError = true;
                 }
@@ -2329,6 +2333,17 @@ XML;
                 'error_count' => $errorCount,
                 'accepted' => count($inventory) - count($errorKeys),
             ]);
+
+            // Audit only (observation; never affects the push).
+            \App\Services\Wayfair\Inventory\WayfairInventoryAudit::recordFeedChunk(
+                $handle !== '' ? $handle : null,
+                isset($save['status']) ? (string) $save['status'] : null,
+                $feedKind,
+                $inventory,
+                $errorMessages,
+                $feedLevelError ? $lastError : null,
+                $errorCount
+            );
         }
 
         $message = $pushed > 0
