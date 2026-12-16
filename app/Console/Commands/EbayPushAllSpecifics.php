@@ -7,13 +7,18 @@ use App\Http\Controllers\MarketPlace\Ebay2DataController;
 use App\Http\Controllers\MarketPlace\Ebay3DataController;
 use Illuminate\Console\Command;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Pushes the item specifics shown on /ebay1-data, /ebay2-data and /ebay3-data to the live eBay listings of every
  * SKU (the same as the blue Push button of the "All" tab, without the browser). Blank values are never sent and
- * values already on eBay are left alone by the push itself. Safe to stop and start again: SKUs that went through
- * are remembered and skipped (use --fresh to start over).
+ * values already on eBay are left alone by the push itself.
+ *
+ * It remembers what it sent for every SKU (a fingerprint of the filled values), so a later run only sends the SKUs
+ * that are new or whose values changed. That is what the scheduled run (--respect-switch) does: it keeps the live
+ * listings in step with the page while the page's Auto Push switch is ON, page closed.
  */
 class EbayPushAllSpecifics extends Command
 {
@@ -22,10 +27,14 @@ class EbayPushAllSpecifics extends Command
         {--sku=* : Only these SKUs}
         {--limit=0 : Stop after this many SKUs (0 = all)}
         {--dry-run : Only count what would be sent}
-        {--fresh : Forget the SKUs already done and start over}
+        {--fresh : Forget what was sent before and send every SKU again}
+        {--respect-switch : Scheduled mode: an account whose page has Auto Push OFF is skipped}
         {--batch=5 : SKUs per request}';
 
-    protected $description = 'Push the item specifics of every listed SKU to the live eBay 1 / 2 / 3 listings';
+    protected $description = 'Push the item specifics of every listed SKU (new or changed since the last run) to the live eBay 1 / 2 / 3 listings';
+
+    /** A SKU that failed is tried again after this many hours (with the same values). */
+    private const RETRY_FAILED_HOURS = 12;
 
     public function handle(): int
     {
@@ -52,10 +61,27 @@ class EbayPushAllSpecifics extends Command
 
                 return self::FAILURE;
             }
+            if ($this->option('respect-switch') && ! $this->autoPushOn($account)) {
+                $this->line("eBay {$account}: Auto Push is OFF on its Data page, nothing pushed.");
+
+                continue;
+            }
             $this->runAccount($account, $only, $dry, $limit, $batch);
         }
 
         return self::SUCCESS;
+    }
+
+    /** The Auto Push switch of /ebayN-data (table ebayN_settings, key auto_push). */
+    private function autoPushOn(int $account): bool
+    {
+        $table = 'ebay'.$account.'_settings';
+        try {
+            return Schema::hasTable($table)
+                && (string) DB::table($table)->where('key', 'auto_push')->value('value') === '1';
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /** @param array<string, true> $only */
@@ -75,12 +101,13 @@ class EbayPushAllSpecifics extends Command
         if ($this->option('fresh') && is_file($stateFile)) {
             File::delete($stateFile);
         }
-        $done = is_file($stateFile) ? (array) json_decode((string) file_get_contents($stateFile), true) : [];
+        $state = is_file($stateFile) ? (array) json_decode((string) file_get_contents($stateFile), true) : [];
 
         $todo = [];
         $noId = 0;
         $noValues = 0;
         $already = 0;
+        $retryAfter = now()->subHours(self::RETRY_FAILED_HOURS)->getTimestamp();
         foreach ((array) ($payload['data'] ?? []) as $row) {
             $sku = trim((string) ($row['sku'] ?? ''));
             if ($sku === '' || ($only !== [] && ! isset($only[strtoupper($sku)]))) {
@@ -103,18 +130,24 @@ class EbayPushAllSpecifics extends Command
 
                 continue;
             }
-            if (isset($done[strtoupper($sku)])) {
+            ksort($specifics);
+            $itemId = trim((string) $row['item_id']);
+            // The item id is part of the fingerprint: a relisted SKU (new item id) is pushed again.
+            $hash = md5(json_encode([$itemId, $specifics], JSON_UNESCAPED_UNICODE));
+            $known = $state[strtoupper($sku)] ?? null;
+            if (is_array($known) && ($known['h'] ?? '') === $hash
+                && (! empty($known['ok']) || (int) ($known['at'] ?? 0) > $retryAfter)) {
                 $already++;
 
                 continue;
             }
-            $todo[] = ['sku' => $sku, 'item_id' => trim((string) $row['item_id']), 'specifics' => $specifics];
+            $todo[] = ['sku' => $sku, 'item_id' => $itemId, 'specifics' => $specifics, 'hash' => $hash];
         }
         if ($limit > 0) {
             $todo = array_slice($todo, 0, $limit);
         }
 
-        $this->line("  to push: ".count($todo)."   already done earlier: {$already}   no live item id: {$noId}   nothing filled: {$noValues}");
+        $this->line('  to push: '.count($todo)."   unchanged since the last run: {$already}   no live item id: {$noId}   nothing filled: {$noValues}");
         if ($dry || $todo === []) {
             return;
         }
@@ -132,8 +165,15 @@ class EbayPushAllSpecifics extends Command
         $log("--- {$total} SKU(s) to push");
 
         foreach (array_chunk($todo, $batch) as $i => $chunk) {
+            $hashes = [];
+            foreach ($chunk as $entry) {
+                $hashes[strtoupper($entry['sku'])] = $entry['hash'];
+            }
+            $items = array_map(static fn (array $e): array => [
+                'sku' => $e['sku'], 'item_id' => $e['item_id'], 'specifics' => $e['specifics'],
+            ], $chunk);
             try {
-                $result = $controller->pushSpecifics(Request::create('/', 'POST', ['items' => $chunk]))->getData(true);
+                $result = $controller->pushSpecifics(Request::create('/', 'POST', ['items' => $items]))->getData(true);
                 $badBatches = 0;
             } catch (\Throwable $e) {
                 $log('BATCH FAILED: '.$e->getMessage());
@@ -150,6 +190,7 @@ class EbayPushAllSpecifics extends Command
                 $sku = (string) ($r['sku'] ?? '');
                 $status = (string) ($r['status'] ?? '');
                 $message = trim((string) ($r['message'] ?? ''));
+                $ok = in_array($status, ['pushed', 'unchanged'], true);
                 if ($status === 'pushed') {
                     $pushed++;
                 } elseif ($status === 'unchanged') {
@@ -159,10 +200,10 @@ class EbayPushAllSpecifics extends Command
                 } else {
                     $skipped++;
                 }
-                if (in_array($status, ['pushed', 'unchanged'], true)) {
-                    $done[strtoupper($sku)] = now()->toDateTimeString();
+                if (isset($hashes[strtoupper($sku)])) {
+                    $state[strtoupper($sku)] = ['h' => $hashes[strtoupper($sku)], 'ok' => $ok, 'at' => now()->getTimestamp()];
                 }
-                if ($status === 'failed' || $status === 'skipped') {
+                if (! $ok) {
                     $log("{$sku}: {$status} - {$message}");
                 }
                 foreach ((array) ($r['rejected'] ?? []) as $why) {
@@ -170,7 +211,7 @@ class EbayPushAllSpecifics extends Command
                     $log("{$sku}: eBay refused {$why}");
                 }
             }
-            file_put_contents($stateFile, json_encode($done));
+            file_put_contents($stateFile, json_encode($state));
             $count = min($total, ($i + 1) * $batch);
             $this->line("  {$count}/{$total}  pushed {$pushed}, unchanged {$unchanged}, skipped {$skipped}, failed {$failed}, refused fields {$refused}");
         }

@@ -1790,6 +1790,20 @@ class Kernel extends ConsoleKernel
                 ->appendOutputTo($log);
         }
 
+        // Headless Auto Push of the item specifics of /ebay1-data, /ebay2-data and /ebay3-data. The page's own Auto Push
+        // only runs while the page is open in a browser and only sends cells edited there, so values filled by autofill,
+        // Technical Specifications or another channel never reached eBay (eBay's Listing quality report then says
+        // "Not provided"). Every hour, per account (:12 / :27 / :42), page closed, only while that page's Auto Push
+        // switch is ON. It sends only SKUs that are new or whose values changed since the last run.
+        foreach (['1' => '12', '2' => '27', '3' => '42'] as $ebayNo => $ebayMinute) {
+            $schedule->command('ebay:push-all-specifics --account='.$ebayNo.' --respect-switch')
+                ->cron($ebayMinute.' * * * *')
+                ->name('ebay'.$ebayNo.'-push-all-specifics')
+                ->withoutOverlapping(240)
+                ->runInBackground()
+                ->appendOutputTo($log);
+        }
+
         // eBay 1 volume pricing (Buy 2/3/4 = Weight + Dil + Std NPFT) → eBay promotions. Only listings whose
         // discount changed are re-sent. /ebay-volume-pricing does not need to be open. Runs only when the
         // page has Rules On and Auto push On. Do NOT wrap 21:30 in $ist() — IST window ends at 20:00.
