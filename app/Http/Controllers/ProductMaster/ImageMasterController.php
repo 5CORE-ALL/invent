@@ -507,7 +507,7 @@ class ImageMasterController extends Controller
         // and say plainly when the marketplace only queued the change.
         $verify = null;
         if ($remoteOk && $imagesForPush !== []) {
-            $verify = $this->verifyLiveImages($mp, $sku, $imagesForPush);
+            $verify = $this->verifyLiveImages($mp, $sku, $imagesForPush, (bool) ($remote['is_variation'] ?? false) || stripos((string) ($remote['message'] ?? ''), 'variation image') !== false);
             if (($verify['state'] ?? '') === 'fail') {
                 $remoteOk = false;
                 $remote['message'] = (string) ($verify['note'] ?? 'The live listing did not change.');
@@ -573,7 +573,7 @@ class ImageMasterController extends Controller
      * @param  list<string>  $pushed
      * @return array{state: string, note: string}  state: ok | warn | pending | fail | unchecked
      */
-    private function verifyLiveImages(string $mp, string $sku, array $pushed): array
+    private function verifyLiveImages(string $mp, string $sku, array $pushed, bool $isVariation = false): array
     {
         $n = count($pushed);
         try {
@@ -596,8 +596,14 @@ class ImageMasterController extends Controller
                 if ($c === 0) {
                     return ['state' => 'fail', 'note' => "eBay accepted the push but the live listing{$item} shows no pictures, so nothing changed."];
                 }
-                if ($c !== $n) {
-                    return ['state' => 'warn', 'note' => "Live eBay listing{$item} shows {$c} picture(s) but {$n} were sent."];
+                // eBay keeps at most 12 pictures for one variation value (the listing gallery takes up to 24), so
+                // sending more is not a failure: the first 12 are what the listing shows.
+                $expected = $isVariation ? min($n, 12) : $n;
+                if ($c !== $expected) {
+                    return ['state' => 'warn', 'note' => "Live eBay listing{$item} shows {$c} picture(s) but {$expected} were expected ({$n} sent)."];
+                }
+                if ($expected !== $n) {
+                    return ['state' => 'ok', 'note' => "Verified live: eBay listing{$item} shows {$c} picture(s). eBay allows 12 pictures per variation, so only the first 12 of the {$n} sent are used."];
                 }
 
                 return ['state' => 'ok', 'note' => "Verified live: eBay listing{$item} shows {$c} picture(s)."];
@@ -1097,7 +1103,24 @@ class ImageMasterController extends Controller
             'days' => $days,
             'total' => array_sum(array_column($channels, 'count')),
             'channels' => $channels,
+            'cleared_at' => \App\Services\Support\ImageMasterPushHistory::failedClearedAt(),
         ]);
+    }
+
+    /**
+     * POST /image-master/failed-skus/clear
+     * Empties the failed-updates list: only failures recorded from now on are listed. The push history stays.
+     */
+    public function failedSkusClear(Request $request): \Illuminate\Http\JsonResponse
+    {
+        try {
+            $at = \App\Services\Support\ImageMasterPushHistory::clearFailedList();
+        } catch (\Throwable $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+        Log::info('ImageMaster failed-updates list cleared', ['at' => $at, 'user' => $request->user()?->name]);
+
+        return response()->json(['success' => true, 'cleared_at' => $at]);
     }
 
     private const FLAG_DEFAULT_TYPES = ['Missing', 'Wrong details', 'Need improvement'];

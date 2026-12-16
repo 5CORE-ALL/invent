@@ -24,6 +24,9 @@ class Temu1DataController extends Ebay1DataController
     // A blank category column takes the value Amz Data / eBay 1 Data has for the same field.
     use FillsSpecificsFromOtherChannels;
 
+    // Temu still lists an attribute for its category after the column was deleted from a tab: the deletion is remembered.
+    use \App\Http\Controllers\MarketPlace\Concerns\RemembersDeletedColumns;
+
     /** The Temu shop of this page: temu (Temu 1), temu2 or temu3. Temu 2 and Temu 3 extend this page and only override these hooks and cfg(). */
     protected function shopKey(): string
     {
@@ -203,6 +206,8 @@ class Temu1DataController extends Ebay1DataController
      */
     protected function withChannelColumns(array $specifics, string $category, ?array $live): array
     {
+        $removed = $this->removedKeys($category);
+        $specifics = $this->withoutRemoved($specifics, $removed);
         $id = (int) ($live['category_id'] ?? 0);
         if ($id <= 0 && $category !== '') {
             $id = $this->categoryIdForPath($category);
@@ -225,7 +230,8 @@ class Temu1DataController extends Ebay1DataController
             $have[$this->aspectKey((string) $name)] = true;
         }
         foreach ($this->columnsMemo[$id] as $name) {
-            if (! isset($have[$this->aspectKey($name)])) {
+            $nameKey = $this->aspectKey($name);
+            if (! isset($have[$nameKey]) && ! isset($removed[$nameKey])) {
                 $specifics[$name] = '';
             }
         }
@@ -670,6 +676,12 @@ class Temu1DataController extends Ebay1DataController
                 DB::table($this->t('column_sources'))->where('category_hash', $hash)->whereIn('column_key', $wantedKeys)->delete();
             }
             \Illuminate\Support\Facades\Cache::forget($this->cacheKey('column_options'));
+        }
+
+        // Temu still defines the attribute for the category, so the deletion is remembered for the tab: every SKU of the
+        // tab (not only the ones sent here) stops showing the column.
+        if (array_key_exists('category', $validated)) {
+            $this->rememberRemoved($request, (string) $validated['category'], $names);
         }
 
         $results = [];

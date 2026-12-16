@@ -99,6 +99,15 @@ class Ebay1DataController extends Controller
     }
 
     /**
+     * Manufacturer (5 Core), Condition (New) and Country of Origin (China): a missing listing always gets them, a listed one
+     * only where the cell is blank. A channel that keeps the marketplace's own values can still turn just these on (TikTok).
+     */
+    protected function fillsMissingFixedValues(): bool
+    {
+        return $this->fillsFixedValues();
+    }
+
+    /**
      * Columns that always carry the exact SKU of their row, on every marketplace page. MPN and Model everywhere; a
      * marketplace with its own attribute names (Amazon, Temu, TikTok, other channels) also gets their usual aliases,
      * filled only where the category already has that column.
@@ -471,7 +480,7 @@ class Ebay1DataController extends Controller
             $skuColumns = $this->skuColumnMap();
             $createSkuColumns = $this->createsSkuColumns();
             $alwaysColumns = $this->fillsFixedValues() ? ['brand' => '5 Core', 'durabilityguarantee' => '30'] : ['brand' => '5 Core'];
-            $missingColumns = $this->fillsFixedValues() ? ['manufacturer' => '5 Core', 'condition' => 'New', 'countryoforigin' => 'China'] : [];
+            $missingColumns = $this->fillsMissingFixedValues() ? ['manufacturer' => '5 Core', 'condition' => 'New', 'countryoforigin' => 'China'] : [];
             $present = [];
             foreach ($data as $entry) {
                 foreach (array_keys($entry['specifics']) as $specName) {
@@ -550,6 +559,7 @@ class Ebay1DataController extends Controller
                 'status' => 200,
                 'data' => $data,
                 'auto_push' => $this->autoPushEnabled(),
+                'fixed_fills' => ['always' => $this->fillsFixedValues(), 'missing' => $this->fillsMissingFixedValues()],
                 'cell_styles' => (object) $this->cellStylesMap(),
                 'sources' => array_values(array_merge($this->columnSourceList(), $mainHeads['list'] ?? [])),
                 'column_groups' => $this->columnGroups(),

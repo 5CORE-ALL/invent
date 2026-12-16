@@ -4206,8 +4206,16 @@
 
             // ---- Excel-like cells: click selects a cell, Shift+click / Shift+arrows / drag select a block,
             // Ctrl+C copies it (tab separated, so it pastes into Excel), Ctrl+V pastes into the selected cell(s). ----
+            // Cells the page fills by itself are locked; a channel that keeps the marketplace's own values (Temu, Amazon, ...) does
+            // not fill Durability Guarantee / Manufacturer / Condition / Country, so those stay editable there (fixed_fills from the server).
+            let csFixed = { always: true, missing: true };
             const CS_LOCKED_ALWAYS = new Set(['brand', 'durabilityguarantee', 'mpn', 'model', 'upc']);
             const CS_LOCKED_MISSING = new Set(['manufacturer', 'condition', 'countryoforigin']);
+            function csIsLocked(key, missing) {
+                if (key === 'durabilityguarantee') return csFixed.always;
+                if (CS_LOCKED_ALWAYS.has(key)) return true;
+                return missing && csFixed.missing && CS_LOCKED_MISSING.has(key);
+            }
             let cellSel = null; // { a: {sku, field} anchor, f: {sku, field} moving end }
             let cellDrag = false;
             let cellBusy = false;
@@ -4393,7 +4401,7 @@
                     if (!value) return { skip: 'blank' };
                     const key = gKey(def.specName);
                     const missing = ['Listed', 'Created'].indexOf(String(data.listed)) === -1;
-                    if (CS_LOCKED_ALWAYS.has(key) || (missing && CS_LOCKED_MISSING.has(key))) return { skip: 'locked' };
+                    if (csIsLocked(key, missing)) return { skip: 'locked' };
                     return { kind: 'col', column: def.specName, value: value };
                 }
                 return { skip: 'readonly' };
@@ -4859,6 +4867,7 @@
                     columnSources = Array.isArray(json.sources) ? json.sources : [];
                     extraTabs = Array.isArray(json.extra_tabs) ? json.extra_tabs : [];
                     autoPushOn = !!json.auto_push;
+                    csFixed = json.fixed_fills ? { always: !!json.fixed_fills.always, missing: !!json.fixed_fills.missing } : { always: true, missing: true };
                     renderAutoButton();
                     cellStyles = json.cell_styles && !Array.isArray(json.cell_styles) ? json.cell_styles : {};
                     initColumnGroups(json.column_groups);
