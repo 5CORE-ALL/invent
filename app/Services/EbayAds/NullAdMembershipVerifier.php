@@ -9,4 +9,19 @@ final class NullAdMembershipVerifier implements EbayAdMembershipVerifier
     {
         return null;
     }
+
+    public function adState(string $campaignId, string $listingId): ?string
+    {
+        return null;
+    }
+
+    public function campaignStatus(string $campaignId): ?string
+    {
+        return null;
+    }
+
+    public function listingState(string $listingId): ?string
+    {
+        return null;
+    }
 }

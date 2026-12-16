@@ -13,8 +13,16 @@ final class ReconcilePlan
     public const FLAG_NEW_NO_CAMPAIGN = 'NEW_LISTING_NO_CAMPAIGN';
 
     /**
+     * Flag reasons that need no person: the approved automation (the campaign sync that creates the listing's ad row,
+     * the Eligible auto-enrollment, a restock) will resolve them on its own, and the next reconcile run closes the item.
+     * Every other reason is a real human review item.
+     */
+    public const AUTOMATED_REASONS = ['awaiting_auto_enroll', 'no_ad_row_yet', 'awaiting_stock'];
+
+    /**
      * Ordered changes. Each: [kind => sku_fill|archive_row|remap_row, row_id, listing_id, new_listing_id, sku, reason,
-     * + remap: mode => keep_campaign|clear_campaign|placeholder, expect => [listing_id, campaign_id, campaign_status]].
+     * + verified (bool: eBay itself confirmed the old ad is gone) + remap: mode => keep_campaign|clear_campaign|placeholder,
+     * expect => [listing_id, campaign_id, campaign_status]].
      *
      * @var list<array<string, mixed>>
      */
@@ -52,6 +60,17 @@ final class ReconcilePlan
         if (! isset($this->flags[$fp])) {
             $this->flags[$fp] = $flag + ['fingerprint' => $fp];
             $this->bump('flag_'.strtolower((string) $flag['type']));
+        }
+    }
+
+    /** A row that is retired in this same plan needs no review item any more. */
+    public function dropFlagsOfRow(int $rowId): void
+    {
+        foreach ($this->flags as $fp => $f) {
+            if ((int) ($f['ads_row_id'] ?? 0) === $rowId) {
+                unset($this->flags[$fp]);
+                $this->bump('flag_'.strtolower((string) $f['type']), -1);
+            }
         }
     }
 

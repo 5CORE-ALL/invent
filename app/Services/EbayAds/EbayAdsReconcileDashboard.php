@@ -30,12 +30,18 @@ final class EbayAdsReconcileDashboard
 
         $counts = DB::table('ebay_ad_reconcile_items')->where('account', $this->account)->where('status', 'OPEN')
             ->selectRaw('type, reason, COUNT(*) as c')->groupBy('type', 'reason')->get();
-        $byType = array_fill_keys(array_keys(self::TYPES), ['total' => 0, 'reasons' => []]);
+        // "total" = items a person has to look at. Items the approved automation will close on its own (waiting for the
+        // auto-enrollment, a restock, the next sync) are counted apart, so the badge only shows real review work.
+        $byType = array_fill_keys(array_keys(self::TYPES), ['total' => 0, 'automated' => 0, 'reasons' => []]);
         foreach ($counts as $c) {
             if (! isset($byType[$c->type])) {
                 continue;
             }
-            $byType[$c->type]['total'] += (int) $c->c;
+            if (in_array((string) $c->reason, ReconcilePlan::AUTOMATED_REASONS, true)) {
+                $byType[$c->type]['automated'] += (int) $c->c;
+            } else {
+                $byType[$c->type]['total'] += (int) $c->c;
+            }
             $byType[$c->type]['reasons'][(string) $c->reason] = (int) $c->c;
         }
 
@@ -63,6 +69,7 @@ final class EbayAdsReconcileDashboard
             'account' => $this->account,
             'types' => collect(self::TYPES)->map(fn ($label, $type) => ['type' => $type, 'label' => $label] + $byType[$type])->values()->all(),
             'open_total' => array_sum(array_column($byType, 'total')),
+            'automated_total' => array_sum(array_column($byType, 'automated')),
             'last_success' => $lastSuccess ? $this->runView($lastSuccess) : null,
             'last_full_success' => $lastFull ? $this->runView($lastFull) : null,
             'last_run' => $lastRun ? $this->runView($lastRun) : null,
@@ -82,6 +89,7 @@ final class EbayAdsReconcileDashboard
             return [
                 'listing_id' => $i->listing_id, 'new_listing_id' => $i->new_listing_id, 'sku' => $i->sku, 'reason' => $i->reason,
                 'campaign_id' => $i->campaign_id, 'campaign_name' => $i->campaign_name, 'ads_row_id' => $i->ads_row_id,
+                'automated' => in_array((string) $i->reason, ReconcilePlan::AUTOMATED_REASONS, true),
                 'details' => json_decode((string) $i->details, true) ?: [],
                 'first_detected_at' => $i->first_detected_at, 'last_detected_at' => $i->last_detected_at,
             ];

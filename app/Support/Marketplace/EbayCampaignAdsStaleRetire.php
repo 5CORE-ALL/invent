@@ -3,6 +3,7 @@
 namespace App\Support\Marketplace;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Retire ad rows that eBay no longer has.
@@ -93,6 +94,9 @@ final class EbayCampaignAdsStaleRetire
         }
 
         DB::transaction(function () use ($table, $delete, $convert) {
+            // The whole row stays in the reconcile audit trail first, so nothing this sync retires is lost for good.
+            self::audit($table, $delete, 'archive_row');
+            self::audit($table, $convert, 'clear_campaign');
             foreach (array_chunk($delete, 500) as $ids) {
                 DB::table($table)->whereIn('id', $ids)->delete();
             }
@@ -112,5 +116,35 @@ final class EbayCampaignAdsStaleRetire
         });
 
         return $staleCount;
+    }
+
+    /**
+     * @param  list<int>  $ids
+     */
+    private static function audit(string $table, array $ids, string $action): void
+    {
+        try {
+            if ($ids === [] || ! Schema::hasTable('ebay_ad_reconcile_audit')) {
+                return;
+            }
+            $account = match ($table) {
+                'ebay2_campaign_ads' => 'ebay2',
+                'ebay3_campaign_ads' => 'ebay3',
+                default => 'ebay1',
+            };
+            foreach (array_chunk($ids, 500) as $chunk) {
+                $rows = [];
+                foreach (DB::table($table)->whereIn('id', $chunk)->get() as $row) {
+                    $rows[] = [
+                        'run_id' => null, 'account' => $account, 'action' => $action, 'ads_row_id' => $row->id,
+                        'listing_id' => (string) $row->listing_id, 'new_listing_id' => null, 'sku' => $row->sku ?? null,
+                        'reason' => 'sync_retired_stale_ad', 'before_row' => json_encode($row), 'created_at' => now(),
+                    ];
+                }
+                DB::table('ebay_ad_reconcile_audit')->insert($rows);
+            }
+        } catch (\Throwable) {
+            // never let bookkeeping break the sync
+        }
     }
 }

@@ -101,6 +101,24 @@ class RestoreEbayReconcileAudit extends Command
             return 'ok: row put back to its original listing / campaign fields';
         }
 
+        if ($a->action === 'clear_campaign') {
+            // The sync turned a stale campaign row into a no-campaign row: put the campaign fields back.
+            if (trim((string) $current->listing_id) !== trim((string) ($before['listing_id'] ?? '')) || trim((string) ($current->campaign_id ?? '')) !== '') {
+                return 'skipped: the row changed again since';
+            }
+            if ($this->clash($table, $before, $id)) {
+                return 'skipped: another row already holds the original listing + campaign';
+            }
+            if ($apply) {
+                DB::transaction(function () use ($table, $before, $id, $a) {
+                    DB::table($table)->where('id', $id)->update(array_diff_key($before, ['id' => 1]));
+                    DB::table('ebay_ad_reconcile_audit')->where('id', $a->id)->update(['restored_at' => now()]);
+                });
+            }
+
+            return 'ok: campaign fields put back';
+        }
+
         if ($a->action === 'sku_fill') {
             if (trim((string) $current->sku) !== trim((string) $a->sku)) {
                 return 'skipped: the SKU changed again since';

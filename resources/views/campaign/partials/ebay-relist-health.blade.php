@@ -74,7 +74,7 @@
             '<span><b>Last full:</b> ' + (lf ? ago(lf.finished_at) : 'never') + '</span>' +
             '<span><b>Changes in last 24 h:</b> ' + (Object.entries(summary.changes_last_24h || {}).map(([k, v]) => esc(k) + ': ' + v).join(', ') || 'none') + '</span>';
         document.getElementById('ecaRelistTabs').innerHTML = summary.types.map(t =>
-            '<li class="nav-item"><a class="nav-link' + (t.type === active ? ' active' : '') + '" href="#" data-type="' + t.type + '">' + esc(t.label) + ' <span class="badge bg-' + (t.total ? 'warning text-dark' : 'success') + '">' + t.total + '</span></a></li>').join('');
+            '<li class="nav-item"><a class="nav-link' + (t.type === active ? ' active' : '') + '" href="#" data-type="' + t.type + '">' + esc(t.label) + ' <span class="badge bg-' + (t.total ? 'warning text-dark' : 'success') + '">' + t.total + '</span>' + (t.automated ? ' <span class="badge bg-secondary" title="Handled by the approved automation (auto-enrollment, sync, restock): no action needed">+' + t.automated + ' auto</span>' : '') + '</a></li>').join('');
         document.querySelectorAll('#ecaRelistTabs a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); openType(a.dataset.type); }));
     }
 

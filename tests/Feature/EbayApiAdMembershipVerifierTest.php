@@ -99,4 +99,75 @@ class EbayApiAdMembershipVerifierTest extends TestCase
         $this->assertTrue($run2->adExists('C', 'L', true));
         Http::assertSentCount(2);
     }
+
+    public function test_ad_state_tells_live_archived_none_and_unknown_apart(): void
+    {
+        \Illuminate\Support\Facades\Cache::flush();
+        Http::fake([self::URL => Http::sequence()
+            ->push(['ads' => [['adStatus' => 'ACTIVE']]])
+            ->push(['ads' => [['adStatus' => 'PAUSED']]])
+            ->push(['ads' => [['adStatus' => 'ARCHIVED']]])
+            ->push(['ads' => [['adStatus' => 'ENDED'], ['adStatus' => 'ARCHIVED']]])
+            ->push(['ads' => []])
+            ->push(['ads' => [['adId' => 'x']]])                         // no status
+            ->push(['ads' => [['adStatus' => 'SOMETHING_NEW']]])         // a status this code does not know
+            ->push(['ads' => [['adStatus' => 'ARCHIVED'], ['adStatus' => 'ACTIVE']]])  // one live ad is enough
+            ->push('boom', 500)->push('boom', 500)->push('boom', 500)]);
+
+        $v = $this->verifier();
+        $this->assertSame('live', $v->adState('C', 'A'));
+        $this->assertSame('live', $v->adState('C', 'B'));
+        $this->assertSame('archived', $v->adState('C', 'D'));
+        $this->assertSame('archived', $v->adState('C', 'E'));
+        $this->assertSame('none', $v->adState('C', 'F'));
+        $this->assertNull($v->adState('C', 'G'), 'missing status: unknown, never "gone"');
+        $this->assertNull($v->adState('C', 'H'), 'unknown status: unknown, never "gone"');
+        $this->assertSame('live', $v->adState('C', 'I'));
+        $this->assertNull($v->adState('C', 'J'), 'eBay failing: unknown, never "gone"');
+    }
+
+    public function test_only_a_live_answer_is_remembered_across_runs_never_a_gone_one(): void
+    {
+        \Illuminate\Support\Facades\Cache::flush();
+        Http::fake([self::URL => Http::sequence()
+            ->push(['ads' => [['adStatus' => 'ACTIVE']]])
+            ->push(['ads' => [['adStatus' => 'ARCHIVED']]])
+            ->push(['ads' => [['adStatus' => 'ACTIVE']]])]);
+
+        $this->assertSame('live', $this->verifier()->adState('C', 'LIVE'));
+        $this->assertSame('live', $this->verifier()->adState('C', 'LIVE'), 'the next run reuses "live": less work, and it can only make the reconciler do less');
+        Http::assertSentCount(1);
+
+        $this->assertSame('archived', $this->verifier()->adState('C', 'DEAD'));
+        $this->assertSame('live', $this->verifier()->adState('C', 'DEAD'), 'an "archived" answer is never cached: a re-enrollment is seen');
+        Http::assertSentCount(3);
+    }
+
+    public function test_campaign_status_is_a_read_only_get_and_unknown_on_errors(): void
+    {
+        Http::fake([
+            'https://api.ebay.com/sell/marketing/v1/ad_campaign/C1' => Http::response(['campaignStatus' => 'running']),
+            'https://api.ebay.com/sell/marketing/v1/ad_campaign/C2' => Http::response(['errors' => []], 404),
+        ]);
+
+        $v = $this->verifier();
+        $this->assertSame('RUNNING', $v->campaignStatus('C1'));
+        $this->assertNull($v->campaignStatus('C2'));
+        Http::assertSent(fn ($r) => $r->method() === 'GET');
+        Http::assertNotSent(fn ($r) => $r->method() !== 'GET');
+    }
+
+    public function test_listing_state_maps_getitem_answers_and_never_guesses_on_errors(): void
+    {
+        $answers = ['A' => 'live', 'B' => 'ended', 'C' => 'not_found', 'D' => 'foreign', 'E' => 'error', 'F' => 'sku_absent'];
+        $v = new EbayApiAdMembershipVerifier(fn () => 'T', 3, 0, 'listing-test', fn (string $id) => ['state' => $answers[$id]]);
+
+        $this->assertSame('live', $v->listingState('A'));
+        $this->assertSame('gone', $v->listingState('B'));
+        $this->assertSame('gone', $v->listingState('C'));
+        $this->assertSame('gone', $v->listingState('D'));
+        $this->assertNull($v->listingState('E'));
+        $this->assertSame('live', $v->listingState('F'));
+        $this->assertNull($this->verifier()->listingState('A'), 'without a GetItem lookup it never answers');
+    }
 }

@@ -8,6 +8,8 @@ use App\Services\EbayPmtPushService;
 use App\Services\Ebay2ApiService;
 use App\Support\EbayBidPercentage;
 use App\Support\EbayCampaignAdLiveBid;
+use App\Services\EbayAds\EbayAdSkuFallback;
+use App\Support\Marketplace\EbayCampaignAdMirrorRules;
 use App\Support\Marketplace\EbayCampaignEndedListingRemap;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -79,9 +81,13 @@ class SyncEbay2CampaignListings extends Command
             $skuByItem[$item] = $sku;
         }
         $skuByItem = array_diff_key($skuByItem, $ambiguous);
-        if (! \Illuminate\Support\Facades\Schema::hasColumn('ebay2_campaign_ads', 'sku')) {
+        $stampSku = \Illuminate\Support\Facades\Schema::hasColumn('ebay2_campaign_ads', 'sku');
+        if (! $stampSku) {
             $skuByItem = [];
         }
+        // Listings that are live now: an ARCHIVED ad on any other listing is a dead record, not an ad (see EbayCampaignAdMirrorRules).
+        $liveItems = EbayCampaignAdMirrorRules::liveItems('ebay_2_metrics');
+        $archivedSkipped = 0;
 
         foreach ($campaigns as $campaign) {
             $campaignId     = $campaign['campaignId']     ?? null;
@@ -108,12 +114,39 @@ class SyncEbay2CampaignListings extends Command
                 }
             }
 
+            // Do not mirror ARCHIVED ads of listings that are not live (they were counted as "seen" above, so the stale-row
+            // retirement leaves them to the audited relist reconciler instead of mass-deleting them here).
+            $mirrorable = [];
+            foreach ($ads as $liveAd) {
+                if (EbayCampaignAdMirrorRules::skipsMirror($liveAd, isset($liveItems[(string) ($liveAd['listingId'] ?? '')]))) {
+                    $archivedSkipped++;
+                    continue;
+                }
+                $mirrorable[] = $liveAd;
+            }
+            $ads = $mirrorable;
+
             if (empty($ads)) {
                 $this->line('   → No ads.');
                 continue;
             }
 
             $this->line('   → ' . count($ads) . ' ads');
+
+            // An ad on a listing the metrics table does not have would be inserted without a SKU: ask the item-id history
+            // and the order / push tables (unambiguous answers only).
+            if ($stampSku && ! $dryRun) {
+                $needSku = [];
+                foreach ($ads as $a) {
+                    $item = (string) ($a['listingId'] ?? '');
+                    if ($item !== '' && ! isset($skuByItem[$item])) {
+                        $needSku[] = $item;
+                    }
+                }
+                if ($needSku !== []) {
+                    $skuByItem += EbayAdSkuFallback::resolve('ebay2', $needSku);
+                }
+            }
 
             $dbChunkSize = $this->monitoredChunkSize();
             foreach (array_chunk($ads, $dbChunkSize) as $adChunk) {
@@ -180,6 +213,10 @@ class SyncEbay2CampaignListings extends Command
                 $updated += $chunkStats['upd'];
                 $skipped += $chunkStats['skip'];
             }
+        }
+
+        if ($archivedSkipped > 0) {
+            $this->line("ℹ️  Skipped {$archivedSkipped} ARCHIVED ad(s) of listings that are not live (not mirrored).");
         }
 
         if (!$dryRun) {

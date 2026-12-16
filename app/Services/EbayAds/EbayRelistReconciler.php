@@ -25,10 +25,24 @@ final class EbayRelistReconciler
     public const MAX_CHANGE_SHARE = 0.25;
     public const MAX_CHANGES = 500;
 
+    /** @var array<string, mixed> */
+    private readonly array $options;
+
+    /**
+     * @param  array{retire_dead_running?: bool, grace_days?: int, verify_budget_full?: int, verify_budget_incremental?: int}|null  $options  null = config/ebay_reconcile.php
+     */
     public function __construct(
         private readonly EbayAdsAccount $account,
         private readonly EbayAdMembershipVerifier $verifier,
-    ) {}
+        ?array $options = null,
+    ) {
+        $this->options = $options ?? [
+            'retire_dead_running' => (bool) config('ebay_reconcile.retire_dead_ads_of_running_campaigns', false),
+            'grace_days' => (int) config('ebay_reconcile.placeholder_grace_days', 3),
+            'verify_budget_full' => (int) config('ebay_reconcile.verify_budget.full', 1500),
+            'verify_budget_incremental' => (int) config('ebay_reconcile.verify_budget.incremental', 250),
+        ];
+    }
 
     /**
      * @return array<string, mixed>  status, run_id, stats, plan (the plan itself on a dry run)
@@ -97,10 +111,26 @@ final class EbayRelistReconciler
         $scope = $mode === 'full' ? null : $repo->incrementalScope();
         $effectiveMode = $scope === null ? 'full' : 'incremental';
 
-        $planner = new EbayAdsReconcilePlanner($this->verifier, $effectiveMode === 'full' ? 600 : 80);
-        $plan = $planner->plan($ads, $metrics, $repo->history(), $repo->skuLookup(), $scope);
+        $budget = $effectiveMode === 'full' ? ($this->options['verify_budget_full'] ?? 1500) : ($this->options['verify_budget_incremental'] ?? 250);
+        $planner = new EbayAdsReconcilePlanner($this->verifier, (int) $budget, [
+            'retire_dead_running' => (bool) ($this->options['retire_dead_running'] ?? false),
+            'grace_days' => (int) ($this->options['grace_days'] ?? 3),
+        ]);
+        $plan = $planner->plan($ads, $metrics, $repo->history(), $repo->skuLookup(), $scope, [
+            'product_skus' => $repo->productSkus(),
+            'stock' => $repo->stockBySku(),
+            'previous_campaigns' => $repo->previousCampaigns(),
+        ]);
 
         $this->guard($plan, count($ads), $force, $dryRun);
+
+        // eBay answering "unknown" to most questions means the API (or the token) is failing: nothing was changed on that
+        // basis, but say so loudly instead of looking like a healthy run.
+        $asked = (int) ($plan->stats['verifications'] ?? 0);
+        if ($asked >= 10 && ((int) ($plan->stats['verify_unknown'] ?? 0)) / $asked > 0.5) {
+            $plan->stats['ebay_api_degraded'] = 1;
+            Log::warning('eBay ads reconcile: most membership checks returned no usable answer', ['account' => $this->account->key, 'asked' => $asked, 'unknown' => $plan->stats['verify_unknown']]);
+        }
 
         $applied = $dryRun ? [] : $this->withRetry(fn () => $exec->apply($plan, $runId));
         $queue = $dryRun ? [] : $this->withRetry(fn () => $exec->syncReviewQueue($plan));
@@ -123,7 +153,9 @@ final class EbayRelistReconciler
             // An empty / failed metrics pull would make every ad row look like a ghost.
             throw new RuntimeException('Reconcile aborted: no live listings in '.$this->account->metricsTable.' (metrics not loaded?).');
         }
-        $changes = count(array_filter($plan->actions, fn ($a) => $a['kind'] !== 'sku_fill'));
+        // A change eBay itself confirmed (the old ad is archived / gone there) is backed by evidence, not by database
+        // assumptions, so it does not count toward the "this looks like bad data" guard. Everything else does.
+        $changes = count(array_filter($plan->actions, fn ($a) => $a['kind'] !== 'sku_fill' && empty($a['verified'])));
         $limit = min(self::MAX_CHANGES, max(25, (int) ceil($adsRows * self::MAX_CHANGE_SHARE)));
         if ($changes <= $limit || $force) {
             return;

@@ -192,11 +192,12 @@ class EbayRelistReconcilerTest extends TestCase
 
     // ───────────── 2. campaign safety ─────────────
 
-    public function test_a_running_campaign_row_is_never_touched_only_flagged_and_ebay_is_not_asked(): void
+    public function test_a_running_campaign_row_is_never_touched_only_flagged(): void
     {
         $this->metric('NEW1', 'SKU-A');
         $running = $this->ad('OLD1', 'SKU-A', 'C1', 'RUNNING');
         $this->ad('NEW1', 'SKU-A'); // placeholder of the new listing
+        $this->ebay->setState('C1', 'OLD1', 'archived'); // eBay says the old ad is archived: still only flagged
 
         $this->full();
 
@@ -204,12 +205,45 @@ class EbayRelistReconcilerTest extends TestCase
         $this->assertSame('OLD1', $row->listing_id);
         $this->assertSame('RUNNING', $row->campaign_status);
         $this->assertSame('C1', $row->campaign_id);
-        $this->assertSame([], $this->ebay->calls, 'RUNNING rows need no eBay call: they are not changed at all');
         $old = $this->flags(ReconcilePlan::FLAG_OLD_RUNNING);
         $this->assertCount(1, $old);
+        $this->assertSame('running_campaign_ad_gone_on_ebay', $old[0]->reason);
         $this->assertSame('NEW1', $old[0]->new_listing_id);
+        $this->assertSame('archived', json_decode($old[0]->details, true)['ebay_ad_state']);
         $this->assertCount(1, $this->flags(ReconcilePlan::FLAG_NEW_NO_CAMPAIGN), 'the relisted listing needs enrollment');
         $this->assertSame([], $this->audit('archive_row') + $this->audit('remap_row'));
+        $this->assertSame([], array_filter($this->ebay->calls, fn ($c) => ! str_starts_with($c, 'C1|')), 'eBay is only asked about this ad');
+    }
+
+    public function test_a_running_row_whose_ad_is_still_live_on_ebay_is_never_touched(): void
+    {
+        $this->metric('NEW1', 'SKU-A');
+        $running = $this->ad('OLD1', 'SKU-A', 'C1', 'RUNNING');
+        $this->ebay->setState('C1', 'OLD1', 'live');
+
+        config(['ebay_reconcile.retire_dead_ads_of_running_campaigns' => true]); // even with the retire rule on
+        $this->full();
+
+        $this->assertNotNull($this->row($running));
+        $this->assertSame('old_ad_still_live_on_ebay', $this->flags(ReconcilePlan::FLAG_OLD_RUNNING)[0]->reason);
+        $this->assertSame([], $this->audit('archive_row'));
+    }
+
+    public function test_a_running_row_is_only_retired_after_the_operator_enabled_the_rule_and_ebay_confirmed_the_ad_is_gone(): void
+    {
+        $this->metric('LIVE-OTHER', 'OTHER');
+        $running = $this->ad('OLD1', 'SKU-A', 'C1', 'RUNNING'); // SKU-A has no live listing any more
+        $unverified = $this->ad('OLD2', 'SKU-B', 'C2', 'RUNNING'); // eBay cannot be asked -> must stay
+        $this->ebay->setState('C1', 'OLD1', 'archived');
+
+        $recon = new EbayRelistReconciler(EbayAdsAccount::make('ebay1'), $this->ebay, ['retire_dead_running' => true, 'grace_days' => 3]);
+        $recon->run('full');
+
+        $this->assertNull($this->row($running), 'eBay-confirmed dead mirror of an archived ad is retired');
+        $this->assertNotNull($this->row($unverified), 'no eBay answer, no change');
+        $audit = $this->audit('archive_row');
+        $this->assertCount(1, $audit);
+        $this->assertSame('C1', json_decode($audit[0]->before_row, true)['campaign_id'], 'the whole row stays in the audit trail');
     }
 
     public function test_running_campaign_on_a_listing_with_no_live_relist_is_flagged(): void
@@ -221,7 +255,7 @@ class EbayRelistReconcilerTest extends TestCase
         $this->full();
 
         $this->assertNotNull($this->row($running));
-        $this->assertSame('no_live_listing', $this->flags(ReconcilePlan::FLAG_OLD_RUNNING)[0]->reason);
+        $this->assertSame('unverified', $this->flags(ReconcilePlan::FLAG_OLD_RUNNING)[0]->reason, 'eBay was not asked / could not answer: nothing is assumed');
     }
 
     public function test_paused_row_stays_when_ebay_still_has_the_ad_on_the_old_listing(): void
@@ -233,7 +267,7 @@ class EbayRelistReconcilerTest extends TestCase
         $this->full();
 
         $this->assertSame('OLD1', $this->row($paused)->listing_id);
-        $this->assertSame('old_ad_still_on_ebay', $this->flags(ReconcilePlan::FLAG_GHOST_ROW)[0]->reason);
+        $this->assertSame('old_ad_still_live_on_ebay', $this->flags(ReconcilePlan::FLAG_GHOST_ROW)[0]->reason);
     }
 
     public function test_paused_row_is_untouched_when_ebay_cannot_be_asked(): void
@@ -309,12 +343,16 @@ class EbayRelistReconcilerTest extends TestCase
     public function test_only_the_exact_sku_matches_open_box_and_pack_variants_are_other_products(): void
     {
         $this->metric('NEW1', 'KBB BLK HD');
-        $old = $this->ad('OLD1', 'KBB BLK HD OPEN BOX');
+        $old = $this->ad('OLD1', 'KBB BLK HD OPEN BOX', null, null, ['updated_at' => now(), 'created_at' => now()]);
+        $campaignRow = $this->ad('OLD2', 'KBB BLK HD OPEN BOX', 'C1', 'PAUSED');
+        $this->ebay->setState('C1', 'OLD2', 'archived');
 
         $this->full();
 
-        $this->assertSame('OLD1', $this->row($old)->listing_id);
-        $this->assertSame('no_live_listing', $this->flags(ReconcilePlan::FLAG_GHOST_ROW)[0]->reason);
+        $this->assertSame('OLD1', $this->row($old)->listing_id, 'never remapped onto the base SKU listing');
+        $this->assertNull($this->row($campaignRow), 'a verified dead ad row is retired, NOT moved to the other product');
+        $this->assertSame([], $this->audit('remap_row'));
+        $this->assertNotContains('C1|NEW1', $this->ebay->calls);
     }
 
     public function test_sku_match_ignores_case_and_spacing_only(): void
@@ -331,12 +369,12 @@ class EbayRelistReconcilerTest extends TestCase
     {
         $this->metric('NEW1', 'SKU-A');
         $this->metric('NEW2', 'SKU-A');
-        $old = $this->ad('OLD1', 'SKU-A');
+        $old = $this->ad('OLD1', 'SKU-A', null, null, ['updated_at' => now(), 'created_at' => now()]);
 
         $this->full();
 
-        $this->assertSame('OLD1', $this->row($old)->listing_id);
-        $this->assertSame('ambiguous_live_listings', $this->flags(ReconcilePlan::FLAG_GHOST_ROW)[0]->reason);
+        $this->assertSame('OLD1', $this->row($old)->listing_id, 'never guessed between the two listings');
+        $this->assertSame([], $this->audit('remap_row'));
     }
 
     public function test_a_stale_listing_id_that_metrics_knows_under_another_sku_is_a_conflict(): void
@@ -355,7 +393,7 @@ class EbayRelistReconcilerTest extends TestCase
     {
         foreach (['ENDED', 'INACTIVE', 'UNSOLD', 'MISSING', 'NOT_LISTED'] as $i => $status) {
             $this->metric("D$i", "S$i", $status);
-            $this->ad("O$i", "S$i");
+            $this->ad("O$i", "S$i", null, null, ['updated_at' => now(), 'created_at' => now()]);
         }
         $this->metric('OTHER', 'OTHER-SKU');
 
@@ -969,6 +1007,462 @@ class EbayRelistReconcilerTest extends TestCase
         $this->assertCount(1, $audit);
         $this->assertSame('C1', json_decode($audit[0]->before_row, true)['campaign_id']);
     }
+
+    // ───────────── 6. auto-resolution of what used to need a person ─────────────
+
+    private function fresh(): array
+    {
+        return ['updated_at' => now(), 'created_at' => now()];
+    }
+
+    private function extraTables(): void
+    {
+        Schema::create('product_master', function ($t) {
+            $t->id();
+            $t->string('sku')->nullable();
+            $t->softDeletes();
+        });
+        Schema::create('shopify_skus', function ($t) {
+            $t->id();
+            $t->string('sku')->nullable();
+            $t->integer('inv')->nullable();
+        });
+        Schema::create('hero2_ebay_pushes', function ($t) {
+            $t->id();
+            $t->string('item_id')->nullable();
+            $t->string('sku')->nullable();
+        });
+    }
+
+    public function test_stale_no_campaign_placeholder_with_no_live_listing_is_retired_with_its_full_row(): void
+    {
+        $this->metric('LIVE', 'OTHER');
+        $ghost = $this->ad('GONE1', 'SKU-GONE', null, null, ['suggested_bid' => 7.5]);
+
+        $r = $this->full();
+
+        $this->assertNull($this->row($ghost));
+        $a = $this->audit('archive_row');
+        $this->assertCount(1, $a);
+        $this->assertSame('stale_placeholder_no_live_listing', $a[0]->reason);
+        $this->assertEquals(7.5, json_decode($a[0]->before_row, true)['suggested_bid']);
+        $this->assertSame([], $this->ebay->calls, 'a no-campaign row holds no eBay membership: eBay is not even asked');
+
+        // idempotent: nothing left to do
+        $again = $this->full();
+        $this->assertSame([], $again['stats']['planned_actions']);
+    }
+
+    public function test_placeholder_is_retired_as_verified_only_after_ebay_confirms_the_listing_is_gone(): void
+    {
+        $this->metric('LIVE', 'OTHER');
+        $ghost = $this->ad('GONE1', 'SKU-GONE');
+
+        $r = $this->full();
+
+        $this->assertSame(['GONE1'], $this->ebay->listingCalls);
+        $this->assertNull($this->row($ghost));
+        $this->assertSame(1, $r['stats']['verify_listing_gone'] ?? null);
+    }
+
+    public function test_placeholder_whose_listing_is_still_live_on_ebay_is_kept_and_flagged_never_archived(): void
+    {
+        $this->metric('LIVE', 'OTHER');
+        $ghost = $this->ad('GONE1', 'SKU-GONE');
+        $this->ebay->setListing('GONE1', 'live');
+
+        $this->full();
+
+        $this->assertNotNull($this->row($ghost));
+        $this->assertSame([], $this->audit('archive_row'));
+        $this->assertCount(1, $this->flags(ReconcilePlan::FLAG_GHOST_ROW));
+    }
+
+    public function test_placeholder_stays_untouched_for_a_later_run_when_ebay_cannot_answer(): void
+    {
+        $this->metric('LIVE', 'OTHER');
+        $ghost = $this->ad('GONE1', 'SKU-GONE');
+        $this->ebay->setListing('GONE1', null);
+
+        $this->full();
+        $this->assertNotNull($this->row($ghost));
+        $this->assertSame([], $this->flags(ReconcilePlan::FLAG_GHOST_ROW), 'an eBay outage is not a finding');
+
+        $this->ebay->setListing('GONE1', 'gone');
+        $this->full();
+        $this->assertNull($this->row($ghost));
+    }
+
+    public function test_placeholder_is_retired_on_database_evidence_only_when_ebay_checks_are_switched_off(): void
+    {
+        $this->metric('LIVE', 'OTHER');
+        $ghost = $this->ad('GONE1', 'SKU-GONE');
+
+        $this->full(new NullAdMembershipVerifier());
+
+        $this->assertNull($this->row($ghost));
+    }
+
+    public function test_a_stale_placeholder_inside_the_grace_period_is_left_alone_and_not_flagged(): void
+    {
+        $this->metric('LIVE', 'OTHER');
+        $recent = $this->ad('GONE1', 'SKU-GONE', null, null, $this->fresh());
+
+        $this->full();
+
+        $this->assertNotNull($this->row($recent));
+        $this->assertSame([], $this->flags(ReconcilePlan::FLAG_GHOST_ROW));
+    }
+
+    public function test_placeholder_of_a_sku_with_two_live_listings_is_retired_never_guessed_onto_one(): void
+    {
+        $this->metric('N1', 'SKU-A');
+        $this->metric('N2', 'SKU-A');
+        $old = $this->ad('OLD1', 'SKU-A');
+
+        $this->full();
+
+        $this->assertNull($this->row($old));
+        $this->assertSame([], $this->audit('remap_row'));
+        $this->assertSame('stale_placeholder_superseded_by_relists', $this->audit('archive_row')[0]->reason);
+    }
+
+    public function test_exact_duplicate_campaign_rows_keep_the_one_with_an_ad_id(): void
+    {
+        $this->metric('L1', 'SKU-A');
+        $keep = $this->ad('L1', 'SKU-A', 'C1', 'RUNNING');
+        $dup = $this->ad('L1', 'SKU-A', 'C1', 'RUNNING', ['ad_id' => null]);
+
+        $this->full();
+
+        $this->assertNotNull($this->row($keep));
+        $this->assertNull($this->row($dup));
+        $this->assertSame('duplicate_campaign_row', $this->audit('archive_row')[0]->reason);
+    }
+
+    public function test_paused_campaign_row_is_retired_only_when_ebay_confirms_its_ad_is_archived(): void
+    {
+        $this->metric('LIVE', 'OTHER');
+        $archived = $this->ad('A1', 'SKU-GONE-1', 'C1', 'PAUSED');
+        $none = $this->ad('A2', 'SKU-GONE-2', 'C2', 'PAUSED');
+        $live = $this->ad('A3', 'SKU-GONE-3', 'C3', 'PAUSED');
+        $unknown = $this->ad('A4', 'SKU-GONE-4', 'C4', 'PAUSED');
+        $this->ebay->setState('C1', 'A1', 'archived')->setState('C2', 'A2', 'none')->setState('C3', 'A3', 'live');
+
+        $this->full();
+
+        $this->assertNull($this->row($archived));
+        $this->assertNull($this->row($none));
+        $this->assertNotNull($this->row($live), 'eBay still shows a live ad: never touched');
+        $this->assertNotNull($this->row($unknown), 'no answer from eBay: never touched');
+        $reasons = collect($this->flags(ReconcilePlan::FLAG_GHOST_ROW))->pluck('reason', 'listing_id')->all();
+        $this->assertSame(['A3' => 'old_ad_still_live_on_ebay', 'A4' => 'unverified'], $reasons);
+        $this->assertCount(2, $this->audit('archive_row'));
+    }
+
+    public function test_a_row_with_no_sku_at_all_is_still_retired_when_ebay_proves_its_ad_is_gone(): void
+    {
+        $this->metric('LIVE', 'OTHER');
+        $row = $this->ad('A1', null, 'C1', 'PAUSED');
+        $this->ebay->setState('C1', 'A1', 'archived');
+
+        $this->full();
+
+        $this->assertNull($this->row($row));
+        $this->assertSame('verified_dead_ad_row_listing_gone', $this->audit('archive_row')[0]->reason);
+        $this->assertCount(0, $this->flags(ReconcilePlan::FLAG_MISSING_SKU), 'the blank-SKU item is closed together with its row');
+    }
+
+    public function test_an_ended_campaign_row_on_a_dead_listing_is_retired_without_asking_ebay(): void
+    {
+        $this->metric('LIVE', 'OTHER');
+        $row = $this->ad('A1', 'SKU-GONE', 'C1', 'ENDED');
+
+        $this->full();
+
+        $this->assertNull($this->row($row));
+        $this->assertSame([], $this->ebay->calls);
+        $this->assertSame('ended_campaign_row_listing_gone', $this->audit('archive_row')[0]->reason);
+    }
+
+    public function test_the_mass_change_guard_counts_unverified_changes_but_not_ebay_verified_ones(): void
+    {
+        $this->metric('LIVE', 'OTHER');
+        for ($i = 1; $i <= 60; $i++) {
+            $this->ad("P$i", "SKU-P$i"); // 60 retired placeholders on database evidence alone
+        }
+        try {
+            $this->full(new NullAdMembershipVerifier()); // eBay not asked: database evidence only
+            $this->fail('60 unverified changes of 61 rows must trip the guard');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('--force', $e->getMessage());
+        }
+        $this->assertSame(60, DB::table(self::ADS)->where('listing_id', 'like', 'P%')->count(), 'nothing applied');
+
+        DB::table(self::ADS)->delete();
+        for ($i = 1; $i <= 60; $i++) {
+            $this->ad("V$i", "SKU-V$i", "C$i", 'PAUSED');
+            $this->ebay->setState("C$i", "V$i", 'archived'); // 60 changes, each proven by eBay
+        }
+        $this->full();
+        $this->assertSame(0, DB::table(self::ADS)->where('listing_id', 'like', 'V%')->count());
+    }
+
+    public function test_second_run_after_the_auto_resolution_changes_nothing(): void
+    {
+        $this->metric('LIVE', 'OTHER');
+        $this->metric('NEW1', 'SKU-A');
+        $this->ad('OLD1', 'SKU-A');
+        $this->ad('G1', 'SKU-GONE');
+        $this->ad('G2', 'SKU-GONE2', 'C2', 'PAUSED');
+        $this->ebay->setState('C2', 'G2', 'archived');
+
+        $first = $this->full();
+        $second = $this->full();
+
+        $this->assertGreaterThan(0, $first['stats']['applied']['archive_row'] + $first['stats']['applied']['remap_row']);
+        $this->assertSame([], $second['stats']['planned_actions']);
+        $this->assertSame(array_sum($first['stats']['applied']), count(DB::table('ebay_ad_reconcile_audit')->get()), 'one audit row per applied change');
+    }
+
+    public function test_an_archived_row_can_be_restored_from_the_audit_trail(): void
+    {
+        $this->metric('LIVE', 'OTHER');
+        $row = $this->ad('A1', 'SKU-GONE', 'C1', 'PAUSED');
+        $this->ebay->setState('C1', 'A1', 'archived');
+        $this->full();
+        $this->assertNull($this->row($row));
+        $audit = $this->audit('archive_row')[0];
+
+        $this->artisan('ebay:reconcile-restore', ['audit_id' => [$audit->id], '--apply' => true])->assertExitCode(0);
+
+        $back = $this->row($row);
+        $this->assertSame('C1', $back->campaign_id);
+        $this->assertSame('PAUSED', $back->campaign_status);
+    }
+
+    // ───────────── 7. missing SKU recovery ─────────────
+
+    public function test_keyword_campaign_named_exactly_after_a_known_sku_fills_that_sku(): void
+    {
+        $this->extraTables();
+        DB::table('product_master')->insert(['sku' => 'MS 080 4Pcs']);
+        $this->metric('LIVE', 'OTHER');
+        $row = $this->ad('OLD1', null, 'C1', 'PAUSED', ['campaign_name' => 'MS 080 4Pcs KW']);
+        $this->ebay->setState('C1', 'OLD1', 'live'); // keep the row so only the SKU fill is under test
+
+        $this->full();
+
+        $this->assertSame('MS 080 4Pcs', $this->row($row)->sku);
+        $this->assertSame('campaign_name_exact_sku', $this->audit('sku_fill')[0]->reason);
+    }
+
+    public function test_campaign_name_is_not_trusted_when_it_is_not_a_known_sku_or_a_sibling_disagrees(): void
+    {
+        $this->extraTables();
+        DB::table('product_master')->insert(['sku' => 'KNOWN A']);
+        DB::table('product_master')->insert(['sku' => 'KNOWN B']);
+        $this->metric('LIVE', 'OTHER');
+        $free = $this->ad('O1', null, 'C1', 'PAUSED', ['campaign_name' => 'Free Priority - 11/05/2026, 14:10']);
+        $mixed = $this->ad('O2', null, 'C2', 'PAUSED', ['campaign_name' => 'KNOWN A']);
+        $this->ad('O3', 'KNOWN B', 'C2', 'PAUSED', ['campaign_name' => 'KNOWN A']); // another SKU in the same campaign
+        foreach (['C1|O1', 'C2|O2', 'C2|O3'] as $k) {
+            [$c, $l] = explode('|', $k);
+            $this->ebay->setState($c, $l, 'live');
+        }
+
+        $this->full();
+
+        $this->assertNull($this->row($free)->sku);
+        $this->assertNull($this->row($mixed)->sku);
+        $this->assertCount(2, $this->flags(ReconcilePlan::FLAG_MISSING_SKU));
+    }
+
+    public function test_a_variation_item_with_several_child_skus_is_ambiguous_not_guessed(): void
+    {
+        $this->metric('VAR1', 'CHILD-1');
+        $this->metric('VAR1', 'CHILD-2');
+        $row = $this->ad('VAR1', null, 'C1', 'RUNNING');
+
+        $this->full();
+
+        $this->assertNull($this->row($row)->sku);
+        $this->assertSame('ambiguous_sku', $this->flags(ReconcilePlan::FLAG_MISSING_SKU)[0]->reason);
+    }
+
+    public function test_sku_is_recovered_from_the_push_history_table_when_the_item_is_unambiguous(): void
+    {
+        $this->extraTables();
+        DB::table('hero2_ebay_pushes')->insert(['item_id' => 'OLD1', 'sku' => 'FROM-PUSH']);
+        DB::table('hero2_ebay_pushes')->insert(['item_id' => 'OLD2', 'sku' => 'X1']);
+        DB::table('hero2_ebay_pushes')->insert(['item_id' => 'OLD2', 'sku' => 'X2']);
+        $this->metric('LIVE', 'OTHER');
+        $one = $this->ad('OLD1', null, 'C1', 'PAUSED');
+        $two = $this->ad('OLD2', null, 'C2', 'PAUSED');
+        $this->ebay->setState('C1', 'OLD1', 'live')->setState('C2', 'OLD2', 'live');
+
+        $this->full();
+
+        $this->assertSame('FROM-PUSH', $this->row($one)->sku);
+        $this->assertNull($this->row($two)->sku, 'two SKUs for one item id: ambiguous, left for a person');
+    }
+
+    public function test_the_sync_sku_fallback_resolves_only_unambiguous_items(): void
+    {
+        DB::table('ebay_listing_id_history')->insert(['account' => 'ebay1', 'item_id' => 'H1', 'sku' => 'SKU-H', 'sku_norm' => 'SKU-H', 'source' => 'ads', 'is_live' => 0]);
+        DB::table('ebay_order_items')->insert(['item_id' => 'O1', 'sku' => 'SKU-O']);
+        DB::table('ebay_order_items')->insert(['item_id' => 'O2', 'sku' => 'A']);
+        DB::table('ebay_order_items')->insert(['item_id' => 'O2', 'sku' => 'B']);
+
+        $found = \App\Services\EbayAds\EbayAdSkuFallback::resolve('ebay1', ['H1', 'O1', 'O2', 'NOPE']);
+
+        $this->assertSame(['H1' => 'SKU-H', 'O1' => 'SKU-O'], $found);
+    }
+
+    // ───────────── 8. old RUNNING campaigns, disambiguation ─────────────
+
+    public function test_two_candidates_are_told_apart_only_by_ebay_showing_exactly_one_in_the_same_campaign(): void
+    {
+        $this->metric('N1', 'SKU-A');
+        $this->metric('N2', 'SKU-A');
+        $old = $this->ad('OLD1', 'SKU-A', 'C1', 'PAUSED');
+        $this->ebay->setState('C1', 'OLD1', 'archived')->set('C1', 'N1', false)->set('C1', 'N2', true);
+
+        $this->full();
+
+        $row = $this->row($old);
+        $this->assertSame('N2', $row->listing_id, 'moved to the one listing eBay shows in the same campaign');
+        $this->assertSame('C1', $row->campaign_id);
+    }
+
+    public function test_two_candidates_with_no_unique_campaign_match_retire_the_dead_row_instead_of_guessing(): void
+    {
+        $this->metric('N1', 'SKU-A');
+        $this->metric('N2', 'SKU-A');
+        $old = $this->ad('OLD1', 'SKU-A', 'C1', 'PAUSED');
+        $this->ebay->setState('C1', 'OLD1', 'archived')->set('C1', 'N1', false)->set('C1', 'N2', false);
+
+        $this->full();
+
+        $this->assertNull($this->row($old));
+        $this->assertSame([], $this->audit('remap_row'));
+        $this->assertSame('verified_dead_ad_row_ambiguous_relist', $this->audit('archive_row')[0]->reason);
+    }
+
+    // ───────────── 9. relisted listings without a campaign ─────────────
+
+    private function relistFlag(string $listing): object
+    {
+        return collect($this->flags(ReconcilePlan::FLAG_NEW_NO_CAMPAIGN))->firstWhere('listing_id', $listing);
+    }
+
+    public function test_a_relist_that_the_approved_auto_enrollment_will_pick_up_is_marked_automated(): void
+    {
+        $this->extraTables();
+        DB::table('shopify_skus')->insert(['sku' => 'SKU-A', 'inv' => 5]);
+        DB::table('ebay_metrics')->insert(['item_id' => 'NEW1', 'sku' => 'SKU-A', 'listing_status' => 'ACTIVE', 'ebay_price' => 19.99]);
+        $this->ad('OLD1', 'SKU-A', 'C1', 'ENDED');
+        $this->ad('NEW1', 'SKU-A', null, null, ['promote_with_ad' => 'RECOMMENDED']);
+        $this->ebay->setCampaign('C1', 'RUNNING');
+
+        $this->full();
+
+        $f = $this->relistFlag('NEW1');
+        $this->assertSame('awaiting_auto_enroll', $f->reason);
+        $this->assertContains($f->reason, ReconcilePlan::AUTOMATED_REASONS);
+        $d = json_decode($f->details, true);
+        $this->assertSame('RUNNING', $d['old_campaign']['ebay_status'], 'the old campaign is verified on eBay');
+        $this->assertSame(5, $d['enrollment']['stock']);
+
+        $summary = (new EbayAdsReconcileDashboard('ebay1'))->summary();
+        $t = collect($summary['types'])->firstWhere('type', ReconcilePlan::FLAG_NEW_NO_CAMPAIGN);
+        $this->assertSame(0, $t['total'], 'not a human review item');
+        $this->assertSame(1, $t['automated']);
+        $this->assertSame(0, $summary['open_total']);
+    }
+
+    public function test_relists_that_automation_cannot_enroll_say_why(): void
+    {
+        $this->extraTables();
+        DB::table('shopify_skus')->insert(['sku' => 'S-RECO', 'inv' => 0]);
+        DB::table('shopify_skus')->insert(['sku' => 'S-NOTREC', 'inv' => 9]);
+        DB::table('shopify_skus')->insert(['sku' => 'S-NOPRICE', 'inv' => 9]);
+        foreach ([['N-ROW', 'S-NOROW'], ['N-STOCK', 'S-RECO'], ['N-NOTREC', 'S-NOTREC'], ['N-NOPRICE', 'S-NOPRICE'], ['N-UNK', 'S-UNK']] as [$item, $sku]) {
+            DB::table('ebay_metrics')->insert(['item_id' => $item, 'sku' => $sku, 'listing_status' => 'ACTIVE', 'ebay_price' => $item === 'N-NOPRICE' ? null : 10]);
+            DB::table('ebay_listing_id_history')->insert(['account' => 'ebay1', 'item_id' => 'OLD-'.$item, 'sku' => $sku, 'sku_norm' => $sku, 'source' => 'ads', 'is_live' => 0]);
+        }
+        $this->ad('N-STOCK', 'S-RECO', null, null, ['promote_with_ad' => 'RECOMMENDED']);
+        $this->ad('N-NOTREC', 'S-NOTREC', null, null, ['promote_with_ad' => 'UNDETERMINED']);
+        $this->ad('N-NOPRICE', 'S-NOPRICE', null, null, ['promote_with_ad' => 'RECOMMENDED']);
+        $this->ad('N-UNK', 'S-UNK', null, null, ['promote_with_ad' => 'RECOMMENDED']);
+
+        $this->full();
+
+        $this->assertSame('no_ad_row_yet', $this->relistFlag('N-ROW')->reason);
+        $this->assertSame('awaiting_stock', $this->relistFlag('N-STOCK')->reason);
+        $this->assertSame('not_recommended_by_ebay', $this->relistFlag('N-NOTREC')->reason);
+        $this->assertSame('no_price_for_enrollment', $this->relistFlag('N-NOPRICE')->reason);
+        $this->assertSame('stock_unknown', $this->relistFlag('N-UNK')->reason);
+        $this->assertNotContains('not_recommended_by_ebay', ReconcilePlan::AUTOMATED_REASONS);
+    }
+
+    public function test_the_audit_trail_remembers_the_campaign_of_a_row_retired_earlier(): void
+    {
+        $this->metric('LIVE', 'OTHER');
+        $this->ad('OLD1', 'SKU-A', 'C1', 'PAUSED');
+        $this->ebay->setState('C1', 'OLD1', 'archived');
+        $this->full();
+        $this->assertSame([], DB::table(self::ADS)->where('listing_id', 'OLD1')->get()->all());
+
+        // later the SKU is relisted: the old row is gone, but the audit trail still says it had campaign C1
+        $this->metric('NEW9', 'SKU-A');
+        $this->ad('NEW9', 'SKU-A', null, null, $this->fresh());
+        $this->full();
+
+        $details = json_decode($this->relistFlag('NEW9')->details, true);
+        $this->assertSame('C1', $details['old_campaign']['campaign_id']);
+        $this->assertSame('audit_trail', collect($details['previous_listings'])->firstWhere('listing_id', 'OLD1')['source']);
+    }
+
+    // ───────────── 10. root causes in the sync ─────────────
+
+    public function test_the_sync_does_not_mirror_archived_ads_of_listings_that_are_not_live(): void
+    {
+        $rules = \App\Support\Marketplace\EbayCampaignAdMirrorRules::class;
+        $this->assertTrue($rules::skipsMirror(['adStatus' => 'ARCHIVED'], false));
+        $this->assertFalse($rules::skipsMirror(['adStatus' => 'ARCHIVED'], true), 'a live listing keeps behaving as before');
+        $this->assertFalse($rules::skipsMirror(['adStatus' => 'ACTIVE'], false));
+        $this->assertFalse($rules::skipsMirror(['adStatus' => 'PAUSED'], false));
+        $this->assertFalse($rules::skipsMirror([], false), 'no status: mirrored as before');
+
+        $this->metric('LIVE1', 'S1');
+        $this->metric('DEAD1', 'S2', 'ENDED');
+        $this->assertSame(['LIVE1' => true], $rules::liveItems('ebay_metrics'));
+    }
+
+    public function test_a_row_the_sync_retires_is_kept_in_the_audit_trail_and_can_be_put_back(): void
+    {
+        $keep = $this->ad('L1', 'SKU-A', 'C-LIVE', 'RUNNING');
+        foreach (['K1', 'K2', 'K3', 'K4', 'K5'] as $k) {
+            $this->ad($k, "SKU-$k", 'C-LIVE', 'RUNNING');
+        }
+        $stale = $this->ad('L2', 'SKU-B', 'C-LIVE', 'RUNNING');
+        $convert = $this->ad('L3', 'SKU-C', 'C-LIVE', 'RUNNING');
+        $this->ad('L3', 'SKU-C', null, null); // L3 keeps a no-campaign row, so its campaign row is deleted
+        $only = $this->ad('L4', 'SKU-D', 'C-LIVE', 'RUNNING'); // only row of its listing: becomes a no-campaign row
+
+        $n = \App\Support\Marketplace\EbayCampaignAdsStaleRetire::retire(self::ADS, ['C-LIVE' => ['L1' => true, 'K1' => true, 'K2' => true, 'K3' => true, 'K4' => true, 'K5' => true]], ['C-LIVE'], true);
+
+        $this->assertSame(3, $n);
+        $this->assertNotNull($this->row($keep));
+        $actions = collect(DB::table('ebay_ad_reconcile_audit')->get())->groupBy('action')->map->count()->all();
+        $this->assertSame(['archive_row' => 1, 'clear_campaign' => 2], $actions, 'L3 deleted (it keeps a no-campaign row), L2 + L4 become no-campaign rows');
+
+        $clear = collect($this->audit('clear_campaign'))->firstWhere('listing_id', 'L4');
+        $this->artisan('ebay:reconcile-restore', ['audit_id' => [$clear->id], '--apply' => true])->assertExitCode(0);
+        $this->assertSame('C-LIVE', $this->row($only)->campaign_id);
+        $this->assertSame('RUNNING', $this->row($only)->campaign_status);
+    }
 }
 
 /** Records every membership question and answers from a table; unknown pairs answer null ("could not ask"). */
@@ -977,9 +1471,22 @@ final class FakeMembership implements EbayAdMembershipVerifier
     /** @var array<string, bool|null> */
     private array $answers = [];
 
+    /** @var array<string, string|null> */
+    private array $states = [];
+
+    /** @var array<string, string|null> */
+    private array $campaigns = [];
+
     /** @var list<string> */
     public array $calls = [];
 
+    /** @var list<string> */
+    public array $liveOnlyCalls = [];
+
+    /** @var list<string> */
+    public array $stateCalls = [];
+
+    /** exists = true -> a live ad; false -> no ad at all; null -> eBay could not be asked */
     public function set(string $campaign, string $listing, ?bool $exists): self
     {
         $this->answers["$campaign|$listing"] = $exists;
@@ -987,8 +1494,20 @@ final class FakeMembership implements EbayAdMembershipVerifier
         return $this;
     }
 
-    /** @var list<string> */
-    public array $liveOnlyCalls = [];
+    /** Exact eBay state: live | archived | none | null (unknown) */
+    public function setState(string $campaign, string $listing, ?string $state): self
+    {
+        $this->states["$campaign|$listing"] = $state;
+
+        return $this;
+    }
+
+    public function setCampaign(string $campaign, ?string $status): self
+    {
+        $this->campaigns[$campaign] = $status;
+
+        return $this;
+    }
 
     public function adExists(string $campaignId, string $listingId, bool $liveOnly = false): ?bool
     {
@@ -996,7 +1515,54 @@ final class FakeMembership implements EbayAdMembershipVerifier
         if ($liveOnly) {
             $this->liveOnlyCalls[] = "$campaignId|$listingId";
         }
+        $key = "$campaignId|$listingId";
+        if (array_key_exists($key, $this->states)) {
+            $st = $this->states[$key];
 
-        return $this->answers["$campaignId|$listingId"] ?? null;
+            return $st === null ? null : $st === self::STATE_LIVE;
+        }
+
+        return $this->answers[$key] ?? null;
+    }
+
+    public function adState(string $campaignId, string $listingId): ?string
+    {
+        $this->calls[] = "$campaignId|$listingId";
+        $this->stateCalls[] = "$campaignId|$listingId";
+        $key = "$campaignId|$listingId";
+        if (array_key_exists($key, $this->states)) {
+            return $this->states[$key];
+        }
+        if (! array_key_exists($key, $this->answers) || $this->answers[$key] === null) {
+            return null;
+        }
+
+        return $this->answers[$key] ? self::STATE_LIVE : self::STATE_NONE;
+    }
+
+    public function campaignStatus(string $campaignId): ?string
+    {
+        return $this->campaigns[$campaignId] ?? null;
+    }
+
+    /** @var array<string, string|null> */
+    private array $listings = [];
+
+    /** @var list<string> */
+    public array $listingCalls = [];
+
+    /** live | gone | null (eBay could not be asked). Unset listings are "gone". */
+    public function setListing(string $listing, ?string $state): self
+    {
+        $this->listings[$listing] = $state;
+
+        return $this;
+    }
+
+    public function listingState(string $listingId): ?string
+    {
+        $this->listingCalls[] = $listingId;
+
+        return array_key_exists($listingId, $this->listings) ? $this->listings[$listingId] : self::LISTING_GONE;
     }
 }
