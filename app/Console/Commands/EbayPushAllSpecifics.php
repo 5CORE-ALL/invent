@@ -28,6 +28,7 @@ class EbayPushAllSpecifics extends Command
         {--limit=0 : Stop after this many SKUs (0 = all)}
         {--dry-run : Only count what would be sent}
         {--fresh : Forget what was sent before and send every SKU again}
+        {--retry-failed : Also send the SKUs whose last push failed now (otherwise they wait 12 hours)}
         {--respect-switch : Scheduled mode: an account whose page has Auto Push OFF is skipped}
         {--batch=5 : SKUs per request}';
 
@@ -107,7 +108,9 @@ class EbayPushAllSpecifics extends Command
         $noId = 0;
         $noValues = 0;
         $already = 0;
-        $retryAfter = now()->subHours(self::RETRY_FAILED_HOURS)->getTimestamp();
+        $retryAfter = $this->option('retry-failed')
+            ? now()->addMinute()->getTimestamp()
+            : now()->subHours(self::RETRY_FAILED_HOURS)->getTimestamp();
         foreach ((array) ($payload['data'] ?? []) as $row) {
             $sku = trim((string) ($row['sku'] ?? ''));
             if ($sku === '' || ($only !== [] && ! isset($only[strtoupper($sku)]))) {
