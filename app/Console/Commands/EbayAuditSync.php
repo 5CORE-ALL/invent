@@ -19,7 +19,7 @@ use Illuminate\Http\Request;
 class EbayAuditSync extends Command
 {
     protected $signature = 'ebay:audit-sync
-        {--account=all : 2, 3 or all (eBay 1 is always the reference)}
+        {--account=all : 1 (eBay 1 against its own live listings only), 2, 3 or all (eBay 1 is always the reference)}
         {--live=0 : Also compare this many SKUs per account with the live eBay listing (GetItem)}
         {--sku=* : Only these SKUs}';
 
@@ -31,7 +31,7 @@ class EbayAuditSync extends Command
         @ini_set('memory_limit', '2048M');
 
         $which = strtolower(trim((string) $this->option('account')));
-        $accounts = $which === 'all' ? [2, 3] : [(int) $which];
+        $accounts = $which === 'all' ? [2, 3] : ($which === '1' ? [] : [(int) $which]);
         $only = [];
         foreach ((array) $this->option('sku') as $chunk) {
             foreach (explode(',', (string) $chunk) as $s) {
@@ -45,6 +45,20 @@ class EbayAuditSync extends Command
         $this->line('Reading eBay 1 Data rows (all SKUs), this takes a moment...');
         $main = $this->rowsBySku(app(Ebay1DataController::class));
         $this->line('  eBay 1 rows: '.count($main));
+
+        // The scheduled push (hourly) only runs while the page's Auto Push switch is ON.
+        foreach ([1, 2, 3] as $n) {
+            $on = false;
+            try {
+                $table = 'ebay'.$n.'_settings';
+                $on = \Illuminate\Support\Facades\Schema::hasTable($table)
+                    && (string) \Illuminate\Support\Facades\DB::table($table)->where('key', 'auto_push')->value('value') === '1';
+            } catch (\Throwable) {
+            }
+            $logFile = storage_path('logs/ebay-push-specifics-'.$n.'.log');
+            $last = is_file($logFile) ? date('Y-m-d H:i', (int) filemtime($logFile)) : 'never';
+            $this->line("Auto Push switch eBay {$n}: ".($on ? 'ON' : 'OFF (the scheduled push skips this account)').'   push log last written: '.$last);
+        }
 
         // eBay 1 itself: is everything pushed to its live listings?
         $this->pushedReport(1, $main, $only);
@@ -276,6 +290,7 @@ class EbayAuditSync extends Command
         $shared = 0;
         $errors = 0;
         $csv = [['sku', 'item id', 'item specific', 'this app', 'on eBay now', 'state']];
+        $byField = [];
         foreach ($rows as $sku => $row) {
             if ($checked >= $limit) {
                 break;
@@ -323,6 +338,7 @@ class EbayAuditSync extends Command
                 $there = $onEbay[$this->key((string) $name)] ?? '';
                 if ($this->blank($there)) {
                     $bad = true;
+                    $byField[(string) $name]['NOT ON EBAY'] = ($byField[(string) $name]['NOT ON EBAY'] ?? 0) + 1;
                     $csv[] = [$sku, $itemId, $name, $value, '', 'NOT ON EBAY'];
                 } elseif (strcasecmp($there, $value) !== 0) {
                     if ($isShared) {
@@ -330,8 +346,23 @@ class EbayAuditSync extends Command
                         $csv[] = [$sku, $itemId, $name, $value, $there, 'shared listing (one value for all its SKUs)'];
                     } else {
                         $bad = true;
+                        $byField[(string) $name]['DIFFERENT'] = ($byField[(string) $name]['DIFFERENT'] ?? 0) + 1;
                         $csv[] = [$sku, $itemId, $name, $value, $there, 'DIFFERENT'];
                     }
+                }
+            }
+            // UPC lives in the listing details (ProductListingDetails / VariationProductListingDetails), not in the specifics.
+            $wantUpc = preg_replace('/\D+/', '', (string) ($row['upc_value'] ?? '')) ?? '';
+            if (preg_match('/^\d{8,14}$/', $wantUpc) === 1) {
+                $var = EbayTradingReviseItem::findVariationForSku($response, (string) $sku);
+                $details = $var !== null ? ($var['VariationProductListingDetails'] ?? []) : ($item['ProductListingDetails'] ?? []);
+                $rawUpc = is_array($details) && isset($details['UPC']) && is_scalar($details['UPC']) ? (string) $details['UPC'] : '';
+                $hasUpc = preg_replace('/\D+/', '', $rawUpc) ?? '';
+                if ($hasUpc !== $wantUpc) {
+                    $bad = true;
+                    $state = $hasUpc === '' ? 'NOT ON EBAY' : 'DIFFERENT';
+                    $byField['UPC'][$state] = ($byField['UPC'][$state] ?? 0) + 1;
+                    $csv[] = [$sku, $itemId, 'UPC', $wantUpc, $rawUpc, $state];
                 }
             }
             if ($bad) {
@@ -344,6 +375,13 @@ class EbayAuditSync extends Command
             usleep(150000);
         }
         $this->line("  checked {$checked}: fully on eBay {$clean}, with values missing / different {$dirty}, only differing because the listing is shared by several SKUs {$shared}, eBay call failed {$errors}");
+        if ($byField !== []) {
+            uasort($byField, static fn (array $a, array $b): int => array_sum($b) <=> array_sum($a));
+            $this->line('  which item specifics are not right on eBay (count of SKUs):');
+            foreach (array_slice($byField, 0, 25, true) as $field => $states) {
+                $this->line('    '.str_pad((string) $field, 28).' not on eBay: '.($states['NOT ON EBAY'] ?? 0).'   different: '.($states['DIFFERENT'] ?? 0));
+            }
+        }
         $file = storage_path("app/ebay-audit-live-{$account}.csv");
         $this->writeCsv($file, $csv);
         $this->line("  differences: {$file}");
