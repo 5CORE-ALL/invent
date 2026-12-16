@@ -296,6 +296,12 @@ class EbayAuditSync extends Command
             }
             if (! is_array($item)) {
                 $errors++;
+                $why = trim((string) ($service->lastGetItemError ?? ''));
+                if (preg_match('/usage limit|hard expired|call limit/i', $why) === 1) {
+                    $this->warn("  eBay {$account} stopped answering: ".mb_substr($why, 0, 160));
+                    $this->warn('  (daily call limit reached or token expired; eBay resets the daily limit at midnight Pacific time). Stopping this check.');
+                    break;
+                }
 
                 continue;
             }

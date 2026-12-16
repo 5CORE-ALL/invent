@@ -161,6 +161,7 @@ class EbayPushAllSpecifics extends Command
         $failed = 0;
         $refused = 0;
         $badBatches = 0;
+        $blockedInRow = 0;
         $total = count($todo);
         $log = function (string $line) use ($logFile): void {
             file_put_contents($logFile, '['.now()->toDateTimeString().'] '.$line.PHP_EOL, FILE_APPEND);
@@ -203,8 +204,16 @@ class EbayPushAllSpecifics extends Command
                 } else {
                     $skipped++;
                 }
-                if (isset($hashes[strtoupper($sku)])) {
-                    $state[strtoupper($sku)] = ['h' => $hashes[strtoupper($sku)], 'ok' => $ok, 'at' => now()->getTimestamp()];
+                // eBay's daily call limit / an expired token is not about this SKU: it is not remembered as a failure,
+                // so the next run tries the SKU again, and the run stops when it keeps happening.
+                $blocked = ! $ok && preg_match('/usage limit|hard expired|invalid.{0,10}token|call limit/i', $message) === 1;
+                if ($blocked) {
+                    $blockedInRow++;
+                } else {
+                    $blockedInRow = 0;
+                    if (isset($hashes[strtoupper($sku)])) {
+                        $state[strtoupper($sku)] = ['h' => $hashes[strtoupper($sku)], 'ok' => $ok, 'at' => now()->getTimestamp()];
+                    }
                 }
                 if (! $ok) {
                     $log("{$sku}: {$status} - {$message}");
@@ -217,6 +226,12 @@ class EbayPushAllSpecifics extends Command
             file_put_contents($stateFile, json_encode($state));
             $count = min($total, ($i + 1) * $batch);
             $this->line("  {$count}/{$total}  pushed {$pushed}, unchanged {$unchanged}, skipped {$skipped}, failed {$failed}, refused fields {$refused}");
+            if ($blockedInRow >= 5) {
+                $log('STOPPED: eBay keeps refusing the account (call limit reached or token expired).');
+                $this->error("  Stopped: eBay {$account} refuses every call (daily call limit reached or the token expired, see the log). Nothing was marked as failed; run again later.");
+
+                return;
+            }
         }
 
         $this->info("== {$label} done: pushed {$pushed}, unchanged {$unchanged}, skipped {$skipped}, failed {$failed}, values eBay refused {$refused}.");
