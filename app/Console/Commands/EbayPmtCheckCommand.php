@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Services\DilVsSbidApplyService;
+use App\Services\EbayPmtPushService;
 use App\Support\PmtCategoryBidRule;
 use Illuminate\Console\Command;
 
@@ -19,7 +19,7 @@ class EbayPmtCheckCommand extends Command
 
     protected $description = 'Read-only: show the Ads Rule PMT bid wanted, the stored C Bid and the live eBay bid for one listing.';
 
-    public function handle(DilVsSbidApplyService $apply): int
+    public function handle(EbayPmtPushService $apply): int
     {
         $account = strtolower(trim((string) $this->argument('account')));
         if (! in_array($account, PmtCategoryBidRule::ACCOUNTS, true)) {

@@ -179,7 +179,6 @@ $others = [
     'ebay3:sync-campaign-listings',
     'ebay:auto-update-over-bids',
     'ebay:auto-update-under-bids',
-    'ebay:dil-sbid-auto-push ebay1',
     'ebay1:update-budget',
     'ebay:store-utilization-counts',
     'app:fetch-google-ads-campaigns',

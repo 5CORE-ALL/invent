@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Services\DilVsSbidApplyService;
+use App\Services\EbayPmtPushService;
 use App\Support\PmtCategoryBidRule;
 use App\Support\PmtPushProgress;
 use Illuminate\Console\Command;
@@ -17,7 +17,7 @@ class EbayPmtRuleAutoPushCommand extends Command
 
     protected $description = 'eBay 1, 2 and 3: push the Ads Rule PMT bid (or pause the ad) while that account\'s PMT switch is on.';
 
-    public function handle(DilVsSbidApplyService $apply): int
+    public function handle(EbayPmtPushService $apply): int
     {
         @ini_set('max_execution_time', '0');
         @set_time_limit(0);
@@ -38,7 +38,7 @@ class EbayPmtRuleAutoPushCommand extends Command
         return $failed ? self::FAILURE : self::SUCCESS;
     }
 
-    private function runAccount(DilVsSbidApplyService $apply, string $account): bool
+    private function runAccount(EbayPmtPushService $apply, string $account): bool
     {
         $lock = Cache::lock('ebay-pmt-rule-auto-push-'.$account, 7200);
         if (! $lock->get()) {

@@ -437,30 +437,6 @@
         #summary-stats .summary-trend-dot.flat,
         #summary-stats .summary-trend-dot.none { background: #9ca3af; }
 
-        #sbid-slab-rule-table .sbid-slab-count-wrap {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-            white-space: nowrap;
-        }
-        #sbid-slab-rule-table .sbid-count-hist-dot {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            border: none;
-            padding: 0;
-            cursor: pointer;
-            flex: 0 0 8px;
-            box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
-            background: #9ca3af;
-        }
-        #sbid-slab-rule-table .sbid-count-hist-dot.up { background: #22c55e; }
-        #sbid-slab-rule-table .sbid-count-hist-dot.down { background: #ef4444; }
-        #sbid-slab-rule-table .sbid-count-hist-dot.flat,
-        #sbid-slab-rule-table .sbid-count-hist-dot.none { background: #9ca3af; }
-        #sbid-slab-rule-table .sbid-count-hist-dot:hover { transform: scale(1.35); }
-
         .manual-dropdown-container {
             position: relative;
             display: inline-block;
@@ -745,11 +721,6 @@
                     {{-- CVR% / coupons / Push Prc / Sprc Dil / Prmt% (markdown sale) — CVR Up/Dn / 0 Sold removed --}}
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'ebay1'])
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'ebay1'])
-                    <button type="button" class="btn btn-sm btn-outline-primary pricing-filter-item" data-bs-toggle="modal" data-bs-target="#dilSbidRuleModal"
-                        title="Set S Bid from Dil. eBay 1 keeps its own slabs.">
-                        Dil vs SBid
-                    </button>
-                    @include('campaign.partials.ebay-dil-sbid-rule', ['part' => 'button', 'account' => 'eBay 1'])
                     @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'buttons'])
                     @include('partials.ebay-zero-sold-coupon', ['ebayZeroSoldPart' => 'button', 'ebayZeroSoldChannel' => 'ebay1'])
 @include('market-places.partials.ebay-pmt-multibuy', ['pmtPart' => 'buttons', 'pmtAccount' => 'ebay1'])
@@ -1319,12 +1290,6 @@
 
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'ebay1'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'ebay1'])
-    @include('campaign.partials.ebay-dil-sbid-rule', [
-        'part' => 'modal',
-        'account' => 'eBay 1',
-        'extended' => true,
-        'gpft' => true,
-    ])
     @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'modals'])
     @include('partials.lmp-missing-badge-script')
     @include('partials.price-gt-lmp-badge-script')
@@ -1405,15 +1370,6 @@
         @include('partials.channel-pef-promo', ['channelPromoPart' => 'script', 'channelPromoChannel' => 'ebay1'])
         @include('partials.channel-clearance-badge', ['chClrPart' => 'script'])
         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'script', 'ebaySprcDilChannel' => 'ebay1'])
-        @include('campaign.partials.ebay-dil-sbid-rule', [
-            'part' => 'script',
-            'account' => 'eBay 1',
-            'extended' => true,
-            'gpft' => true,
-            'getUrl' => url('/ebay/campaign-ads/dil-sbid-rule'),
-            'saveUrl' => url('/ebay/campaign-ads/dil-sbid-rule'),
-            'applyUrl' => url('/ebay/campaign-ads/push-selected'),
-        ])
         @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'script'])
         /**
          * Net ROI — same shape as Amazon NROI / SNROI badge:
@@ -1765,14 +1721,9 @@
         let ebay1ChartAjax = null;
         let ebay1ChartDays = 30;
         let ebay1ChartMetricKey = '';
-        /** 'badge' = channel summary series; 'sku' = per-SKU L30/L7 views; 'sbid' = View VS SBID Count */
+        /** 'badge' = channel summary series; 'sku' = per-SKU L30/L7 views */
         let ebay1ChartMode = 'badge';
         let ebay1ChartSku = '';
-        let ebay1ChartSbidBand = '';
-        let ebay1ChartSbidLabel = '';
-        let ebay1ChartSbidLive = null;
-        const ebay1SbidCountHistUrl = @json(url('/ebay-one/sbid-slab-count-history'));
-        const ebay1SbidCountSnapUrl = @json(url('/ebay-one/sbid-slab-count-snapshot'));
         const ebay1SkuViewMetricLabels = {
             views: 'L30 View',
             l7_views: 'L7 View',
@@ -2003,63 +1954,6 @@
             }, 0);
         }
 
-        function showEbay1SbidCountChart(band, label, liveCount) {
-            if (!band) return;
-            ebay1ChartMode = 'sbid';
-            ebay1ChartSku = '';
-            ebay1ChartSbidBand = String(band);
-            ebay1ChartSbidLabel = label || band;
-            ebay1ChartSbidLive = isFinite(Number(liveCount)) ? Number(liveCount) : null;
-            ebay1ChartMetricKey = 'sbid_count';
-            ebay1ChartDays = 30;
-            $('#ebay1ChartRangeSelect').val('30');
-            $('#ebay1ChartModalTitle').text('eBay 1 — View VS SBID Count — ' + ebay1ChartSbidLabel + ' Rolling History');
-            openEbay1ChartModal();
-            loadEbay1MetricChart();
-        }
-
-        function ebay1LocalSbidSeries(band) {
-            try {
-                const hist = JSON.parse(localStorage.getItem('ebay1_sbid_slab_count_hist') || '{}') || {};
-                return Object.keys(hist).sort().filter(function(k) {
-                    return /^\d{4}-\d{2}-\d{2}$/.test(k) && hist[k] && hist[k][band] != null;
-                }).map(function(k) {
-                    return {
-                        date: ebay1ChartDateLabel(k),
-                        full_date: k,
-                        value: Number(hist[k][band])
-                    };
-                });
-            } catch (e) {
-                return [];
-            }
-        }
-
-        function ebay1MergeSbidSeries(serverRows, band) {
-            const byDate = {};
-            ebay1LocalSbidSeries(band).forEach(function(r) { byDate[r.full_date] = r; });
-            (serverRows || []).forEach(function(r) {
-                if (r && r.full_date) byDate[r.full_date] = r;
-            });
-            return Object.keys(byDate).sort().map(function(k) { return byDate[k]; });
-        }
-
-        function ebay1OverlayLiveSbidCount(mapped, live) {
-            const rows = ebay1FillEveryDate(Array.isArray(mapped) ? mapped : []);
-            if (!isFinite(live)) return rows;
-            const asOf = ebay1TodayPtDate();
-            const asOfLabel = ebay1ChartDateLabel(asOf);
-            const last = rows.length ? rows[rows.length - 1] : null;
-            if (last && (last.full_date === asOf || last.date === asOfLabel)) {
-                last.value = live;
-                last.full_date = asOf;
-                last.date = asOfLabel;
-            } else {
-                rows.push({ date: asOfLabel, full_date: asOf, value: live });
-            }
-            return rows;
-        }
-
         function showEbay1MetricChart(metricKey) {
             ebay1ChartMode = 'badge';
             ebay1ChartSku = '';
@@ -2093,50 +1987,6 @@
             $('#ebay1ChartNoData').hide();
             $('#ebay1ChartContainer').hide();
             $('#ebay1ChartLoading').show();
-
-            if (ebay1ChartMode === 'sbid') {
-                const days = ebay1ChartDays > 0 ? ebay1ChartDays : 0;
-                $('#ebay1ChartNoDataMsg').text('No daily snapshots yet. Open this page on separate days to build View VS SBID Count history.');
-                ebay1ChartAjax = $.ajax({
-                    url: ebay1SbidCountHistUrl,
-                    method: 'GET',
-                    data: { band: ebay1ChartSbidBand, days: days },
-                    success: function(resp) {
-                        ebay1ChartAjax = null;
-                        $('#ebay1ChartLoading').hide();
-                        const rows = (resp && resp.success && Array.isArray(resp.data)) ? resp.data : [];
-                        const mapped = (rows || []).filter(function(d) {
-                            return d && d.full_date && d.value != null && isFinite(Number(d.value));
-                        }).map(function(d) {
-                            return {
-                                date: d.date || ebay1ChartDateLabel(d.full_date),
-                                full_date: d.full_date,
-                                value: Number(d.value)
-                            };
-                        });
-                        const series = ebay1OverlayLiveSbidCount(ebay1MergeSbidSeries(mapped, ebay1ChartSbidBand), ebay1ChartSbidLive);
-                        if (series.length) {
-                            $('#ebay1ChartContainer').css({ display: 'flex', flexDirection: 'row', alignItems: 'stretch' }).show();
-                            renderEbay1MetricChart(series);
-                        } else {
-                            $('#ebay1ChartNoData').show();
-                        }
-                    },
-                    error: function(xhr, status) {
-                        ebay1ChartAjax = null;
-                        if (status === 'abort') return;
-                        $('#ebay1ChartLoading').hide();
-                        const series = ebay1OverlayLiveSbidCount(ebay1MergeSbidSeries([], ebay1ChartSbidBand), ebay1ChartSbidLive);
-                        if (series.length) {
-                            $('#ebay1ChartContainer').css({ display: 'flex', flexDirection: 'row', alignItems: 'stretch' }).show();
-                            renderEbay1MetricChart(series);
-                        } else {
-                            $('#ebay1ChartNoData').show();
-                        }
-                    }
-                });
-                return;
-            }
 
             if (ebay1ChartMode === 'sku') {
                 const days = ebay1ChartDays > 0 ? ebay1ChartDays : 90;
@@ -2696,16 +2546,11 @@
             document.getElementById('sku-link-lmp-save-btn')?.addEventListener('click', function () { saveLinkedSkuFromModal(); });
         });
 
-        function getCombinedSbid(row) {
-            if (typeof campaignSbid === 'function') return campaignSbid(row);
-            return { bid: 0, color: '#6c757d', skip: true, title: 'No Dil vs SBid' };
-        }
-
         function ebayTabRound2(n) {
             return Math.round(Number(n) * 100) / 100;
         }
 
-        /** Ads Rule PMT switch for this page (eBay 1). While it is on, the server pushes the PMT bid, never the Dil vs SBid S BID. */
+        /** Ads Rule PMT switch for this page (eBay 1). While it is on, the server pushes the PMT bid. */
         function ebayTabPmtOn() {
             return typeof window.ebayPmtRuleOn === 'function' && !!window.ebayPmtRuleOn();
         }
@@ -2717,24 +2562,18 @@
             return (r && !r.pause && r.bid !== null && Number(r.bid) > 0) ? r : null;
         }
 
-        /** Running COST_PER_SALE row with a bid that is pushed: the PMT bid while Ads Rule PMT is on, else the Dil vs SBid S Bid. Otherwise null. */
+        /** Running COST_PER_SALE row with a bid that is pushed: the PMT bid while Ads Rule PMT is on. Otherwise null. */
         function ebayTabSbidResult(row) {
             if (!row) return null;
             if (typeof ebayIsParentRowData === 'function' && ebayIsParentRowData(row)) return null;
             if (String(row.ca_funding_strategy || '') !== 'COST_PER_SALE') return null;
             if (String(row.ca_campaign_status || '').trim().toUpperCase() !== 'RUNNING') return null;
-            if (ebayTabPmtOn()) {
-                // Ads Rule PMT owns the bids: the S BID column (Dil vs SBid) is not what gets pushed.
-                const p = ebayTabPmtBid(row);
-                return p ? { bid: Number(p.bid), pmt: true, rule: p.rule } : null;
-            }
-            if (typeof dilSbidEnabled === 'undefined' || !dilSbidEnabled) return null;
-            const res = getCombinedSbid(row);
-            if (!res || res.skip || res.off || !(res.bid > 0)) return null;
-            return res;
+            if (!ebayTabPmtOn()) return null;
+            const p = ebayTabPmtBid(row);
+            return p ? { bid: Number(p.bid), pmt: true, rule: p.rule } : null;
         }
 
-        /** Green when C Bid matches S Bid, yellow when it is still waiting. Null outside that rule. */
+        /** Green when C Bid matches the PMT bid, yellow when it is still waiting. Null while Ads Rule PMT is off. */
         function ebayTabBidSync(row) {
             const res = ebayTabSbidResult(row);
             if (!res) return null;
@@ -2742,7 +2581,7 @@
             const liveOk = isFinite(live) && live > 0;
             const want = Number(res.bid).toFixed(1);
             const liveText = liveOk ? live.toFixed(1) + '%' : 'empty';
-            const label = res.pmt ? 'PMT bid (Ads Rule PMT)' : 'S Bid';
+            const label = 'PMT bid (Ads Rule PMT)';
             if (liveOk && Math.round(Number(live) * 10) / 10 === Math.round(Number(res.bid) * 10) / 10) {
                 return { color: 'green', tip: 'Updated — C Bid matches ' + label + ' ' + want + '%' };
             }
@@ -2753,10 +2592,10 @@
         function ebayTabBidAlertText(row) {
             const sync = ebayTabBidSync(row);
             if (!sync || sync.color !== 'red') return '';
-            return 'S Bid: ' + sync.tip;
+            return 'PMT bid: ' + sync.tip;
         }
 
-        /** Ads Rule PMT loaded / switched / saved: repaint the C BID dots and the S BID cell (they show the PMT bid while it is on). */
+        /** Ads Rule PMT loaded / switched / saved: repaint the C BID dots and the ES BID cell. */
         window.ebayPmtAfterChange = function () {
             try {
                 const t = window.table;
@@ -6298,7 +6137,7 @@
                         hozAlign: "center",
                         sorter: "number",
                         width: 90,
-                        headerTooltip: "Live eBay bid, shown just before Alert. Green = C Bid matches S Bid. Yellow = still waiting to push.",
+                        headerTooltip: "Live eBay bid, shown just before Alert. Green = C Bid matches the PMT bid. Yellow = still waiting to push.",
                         formatter: function(cell) {
                             const row = cell.getRow().getData();
                             const v = parseFloat(cell.getValue());
@@ -6306,15 +6145,13 @@
                             if (!isNaN(v)) {
                                 const color = v > EBAY_CHANNEL_ADS_PCT ? '#a00211' : '#28a745';
                                 const cSync = ebayTabBidSync(row);
-                                const cSb = getCombinedSbid(row);
                                 const cPmt = typeof window.ebayPmtDetail === 'function' ? window.ebayPmtDetail(row) : null;
                                 const cData = ['Live bid on eBay now: ' + v + '%'];
-                                if (cSb && !cSb.skip && !cSb.off && cSb.bid > 0) cData.push('S BID (Dil vs SBid) for this listing: ' + Number(cSb.bid).toFixed(1) + '%');
                                 if (cPmt && cPmt.bid !== null) cData.push('PMT BID (Ads Rule PMT, rule ' + cPmt.rule + '): ' + Number(cPmt.bid).toFixed(1) + '%');
                                 const cSteps = [
                                     'Read from eBay campaign ads: the bid the ad is running at (last pull).',
-                                    'The bid we want is worked out: ' + (typeof window.ebayPmtRuleOn === 'function' && window.ebayPmtRuleOn() ? 'Ads Rule PMT is ON, so the PMT bid is used.' : 'Ads Rule PMT is off, so the S BID is used.'),
-                                    cSync ? 'Compared with the live bid: ' + cSync.tip : 'No S Bid to compare with.'
+                                    'The bid we want is worked out: ' + (typeof window.ebayPmtRuleOn === 'function' && window.ebayPmtRuleOn() ? 'Ads Rule PMT is ON, so the PMT bid is used.' : 'Ads Rule PMT is off, so no bid is pushed.'),
+                                    cSync ? 'Compared with the live bid: ' + cSync.tip : 'No PMT bid to compare with.'
                                 ];
                                 const cTip = ebayBidTipAttrs({
                                     src: 'Live eBay bid (campaign ads, last pulled from eBay): the bid your ad is running at now',
@@ -6338,64 +6175,12 @@
                         width: 56,
                         hozAlign: "center",
                         headerSort: false,
-                        headerTooltip: "Shown only when the S Bid push failed. A pending gap stays the yellow dot on C Bid.",
+                        headerTooltip: "Shown only when the PMT bid push failed. A pending gap stays the yellow dot on C Bid.",
                         formatter: function(cell) {
                             const tip = ebayTabBidAlertText(cell.getRow().getData());
                             if (!tip) return '';
                             const safe = (typeof escapeHtmlAttr === 'function') ? escapeHtmlAttr(tip) : tip;
                             return '<span class="eca-push-alert" title="' + safe + '" aria-label="' + safe + '">!</span>';
-                        }
-                    },
-                    ...(typeof ebaySbidDiffColumns === 'function' ? ebaySbidDiffColumns() : []),
-                    {
-                        title: "S BID",
-                        field: "ca_suggested_bid",
-                        hozAlign: "center",
-                        width: 90,
-                        headerTooltip: "Sum of the Dil, Views, CVR, eBay Sold and Std NPFT % S Bids (Dil vs SBid), then CVR up / down, then L30 View up / down, then the Min / Max cap. Hover a value for the breakdown. When there is no S Bid the cell shows the reason; hover it for details. While Ads Rule PMT is on, the PMT bid (blue, tagged PMT) is what is pushed; the struck-through Dil vs SBid number is not.",
-                        sorter: function(a, b, aRow, bRow) {
-                            return getCombinedSbid(aRow.getData()).bid - getCombinedSbid(bRow.getData()).bid;
-                        },
-                        formatter: function(cell) {
-                            const sbidRow = cell.getRow().getData();
-                            const res = getCombinedSbid(sbidRow);
-                            const sbidSrc = 'Dil vs SBid rule: Dil slab + Views / CVR / eBay Sold / Std NPFT / GPFT tables, then the CVR and L30 view overlays and the cap (set in the Dil vs SBid window)';
-                            const sbidExp = typeof window.dilSbidExplain === 'function' ? window.dilSbidExplain(sbidRow) : null;
-                            const sbidPmt = typeof window.ebayPmtDetail === 'function' ? window.ebayPmtDetail(sbidRow) : null;
-                            const tipAttrs = function(formula) {
-                                return ebayBidTipAttrs({
-                                    src: sbidSrc,
-                                    data: sbidExp ? sbidExp.data : [],
-                                    steps: sbidExp ? sbidExp.steps : [formula],
-                                    result: (sbidExp && sbidExp.result) || formula,
-                                    pushed: ebayBidPushedText(sbidRow),
-                                    pmtSteps: (typeof window.ebayPmtRuleOn === 'function' && window.ebayPmtRuleOn() && sbidPmt) ? sbidPmt.steps : []
-                                });
-                            };
-                            // Ads Rule PMT is on: the server pushes the PMT bid and never this Dil vs SBid number, so show what is pushed.
-                            const pmtPushed = ebayTabPmtBid(sbidRow);
-                            if (pmtPushed) {
-                                const dilTxt = (res && !res.skip && !res.off && res.bid > 0) ? Number(res.bid).toFixed(1) + '%' : '';
-                                const pmtTip = ebayBidTipAttrs({
-                                    src: 'Ads Rule PMT is ON, so its bid is what gets pushed to eBay. The Dil vs SBid S BID is not pushed while PMT is on.',
-                                    data: (sbidPmt && sbidPmt.data) || [],
-                                    steps: (sbidPmt && sbidPmt.steps) || [],
-                                    result: 'Pushed: PMT bid ' + Number(pmtPushed.bid).toFixed(1) + '%' + (dilTxt ? ' (Dil vs SBid ' + dilTxt + ' is not used)' : ''),
-                                    pushed: ebayBidPushedText(sbidRow),
-                                    pmtSteps: []
-                                });
-                                return `<span ${pmtTip} style="color:#0d6efd; font-weight:700;">${Number(pmtPushed.bid).toFixed(1)}%</span>`
-                                    + `<span style="font-size:9px; font-weight:700; color:#0d6efd; margin-left:3px;">PMT</span>`
-                                    + (dilTxt ? `<div style="font-size:9px; color:#94a3b8; text-decoration:line-through;" title="Dil vs SBid result. Not pushed while Ads Rule PMT is on.">${dilTxt}</div>` : '');
-                            }
-                            if (res && res.off) {
-                                return `<span class="fw-bold" style="color:#842029;" ${tipAttrs(res.title || 'Paused slab')}>OFF</span>`;
-                            }
-                            if (res.skip) {
-                                return `<span style="color:#b45309; font-size:10px; font-weight:600; white-space:nowrap;" ${tipAttrs(res.title || 'No S Bid')}>${res.short || 'No S Bid'}</span>`;
-                            }
-                            const color = res.bid > EBAY_CHANNEL_ADS_PCT ? '#a00211' : '#28a745';
-                            return `<span ${tipAttrs(res.title || 'Dil vs SBid')} style="color:${color}; font-weight:700;">${Number(res.bid).toFixed(1)}%</span>`;
                         }
                     },
 @include('market-places.partials.ebay-pmt-multibuy', ['pmtPart' => 'columns', 'pmtAccount' => 'ebay1'])
@@ -7573,9 +7358,6 @@
             });
 
             table.on('dataLoaded', function() {
-                if (typeof renderDilSbidTable === 'function' && document.getElementById('dilSbidRuleModal')?.classList.contains('show')) {
-                    renderDilSbidTable();
-                }
                 if (typeof chPromoInvalidateListingDilCache === 'function') chPromoInvalidateListingDilCache();
                 // Build the unique parent list for Play/Next/Previous navigation.
                 var allRows = table.getData('all') || [];
@@ -7596,9 +7378,6 @@
                 productUniqueParents = parents.slice(0);
                 updateCalcValues();
                 if (typeof updateSummary === 'function') updateSummary();
-                if (typeof window.ebay1RefreshSbidSlabCounts === 'function') {
-                    window.ebay1RefreshSbidSlabCounts();
-                }
                 // Refresh checkboxes to reflect selectedSkus set (matching Amazon approach)
                 setTimeout(function() {
                     $('.sku-select-checkbox').each(function() {

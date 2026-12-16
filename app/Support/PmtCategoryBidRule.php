@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  *   2. eBay L30 sold = 0 (permanent rule)   -> the category Highest + 1 (the ES Bid only when the category has no Highest)
  *   3. the category Highest or Lowest       -> the Rules column of the first matching condition group picks which
  *                                              (Highest when no group matches)
- *   4. no match                             -> the old Dil vs SBid S Bid of the listing (when enabled)
+ *   4. no match                             -> no bid is pushed
  * The old Promoted ad rate Manual is gone (the column is now the read-only live CBID): a stored value is ignored.
  *
  * The same logic runs in the browser (ebay_tabulator_view) for the PMT BID column.
@@ -313,7 +313,7 @@ final class PmtCategoryBidRule
      * @param  float  $sold  eBay L30 sold qty of the listing (the whole family on eBay 2)
      * @param  ?float  $esBid  ES Bid (eBay suggested bid) of the listing
      * @return array{rule:string,pause:bool,bid:?float,label:string,fallback:bool}
-     *         fallback = no match for the category: the caller uses the old Dil vs SBid bid
+     *         fallback = no match for the category: no bid is pushed
      */
     public static function decide(float $inv, ?float $highest, ?float $manual = null, bool $pauseMatch = false, ?float $lowest = null, string $use = 'highest', float $sold = 1.0, ?float $esBid = null): array
     {

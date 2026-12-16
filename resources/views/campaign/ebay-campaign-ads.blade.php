@@ -23,19 +23,13 @@
             <i class="fas fa-cloud-upload-alt"></i> <span id="selected-count">0</span>
         </button>
         <button class="btn btn-sm btn-danger" id="force-push-btn" type="button" disabled
-                title="Pull live C Bid, then push S Bid until they match. A pending gap is the yellow dot. The red alert is a failed push."
+                title="Pull live C Bid, then push the PMT bid until they match. A pending gap is the yellow dot. The red alert is a failed push."
                 aria-label="Force Push">
             <i class="fas fa-exclamation-circle"></i> <span id="force-push-count">0</span>
         </button>
         <button class="btn btn-sm btn-info text-white d-none" id="enroll-selected-btn" data-bs-toggle="modal" data-bs-target="#enrollModal" title="Enroll in Campaign" aria-label="Enroll in Campaign">
             <i class="fas fa-plus-circle"></i> <span id="enroll-count">0</span>
         </button>
-        <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#dilSbidRuleModal"
-                title="S Bid = Dil + Views + CVR + eBay Sold + Std NPFT %, then CVR up / down, then L30 View up / down, then the Min / Max cap."
-                aria-label="Dil vs SBid">
-            <i class="fas fa-percent"></i>
-        </button>
-        @include('campaign.partials.ebay-dil-sbid-rule', ['part' => 'button', 'account' => 'eBay 1', 'iconOnly' => true])
         @include('market-places.partials.ebay-pmt-multibuy', ['pmtPart' => 'buttons', 'pmtAccount' => 'ebay1', 'pmtAdsPage' => true])
         <button class="btn btn-sm btn-outline-secondary" title="CSV" aria-label="CSV" onclick="table.download('csv','ebay_campaign_ads.csv')">
             <i class="fas fa-download"></i>
@@ -96,7 +90,7 @@
                 <p class="small text-muted mb-3">
                     <strong id="enroll-listing-count">0</strong> listing(s) can be enrolled
                     (ENDED / no campaign). Already <strong>RUNNING</strong> ads are skipped.
-                    Bid comes from Dil vs SBid.
+                    Bid comes from the SBID Rule (SCVR bands).
                 </p>
                 <label class="form-label fw-semibold">Select Campaign (RUNNING · COST_PER_SALE)</label>
                 <select class="form-select" id="enroll-campaign-select">
@@ -113,13 +107,6 @@
         </div>
     </div>
 </div>
-
-@include('campaign.partials.ebay-dil-sbid-rule', [
-    'part' => 'modal',
-    'account' => 'eBay 1',
-    'extended' => true,
-    'gpft' => true,
-])
 
 @include('market-places.partials.ebay-pmt-multibuy', ['pmtPart' => 'modals', 'pmtAccount' => 'ebay1', 'pmtAdsPage' => true])
 
@@ -309,9 +296,6 @@ function loadData() {
                     if (!allLoadedListingIds.includes(lid)) selectedIds.delete(lid);
                 });
                 table.replaceData(resp.data);
-                if (typeof renderDilSbidTable === 'function' && document.getElementById('dilSbidRuleModal')?.classList.contains('show')) {
-                    renderDilSbidTable();
-                }
                 applyCbidNullFilter();
                 updateSelectedCount();
                 syncSelectAllHeader();
@@ -613,7 +597,7 @@ $(document).ready(function () {
             {
                 title: 'C Bid', field: 'bid_percentage', width: 110, hozAlign: 'center',
                 sorter: 'number',
-                headerTooltip: 'Live eBay bid vs S Bid. Green = they match. Yellow = still waiting to push. Red = the last push failed.',
+                headerTooltip: 'Live eBay bid vs PMT bid. Green = they match. Yellow = still waiting to push. Red = the last push failed.',
                 formatter: function(cell) {
                     const row = cell.getRow().getData();
                     const v = parseFloat(cell.getValue());
@@ -633,7 +617,7 @@ $(document).ready(function () {
                 width: 56,
                 hozAlign: 'center',
                 headerSort: false,
-                headerTooltip: 'Shown only when the S Bid push failed. A pending gap stays the yellow dot on C Bid. Hover the mark for the eBay error.',
+                headerTooltip: 'Shown only when the PMT bid push failed. A pending gap stays the yellow dot on C Bid. Hover the mark for the eBay error.',
                 formatter: function(cell) {
                     const tip = ebayBidAlertText(cell.getRow().getData());
                     if (!tip) return '';
@@ -679,25 +663,6 @@ $(document).ready(function () {
                     openEcaYSpendChart(cell.getRow().getData());
                 }
             },
-            {
-                title: 'S Bid', field: 'ebay_l30', width: 110, hozAlign: 'center',
-                headerTooltip: 'eBay 1 Dil vs SBid: Dil + Views + CVR + eBay Sold + Std NPFT %, then CVR up / down, then L30 View up / down, then the Min / Max cap. Switch off: S Bid is not changed.',
-                sorter: function(a, b, aRow, bRow) {
-                    return campaignSbid(aRow.getData()).bid - campaignSbid(bRow.getData()).bid;
-                },
-                formatter: function(cell) {
-                    const res = campaignSbid(cell.getRow().getData());
-                    const title = (res && res.title) ? res.title : '';
-                    if (res && res.off) {
-                        return `<span class="fw-bold" style="color:#842029;" title="${title}">OFF</span>`;
-                    }
-                    if (!res || res.skip) {
-                        return `<span class="text-muted" title="${title || 'No matching Dil slab'}" style="font-size:11px;">—</span>`;
-                    }
-                    return `<span style="color:${res.color}; font-weight:700;" title="${title}">${res.bid.toFixed(1)}%</span>`;
-                }
-            },
-            ...ebaySbidDiffColumns(),
 @include('market-places.partials.ebay-pmt-multibuy', ['pmtPart' => 'columns', 'pmtAccount' => 'ebay1', 'pmtAdsPage' => true])
             {
                 title: 'CVR', field: 'ebay_l30', width: 80, hozAlign: 'center',
@@ -836,14 +801,14 @@ function ebayEsc(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-/** Last failed S Bid push, keyed by listing id. A later match clears it. */
+/** Last failed PMT bid push, keyed by listing id. A later match clears it. */
 const ebayPushFailed = {};
 
 function ebayRound2(n) {
     return Math.round(Number(n) * 100) / 100;
 }
 
-/** Same tenth the C Bid and S Bid cells print. 10.04 and 10.0 both show 10.0%. */
+/** Same tenth the C Bid cell prints. 10.04 and 10.0 both show 10.0%. */
 function ebayShownPercent(n) {
     return Math.round(Number(n) * 10) / 10;
 }
@@ -852,24 +817,18 @@ function ebayPmtIsOn() {
     return typeof window.ebayPmtRuleOn === 'function' && !!window.ebayPmtRuleOn();
 }
 
-/** Running promoted listing with a bid to push: the Ads Rule PMT bid when it is on, else the Dil vs SBid S Bid. Otherwise null. */
+/** Running promoted listing with a bid to push: the Ads Rule PMT bid while it is on. Otherwise null. */
 function ebaySbidResult(row) {
     if (!row) return null;
     if (String(row.funding_strategy || '') !== 'COST_PER_SALE') return null;
     if (campaignStatusOf(row) !== 'RUNNING') return null;
-    // Ads Rule PMT on: its bid (Manual / Highest, else the S Bid) is the one pushed.
-    if (ebayPmtIsOn()) {
-        const r = typeof window.ebayPmtRuleBid === 'function' ? window.ebayPmtRuleBid(row) : null;
-        return (r && !r.pause && r.bid !== null && r.bid > 0) ? { bid: r.bid } : null;
-    }
-    if (typeof dilSbidEnabled === 'undefined' || !dilSbidEnabled) return null;
-    if (typeof campaignSbid !== 'function') return null;
-    const res = campaignSbid(row);
-    if (!res || res.skip || res.off || !(res.bid > 0)) return null;
-    return res;
+    // Ads Rule PMT on: its bid (Manual / Highest) is the one pushed.
+    if (!ebayPmtIsOn()) return null;
+    const r = typeof window.ebayPmtRuleBid === 'function' ? window.ebayPmtRuleBid(row) : null;
+    return (r && !r.pause && r.bid !== null && r.bid > 0) ? { bid: r.bid } : null;
 }
 
-/** True when this row is not a push target, or C Bid already matches S Bid. */
+/** True when this row is not a push target, or C Bid already matches the PMT bid. */
 function ebayBidMatches(row) {
     const res = ebaySbidResult(row);
     if (!res) return true;
@@ -889,7 +848,7 @@ function ebayBidSync(row) {
     const want = Number(res.bid).toFixed(1);
     const live = parseFloat(row.bid_percentage);
     const liveText = (isFinite(live) && live > 0) ? live.toFixed(1) + '%' : 'empty';
-    const what = ebayPmtIsOn() ? 'PMT bid' : 'S Bid';
+    const what = 'PMT bid';
     if (ebayBidMatches(row)) {
         if (id) delete ebayPushFailed[id];
         return { color: 'green', reason: 'already_matched', tip: 'Updated — C Bid matches ' + what + ' ' + want + '%' };
@@ -934,16 +893,16 @@ function ebayPaintForcePush() {
     const countEl = document.getElementById('force-push-count');
     if (!btn || !countEl || ebayForcePushBusy) return;
     const n = ebayForcePushTargets().length;
-    const ruleOn = (typeof dilSbidEnabled !== 'undefined' && !!dilSbidEnabled) || ebayPmtIsOn();
+    const ruleOn = ebayPmtIsOn();
     countEl.textContent = String(n);
     btn.disabled = !ruleOn || n === 0;
     btn.title = ruleOn
-        ? 'Pull live C Bid and push the bid (' + (ebayPmtIsOn() ? 'Ads Rule PMT' : 'S Bid') + ') until they match for ' + n + ' listing(s). Checked rows are used when any row is selected.'
-        : 'Dil vs SBid and Ads Rule PMT are both off. Turn one on to force push.';
+        ? 'Pull live C Bid and push the Ads Rule PMT bid until they match for ' + n + ' listing(s). Checked rows are used when any row is selected.'
+        : 'Ads Rule PMT is off. Turn it on to force push.';
 }
 
 /**
- * Push S Bid onto eBay for listings whose C Bid does not match.
+ * Push the PMT bid onto eBay for listings whose C Bid does not match.
  * @param {string[]|null} listingIds  null uses ebayForcePushTargets()
  */
 function ebayForcePush(listingIds) {
@@ -952,11 +911,11 @@ function ebayForcePush(listingIds) {
         .filter(function (id) { return id && id !== 'undefined' && id !== 'null'; })));
     if (!ids.length) {
         alert(selectedIds.size > 0
-            ? 'Selected listings already match S Bid.'
-            : 'No listings where C Bid differs from S Bid.');
+            ? 'Selected listings already match the PMT bid.'
+            : 'No listings where C Bid differs from the PMT bid.');
         return;
     }
-    if (!confirm('Force push S Bid for ' + ids.length + ' listing(s) where C Bid does not match?')) return;
+    if (!confirm('Force push the PMT bid for ' + ids.length + ' listing(s) where C Bid does not match?')) return;
 
     const btn = document.getElementById('force-push-btn');
     const btnHtml = btn ? btn.innerHTML : '';
@@ -1142,7 +1101,7 @@ document.getElementById('force-push-btn').addEventListener('click', function() {
     ebayForcePush(null);
 });
 
-// Dil column colours only. S Bid comes from Dil vs SBid.
+// Dil column colours only.
 let currentDilRule = @json($dilRule ?? ['bands' => []]);
 
 // CP Master Dil = round(OV L30 sold / Inventory × 100). Inv 0 or missing is not Dil 0.
@@ -1181,16 +1140,6 @@ function getDilColor(dil) {
     return last ? (last.color || '#333') : '#e83e8c';
 }
 
-@include('campaign.partials.ebay-dil-sbid-rule', [
-    'part' => 'script',
-    'account' => 'eBay 1',
-    'extended' => true,
-    'gpft' => true,
-    'getUrl' => url('/ebay/campaign-ads/dil-sbid-rule'),
-    'saveUrl' => url('/ebay/campaign-ads/dil-sbid-rule'),
-    'applyUrl' => url('/ebay/campaign-ads/push-selected'),
-])
-
 /** Ads Rule PMT works on running cost-per-sale ads only (the ones it pushes to). */
 window.ebayPmtRowActive = function (row) {
     return !!row && String(row.funding_strategy || '') === 'COST_PER_SALE' && campaignStatusOf(row) === 'RUNNING';
@@ -1200,11 +1149,6 @@ window.ebayPmtAfterChange = function () {
     if (typeof table !== 'undefined' && table && table.redraw) table.redraw(true);
     if (typeof ebayPaintForcePush === 'function') ebayPaintForcePush();
 };
-/** The old rule for a category with no Highest / Manual: the S Bid of this row. */
-function getCombinedSbid(row) {
-    return campaignSbid(row);
-}
-
 @include('market-places.partials.ebay-pmt-multibuy', ['pmtPart' => 'script', 'pmtAccount' => 'ebay1', 'pmtAdsPage' => true])
 
 let ecaYSpendRow = null;

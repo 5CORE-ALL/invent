@@ -204,7 +204,7 @@ class FetchEbay2Metrics extends Command
             }
 
             $this->info('✅ eBay Metrics updated');
-            \App\Support\DilVsSbidAutoPush::afterDataChange('ebay2');
+            \App\Support\PmtRuleAutoPush::afterDataChange('ebay2');
             return 0;
         } catch (\Exception $e) {
             $this->freshFailure = 'Refresh failed: ' . $e->getMessage();

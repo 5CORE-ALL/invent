@@ -930,8 +930,7 @@
     }
 
     /**
-     * L7 daily pace vs L30 daily pace. Same arrow the Dil vs SBid "L30 View up / down"
-     * overlay uses (DilVsSbidRule::viewsTrend): green = accelerating, red = slowing.
+     * L7 daily pace vs L30 daily pace. Green = accelerating, red = slowing.
      */
     function viewsPaceVariation(rowData) {
         const l30 = parseFloat(rowData && rowData.views) || 0;
@@ -959,7 +958,7 @@
         const v = viewsPaceVariation(rowData);
         const skuAttr = String(sku).replace(/"/g, '&quot;');
         return '<button type="button" class="btn btn-sm p-0 ebay3-views-chart align-middle" data-sku="' + skuAttr + '" data-metric="' + m + '"'
-            + ' title="' + v.title + ' (used by Dil vs SBid L30 View up / down) — click for ' + label + ' history"'
+            + ' title="' + v.title + ' — click for ' + label + ' history"'
             + ' style="border:none;background:none;cursor:pointer;padding:0 2px;line-height:1;vertical-align:middle;">'
             + '<i class="fas ' + v.icon + '" style="color:' + v.color + ';font-size:12px;"></i></button>';
     }
@@ -3523,7 +3522,7 @@
                     field: "views",
                     hozAlign: "center",
                     sorter: "number",
-                    headerTooltip: "L30 views. Click the value or arrow for daily history. Arrow: L7 pace vs L30 pace (green up = accelerating, red down = slowing). Drives the Dil vs SBid L30 View up / down overlay.",
+                    headerTooltip: "L30 views. Click the value or arrow for daily history. Arrow: L7 pace vs L30 pace (green up = accelerating, red down = slowing).",
                     formatter: function(cell) {
                         const value = parseFloat(cell.getValue() || 0);
                         let color = '';

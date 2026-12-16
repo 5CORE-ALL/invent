@@ -1,5 +1,5 @@
 {{--
-    Ads Rule PMT + Multi Buy for one eBay account (replaces Dil vs SBid on eBay 2 / 3).
+    Ads Rule PMT + Multi Buy for one eBay account.
     Include once per part: css (inside <style>), buttons, modals, script (inside the page <script>), columns (inside the Tabulator columns array).
     Needs: $pmtPart, $pmtAccount ('ebay1' | 'ebay2' | 'ebay3').
 --}}
@@ -12,9 +12,6 @@
     $pmtExcelPath = $pmtAccount === 'ebay1' ? '/excel' : '/'.$pmtAccount.'-excel';
     // $pmtAdsPage: the Campaign Ads page (one row per ad listing). It shows only the Ads Rule PMT button / window / PMT BID column.
     $pmtAdsPage = ! empty($pmtAdsPage);
-    // The old Dil vs SBid S BID is the fallback for a category with no Highest (eBay 1 grid and eBay 1 / 2 Campaign Ads pages).
-    $pmtSbidFallback = $pmtSbidFallback ?? ($pmtAccount === 'ebay1');
-    $pmtDilNote = in_array($pmtAccount, ['ebay1', 'ebay2'], true) ? ' Dil vs SBid is not pushed for '.$pmtLabel.' while this is on.' : '';
     // eBay 2: the rule is decided per PARENT (family INV / OV L30 / eBay sold), not per child SKU.
     $pmtByParent = $pmtAccount === 'ebay2';
     $pmtUnit = $pmtAdsPage ? 'Listing' : ($pmtByParent ? 'Parent' : 'SKU');
@@ -94,7 +91,6 @@
         .arp-table tbody tr:hover { background: #f8f9ff; }
         .arp-table td { font-size: 13px; padding-top: 3px; padding-bottom: 3px; }
         .arp-table .form-control { border-radius: 8px; height: 28px; }
-        .arp-table td.arp-yours-sbid { color: #64748b; font-style: italic; font-weight: 500; }
         .arp-table td.arp-yours-ok { background: #dcfce7; box-shadow: inset 0 0 0 1px #86efac; }
         .arp-table input.arp-bench { background: #dcfce7; border-color: #86efac; }
         .arp-table input.arp-default { background: #fef3c7; border-color: #fcd34d; }
@@ -332,7 +328,7 @@
     </div>
 @endif
 @elseif ($pmtPart === 'script')
-            // ---- Hover box for S BID / C BID / PMT BID: where the bid comes from and how it is worked out ----
+            // ---- Hover box for C BID / PMT BID: where the bid comes from and how it is worked out ----
             const arpEsc = function(text) { return String(text == null ? '' : text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
             /**
              * Attributes for a hover-box cell. Either one object { src, data[], steps[], result, pushed, pmtSteps[] }
@@ -344,7 +340,7 @@
                     src: o.src || '', data: o.data || [], steps: o.steps || [], result: o.result || '', pushed: o.pushed || '', pmtSteps: o.pmtSteps || []
                 })) + '"';
             };
-            /** What is pushed to eBay for this row: the Ads Rule PMT bid when its switch is on, else the Dil vs SBid S BID (eBay 1). */
+            /** What is pushed to eBay for this row: the Ads Rule PMT bid when its switch is on. */
             window.ebayBidPushedText = function(row) {
                 try {
                     if (typeof window.ebayPmtRuleOn === 'function' && window.ebayPmtRuleOn() && typeof window.ebayPmtRuleBid === 'function') {
@@ -353,10 +349,6 @@
                             const head = r.pause ? 'No bid pushed (INV 0, a cost-per-sale ad cannot be paused)' : (r.bid !== null ? Number(r.bid).toFixed(1) + '% is pushed to eBay' : 'No bid pushed');
                             return 'Ads Rule PMT is ON: ' + head + '  [rule ' + r.rule + ']';
                         }
-                    }
-                    if (typeof getCombinedSbid === 'function') {
-                        const res = getCombinedSbid(row);
-                        if (res && !res.skip && !res.off && res.bid > 0) return 'Ads Rule PMT is off here: ' + Number(res.bid).toFixed(1) + '% (Dil vs SBid S BID) is pushed';
                     }
                 } catch (e) { /* fall through */ }
                 return '';
@@ -571,7 +563,7 @@
                     $('#ads-rule-pmt-mode-note')
                         .toggleClass('is-on', ruleOn).toggleClass('is-off', !ruleOn)
                         .text(ruleOn
-                            ? 'On. Each running {{ $pmtLabel }} ad gets its rule bid (INV 0 pauses it) after Save, when inventory or sales change, and every 30 minutes.{{ $pmtDilNote }}'
+                            ? 'On. Each running {{ $pmtLabel }} ad gets its rule bid (INV 0 pauses it) after Save, when inventory or sales change, and every 30 minutes.'
                             : 'Off. No PMT bids are pushed.');
                 }
 
@@ -579,13 +571,12 @@
                 //  1. INV = 0                          -> bid 0, ads paused
                 //  2. eBay L30 sold = 0 (permanent)    -> the category Highest + 1 (ES Bid only when the category has no Highest)
                 //  3. category has the value its Rules dropdown picks -> Highest or Lowest
-                //  4. no match                         -> the old Dil vs SBid S Bid (when enabled; else no bid)
-                const PMT_SBID_FALLBACK = @json((bool) $pmtSbidFallback);
+                //  4. no match                         -> no bid
                 const RULE_DEFS = [
                     { key: '1', label: 'INV = 0', bid: '0 &mdash; ads paused' },
                     { key: '2', label: 'eBay L30 sold = 0 <i>(always on)</i>', bid: 'Highest + 1' },
                     { key: '3', label: 'Category has the value the Rules pick (match)', bid: 'Highest / Lowest / Avg / Highest+1 / Lowest-1 / Lowest-2 / Lowest-3' },
-                    { key: '4', label: 'No match for the category', bid: PMT_SBID_FALLBACK ? 'Old rule: S BID' : 'no bid' }
+                    { key: '4', label: 'No match for the category', bid: 'no bid' }
                 ];
 
                 /** eBay L30 sold qty of a row (grids: "eBay L30", Campaign Ads pages: ebay_l30). */
@@ -795,19 +786,10 @@
                     if (pickedBid(saved, row).value !== null) return '3';
                     return '4';
                 }
-                /** The grid's S BID (old Dil vs SBid rule) of a row, or null when it has none. */
-                function rowSbid(row) {
-                    try {
-                        if (typeof getCombinedSbid !== 'function') return null;
-                        const res = getCombinedSbid(row);
-                        if (!res || res.skip || res.off || !(Number(res.bid) > 0)) return null;
-                        return Number(res.bid);
-                    } catch (e) { return null; }
-                }
                 /**
                  * Suggested PMT bid for a row: { rule, bid, pause, missing, title }
                  * (null for rows the rule does not apply to: child SKUs on eBay 2, PARENT rows elsewhere).
-                 * bid is null when there is no match and no old S Bid to fall back on.
+                 * bid is null when there is no match.
                  */
                 window.ebayPmtRuleBid = function(row) {
                     if (!row || !window.ebayPmtIsRuled(row)) return null;
@@ -830,7 +812,7 @@
                     }
                     if (rowInv(row) > 0 && !pausedByConds && rule !== '2') out.steps.push('Bid from the category (' + pickName + '):  ' + (pick.value !== null ? 'Yes -> ' + (Math.round(pick.value * 100) / 100) + '%' : 'No, the category value it needs is not set'));
                     if (rowInv(row) > 0 && !pausedByConds && rule === '4') {
-                        out.steps.push(PMT_SBID_FALLBACK ? 'No match -> use the old Dil vs SBid S BID of this listing' : 'No match -> no bid is pushed for this ' + @json($pmtUnit));
+                        out.steps.push('No match -> no bid is pushed for this ' + @json($pmtUnit));
                     }
                     let calc = null;
                     if (rule === '1') {
@@ -849,17 +831,11 @@
                     } else if (rule === '3') {
                         calc = pick.value;
                         out.title = 'Rule 3: category "' + cat + '" -> ' + pickName + ' = ' + (Math.round(calc * 100) / 100) + '%\nBid kept between 2 and 100.';
-                    } else if (PMT_SBID_FALLBACK) {
-                        calc = rowSbid(row);
-                        let old = '';
-                        try { old = (typeof getCombinedSbid === 'function' && getCombinedSbid(row).title) || ''; } catch (e) { old = ''; }
-                        out.title = 'Rule 4: ' + (cat ? 'category "' + cat + '"' : 'this row has no category') + ' has no value for ' + pickName + '\nBid = the old Dil vs SBid S BID' + (old ? ':\n' + old : '');
                     } else {
                         out.title = 'Rule 4: no value for ' + pickName + ' for ' + (cat ? '"' + cat + '"' : 'this row') + ' — set one in Ads Rule PMT';
                     }
                     if (calc === null) {
                         out.missing = true;
-                        if (rule === '4' && PMT_SBID_FALLBACK) out.title += ' (no S BID for this row)';
                         return out;
                     }
                     out.bid = Math.min(100, Math.max(2, Math.round(calc * 100) / 100)); // eBay accepts 2-100
@@ -867,7 +843,7 @@
                     return out;
                 };
 
-                /** Whether the Ads Rule PMT switch is on (read by the S BID / C BID hover boxes). */
+                /** Whether the Ads Rule PMT switch is on (read by the C BID hover boxes). */
                 window.ebayPmtRuleOn = function() { return !!ruleOn; };
 
                 /** Re-render the PMT BID column (after bids load / save). */
@@ -1050,9 +1026,8 @@
                         });
                         benchMapLoaded = b.map;
                         benchSigLoaded = b.sig;
-                        const sbidsNow = sbidByCategory();
                         $('#ads-rule-pmt-body tr[data-category]').each(function() {
-                            paintYoursCell($(this), benchFor(b.map, $(this).attr('data-category')), sbidsNow);
+                            paintYoursCell($(this), benchFor(b.map, $(this).attr('data-category')));
                         });
                         markBenchMatches();
                         if (arpSort.dir !== 0) applyArpSort();
@@ -1078,34 +1053,23 @@
                 function markYoursOk($tr) {
                     const $c = $tr.find('.arp-yours');
                     const high = parseFloat($tr.find('.ads-rule-pmt-high').val());
-                    const yours = $c.hasClass('arp-yours-sbid') ? NaN : parseFloat($c.text());
+                    const yours = parseFloat($c.text());
                     const same = function(a, b) { return isFinite(a) && isFinite(b) && Math.abs(a - b) < 0.005; };
                     const ok = same(yours, high);
                     $c.toggleClass('arp-yours-ok', ok);
                     if (ok) $c.attr('title', 'Yours equals Highest (' + high + '%)');
                 }
 
-                /** Promoted listings ad rate cell: the Yours value from the benchmarks, else the category's S BID (grey). */
-                function paintYoursCell($tr, hit, sbids) {
-                    paintYoursCellText($tr, hit, sbids);
-                    markYoursOk($tr);
-                }
-                function paintYoursCellText($tr, hit, sbids) {
+                /** Promoted listings ad rate cell: the Yours value from the benchmarks. */
+                function paintYoursCell($tr, hit) {
                     const $c = $tr.find('.arp-yours');
                     const yours = hit && hit.yours ? String(hit.yours) : '';
                     if (yours) {
-                        $c.text(yours).removeClass('arp-yours-sbid').attr('title', 'Your Promoted listings ad rate (benchmarks)');
-                        return;
-                    }
-                    const sb = sbids ? sbids[$tr.attr('data-category')] : null;
-                    if (sb != null) {
-                        const via = sbidViaDil[$tr.attr('data-category')];
-                        $c.text(sb.toFixed(1) + '%').addClass('arp-yours-sbid').attr('title', via != null
-                            ? 'No Yours value and no S BID in the grid for this category: Dil vs SBid slab for its Dil ' + via + '%'
-                            : 'No Yours value in the benchmarks: showing the category S BID');
+                        $c.text(yours).attr('title', 'Your Promoted listings ad rate (benchmarks)');
                     } else {
-                        $c.text('').removeClass('arp-yours-sbid').attr('title', '');
+                        $c.text('').attr('title', '');
                     }
+                    markYoursOk($tr);
                 }
 
                 /** Light green on every Highest / Lowest input whose value equals the benchmark of its category. */
@@ -1154,9 +1118,8 @@
                         });
                         benchMapLoaded = b.map;
                         benchSigLoaded = b.sig;
-                        const sbidsNow = sbidByCategory();
                         $('#ads-rule-pmt-body tr[data-category]').each(function() {
-                            paintYoursCell($(this), benchFor(b.map, $(this).attr('data-category')), sbidsNow);
+                            paintYoursCell($(this), benchFor(b.map, $(this).attr('data-category')));
                         });
                         markBenchMatches(); // also saved values that equal the benchmark
                         if (arpSort.dir !== 0) applyArpSort(); // Promoted listings ad rate / Highest / Lowest just changed
@@ -1188,54 +1151,6 @@
                     });
                     return Object.keys(counts).sort(function(a, b) { return a.localeCompare(b); })
                         .map(function(cat) { return { category: cat, count: counts[cat] }; });
-                }
-
-                /** Categories whose S BID came from the Dil vs SBid slabs (no row had a grid S BID): { category: Dil % }. */
-                let sbidViaDil = {};
-
-                /**
-                 * Median S BID (grid S BID column) of the ruled rows of each category, 1 decimal.
-                 * A category where no row has an S BID takes the Dil vs SBid slab bid of its overall Dil
-                 * (OV L30 / INV of all its rows).
-                 */
-                function sbidByCategory() {
-                    sbidViaDil = {};
-                    if (!PMT_SBID_FALLBACK) return {};
-                    const buckets = {};
-                    const dilAgg = {};
-                    currentRows().forEach(function(row) {
-                        if (!window.ebayPmtIsRuled(row)) return;
-                        const cat = String(row.excel_category || '').trim();
-                        if (!cat) return;
-                        const v = rowSbid(row);
-                        if (v !== null) (buckets[cat] = buckets[cat] || []).push(v);
-                        const inv = rowInv(row);
-                        if (inv > 0) {
-                            const a = dilAgg[cat] = dilAgg[cat] || { inv: 0, sold: 0 };
-                            a.inv += inv;
-                            a.sold += rowDil(row) * inv / 100;
-                        }
-                    });
-                    const out = {};
-                    if (typeof dilSbidDilPart === 'function' && typeof currentDilSbidSlabs !== 'undefined') {
-                        Object.keys(dilAgg).forEach(function(cat) {
-                            if (buckets[cat] && buckets[cat].length) return;
-                            const dil = dilAgg[cat].inv > 0 ? (dilAgg[cat].sold / dilAgg[cat].inv) * 100 : null;
-                            if (dil === null || !isFinite(dil)) return;
-                            let part = null;
-                            try { part = dilSbidDilPart(null, dil); } catch (e) { part = null; }
-                            if (part && part.bid > 0) {
-                                out[cat] = Math.round(part.bid * 10) / 10;
-                                sbidViaDil[cat] = Math.round(dil * 100) / 100;
-                            }
-                        });
-                    }
-                    Object.keys(buckets).forEach(function(cat) {
-                        const a = buckets[cat].sort(function(x, y) { return x - y; });
-                        const m = a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2;
-                        out[cat] = Math.round(m * 10) / 10;
-                    });
-                    return out;
                 }
 
                 /** Live C BID of a row (grids: ca_bid_percentage, Campaign Ads pages: bid_percentage), or null. */
@@ -1311,7 +1226,6 @@
                 function renderRows() {
                     const $body = $('#ads-rule-pmt-body').empty();
                     const rows = collectCategories();
-                    const sbids = sbidByCategory();
                     const cbids = cbidByCategory();
                     rows.forEach(function(r) {
                         const $tr = $('<tr>').attr('data-category', r.category);
@@ -1332,7 +1246,7 @@
                         $tr.append($('<td>').append(
                             $('<input type="number" class="form-control form-control-sm ads-rule-pmt-input ads-rule-pmt-low" min="0" max="100" step="0.01" placeholder="e.g. 2">').val(lo)
                         ));
-                        paintYoursCell($tr, null, sbids); // S BID until the benchmarks load
+                        paintYoursCell($tr, null);
                         $body.append($tr);
                     });
                     if (!rows.length) {
@@ -1767,7 +1681,7 @@
                         field: "pmt_rule_bid",
                         hozAlign: "center",
                         width: 90,
-                        headerTooltip: "Suggested PMT bid from Ads Rule PMT: INV 0 = 0 and ads paused; eBay L30 sold 0 = the category Highest + 1 (always; the ES Bid only if the category has no Highest); else the category Highest or Lowest (Rules column); no match = the old rule S BID (eBay 1).{{ $pmtByParent ? ' Decided per PARENT (family INV, OV L30 and eBay sold) and shown on the PARENT row; every ad listing of that parent gets this bid.' : '' }} Display only.",
+                        headerTooltip: "Suggested PMT bid from Ads Rule PMT: INV 0 = 0 and ads paused; eBay L30 sold 0 = the category Highest + 1 (always; the ES Bid only if the category has no Highest); else the category Highest or Lowest (Rules column); no match = no bid.{{ $pmtByParent ? ' Decided per PARENT (family INV, OV L30 and eBay sold) and shown on the PARENT row; every ad listing of that parent gets this bid.' : '' }} Display only.",
                         sorter: function(a, b, aRow, bRow) {
                             const f = function(row) {
                                 const r = typeof window.ebayPmtRuleBid === 'function' ? window.ebayPmtRuleBid(row.getData()) : null;

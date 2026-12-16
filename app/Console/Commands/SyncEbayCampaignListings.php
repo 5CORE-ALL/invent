@@ -4,9 +4,8 @@ namespace App\Console\Commands;
 
 use App\Console\Commands\Concerns\ProcessesUpdatesInChunks;
 use App\Models\EbayMetric;
-use App\Services\DilVsSbidApplyService;
+use App\Services\EbayPmtPushService;
 use App\Services\EbayApiService;
-use App\Support\DilVsSbidRule;
 use App\Support\EbayCampaignAdLiveBid;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -403,36 +402,25 @@ class SyncEbayCampaignListings extends Command
         $this->info('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 
         if (! $dryRun) {
-            $this->verifyDilVsSbid();
+            $this->verifyPmtBids();
         }
 
         return 0;
     }
 
-    /** After an honest C Bid pull, push Dil vs SBid again where live still differs. */
-    private function verifyDilVsSbid(): void
+    /** After an honest C Bid pull, push the Ads Rule PMT bid again where live still differs. */
+    private function verifyPmtBids(): void
     {
         $this->line('');
-        // While Ads Rule PMT is on it owns the eBay 1 bids and applyChanged() refuses to run, so this verify pushed
-        // nothing and a bid that changed with the sync (ES Bid, status) waited for the next sweep.
-        $pmtOn = \App\Support\PmtCategoryBidRule::isOn('ebay1');
-        $this->info(($pmtOn ? 'Ads Rule PMT' : 'Dil vs SBid').' verify — push listings whose live C Bid still differs.');
-        $service = app(DilVsSbidApplyService::class);
-        $result = $pmtOn
-            ? $service->applyPmtChanged('ebay1', true)
-            : $service->applyChanged(
-                DilVsSbidRule::KEY_EBAY1,
-                'ebay_campaign_ads',
-                EbayMetric::class,
-                EbayApiService::class
-            );
+        $this->info('Ads Rule PMT verify — push listings whose live C Bid still differs.');
+        $result = app(EbayPmtPushService::class)->applyPmtChanged('ebay1', true);
         if (! empty($result['error'])) {
-            $this->warn('Dil vs SBid verify: '.$result['error']);
+            $this->warn('Ads Rule PMT verify: '.$result['error']);
 
             return;
         }
         $this->info(sprintf(
-            'Dil vs SBid verify: pushed %d, unchanged %d, failed %d, skipped %d',
+            'Ads Rule PMT verify: pushed %d, unchanged %d, failed %d, skipped %d',
             (int) ($result['success'] ?? 0),
             (int) ($result['unchanged'] ?? 0),
             (int) ($result['failed'] ?? 0),

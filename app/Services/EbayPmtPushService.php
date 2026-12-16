@@ -7,14 +7,10 @@ use App\Models\Ebay3Metric;
 use App\Models\EbayMetric;
 use App\Models\ProductMaster;
 use App\Models\ShopifySku;
-use App\Support\CpMasterDil;
-use App\Support\DilVsSbidListingRollup;
-use App\Support\DilVsSbidRule;
+use App\Support\EbayListingRollup;
 use App\Support\EbayBidPercentage;
 use App\Support\EbayCampaignAdLiveBid;
-use App\Support\EbayGpftLookup;
 use App\Support\EbayMarketingPushRetry;
-use App\Support\EbayStdNpftLookup;
 use App\Support\PmtCategoryBidRule;
 use App\Support\Marketplace\EbayCampaignEndedListingRemap;
 use App\Support\Marketplace\EbayListingEnded;
@@ -22,18 +18,18 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Push Dil vs SBid for one eBay account: ES Bid or the dynamic % as the
+ * Push Ads Rule PMT for one eBay account: the per-category rule bid as the
  * promoted-listing bid. When the switch is off, nothing is pushed.
- * A mismatch pulls live C Bid, pushes S Bid, and pulls again until they
+ * A mismatch pulls live C Bid, pushes the rule bid, and pulls again until they
  * match or the verify rounds run out.
  */
-class DilVsSbidApplyService
+class EbayPmtPushService
 {
-    /** Ads Rule PMT: per eBay account, its ads table, metrics model, API service and Dil rule key. */
+    /** Ads Rule PMT: per eBay account, its ads table, metrics model and API service. */
     private const PMT_ACCOUNTS = [
-        'ebay1' => ['ads' => 'ebay_campaign_ads', 'metric' => EbayMetric::class, 'api' => EbayApiService::class, 'rule' => DilVsSbidRule::KEY_EBAY1],
-        'ebay2' => ['ads' => 'ebay2_campaign_ads', 'metric' => Ebay2Metric::class, 'api' => Ebay2ApiService::class, 'rule' => DilVsSbidRule::KEY_EBAY2],
-        'ebay3' => ['ads' => 'ebay3_campaign_ads', 'metric' => Ebay3Metric::class, 'api' => EbayThreeApiService::class, 'rule' => DilVsSbidRule::KEY_EBAY3],
+        'ebay1' => ['ads' => 'ebay_campaign_ads', 'metric' => EbayMetric::class, 'api' => EbayApiService::class],
+        'ebay2' => ['ads' => 'ebay2_campaign_ads', 'metric' => Ebay2Metric::class, 'api' => Ebay2ApiService::class],
+        'ebay3' => ['ads' => 'ebay3_campaign_ads', 'metric' => Ebay3Metric::class, 'api' => EbayThreeApiService::class],
     ];
 
     public const VERIFY_ROUNDS = 5;
@@ -67,15 +63,12 @@ class DilVsSbidApplyService
     /** @var class-string|null Metrics model of the account being pushed (for relist lookups). */
     private ?string $metricClass = null;
 
-    /** Rule key of the run in progress (used to re-check the On / Off switch mid-run). */
-    private ?string $ruleKey = null;
-
     /** Listings left unpushed because the switch was turned Off during the run. */
     private int $switchOffSkipped = 0;
 
     private bool $switchedOffMidRun = false;
 
-    /** @var (callable(): bool)|null Live On / Off check used instead of the Dil vs SBid switch (Ads Rule PMT). */
+    /** @var (callable(): bool)|null Live On / Off check of the Ads Rule PMT switch. */
     private $switchCheck = null;
 
     /** True once the switch is Off: no more bids or pauses are sent for the rest of the run. */
@@ -88,8 +81,6 @@ class DilVsSbidApplyService
             if (! ($this->switchCheck)()) {
                 $this->switchedOffMidRun = true;
             }
-        } elseif ($this->ruleKey !== null && ! DilVsSbidRule::isOn($this->ruleKey)) {
-            $this->switchedOffMidRun = true;
         }
 
         return $this->switchedOffMidRun;
@@ -101,7 +92,7 @@ class DilVsSbidApplyService
      * @param  array<int, mixed>  $listingIds
      * @return array{success:int,failed:int,skipped:int,unchanged?:int,results:array<int,array<string,mixed>>,error?:string}
      */
-    public function apply(string $ruleKey, string $adsTable, string $metricClass, string $apiServiceClass, array $listingIds, bool $onlyChanged = false, ?callable $decider = null, ?callable $switchOn = null): array
+    public function apply(string $adsTable, string $metricClass, string $apiServiceClass, array $listingIds, bool $onlyChanged, callable $decider, callable $switchOn): array
     {
         $listingIds = array_values(array_unique(array_map('strval', $listingIds)));
         if ($listingIds === []) {
@@ -109,18 +100,9 @@ class DilVsSbidApplyService
         }
 
         $this->metricClass = $metricClass;
-        $this->ruleKey = $ruleKey;
         $this->switchOffSkipped = 0;
         $this->switchedOffMidRun = false;
         $this->switchCheck = $switchOn;
-        $custom = $decider !== null; // Ads Rule PMT supplies its own decision per listing
-        $stored = DilVsSbidRule::load($ruleKey);
-        $useDil = $custom || ! empty($stored['enabled']);
-        $slabs = $stored['slabs'];
-        $cvr = $stored['cvr'];
-        $tables = $stored['tables'];
-        $cap = $stored['cap'] ?? DilVsSbidRule::defaultCap();
-        $viewsOver = $stored['views_over'] ?? DilVsSbidRule::defaultViewOver();
         $metricsByListing = $metricClass::whereIn('item_id', $listingIds)->get()->groupBy(fn ($m) => (string) $m->item_id);
         $ads = DB::table($adsTable)
             ->whereIn('listing_id', $listingIds)
@@ -134,12 +116,6 @@ class DilVsSbidApplyService
 
         $skus = $this->skusForListings($listingIds, $metricsByListing, $ads);
         $shopifyMap = $this->shopifyBySku($skus);
-        $npftMap = ($useDil && DilVsSbidRule::usesNpft($tables))
-            ? EbayStdNpftLookup::forSkus($skus)
-            : [];
-        $gpftMap = ($useDil && DilVsSbidRule::usesGpft($tables))
-            ? $this->gpftBySku($metricsByListing)
-            : [];
 
         $service = new $apiServiceClass();
         $http = new EbayMarketingPushRetry($service);
@@ -178,21 +154,8 @@ class DilVsSbidApplyService
                     continue;
                 }
 
-                $rolled = $this->rolledListingInputs($lid, $ad, $metricsByListing, $shopifyMap, $npftMap, $gpftMap);
-                $wanted = $custom ? $decider((string) $lid, $ad, $rolled) : $this->listingDecision(
-                    $useDil,
-                    $ad,
-                    $rolled['metric'],
-                    $rolled['shopify'],
-                    $slabs,
-                    $cvr,
-                    $tables,
-                    $cap,
-                    $viewsOver,
-                    $rolled['npftMap'],
-                    DilVsSbidRule::usesEsBidCeiling($ruleKey),
-                    $rolled['gpftMap']
-                );
+                $rolled = $this->rolledListingInputs($lid, $ad, $metricsByListing, $shopifyMap);
+                $wanted = $decider((string) $lid, $ad, $rolled);
 
                 if ($wanted['skip'] !== null) {
                     $results[] = ['listing_id' => $lid, 'status' => 'skipped', 'reason' => $wanted['skip']];
@@ -250,137 +213,6 @@ class DilVsSbidApplyService
     }
 
     /**
-     * Pull live C Bid for RUNNING ads, then push Dil vs SBid until live
-     * matches. Ads that already match are left alone.
-     *
-     * @param  class-string  $metricClass
-     * @param  class-string  $apiServiceClass
-     * @return array{success:int,failed:int,skipped:int,unchanged?:int,results:array<int,array<string,mixed>>,error?:string}
-     */
-    public function applyChanged(string $ruleKey, string $adsTable, string $metricClass, string $apiServiceClass, bool $onlyLocalMismatch = false): array
-    {
-        $stored = DilVsSbidRule::load($ruleKey);
-        if (empty($stored['enabled'])) {
-            return ['success' => 0, 'failed' => 0, 'skipped' => 0, 'unchanged' => 0, 'results' => [], 'error' => 'Dil vs SBid is off'];
-        }
-        $pmtAccount = $ruleKey === DilVsSbidRule::KEY_EBAY1 ? 'ebay1' : ($ruleKey === DilVsSbidRule::KEY_EBAY2 ? 'ebay2' : null);
-        if ($pmtAccount !== null && PmtCategoryBidRule::isOn($pmtAccount)) {
-            // Ads Rule PMT owns the eBay 1 / eBay 2 bids while it is on; two rules would keep overwriting each other.
-            return ['success' => 0, 'failed' => 0, 'skipped' => 0, 'unchanged' => 0, 'results' => [], 'error' => 'Ads Rule PMT is on'];
-        }
-
-        $listingIds = DB::table($adsTable)
-            ->whereNotNull('campaign_id')
-            ->where('campaign_id', '!=', '')
-            ->where('funding_strategy', 'COST_PER_SALE')
-            ->whereRaw("UPPER(TRIM(COALESCE(campaign_status, ''))) = 'RUNNING'")
-            ->pluck('listing_id')
-            ->all();
-
-        if ($onlyLocalMismatch) {
-            $listingIds = $this->filterLocalMismatches($ruleKey, $adsTable, $metricClass, $listingIds);
-            if ($listingIds === []) {
-                return ['success' => 0, 'failed' => 0, 'skipped' => 0, 'unchanged' => 0, 'results' => []];
-            }
-        }
-
-        return $this->apply($ruleKey, $adsTable, $metricClass, $apiServiceClass, $listingIds, true);
-    }
-
-    /**
-     * Read-only: why the auto-push would (or would not) move one listing's C Bid to its S Bid. Pushes nothing.
-     * Each ad row gets a verdict, so "S Bid 10 but C Bid 7" is explained without reading logs.
-     *
-     * @param  class-string  $metricClass
-     * @return array<string, mixed>
-     */
-    public function explainDilSbid(string $ruleKey, string $adsTable, string $metricClass, string $listingId): array
-    {
-        $listingId = trim($listingId);
-        $stored = DilVsSbidRule::load($ruleKey);
-        $pmtAccount = $ruleKey === DilVsSbidRule::KEY_EBAY1 ? 'ebay1' : ($ruleKey === DilVsSbidRule::KEY_EBAY2 ? 'ebay2' : null);
-        $out = [
-            'listing_id' => $listingId,
-            'dil_vs_sbid_on' => ! empty($stored['enabled']),
-            'pmt_on' => $pmtAccount !== null && PmtCategoryBidRule::isOn($pmtAccount),
-            'ads' => [],
-        ];
-
-        $metricsByListing = $metricClass::where('item_id', $listingId)->get()->groupBy(fn ($m) => (string) $m->item_id);
-        $ads = DB::table($adsTable)->where('listing_id', $listingId)->get();
-        $skus = $this->skusForListings([$listingId], $metricsByListing, $ads->groupBy(fn ($a) => (string) $a->listing_id));
-        $shopifyMap = $this->shopifyBySku($skus);
-        $tables = $stored['tables'];
-        $npftMap = DilVsSbidRule::usesNpft($tables) ? EbayStdNpftLookup::forSkus($skus) : [];
-        $gpftMap = DilVsSbidRule::usesGpft($tables) ? $this->gpftBySku($metricsByListing) : [];
-
-        foreach ($ads as $ad) {
-            $rolled = $this->rolledListingInputs($listingId, $ad, $metricsByListing, $shopifyMap, $npftMap, $gpftMap);
-            $wanted = $this->listingDecision(
-                true,
-                $ad,
-                $rolled['metric'],
-                $rolled['shopify'],
-                $stored['slabs'],
-                $stored['cvr'],
-                $tables,
-                $stored['cap'] ?? DilVsSbidRule::defaultCap(),
-                $stored['views_over'] ?? DilVsSbidRule::defaultViewOver(),
-                $rolled['npftMap'],
-                DilVsSbidRule::usesEsBidCeiling($ruleKey),
-                $rolled['gpftMap']
-            );
-            $local = isset($ad->bid_percentage) && is_numeric($ad->bid_percentage) ? (float) $ad->bid_percentage : null;
-            $status = strtoupper(trim((string) ($ad->campaign_status ?? '')));
-            $funding = (string) ($ad->funding_strategy ?? '');
-            $campaign = trim((string) ($ad->campaign_id ?? ''));
-
-            // First blocker wins; the order is the order the auto-push checks them.
-            if (! $out['dil_vs_sbid_on']) {
-                $verdict = 'NOT PUSHED: the Dil vs SBid switch is Off for this account (the grid still shows an S BID).';
-            } elseif ($out['pmt_on']) {
-                $verdict = 'NOT PUSHED BY Dil vs SBid: Ads Rule PMT is On and owns the bids (see ebay:pmt-check).';
-            } elseif ($campaign === '' || $funding !== 'COST_PER_SALE') {
-                $verdict = 'NOT PUSHED: this ad row is not in a COST_PER_SALE campaign (campaign_id / funding_strategy).';
-            } elseif ($status !== 'RUNNING') {
-                $verdict = 'NOT PUSHED: campaign_status is "'.$status.'", the auto-push only touches RUNNING ads (the daily campaign sync refreshes it).';
-            } elseif ($wanted['skip'] !== null) {
-                $verdict = 'NOT PUSHED: no S Bid on the server - '.$wanted['skip'];
-            } elseif ($wanted['off']) {
-                $verdict = 'NOT PUSHED: INV 0, a COST_PER_SALE ad cannot be paused.';
-            } elseif (EbayCampaignAdLiveBid::matches($local, (float) $wanted['formatted'])) {
-                $verdict = 'IN SYNC: stored C Bid already equals the S Bid (the morning / evening run verifies it against eBay).';
-            } else {
-                $verdict = 'WILL PUSH on the next sweep (every 30 min, 24/7): stored C Bid differs from the S Bid.';
-            }
-
-            $out['ads'][] = [
-                'campaign_id' => $campaign,
-                'campaign_status' => $status,
-                'funding_strategy' => $funding,
-                'stored_c_bid' => $local,
-                'es_bid' => $ad->suggested_bid ?? null,
-                'server_s_bid' => $wanted['formatted'],
-                'server_s_bid_label' => $wanted['label'],
-                'inputs' => [
-                    'sku' => $rolled['metric']->sku ?? '',
-                    'inv' => $rolled['shopify']->inv ?? null,
-                    'ov_l30' => $rolled['shopify']->quantity ?? null,
-                    'views' => $rolled['metric']->views ?? null,
-                    'ebay_l30' => $rolled['metric']->ebay_l30 ?? null,
-                    'l7_views' => $rolled['metric']->l7_views ?? null,
-                ],
-                'verdict' => $verdict,
-            ];
-        }
-        if ($ads->isEmpty()) {
-            $out['verdict'] = 'NOT PUSHED: no row for this listing id in '.$adsTable.' (not in any campaign locally).';
-        }
-
-        return $out;
-    }
-
-    /**
      * Ads Rule PMT (eBay 1): push the per-category rule bid, or pause the ad (INV 0), for every RUNNING
      * COST_PER_SALE ad. With $onlyLocalMismatch only ads whose stored C Bid differs are touched.
      *
@@ -420,21 +252,19 @@ class DilVsSbidApplyService
         $families = $account === 'ebay2'
             ? $this->pmtParentFamilies($listingIds, $cfg['metric'], $categories)
             : [];
-        $fallback = $this->pmtSbidFallback($account, $cfg['rule']);
         $pauseRule = PmtCategoryBidRule::pauseRule($account);
         $decider = fn (string $lid, object $ad, array $rolled): array => isset($families[(string) $lid])
-            ? $this->pmtDecisionFromInputs($families[(string) $lid], $bids, $fallback === null ? null : fn (): array => $fallback($ad, $rolled), $pauseRule, $this->pmtEsBid($ad))
-            : $this->pmtDecision($lid, $rolled, $bids, $categories, $fallback === null ? null : fn (): array => $fallback($ad, $rolled), $pauseRule, $this->pmtEsBid($ad));
+            ? $this->pmtDecisionFromInputs($families[(string) $lid], $bids, $pauseRule, $this->pmtEsBid($ad))
+            : $this->pmtDecision($lid, $rolled, $bids, $categories, $pauseRule, $this->pmtEsBid($ad));
 
         if ($onlyLocalMismatch) {
-            $listingIds = $this->pmtLocalMismatches($listingIds, $adsTable, $cfg['metric'], $decider, $cfg['rule']);
+            $listingIds = $this->pmtLocalMismatches($listingIds, $adsTable, $cfg['metric'], $decider);
             if ($listingIds === []) {
                 return ['success' => 0, 'failed' => 0, 'skipped' => 0, 'unchanged' => 0, 'results' => []];
             }
         }
 
         return $this->apply(
-            $cfg['rule'],
             $adsTable,
             $cfg['metric'],
             $cfg['api'],
@@ -470,7 +300,7 @@ class DilVsSbidApplyService
         $shopifyMap = $this->shopifyBySku($skus);
         $out = [];
         foreach ($ids as $lid) {
-            $rolled = $this->rolledListingInputs($lid, (object) ['sku' => ''], $metricsByListing, $shopifyMap, [], []);
+            $rolled = $this->rolledListingInputs($lid, (object) ['sku' => ''], $metricsByListing, $shopifyMap);
             $out[$lid] = [
                 'inv' => $rolled['shopify']->inv,
                 'ovL30' => $rolled['shopify']->quantity,
@@ -521,7 +351,7 @@ class DilVsSbidApplyService
             $metrics = $cfg['metric']::where('item_id', $listingId)->get()->groupBy(fn ($m) => (string) $m->item_id);
             $first = $ads->first() ?? (object) [];
             $shopify = $this->shopifyBySku($this->skusForListings([$listingId], $metrics, $ads->groupBy(fn ($a) => (string) $a->listing_id)));
-            $rolled = $this->rolledListingInputs($listingId, $first, $metrics, $shopify, [], []);
+            $rolled = $this->rolledListingInputs($listingId, $first, $metrics, $shopify);
             $in = [
                 'inv' => $rolled['shopify']->inv,
                 'ovL30' => $rolled['shopify']->quantity,
@@ -537,10 +367,9 @@ class DilVsSbidApplyService
         }
         $out['inputs'] = $in + ['dil_pct' => ((float) ($in['inv'] ?? 0)) > 0 ? round(((float) $in['ovL30'] / (float) $in['inv']) * 100, 1) : 0];
         $out['category_range'] = $bids[$in['category']] ?? null;
-        $sbidFallback = ($account === 'ebay1' && isset($rolled)) ? $this->pmtSbidFallback($account, $cfg['rule']) : null;
         $out['pause_rule'] = PmtCategoryBidRule::pauseRule($account);
         $out['es_bid'] = $ads->first() ? $this->pmtEsBid($ads->first()) : null;
-        $out['wanted'] = $this->pmtDecisionFromInputs($in, $bids, $sbidFallback === null ? null : fn (): array => $sbidFallback($first, $rolled), $out['pause_rule'], $out['es_bid']);
+        $out['wanted'] = $this->pmtDecisionFromInputs($in, $bids, $out['pause_rule'], $out['es_bid']);
 
         // What eBay says is live.
         $out['live'] = [];
@@ -581,14 +410,14 @@ class DilVsSbidApplyService
      * @param  array<string, string>  $categories
      * @return array{skip:?string, off:bool, formatted:?string, label:string}
      */
-    private function pmtDecision(string $listingId, array $rolled, array $bids, array $categories, ?callable $fallback = null, ?array $pauseRule = null, ?float $esBid = null): array
+    private function pmtDecision(string $listingId, array $rolled, array $bids, array $categories, ?array $pauseRule = null, ?float $esBid = null): array
     {
         return $this->pmtDecisionFromInputs([
             'inv' => $rolled['shopify']->inv ?? null,
             'ovL30' => $rolled['shopify']->quantity ?? 0,
             'sold' => $rolled['metric']->ebay_l30 ?? 0,
             'category' => $categories[ExcelCategoryLookupService::normalizeItemId($listingId)] ?? '',
-        ], $bids, $fallback, $pauseRule, $esBid);
+        ], $bids, $pauseRule, $esBid);
     }
 
     /** ES Bid (eBay suggested bid) stored on an ad row, or null when there is none. */
@@ -600,47 +429,13 @@ class DilVsSbidApplyService
     }
 
     /**
-     * The old Dil vs SBid decision of one listing, used by Ads Rule PMT when the category has no Highest / Manual.
-     * eBay 1 always (even when its Dil vs SBid switch is Off: the slabs and tables are what counts).
-     * eBay 2 only while its own Dil vs SBid switch is On (its slabs start at defaults, so Off must not push anything).
-     * eBay 3 retired Dil vs SBid, so it keeps skipping such listings.
-     *
-     * @return (callable(object, array): array)|null
-     */
-    private function pmtSbidFallback(string $account, string $ruleKey): ?callable
-    {
-        if (! in_array($account, ['ebay1', 'ebay2'], true)) {
-            return null;
-        }
-        $dil = DilVsSbidRule::load($ruleKey);
-        if ($account === 'ebay2' && empty($dil['enabled'])) {
-            return null;
-        }
-
-        return fn (object $ad, array $rolled): array => $this->listingDecision(
-            true,
-            $ad,
-            $rolled['metric'],
-            $rolled['shopify'],
-            $dil['slabs'],
-            $dil['cvr'],
-            $dil['tables'],
-            $dil['cap'] ?? DilVsSbidRule::defaultCap(),
-            $dil['views_over'] ?? DilVsSbidRule::defaultViewOver(),
-            $rolled['npftMap'],
-            DilVsSbidRule::usesEsBidCeiling($ruleKey),
-            $rolled['gpftMap']
-        );
-    }
-
-    /**
      * Ads Rule PMT decision from already rolled-up numbers (one listing, or one whole parent family).
      *
      * @param  array{inv:mixed,ovL30:mixed,sold:mixed,category:string}  $in
      * @param  array<string, array{highest:?float,lowest:?float}>  $bids
      * @return array{skip:?string, off:bool, formatted:?string, label:string}
      */
-    private function pmtDecisionFromInputs(array $in, array $bids, ?callable $fallback = null, ?array $pauseRule = null, ?float $esBid = null): array
+    private function pmtDecisionFromInputs(array $in, array $bids, ?array $pauseRule = null, ?float $esBid = null): array
     {
         $inv = $in['inv'] ?? null;
         if ($inv === null || ! is_numeric($inv)) {
@@ -671,8 +466,8 @@ class DilVsSbidApplyService
             return ['skip' => null, 'off' => true, 'formatted' => null, 'label' => $d['label']];
         }
         if ($d['fallback']) {
-            // No match for this category: work as the old Dil vs SBid rule (eBay 1). Other accounts skip.
-            return $fallback !== null ? $fallback() : ['skip' => $d['label'], 'off' => false, 'formatted' => null, 'label' => $d['label']];
+            // No match for this category: no bid is pushed.
+            return ['skip' => $d['label'], 'off' => false, 'formatted' => null, 'label' => $d['label']];
         }
         $formatted = $d['bid'] !== null ? EbayBidPercentage::forPush($d['bid']) : null;
         if ($formatted === null) {
@@ -858,7 +653,7 @@ class DilVsSbidApplyService
      * @param  callable(string, object, array): array  $decider
      * @return list<string>
      */
-    private function pmtLocalMismatches(array $listingIds, string $adsTable, string $metricClass, callable $decider, string $ruleKey = DilVsSbidRule::KEY_EBAY1): array
+    private function pmtLocalMismatches(array $listingIds, string $adsTable, string $metricClass, callable $decider): array
     {
         $listingIds = array_values(array_unique(array_map('strval', $listingIds)));
         if ($listingIds === []) {
@@ -877,10 +672,6 @@ class DilVsSbidApplyService
             ->groupBy(fn ($ad) => (string) $ad->listing_id);
         $skus = $this->skusForListings($listingIds, $metricsByListing, $ads);
         $shopifyMap = $this->shopifyBySku($skus);
-        // The old S Bid fallback (eBay 1) needs the Std NPFT / GPFT maps when those tables add something.
-        $dilTables = DilVsSbidRule::load($ruleKey)['tables'];
-        $npftMap = DilVsSbidRule::usesNpft($dilTables) ? EbayStdNpftLookup::forSkus($skus) : [];
-        $gpftMap = DilVsSbidRule::usesGpft($dilTables) ? $this->gpftBySku($metricsByListing) : [];
 
         $out = [];
         foreach ($listingIds as $lid) {
@@ -888,7 +679,7 @@ class DilVsSbidApplyService
                 if (! $ad->campaign_id) {
                     continue;
                 }
-                $rolled = $this->rolledListingInputs($lid, $ad, $metricsByListing, $shopifyMap, $npftMap, $gpftMap);
+                $rolled = $this->rolledListingInputs($lid, $ad, $metricsByListing, $shopifyMap);
                 $wanted = $decider($lid, $ad, $rolled);
                 if ($wanted['skip'] !== null) {
                     continue;
@@ -897,87 +688,6 @@ class DilVsSbidApplyService
                     continue; // INV 0: a COST_PER_SALE ad cannot be paused, so there is nothing to push
                 }
                 $local = isset($ad->bid_percentage) && is_numeric($ad->bid_percentage) ? (float) $ad->bid_percentage : null;
-                if (! EbayCampaignAdLiveBid::matches($local, (float) $wanted['formatted'])) {
-                    $out[] = $lid;
-                }
-            }
-        }
-
-        return array_values(array_unique($out));
-    }
-
-    /**
-     * Stored C Bid vs current Dil vs SBid. Used after Dil / views / CVR /
-     * inventory change so the live pull only runs for yellow pending rows.
-     *
-     * @param  class-string  $metricClass
-     * @param  array<int, mixed>  $listingIds
-     * @return list<string>
-     */
-    public function filterLocalMismatches(string $ruleKey, string $adsTable, string $metricClass, array $listingIds): array
-    {
-        $listingIds = array_values(array_unique(array_map('strval', $listingIds)));
-        if ($listingIds === []) {
-            return [];
-        }
-
-        $stored = DilVsSbidRule::load($ruleKey);
-        if (empty($stored['enabled'])) {
-            return [];
-        }
-
-        $slabs = $stored['slabs'];
-        $cvr = $stored['cvr'];
-        $tables = $stored['tables'];
-        $cap = $stored['cap'] ?? DilVsSbidRule::defaultCap();
-        $viewsOver = $stored['views_over'] ?? DilVsSbidRule::defaultViewOver();
-        $metricsByListing = $metricClass::whereIn('item_id', $listingIds)->get()->groupBy(fn ($m) => (string) $m->item_id);
-        $ads = DB::table($adsTable)
-            ->whereIn('listing_id', $listingIds)
-            ->whereNotNull('campaign_id')
-            ->where('campaign_id', '!=', '')
-            ->where('funding_strategy', 'COST_PER_SALE')
-            // Rows the campaign sync retired (the ad left that campaign) are not pushed: eBay answers "listing invalid or ended".
-            ->whereRaw("UPPER(TRIM(COALESCE(campaign_status, ''))) != ?", [\App\Support\Marketplace\EbayCampaignAdsStaleRetire::STATUS])
-            ->get()
-            ->groupBy(fn ($ad) => (string) $ad->listing_id);
-
-        $skus = $this->skusForListings($listingIds, $metricsByListing, $ads);
-        $shopifyMap = $this->shopifyBySku($skus);
-        $npftMap = DilVsSbidRule::usesNpft($tables) ? EbayStdNpftLookup::forSkus($skus) : [];
-        $gpftMap = DilVsSbidRule::usesGpft($tables) ? $this->gpftBySku($metricsByListing) : [];
-
-        $out = [];
-        foreach ($listingIds as $lid) {
-            $campaignAds = $ads->get($lid);
-            if ($campaignAds === null || $campaignAds->isEmpty()) {
-                continue;
-            }
-            foreach ($campaignAds as $ad) {
-                if (! $ad->campaign_id) {
-                    continue;
-                }
-                $rolled = $this->rolledListingInputs($lid, $ad, $metricsByListing, $shopifyMap, $npftMap, $gpftMap);
-                $wanted = $this->listingDecision(
-                    true,
-                    $ad,
-                    $rolled['metric'],
-                    $rolled['shopify'],
-                    $slabs,
-                    $cvr,
-                    $tables,
-                    $cap,
-                    $viewsOver,
-                    $rolled['npftMap'],
-                    DilVsSbidRule::usesEsBidCeiling($ruleKey),
-                    $rolled['gpftMap']
-                );
-                if ($wanted['skip'] !== null || $wanted['off'] || $wanted['formatted'] === null) {
-                    continue;
-                }
-                $local = isset($ad->bid_percentage) && is_numeric($ad->bid_percentage)
-                    ? (float) $ad->bid_percentage
-                    : null;
                 if (! EbayCampaignAdLiveBid::matches($local, (float) $wanted['formatted'])) {
                     $out[] = $lid;
                 }
@@ -1015,15 +725,13 @@ class DilVsSbidApplyService
 
     /**
      * Family Dil / views / sold for one listing. Several variation SKUs
-     * on the same item_id become one S Bid.
+     * on the same item_id become one set of inputs.
      *
      * @param  \Illuminate\Support\Collection<string, mixed>  $metricsByListing
      * @param  array<string, mixed>  $shopifyMap
-     * @param  array<string, mixed>  $npftMap
-     * @param  array<string, ?float>  $gpftMap
-     * @return array{metric:object,shopify:object,npftMap:array<string,?float>,gpftMap:array<string,?float>}
+     * @return array{metric:object,shopify:object}
      */
-    private function rolledListingInputs(string $listingId, object $ad, $metricsByListing, array $shopifyMap, array $npftMap, array $gpftMap = []): array
+    private function rolledListingInputs(string $listingId, object $ad, $metricsByListing, array $shopifyMap): array
     {
         $members = [];
         foreach ($metricsByListing->get($listingId) ?? [] as $metric) {
@@ -1037,8 +745,6 @@ class DilVsSbidApplyService
                 'ebay_l30' => $metric->ebay_l30 ?? 0,
                 'ebay_l60' => $metric->ebay_l60 ?? 0,
                 'l7_views' => $metric->l7_views ?? 0,
-                'npft' => $sku !== '' ? ($npftMap[EbayStdNpftLookup::key($sku)] ?? null) : null,
-                'gpft' => $sku !== '' ? ($gpftMap[EbayStdNpftLookup::key($sku)] ?? null) : null,
             ];
         }
         if ($members === []) {
@@ -1052,17 +758,14 @@ class DilVsSbidApplyService
                 'ebay_l30' => 0,
                 'ebay_l60' => 0,
                 'l7_views' => 0,
-                'npft' => $sku !== '' ? ($npftMap[EbayStdNpftLookup::key($sku)] ?? null) : null,
-                'gpft' => $sku !== '' ? ($gpftMap[EbayStdNpftLookup::key($sku)] ?? null) : null,
             ];
         }
 
-        $rolled = DilVsSbidListingRollup::combine($members);
-        $sku = $rolled['sku'];
+        $rolled = EbayListingRollup::combine($members);
 
         return [
             'metric' => (object) [
-                'sku' => $sku,
+                'sku' => $rolled['sku'],
                 'views' => $rolled['views'],
                 'ebay_l30' => $rolled['ebay_l30'],
                 'ebay_l60' => $rolled['ebay_l60'],
@@ -1072,113 +775,11 @@ class DilVsSbidApplyService
                 'quantity' => $rolled['quantity'],
                 'inv' => $rolled['inv'],
             ],
-            'npftMap' => $sku !== '' ? [EbayStdNpftLookup::key($sku) => $rolled['npft']] : [],
-            'gpftMap' => $sku !== '' ? [EbayStdNpftLookup::key($sku) => $rolled['gpft']] : [],
         ];
     }
 
     /**
-     * GPFT % per SKU from each listing's own price (ebay_metrics.ebay_price),
-     * the same number the eBay 1 grid shows. Keyed by EbayStdNpftLookup::key(sku).
-     *
-     * @param  \Illuminate\Support\Collection<string, mixed>  $metricsByListing
-     * @return array<string, ?float>
-     */
-    private function gpftBySku($metricsByListing): array
-    {
-        $prices = [];
-        foreach ($metricsByListing as $metrics) {
-            foreach ($metrics as $metric) {
-                $sku = trim((string) ($metric->sku ?? ''));
-                if ($sku !== '') {
-                    $prices[$sku] = $metric->ebay_price ?? null;
-                }
-            }
-        }
-
-        return EbayGpftLookup::forPrices($prices);
-    }
-
-    /**
-     * @param  object  $ad
-     * @param  object|null  $metric
-     * @param  object|null  $shopify
-     * @return array{skip:?string, off:bool, formatted:?string, label:string}
-     */
-    private function listingDecision(
-        bool $useDil,
-        object $ad,
-        $metric,
-        $shopify,
-        array $slabs,
-        array $cvr,
-        array $tables,
-        array $cap,
-        array $viewsOver,
-        array $npftMap,
-        bool $esCeiling = false,
-        array $gpftMap = []
-    ): array {
-        if (! $useDil) {
-            return ['skip' => 'Dil vs SBid is off', 'off' => false, 'formatted' => null, 'label' => ''];
-        }
-
-        $sku = (string) ($metric?->sku ?? $ad->sku ?? '');
-        $dil = CpMasterDil::slabPercent($shopify?->quantity ?? null, $shopify?->inv ?? null);
-        if ($dil === null) {
-            return ['skip' => 'No CP Master Dil', 'off' => false, 'formatted' => null, 'label' => ''];
-        }
-
-        $esBid = (float) ($ad->suggested_bid ?? 0);
-        $views = (float) ($metric?->views ?? 0);
-        $sold = (float) ($metric?->ebay_l30 ?? 0);
-        $decision = DilVsSbidRule::resolveTotal((float) $dil, $esBid, $slabs, $tables, [
-            'views' => $views,
-            'cvr' => $views > 0 ? ($sold / $views) * 100 : null,
-            'sold' => $sold,
-            'npft' => $npftMap[EbayStdNpftLookup::key($sku)] ?? null,
-            'gpft' => $gpftMap[EbayStdNpftLookup::key($sku)] ?? null,
-        ]);
-        if ($decision['bid'] > 0) {
-            $adjusted = DilVsSbidRule::applyCvr(
-                (float) $decision['bid'],
-                $views,
-                $sold,
-                (float) ($metric?->ebay_l60 ?? 0),
-                $cvr
-            );
-            $viewAdj = DilVsSbidRule::applyViewOver(
-                (float) $adjusted['bid'],
-                $views,
-                (float) ($metric?->l7_views ?? 0),
-                $viewsOver
-            );
-            $decision['bid'] = DilVsSbidRule::clampBid((float) $viewAdj['bid'], $cap, $esBid, $esCeiling);
-            $why = trim($adjusted['why'].' '.$viewAdj['why']);
-            if ($why !== '') {
-                $decision['label'] = trim($decision['label'].' '.$why);
-            }
-        }
-
-        if ($decision['off']) {
-            return ['skip' => null, 'off' => true, 'formatted' => null, 'label' => (string) ($decision['label'] ?? '')];
-        }
-
-        $formatted = EbayBidPercentage::forPush((float) $decision['bid']);
-        if ($formatted === null) {
-            return [
-                'skip' => $decision['label'] !== '' ? $decision['label'] : 'No S Bid for this Dil',
-                'off' => false,
-                'formatted' => null,
-                'label' => (string) ($decision['label'] ?? ''),
-            ];
-        }
-
-        return ['skip' => null, 'off' => false, 'formatted' => $formatted, 'label' => (string) ($decision['label'] ?? '')];
-    }
-
-    /**
-     * Pull live C Bid, push S Bid when they differ, pull again. Repeat until
+     * Pull live C Bid, push the rule bid when they differ, pull again. Repeat until
      * they match or the verify rounds run out. Local C Bid is written only
      * from a listing-level live pull.
      *
@@ -1221,7 +822,7 @@ class DilVsSbidApplyService
                 if ($this->switchIsOff()) {
                     // Switch turned Off while this run was going: stop pushing.
                     foreach ($requests as $r) {
-                        $results[] = ['listing_id' => $r['listingId'], 'status' => 'skipped', 'reason' => 'Dil vs SBid switched off'];
+                        $results[] = ['listing_id' => $r['listingId'], 'status' => 'skipped', 'reason' => 'Ads Rule PMT switched off'];
                         $this->switchOffSkipped++;
                     }
 
@@ -1304,7 +905,7 @@ class DilVsSbidApplyService
                 $results[] = [
                     'listing_id' => $r['listingId'],
                     'status' => 'failed',
-                    'reason' => 'Live C Bid '.$liveText.' still does not match S Bid '.number_format($want, 1, '.', '').'%',
+                    'reason' => 'Live C Bid '.$liveText.' still does not match PMT bid '.number_format($want, 1, '.', '').'%',
                 ];
                 $failed++;
             }
@@ -1572,7 +1173,7 @@ class DilVsSbidApplyService
                     'sku' => $newSku,
                 ]]);
                 if ($sent['accepted'] === []) {
-                    Log::warning('Dil vs SBid relist bid update failed', ['old' => $oldId, 'new' => $newId, 'reason' => $sent['failed'][0]['reason'] ?? '']);
+                    Log::warning('Ads Rule PMT relist bid update failed', ['old' => $oldId, 'new' => $newId, 'reason' => $sent['failed'][0]['reason'] ?? '']);
 
                     return false;
                 }
@@ -1585,7 +1186,7 @@ class DilVsSbidApplyService
                 $err = is_array($createdBody) ? (string) ($createdBody['errors'][0]['message'] ?? '') : '';
                 if (! $created['ok']) {
                     if (stripos($err, 'already exists') === false) {
-                        Log::warning('Dil vs SBid relist ad create failed', ['old' => $oldId, 'new' => $newId, 'reason' => $created['error'] ?? $err]);
+                        Log::warning('Ads Rule PMT relist ad create failed', ['old' => $oldId, 'new' => $newId, 'reason' => $created['error'] ?? $err]);
 
                         return false;
                     }
@@ -1634,7 +1235,7 @@ class DilVsSbidApplyService
                 ]);
             }
         } catch (\Throwable $e) {
-            Log::warning('Dil vs SBid relist recovery failed', ['old' => $oldId, 'sku' => $sku, 'error' => $e->getMessage()]);
+            Log::warning('Ads Rule PMT relist recovery failed', ['old' => $oldId, 'sku' => $sku, 'error' => $e->getMessage()]);
 
             return false;
         }
@@ -1704,7 +1305,7 @@ class DilVsSbidApplyService
         $reason = $out['ok'] && $response !== null
             ? $this->ebayReason($response->status(), $response->json())
             : (string) ($out['error'] ?? 'Pause failed');
-        Log::warning('Dil vs SBid pause failed', [
+        Log::warning('Ads Rule PMT pause failed', [
             'campaign_id' => $campaignId,
             'http' => $response !== null ? $response->status() : 0,
             'reason' => $reason,
@@ -1738,7 +1339,7 @@ class DilVsSbidApplyService
         if (! $out['ok']) {
             $status = $out['response'] !== null ? $out['response']->status() : 0;
             $this->noteSellerPause($adsTable, $campaignId, $status, (string) ($out['error'] ?? 'Resume failed'));
-            Log::warning('Dil vs SBid resume failed', [
+            Log::warning('Ads Rule PMT resume failed', [
                 'campaign_id' => $campaignId,
                 'error' => $out['error'] ?? 'Resume failed',
             ]);

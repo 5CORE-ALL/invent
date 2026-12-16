@@ -7923,8 +7923,6 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::post('/ebay/campaign-ads/rule', 'saveRule')->name('ebay.campaign.ads.rule.save');
         Route::get('/ebay/campaign-ads/dil-rule', 'getDilRule')->name('ebay.campaign.ads.dil.rule');
         Route::post('/ebay/campaign-ads/dil-rule', 'saveDilRule')->name('ebay.campaign.ads.dil.rule.save');
-        Route::get('/ebay/campaign-ads/dil-sbid-rule', 'getDilSbidRule')->name('ebay.campaign.ads.dil.sbid');
-        Route::post('/ebay/campaign-ads/dil-sbid-rule', 'saveDilSbidRule')->name('ebay.campaign.ads.dil.sbid.save');
         Route::post('/ebay/campaign-ads/push-selected', 'pushSelected')->name('ebay.campaign.ads.push.selected');
         Route::get('/ebay/campaign-ads/campaigns', 'getCampaignList')->name('ebay.campaign.ads.campaigns');
         Route::post('/ebay/campaign-ads/enroll', 'enrollInCampaign')->name('ebay.campaign.ads.enroll');
@@ -7955,8 +7953,6 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get('/ebay2/campaign-ads/badges', 'getBadgeSummary')->name('ebay2.campaign.ads.badges');
         Route::get('/ebay2/campaign-ads/data', 'getData')->name('ebay2.campaign.ads.data');
         Route::get('/ebay2/listing-report-history', 'listingReportHistory')->name('ebay2.listing.report.history');
-        Route::get('/ebay2/campaign-ads/dil-sbid-rule', 'getDilSbidRule')->name('ebay2.campaign.ads.dil.sbid');
-        Route::post('/ebay2/campaign-ads/dil-sbid-rule', 'saveDilSbidRule')->name('ebay2.campaign.ads.dil.sbid.save');
         Route::post('/ebay2/campaign-ads/push-selected', 'pushSelected')->name('ebay2.campaign.ads.push.selected');
         Route::get('/ebay2/campaign-ads/campaigns', 'getCampaignList')->name('ebay2.campaign.ads.campaigns');
         Route::post('/ebay2/campaign-ads/enroll', 'enrollInCampaign')->name('ebay2.campaign.ads.enroll');

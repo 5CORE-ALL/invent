@@ -7,9 +7,9 @@ use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 /**
- * The S Bid follows inputs that change around the clock (eBay price -> GPFT %, Std Price, inventory), so the
- * "C Bid differs from S Bid" sweeps must also run outside 09:00-20:00 IST. They used to be wrapped in $ist(), which left
- * a changed S Bid unpushed from 20:00 until 09:00.
+ * The PMT bid follows inputs that change around the clock (inventory, sold, category), so the
+ * "C Bid differs from PMT bid" sweep must also run outside 09:00-20:00 IST. They used to be wrapped in $ist(), which left
+ * a changed PMT bid unpushed from 20:00 until 09:00.
  */
 class EbayBidSweepScheduleTest extends TestCase
 {
@@ -22,7 +22,7 @@ class EbayBidSweepScheduleTest extends TestCase
     /** @return list<string> */
     private static function sweepNames(): array
     {
-        return ['ebay1-dil-sbid-onchange', 'ebay2-dil-sbid-onchange', 'ebay-pmt-rule-onchange'];
+        return ['ebay-pmt-rule-onchange'];
     }
 
     public function test_bid_mismatch_sweeps_are_scheduled(): void

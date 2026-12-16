@@ -4,9 +4,8 @@ namespace App\Console\Commands;
 
 use App\Console\Commands\Concerns\ProcessesUpdatesInChunks;
 use App\Models\Ebay2Metric;
-use App\Services\DilVsSbidApplyService;
+use App\Services\EbayPmtPushService;
 use App\Services\Ebay2ApiService;
-use App\Support\DilVsSbidRule;
 use App\Support\EbayBidPercentage;
 use App\Support\EbayCampaignAdLiveBid;
 use App\Support\Marketplace\EbayCampaignEndedListingRemap;
@@ -394,18 +393,18 @@ class SyncEbay2CampaignListings extends Command
         $this->info('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 
         if (! $dryRun) {
-            $this->verifyDilVsSbid();
+            $this->verifyPmtBids();
         }
 
         return 0;
     }
 
-    /** After an honest C Bid pull, push Dil vs SBid again where live still differs. */
-    private function verifyDilVsSbid(): void
+    /** After an honest C Bid pull, push the Ads Rule PMT bid again where live still differs. */
+    private function verifyPmtBids(): void
     {
         $this->line('');
         $this->info('Ads Rule PMT verify — push listings whose live C Bid still differs.');
-        $result = app(DilVsSbidApplyService::class)->applyPmtChanged('ebay2', true);
+        $result = app(EbayPmtPushService::class)->applyPmtChanged('ebay2', true);
         if (! empty($result['error'])) {
             $this->warn('Ads Rule PMT verify: '.$result['error']);
 

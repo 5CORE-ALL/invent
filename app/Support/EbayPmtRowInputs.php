@@ -2,7 +2,7 @@
 
 namespace App\Support;
 
-use App\Services\DilVsSbidApplyService;
+use App\Services\EbayPmtPushService;
 use Illuminate\Support\Collection;
 
 /**
@@ -24,7 +24,7 @@ final class EbayPmtRowInputs
         }
 
         try {
-            $inputs = app(DilVsSbidApplyService::class)->pmtRowInputs(
+            $inputs = app(EbayPmtPushService::class)->pmtRowInputs(
                 $account,
                 $rows->pluck('listing_id')->filter()->map(fn ($id) => (string) $id)->all()
             );

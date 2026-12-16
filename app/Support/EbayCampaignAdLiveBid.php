@@ -5,7 +5,7 @@ namespace App\Support;
 /**
  * Listing-level C Bid from the eBay Marketing ad payload.
  * The campaign fundingStrategy bid is a default for new ads, not the live
- * per-listing bid. Writing that fallback after Dil vs SBid overwrites the
+ * per-listing bid. Writing that fallback after a push overwrites the
  * value that was just pushed.
  */
 final class EbayCampaignAdLiveBid

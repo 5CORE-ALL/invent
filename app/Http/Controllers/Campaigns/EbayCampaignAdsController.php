@@ -10,9 +10,7 @@ use App\Support\Marketplace\EbayCampaignEndedListingRemap;
 use App\Support\Marketplace\EbayListingEnded;
 use App\Support\CpMasterDil;
 use App\Support\EbayListingReportHistory;
-use App\Support\EbayGpftLookup;
 use App\Support\EbayLtoCvr;
-use App\Support\EbayStdNpftLookup;
 use App\Support\EbayYesterdaySpend;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -121,26 +119,7 @@ class EbayCampaignAdsController extends Controller
         ];
     }
 
-    public function getDilSbidRule()
-    {
-        return response()->json(\App\Support\DilVsSbidRule::load(\App\Support\DilVsSbidRule::KEY_EBAY1));
-    }
-
-    public function saveDilSbidRule(Request $request)
-    {
-        $saved = \App\Support\DilVsSbidRule::save(
-            \App\Support\DilVsSbidRule::KEY_EBAY1,
-            $request->input('slabs', []),
-            $request->exists('enabled') ? $request->boolean('enabled') : null,
-            $request->exists('cvr') ? $request->input('cvr') : null,
-            $request->exists('tables') ? $request->input('tables') : null,
-            $request->exists('cap') ? $request->input('cap') : null,
-            $request->exists('views_over') ? $request->input('views_over') : null
-        );
-
-        return response()->json($saved, ($saved['success'] ?? false) ? 200 : 422);
-    }
-
+    /** Push the Ads Rule PMT bid of the chosen listings (refused while the PMT switch is off). */
     public function pushSelected(Request $request)
     {
         $listingIds = $request->input('listing_ids', []);
@@ -148,17 +127,7 @@ class EbayCampaignAdsController extends Controller
             return response()->json(['error' => 'No listings selected'], 422);
         }
 
-        // While Ads Rule PMT is on it owns the bids, so push its rule bid (Manual / Highest, else the S Bid).
-        $service = app(\App\Services\DilVsSbidApplyService::class);
-        $result = \App\Support\PmtCategoryBidRule::isOn('ebay1')
-            ? $service->applyPmtChanged('ebay1', false, $listingIds)
-            : $service->apply(
-                \App\Support\DilVsSbidRule::KEY_EBAY1,
-                'ebay_campaign_ads',
-                \App\Models\EbayMetric::class,
-                \App\Services\EbayApiService::class,
-                $listingIds
-            );
+        $result = app(\App\Services\EbayPmtPushService::class)->applyPmtChanged('ebay1', false, $listingIds);
         if (! empty($result['error'])) {
             return response()->json(['error' => $result['error']], 500);
         }
@@ -1010,8 +979,6 @@ class EbayCampaignAdsController extends Controller
         CpMasterDil::hydrate($data);
         EbayYesterdaySpend::attachToCampaignRows($data);
         EbayListingReportHistory::attachToRows($data);
-        $this->attachStdNpft($data);
-        $this->attachGpft($data);
         $this->attachLtoCvr($data);
         \App\Support\EbayPmtRowInputs::attach($data, 'ebay1');
         return response()->json([
@@ -1087,56 +1054,6 @@ class EbayCampaignAdsController extends Controller
                 $row->resolved_sku = $found[$id];
                 $row->sku_from_history = 1;
             }
-        }
-    }
-
-    /**
-     * Std NPFT % from /lmp-overall, including Sku Link siblings, so the Dil vs
-     * SBid modal counts the same number the push uses.
-     *
-     * @param  \Illuminate\Support\Collection<int, object>  $rows
-     */
-    private function attachStdNpft($rows): void
-    {
-        $skus = [];
-        foreach ($rows as $row) {
-            if ((int) ($row->sku_matched ?? 0) !== 1) {
-                continue;
-            }
-            $sku = trim((string) ($row->resolved_sku ?? ''));
-            if ($sku !== '') {
-                $skus[] = $sku;
-            }
-        }
-        $npft = EbayStdNpftLookup::forSkus($skus);
-        foreach ($rows as $row) {
-            $key = EbayStdNpftLookup::key((string) ($row->resolved_sku ?? ''));
-            $row->std_npft = ($key !== '' && array_key_exists($key, $npft)) ? $npft[$key] : null;
-        }
-    }
-
-    /**
-     * GPFT % from the listing price, the same number /ebay-tabulator-view shows,
-     * so the Dil vs SBid GPFT table counts what the push uses.
-     *
-     * @param  \Illuminate\Support\Collection<int, object>  $rows
-     */
-    private function attachGpft($rows): void
-    {
-        $prices = [];
-        foreach ($rows as $row) {
-            if ((int) ($row->sku_matched ?? 0) !== 1) {
-                continue;
-            }
-            $sku = trim((string) ($row->resolved_sku ?? ''));
-            if ($sku !== '') {
-                $prices[$sku] = $row->metric_price ?? null;
-            }
-        }
-        $gpft = EbayGpftLookup::forPrices($prices);
-        foreach ($rows as $row) {
-            $key = EbayStdNpftLookup::key((string) ($row->resolved_sku ?? ''));
-            $row->gpft_pct = ($key !== '' && array_key_exists($key, $gpft)) ? $gpft[$key] : null;
         }
     }
 

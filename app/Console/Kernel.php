@@ -806,40 +806,6 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log));
 
-        // Dil vs SBid autopush. Morning / evening still do a full live C Bid
-        // verify. Every 30 minutes (and after inventory / metrics jobs) pushes
-        // only ads whose stored C Bid no longer matches S Bid, so Dil / views
-        // / CVR changes do not sit yellow until the next 09:50 / 19:50 run.
-        // eBay 3 stays off the clock — switch On still pushes after its metrics fetch.
-        foreach ([
-            ['09:50', 'ebay:dil-sbid-auto-push ebay1', 'ebay1-dil-sbid-morning'],
-            ['19:50', 'ebay:dil-sbid-auto-push ebay1', 'ebay1-dil-sbid-evening'],
-            ['09:55', 'ebay:dil-sbid-auto-push ebay2', 'ebay2-dil-sbid-morning'],
-            ['19:55', 'ebay:dil-sbid-auto-push ebay2', 'ebay2-dil-sbid-evening'],
-        ] as [$at, $cmd, $name]) {
-            $ist($schedule->command($cmd)
-                ->dailyAt($at)
-                ->timezone('Asia/Kolkata')
-                ->name($name)
-                ->withoutOverlapping(90)
-                ->runInBackground()
-                ->appendOutputTo($log));
-        }
-        // The mismatch sweep runs 24/7 on purpose (NOT wrapped in $ist()). The S Bid depends on inputs that change
-        // around the clock: eBay price (GPFT %, re-priced every 10 min by ebay:push-blue-prices), Std Price (Std NPFT %),
-        // inventory (Dil), LP / ship. Only inventory / metrics jobs spawn a push themselves, so a price or Std Price
-        // change at night used to leave C Bid behind S Bid until 09:00 IST. The sweep is cheap: it compares the stored
-        // C Bid with the wanted bid locally and only calls eBay for the listings that differ.
-        foreach (['ebay1', 'ebay2'] as $account) { // eBay 3: Dil vs SBid retired, Ads Rule PMT replaced it
-            $schedule->command('ebay:dil-sbid-auto-push '.$account.' --mismatch')
-                ->everyThirtyMinutes()
-                ->timezone('Asia/Kolkata')
-                ->name($account.'-dil-sbid-onchange')
-                ->withoutOverlapping(90)
-                ->runInBackground()
-                ->appendOutputTo($log);
-        }
-
         // Ads Rule PMT (eBay 1, 2, 3) autopush. The command skips every account whose switch is off.
         // Morning / evening push every running ad; every 30 minutes only the ones whose C Bid changed.
         foreach ([['09:45', 'ebay-pmt-rule-morning'], ['19:45', 'ebay-pmt-rule-evening']] as [$at, $name]) {
@@ -862,8 +828,7 @@ class Kernel extends ConsoleKernel
                 ->runInBackground()
                 ->appendOutputTo($log));
         }
-        // 24/7 like the Dil vs SBid sweep above (NOT wrapped in $ist()): the PMT bid follows inventory / sold / category and
-        // the old S Bid fallback follows price, all of which change at night too.
+        // 24/7 (NOT wrapped in $ist()): the PMT bid follows inventory / sold / category, which change at night too.
         $schedule->command('ebay:pmt-rule-auto-push --mismatch')
             ->everyThirtyMinutes()
             ->timezone('Asia/Kolkata')
