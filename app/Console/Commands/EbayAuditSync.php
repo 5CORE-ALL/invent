@@ -108,6 +108,7 @@ class EbayAuditSync extends Command
         $only1 = 0;
         $values = 0;
         $missingColumn = 0;
+        $unlisted = 0;
         $blankHere = 0;
         $different = 0;
         $same = 0;
@@ -133,7 +134,11 @@ class EbayAuditSync extends Command
                 }
                 $values++;
                 $k = $this->key((string) $name);
-                if (! array_key_exists($k, $mine)) {
+                if (! array_key_exists($k, $mine) && ! in_array((string) ($rowN['listed'] ?? ''), ['Listed', 'Created'], true)) {
+                    // Not listed on this account: no live listing to push to, and its category may have no such column here.
+                    $unlisted++;
+                    $csv[] = [$sku, $name, $v1, '', 'column missing (SKU not listed on this account)'];
+                } elseif (! array_key_exists($k, $mine)) {
                     $missingColumn++;
                     $csv[] = [$sku, $name, $v1, '', 'column missing'];
                 } elseif ($this->blank($mine[$k])) {
@@ -151,6 +156,7 @@ class EbayAuditSync extends Command
         $this->line("  filled eBay 1 values checked: {$values}");
         $this->line("    same on eBay {$account}                  : {$same}");
         $this->line("    column MISSING on eBay {$account}        : {$missingColumn}");
+        $this->line("    column missing, SKU not listed here : {$unlisted}  (nothing to push)");
         $this->line("    BLANK on eBay {$account} (not synced)    : {$blankHere}");
         $this->line("    eBay {$account} has its own other value  : {$different}  (kept on purpose, never overwritten)");
         $file = storage_path("app/ebay-audit-sync-{$account}.csv");
@@ -255,9 +261,19 @@ class EbayAuditSync extends Command
         $cfg = (fn () => $this->cfg())->call($controller);
         $service = app($cfg['service']);
         $this->info("== LIVE check eBay {$account}: up to {$limit} listed SKUs against eBay now");
+        // SKUs that are variations of ONE eBay listing share its item level values (MPN, Model, weight ...): the listing holds
+        // a single value, so a different value there is not a miss of the app. Only a value eBay does not have at all counts.
+        $perItem = [];
+        foreach ($rows as $row) {
+            $id = trim((string) ($row['item_id'] ?? ''));
+            if ($id !== '') {
+                $perItem[$id] = ($perItem[$id] ?? 0) + 1;
+            }
+        }
         $checked = 0;
         $clean = 0;
         $dirty = 0;
+        $shared = 0;
         $errors = 0;
         $csv = [['sku', 'item id', 'item specific', 'this app', 'on eBay now', 'state']];
         foreach ($rows as $sku => $row) {
@@ -291,6 +307,8 @@ class EbayAuditSync extends Command
                 }
             }
             $bad = false;
+            $isShared = ($perItem[$itemId] ?? 0) > 1;
+            $sharedDiff = false;
             foreach ((array) ($row['specifics'] ?? []) as $name => $value) {
                 $value = is_scalar($value) ? trim((string) $value) : '';
                 if ($this->blank($value) || $this->key((string) $name) === 'upc') {
@@ -301,14 +319,25 @@ class EbayAuditSync extends Command
                     $bad = true;
                     $csv[] = [$sku, $itemId, $name, $value, '', 'NOT ON EBAY'];
                 } elseif (strcasecmp($there, $value) !== 0) {
-                    $bad = true;
-                    $csv[] = [$sku, $itemId, $name, $value, $there, 'DIFFERENT'];
+                    if ($isShared) {
+                        $sharedDiff = true;
+                        $csv[] = [$sku, $itemId, $name, $value, $there, 'shared listing (one value for all its SKUs)'];
+                    } else {
+                        $bad = true;
+                        $csv[] = [$sku, $itemId, $name, $value, $there, 'DIFFERENT'];
+                    }
                 }
             }
-            $bad ? $dirty++ : $clean++;
+            if ($bad) {
+                $dirty++;
+            } elseif ($sharedDiff) {
+                $shared++;
+            } else {
+                $clean++;
+            }
             usleep(150000);
         }
-        $this->line("  checked {$checked}: fully on eBay {$clean}, with values missing / different {$dirty}, eBay call failed {$errors}");
+        $this->line("  checked {$checked}: fully on eBay {$clean}, with values missing / different {$dirty}, only differing because the listing is shared by several SKUs {$shared}, eBay call failed {$errors}");
         $file = storage_path("app/ebay-audit-live-{$account}.csv");
         $this->writeCsv($file, $csv);
         $this->line("  differences: {$file}");
