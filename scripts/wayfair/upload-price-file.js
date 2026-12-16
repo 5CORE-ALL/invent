@@ -310,7 +310,7 @@ async function goFirstPage(page) {
     if (!(await previous.count()) || (await isDisabled(previous))) {
       return;
     }
-    await previous.click();
+    await previous.evaluate((el) => el.click());
     await page.waitForTimeout(500);
   }
 }
@@ -326,7 +326,8 @@ async function removeFlaggedRows(page) {
       break;
     }
     const before = await firstRowText(page);
-    await next.click();
+    // DOM click: the sticky Confirm Details footer covers the pagination links.
+    await next.evaluate((el) => el.click());
     await page.waitForTimeout(900);
     if ((await firstRowText(page)) === before) {
       break;
