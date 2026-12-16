@@ -62,6 +62,27 @@ class SyncEbay2CampaignListings extends Command
         $liveCampaignIds = [];
         $seenAds = [];
 
+        // item_id => SKU for every metrics row that maps to exactly ONE SKU. Campaign ads come from eBay without a SKU;
+        // stamping it here while the listing is live is what lets a later relist be matched to its old ad row (the relist
+        // reconciler needs the old id -> SKU link). An item id with two SKUs is ambiguous and is left for the reconciler.
+        $skuByItem = [];
+        $ambiguous = [];
+        foreach (DB::table('ebay_2_metrics')
+            ->whereNotNull('item_id')->where('item_id', '!=', '')
+            ->whereNotNull('sku')->where('sku', '!=', '')
+            ->select('item_id', 'sku')->get() as $m) {
+            $item = (string) $m->item_id;
+            $sku = trim((string) $m->sku);
+            if (isset($skuByItem[$item]) && strcasecmp($skuByItem[$item], $sku) !== 0) {
+                $ambiguous[$item] = true;
+            }
+            $skuByItem[$item] = $sku;
+        }
+        $skuByItem = array_diff_key($skuByItem, $ambiguous);
+        if (! \Illuminate\Support\Facades\Schema::hasColumn('ebay2_campaign_ads', 'sku')) {
+            $skuByItem = [];
+        }
+
         foreach ($campaigns as $campaign) {
             $campaignId     = $campaign['campaignId']     ?? null;
             $campaignName   = $campaign['campaignName']   ?? '';
@@ -108,7 +129,7 @@ class SyncEbay2CampaignListings extends Command
                     continue;
                 }
 
-                $chunkStats = DB::transaction(function () use ($adChunk, $campaignId, $campaignName, $funding, $campaignStatus) {
+                $chunkStats = DB::transaction(function () use ($adChunk, $campaignId, $campaignName, $funding, $campaignStatus, $skuByItem) {
                     $ins = 0;
                     $upd = 0;
                     $skip = 0;
@@ -133,6 +154,9 @@ class SyncEbay2CampaignListings extends Command
                                 'listing_id' => $listingId,
                                 'updated_at' => now(),
                             ], $ad);
+                            if (($skuByItem[$listingId] ?? '') !== '') {
+                                $row['sku'] = $skuByItem[$listingId];
+                            }
                             if ($exists) {
                                 DB::table('ebay2_campaign_ads')
                                     ->where('listing_id', $listingId)

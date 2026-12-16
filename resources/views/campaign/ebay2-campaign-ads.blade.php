@@ -30,6 +30,7 @@
             <button class="btn btn-sm btn-outline-secondary" title="Download the rows on this page" onclick="table.download('csv','ebay2_campaign_ads.csv')">
                 <i class="fas fa-download me-1"></i>CSV
             </button>
+            @include('campaign.partials.ebay-relist-health', ['part' => 'button', 'account' => 'ebay2'])
                     <input type="text" id="search-input" class="form-control form-control-sm"
                            placeholder="SKU" title="SKU, listing ID, or campaign">
                     <select id="funding-filter" class="form-select form-select-sm">
@@ -62,6 +63,8 @@
     <div id="ebay2-campaign-ads-table"></div>
 
 </div>
+
+@include('campaign.partials.ebay-relist-health', ['part' => 'modal', 'account' => 'ebay2'])
 
 {{-- Enroll in Campaign Modal --}}
 <div class="modal fade" id="enrollModal" tabindex="-1" aria-labelledby="enrollModalLabel" aria-hidden="true">

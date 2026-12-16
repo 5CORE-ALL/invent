@@ -14,7 +14,7 @@
     <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header py-2">
-                <h6 class="modal-title mb-0"><i class="fas fa-heartbeat"></i> Relist health — eBay campaign ads</h6>
+                <h6 class="modal-title mb-0"><i class="fas fa-heartbeat"></i> Relist health — {{ ($account ?? 'ebay1') === 'ebay2' ? 'eBay 2' : 'eBay' }} campaign ads</h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
@@ -41,8 +41,8 @@
 </div>
 <script>
 (function () {
-    const URL_HEALTH = @json(route('ebay.campaign.ads.relist.health'));
-    const URL_RUN = @json(route('ebay.campaign.ads.relist.health.run'));
+    const URL_HEALTH = @json(route(($account ?? 'ebay1') === 'ebay2' ? 'ebay2.campaign.ads.relist.health' : 'ebay.campaign.ads.relist.health'));
+    const URL_RUN = @json(route(($account ?? 'ebay1') === 'ebay2' ? 'ebay2.campaign.ads.relist.health.run' : 'ebay.campaign.ads.relist.health.run'));
     const HELP = {
         OLD_RUNNING_ON_INACTIVE: 'A campaign is still RUNNING for a listing that is no longer live. Check it on eBay; move or end the ad yourself.',
         NEW_LISTING_NO_CAMPAIGN: 'This SKU was relisted and the new listing is in no campaign. Enroll it (the old ad did not move to the new listing on eBay).',

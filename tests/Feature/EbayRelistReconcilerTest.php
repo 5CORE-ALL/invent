@@ -913,12 +913,37 @@ class EbayRelistReconcilerTest extends TestCase
         }
     }
 
+    public function test_ebay2_is_scheduled_after_its_own_switch_and_after_its_sync_and_auto_enroll(): void
+    {
+        \Illuminate\Support\Facades\Artisan::call('schedule:list');
+        $out = \Illuminate\Support\Facades\Artisan::output();
+        $at = function (string $needle) use ($out): array {
+            foreach (explode("\n", $out) as $line) {
+                if (str_contains($line, $needle) && preg_match('/^\s*([\d,\*\/]+)\s+([\d,\*\/]+)\s+\S+\s+\S+\s+\S+\s+php artisan/', $line, $m)) {
+                    return [$m[1], $m[2]];
+                }
+            }
+            $this->fail("not scheduled: $needle");
+        };
+
+        [$minInc, $hourInc] = $at('ebay:reconcile-campaign-ads --account=ebay2 --mode=incremental');
+        [$minFull, $hourFull] = $at('ebay:reconcile-campaign-ads --account=ebay2 --mode=full');
+        [$minSync, $hourSync] = $at('ebay2:sync-campaign-listings');
+        [$minEnroll, $hourEnroll] = $at('ebay2:auto-enroll-eligible');
+
+        $this->assertSame('*', $hourInc);
+        $this->assertSame('52', $minInc);
+        $fullAt = (int) $hourFull * 60 + (int) $minFull;
+        $this->assertGreaterThan((int) $hourSync * 60 + (int) $minSync, $fullAt);
+        $this->assertGreaterThan((int) $hourEnroll * 60 + (int) $minEnroll, $fullAt);
+    }
+
     public function test_scheduled_runs_are_off_until_explicitly_enabled(): void
     {
         $events = collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())
             ->filter(fn ($e) => str_contains((string) $e->command, 'ebay:reconcile-campaign-ads'));
 
-        $this->assertCount(2, $events);
+        $this->assertCount(4, $events, 'ebay1 + ebay2, incremental + full');
 
         config(['ebay_reconcile.schedule_enabled' => false]);
         foreach ($events as $e) {

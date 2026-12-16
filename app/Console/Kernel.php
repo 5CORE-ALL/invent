@@ -784,6 +784,26 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log);
 
+        // eBay 2: same reconciliation for ebay2_campaign_ads. Incremental 27 min after the eBay 2 ad switch (:25), the full
+        // run after the 20:32 campaign sync and the 20:50 auto-enroll. Gated by the same flag as eBay 1.
+        $schedule->command('ebay:reconcile-campaign-ads --account=ebay2 --mode=incremental')
+            ->hourlyAt(52)
+            ->timezone('Asia/Kolkata')
+            ->name('ebay2-reconcile-campaign-ads-incremental')
+            ->when(fn () => (bool) config('ebay_reconcile.schedule_enabled'))
+            ->withoutOverlapping(60)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
+        $schedule->command('ebay:reconcile-campaign-ads --account=ebay2 --mode=full')
+            ->dailyAt('21:35')
+            ->timezone('Asia/Kolkata')
+            ->name('ebay2-reconcile-campaign-ads-full')
+            ->when(fn () => (bool) config('ebay_reconcile.schedule_enabled'))
+            ->withoutOverlapping(90)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         // Once a day: refresh listing data for every marketplace (same job as the
         // "Refresh listings" button on each listing page). --queue: one isolated job per marketplace on the
         // listing-refresh queue (each with its own timeout), quick ones first. Run in one process, a single

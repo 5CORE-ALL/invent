@@ -32,6 +32,31 @@ class Ebay2CampaignAdsController extends Controller
         return view('campaign.ebay2-campaign-ads');
     }
 
+    /** Relist health panel for eBay 2 (see EbayCampaignAdsController::relistHealth). Read only. */
+    public function relistHealth(Request $request)
+    {
+        $dash = new \App\Services\EbayAds\EbayAdsReconcileDashboard('ebay2');
+        $type = (string) $request->query('type', '');
+        if ($type !== '') {
+            if (! array_key_exists($type, \App\Services\EbayAds\EbayAdsReconcileDashboard::TYPES)) {
+                return response()->json(['error' => 'Unknown type'], 422);
+            }
+
+            return response()->json($dash->items($type, (int) $request->query('limit', 500)));
+        }
+
+        return response()->json($dash->summary());
+    }
+
+    /** "Run now" for eBay 2: queue one reconciliation (never writes to eBay). */
+    public function relistHealthRun(Request $request)
+    {
+        $mode = $request->input('mode') === 'full' ? 'full' : 'incremental';
+        \App\Jobs\ReconcileEbayCampaignAdsJob::dispatch('ebay2', $mode);
+
+        return response()->json(['queued' => true, 'mode' => $mode]);
+    }
+
     /** Push the Ads Rule PMT bid of the chosen listings (refused while the PMT switch is off). */
     public function pushSelected(Request $request)
     {

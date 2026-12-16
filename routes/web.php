@@ -7964,6 +7964,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get('/ebay2/campaign-ads', 'index')->name('ebay2.campaign.ads');
         Route::get('/ebay2/campaign-ads/badges', 'getBadgeSummary')->name('ebay2.campaign.ads.badges');
         Route::get('/ebay2/campaign-ads/data', 'getData')->name('ebay2.campaign.ads.data');
+        Route::get('/ebay2/campaign-ads/relist-health', 'relistHealth')->name('ebay2.campaign.ads.relist.health');
+        Route::post('/ebay2/campaign-ads/relist-health/run', 'relistHealthRun')->middleware('throttle:6,1')->name('ebay2.campaign.ads.relist.health.run');
         Route::get('/ebay2/listing-report-history', 'listingReportHistory')->name('ebay2.listing.report.history');
         Route::post('/ebay2/campaign-ads/push-selected', 'pushSelected')->name('ebay2.campaign.ads.push.selected');
         Route::get('/ebay2/campaign-ads/campaigns', 'getCampaignList')->name('ebay2.campaign.ads.campaigns');
