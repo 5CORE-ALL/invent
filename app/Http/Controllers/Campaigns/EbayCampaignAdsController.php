@@ -702,8 +702,9 @@ class EbayCampaignAdsController extends Controller
         }
 
         $out = $empty;
-        foreach ($todo as $lid => $bid) {
-            $sku = $this->skuForListing((string) $lid);
+        foreach ($todo as $lidKey => $bid) {
+            $lid = (string) $lidKey; // array keys of numeric ids turn into ints: keep a string or MySQL compares it numerically with SKUs
+            $sku = $this->skuForListing($lid);
             if ($dryRun) {
                 $out['results'][] = ['listing_id' => $lid, 'sku' => $sku, 'status' => 'would_enroll', 'bid' => $bid.'%', 'reason' => $campaign['campaign_name']];
                 $out['success']++;
