@@ -179,6 +179,34 @@ class EbayPushAllSpecifics extends Command
             try {
                 $result = $controller->pushSpecifics(Request::create('/', 'POST', ['items' => $items]))->getData(true);
                 $badBatches = 0;
+                // A long run can outlive the access token ("Auth token is hard expired", 932): drop it so a new one is
+                // minted from the refresh token, then send the SKUs it rejected once more.
+                $expired = [];
+                foreach ((array) ($result['results'] ?? []) as $r) {
+                    if (($r['status'] ?? '') === 'failed' && preg_match('/hard expired|\b932\b|\b931\b/i', (string) ($r['message'] ?? '')) === 1) {
+                        $expired[strtoupper((string) ($r['sku'] ?? ''))] = true;
+                    }
+                }
+                if ($expired !== []) {
+                    try {
+                        $cfg = (fn () => $this->cfg())->call($controller);
+                        app($cfg['service'])->forgetBearerToken();
+                        $again = array_values(array_filter($items, static fn (array $e): bool => isset($expired[strtoupper($e['sku'])])));
+                        $second = $controller->pushSpecifics(Request::create('/', 'POST', ['items' => $again]))->getData(true);
+                        $byDone = [];
+                        foreach ((array) ($second['results'] ?? []) as $r) {
+                            $byDone[strtoupper((string) ($r['sku'] ?? ''))] = $r;
+                        }
+                        $merged = [];
+                        foreach ((array) ($result['results'] ?? []) as $r) {
+                            $merged[] = $byDone[strtoupper((string) ($r['sku'] ?? ''))] ?? $r;
+                        }
+                        $result['results'] = $merged;
+                        $log('token expired mid-run: new token requested, '.count($again).' SKU(s) sent again');
+                    } catch (\Throwable $e) {
+                        $log('could not renew the token: '.$e->getMessage());
+                    }
+                }
             } catch (\Throwable $e) {
                 $log('BATCH FAILED: '.$e->getMessage());
                 $this->warn('  batch failed: '.$e->getMessage());
