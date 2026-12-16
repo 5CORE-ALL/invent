@@ -169,6 +169,8 @@ class Ebay1VolumePricingService
         $used = [];
         $kept = [];
         $errors = [];
+        $rejected = [];
+        $rejectedNotes = [];
         $pushed = 0;
         $unchanged = 0;
         $seenIds = array_map('strval', array_keys($seen));
@@ -228,7 +230,7 @@ class Ebay1VolumePricingService
                 continue;
             }
             $name = $this->nameFor($want['tiers'], $want['index']);
-            $result = $this->upsert($token, $promoId, $name, $want['tiers'], $want['ids'], $partial, $seenIds);
+            $result = $this->upsertIsolating($token, $promoId, $name, $want['tiers'], $want['ids'], $partial, $seenIds);
             if (! $result['success']) {
                 $errors[] = $name.': '.$result['message'];
                 if ($promoId !== '') {
@@ -238,10 +240,23 @@ class Ebay1VolumePricingService
                 continue;
             }
             $used[$key] = $result['promotion_id'];
-            if (! $partial) {
+            $rejectedHere = $result['rejected'] ?? [];
+            if ($rejectedHere !== []) {
+                // eBay turned these listings down. The rest of the promotion went through. The fingerprint is not
+                // saved, so the next run tries the rejected ones again.
+                $rejected = array_merge($rejected, $rejectedHere);
+                $rejectedNotes[] = $name.': eBay rejected '.count($rejectedHere).' listing'.(count($rejectedHere) === 1 ? '' : 's')
+                    .' ('.implode(', ', array_slice($rejectedHere, 0, 10)).(count($rejectedHere) > 10 ? ', ...' : '').') - '.($result['reject_reason'] ?? '');
+                Log::warning('eBay volume pricing: listings rejected by eBay', [
+                    'account' => $this->account,
+                    'promotion' => $name,
+                    'listing_ids' => $rejectedHere,
+                    'reason' => $result['reject_reason'] ?? '',
+                ]);
+            } elseif (! $partial) {
                 $newState[$key] = $hash;
             }
-            $pushed += count($want['ids']);
+            $pushed += count($want['ids']) - count($rejectedHere);
         }
         // A partial push merges listings into a promotion, so its saved fingerprint is no longer exact.
         // Leaving it out makes the next full or auto run re-check that promotion.
@@ -259,12 +274,16 @@ class Ebay1VolumePricingService
         if ($conflicts > 0) {
             $message .= ' '.$conflicts.' variation'.($conflicts === 1 ? '' : 's').' shared a listing and kept the higher discount.';
         }
+        if ($rejected !== []) {
+            $message .= ' eBay rejected '.count($rejected).' listing'.(count($rejected) === 1 ? '' : 's').' (no discount on them, see the log).';
+        }
 
         Log::info('eBay1 volume pricing push', [
             'pushed' => $pushed,
             'groups' => count($used),
             'skipped' => $skipped,
             'errors' => $errors,
+            'rejected' => count($rejected),
         ]);
 
         return [
@@ -273,7 +292,8 @@ class Ebay1VolumePricingService
             'pushed' => $pushed,
             'groups' => count($used),
             'skipped' => $skipped,
-            'errors' => $errors,
+            'errors' => array_merge($errors, $rejectedNotes),
+            'rejected' => count($rejected),
             'unchanged' => $unchanged,
             'promotion_ids' => array_merge($kept, $used),
             'promotion_state' => array_merge(array_intersect_key($state, $kept), $newState),
@@ -374,7 +394,7 @@ class Ebay1VolumePricingService
                 return ['success' => $id !== '', 'message' => $id !== '' ? 'created' : 'eBay did not return a promotion id', 'promotion_id' => $id];
             }
 
-            return ['success' => false, 'message' => $this->errorMessage($resp), 'promotion_id' => ''];
+            return ['success' => false, 'message' => $this->errorMessage($resp), 'promotion_id' => '', 'bad_ids' => $this->namedListingIds($resp, $listingIds)];
         }
 
         $status = strtoupper((string) ($detail['promotionStatus'] ?? ''));
@@ -401,7 +421,122 @@ class Ebay1VolumePricingService
             return ['success' => true, 'message' => 'updated', 'promotion_id' => $promoId];
         }
 
-        return ['success' => false, 'message' => $this->errorMessage($resp), 'promotion_id' => $promoId];
+        return ['success' => false, 'message' => $this->errorMessage($resp), 'promotion_id' => $promoId, 'bad_ids' => $this->namedListingIds($resp, $listingIds)];
+    }
+
+    /**
+     * eBay refuses a whole promotion when one listing in it is not accepted (ended, not eligible, already in
+     * another promotion ...), so a single bad listing used to leave up to 400 listings without a discount.
+     * This sends the promotion as before; when eBay refuses it, the bad listings are found and left out, and
+     * every other listing still gets the discount.
+     *
+     * @param  list<array{qty:int,percent:float}>  $tiers
+     * @param  list<string>  $listingIds
+     * @param  list<string>  $exclude
+     * @return array{success:bool,message:string,promotion_id:string,rejected:list<string>,reject_reason?:string}
+     */
+    private function upsertIsolating(string $token, string $promoId, string $name, array $tiers, array $listingIds, bool $merge = false, array $exclude = []): array
+    {
+        $listingIds = array_values(array_map('strval', $listingIds));
+        $result = $this->upsert($token, $promoId, $name, $tiers, $listingIds, $merge, $exclude);
+        $result['rejected'] = [];
+        if ($result['success'] || $listingIds === []) {
+            return $result;
+        }
+
+        $reason = (string) $result['message'];
+        $remaining = $listingIds;
+        $rejected = [];
+
+        // eBay usually names the listing(s) it refused. Leave those out and send the rest in one go.
+        $named = array_values(array_intersect($result['bad_ids'] ?? [], $remaining));
+        if ($named !== [] && count($named) < count($remaining)) {
+            $rejected = $named;
+            $remaining = array_values(array_diff($remaining, $named));
+            $retry = $this->upsert($token, $promoId, $name, $tiers, $remaining, $merge, $exclude);
+            if ($retry['success']) {
+                $retry['rejected'] = $rejected;
+                $retry['reject_reason'] = $reason;
+
+                return $retry;
+            }
+            $result = $retry;
+        }
+
+        // eBay did not say which listing it is: add the listings in small batches and split any refused batch
+        // in half until the bad ones are found.
+        $current = $promoId;
+        $started = false;
+        $failedCalls = 0;
+        $maxFailedCalls = 40;
+        $lastMessage = (string) $result['message'];
+        $queue = array_chunk($remaining, 50);
+        while ($queue !== []) {
+            $batch = array_shift($queue);
+            if ($failedCalls >= $maxFailedCalls) {
+                $rejected = array_merge($rejected, $batch);
+                $reason = 'too many refused calls, gave up: '.$lastMessage;
+
+                continue;
+            }
+            // The first batch to go through replaces the old list. Later ones are added to it.
+            $res = $started
+                ? $this->upsert($token, $current, $name, $tiers, $batch, true, [])
+                : $this->upsert($token, $current, $name, $tiers, $batch, $merge, $exclude);
+            if ($res['success']) {
+                $started = true;
+                $current = $res['promotion_id'] !== '' ? $res['promotion_id'] : $current;
+
+                continue;
+            }
+            $failedCalls++;
+            $lastMessage = (string) $res['message'];
+            if (count($batch) === 1) {
+                $rejected[] = $batch[0];
+                $reason = $lastMessage;
+
+                continue;
+            }
+            $named = array_values(array_intersect($res['bad_ids'] ?? [], $batch));
+            if ($named !== [] && count($named) < count($batch)) {
+                $rejected = array_merge($rejected, $named);
+                $reason = $lastMessage;
+                array_unshift($queue, array_values(array_diff($batch, $named)));
+
+                continue;
+            }
+            $half = (int) ceil(count($batch) / 2);
+            array_unshift($queue, array_slice($batch, $half));
+            array_unshift($queue, array_slice($batch, 0, $half));
+        }
+
+        if (! $started) {
+            return ['success' => false, 'message' => $lastMessage, 'promotion_id' => $current, 'rejected' => []];
+        }
+
+        return [
+            'success' => true,
+            'message' => 'updated',
+            'promotion_id' => $current,
+            'rejected' => array_values(array_unique($rejected)),
+            'reject_reason' => $reason,
+        ];
+    }
+
+    /**
+     * Listing ids from this push that eBay mentions in its error answer.
+     *
+     * @param  list<string>  $listingIds
+     * @return list<string>
+     */
+    private function namedListingIds(Response $resp, array $listingIds): array
+    {
+        $body = (string) $resp->body();
+        if ($body === '' || ! preg_match_all('/\d{9,14}/', $body, $m)) {
+            return [];
+        }
+
+        return array_values(array_unique(array_intersect($m[0], array_map('strval', $listingIds))));
     }
 
     /**

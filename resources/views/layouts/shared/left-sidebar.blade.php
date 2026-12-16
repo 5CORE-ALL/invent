@@ -2027,6 +2027,9 @@
                                         <a href="{{ route('ebay.volume-pricing') }}">Volume Pricing discount</a>
                                     </li>
                                     <li>
+                                        <a href="{{ route('ebay.bundle-discount') }}">Ebay 1 Bundle Discount</a>
+                                    </li>
+                                    <li>
                                         <a href="{{ route('volume.pricing') }}">Volume Pricing Tabulator</a>
                                     </li>
 

@@ -901,6 +901,9 @@
                             <span class="badge fs-6 p-2 bg-warning" id="no-category-count-badge"
                                 style="color: #1f2937; font-weight: bold; cursor: pointer;"
                                 title="SKUs with INV > 0 and no Category. Click badge to filter. Click again to clear.">No Category: 0</span>
+                            <span class="badge fs-6 p-2 bg-danger" id="missing-general-ad-count-badge"
+                                style="color: #fff; font-weight: bold; cursor: pointer;"
+                                title="Missing ads: SKUs with INV > 0 that have no RUNNING Promoted Listings General (cost per sale) ad, so they get no bid. Click badge to filter. Click again to clear.">Missing Ads: 0</span>
                             <span class="badge fs-6 p-2 ebay1-badge-chart" id="ebay1-ended-listing-badge"
                                 data-filter-badge="1" data-metric="ended_listing_count" data-invert="1" data-live-value="0" data-format="number"
                                 style="background-color:#6c757d;color:#fff;font-weight:700;cursor:pointer;"
@@ -2621,6 +2624,14 @@
         // Badge filter state variables
         let zeroSoldFilterActive = false;
         let noCategoryFilterActive = false;
+        let missingGeneralAdFilterActive = false;
+        // INV > 0 child row with no RUNNING Promoted Listings General (COST_PER_SALE) ad
+        function ebayMissingGeneralAd(row) {
+            if (ebayIsParentRowData(row) || (parseFloat(row.INV) || 0) <= 0) return false;
+            const fs = String(row.ca_funding_strategy || '').trim().toUpperCase();
+            const st = String(row.ca_campaign_status || '').trim().toUpperCase();
+            return !(fs === 'COST_PER_SALE' && st === 'RUNNING');
+        }
         let moreSoldFilterActive = false;
         let blueTriangleFilterActive = false;
         let redTriangleFilterActive = false;
@@ -3911,6 +3922,11 @@
 
             $('#no-category-count-badge').on('click', function() {
                 noCategoryFilterActive = !noCategoryFilterActive;
+                applyFilters();
+            });
+
+            $('#missing-general-ad-count-badge').on('click', function() {
+                missingGeneralAdFilterActive = !missingGeneralAdFilterActive;
                 applyFilters();
             });
 
@@ -6877,6 +6893,10 @@
                     });
                 }
 
+                if (missingGeneralAdFilterActive) {
+                    table.addFilter(ebayMissingGeneralAd);
+                }
+
                 if (moreSoldFilterActive) {
                     table.addFilter(function(data) {
                         const ebayL30 = parseFloat(data['eBay L30']) || 0;
@@ -7158,6 +7178,14 @@
                     .css({
                         outline: noCategoryFilterActive ? '3px solid #0d6efd' : '',
                         outlineOffset: noCategoryFilterActive ? '2px' : ''
+                    });
+
+                const missingAdCount = noCatSrc.filter(ebayMissingGeneralAd).length;
+                $('#missing-general-ad-count-badge')
+                    .text('Missing Ads: ' + missingAdCount.toLocaleString())
+                    .css({
+                        outline: missingGeneralAdFilterActive ? '3px solid #0d6efd' : '',
+                        outlineOffset: missingGeneralAdFilterActive ? '2px' : ''
                     });
 
                 let blueTriangleCount = 0;

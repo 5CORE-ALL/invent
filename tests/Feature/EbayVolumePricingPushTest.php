@@ -23,6 +23,11 @@ class EbayVolumePricingPushTest extends TestCase
     /** @var list<string> */
     private array $calls = [];
 
+    /** @var list<string> Listings the fake eBay refuses */
+    private array $badListings = [];
+
+    private bool $nameBad = true;
+
     private function service(): Ebay1VolumePricingService
     {
         $ebay = new class extends EbayApiService
@@ -73,6 +78,16 @@ class EbayVolumePricingPushTest extends TestCase
             $id = $m[1] ?? '';
             $action = $m[2] ?? '';
 
+            if (in_array($method, ['POST', 'PUT'], true) && ! in_array($action, ['pause', 'resume'], true)) {
+                $sent = array_map('strval', $request->data()['inventoryCriterion']['listingIds'] ?? []);
+                $bad = array_values(array_intersect($sent, $this->badListings));
+                if ($bad !== []) {
+                    $this->calls[] = 'REFUSED '.count($sent);
+                    $text = $this->nameBad ? 'Listing '.$bad[0].' is not eligible.' : 'One or more listings are not eligible.';
+
+                    return Http::response(['errors' => [['message' => $text]]], 400);
+                }
+            }
             if ($method === 'POST' && $id === '') {
                 $new = 'NEW'.(count($this->promos) + 1).'@EBAY_US';
                 $body = $request->data();
@@ -194,6 +209,34 @@ class EbayVolumePricingPushTest extends TestCase
         $this->assertSame(['L3'], $this->promos['B@EBAY_US']['inventoryCriterion']['listingIds']);
         $this->assertSame('RUNNING', $this->promos['B@EBAY_US']['promotionStatus']);
         $this->assertSame(self::KEY_B, array_search('B@EBAY_US', $result['promotion_ids'], true));
+    }
+
+    public function test_one_refused_listing_does_not_leave_the_others_without_a_discount(): void
+    {
+        $this->fakeEbay();
+        $this->badListings = ['100000000003'];
+        $rows = [];
+        foreach (range(1, 6) as $i) {
+            $rows[] = $this->row('s'.$i, '10000000000'.$i, 10);
+        }
+
+        foreach ([true, false] as $named) {
+            $this->promos = [];
+            $this->calls = [];
+            $this->nameBad = $named;
+            $result = $this->service()->push($this->rules(), $rows, false, false);
+
+            $this->assertTrue($result['success'], json_encode($result));
+            $this->assertSame(5, $result['pushed']);
+            $this->assertSame(1, $result['rejected']);
+            $this->assertSame([], $result['promotion_state'], 'a promotion with a refused listing is retried next run');
+            $ids = [];
+            foreach ($this->promos as $promo) {
+                $ids = array_merge($ids, $promo['inventoryCriterion']['listingIds']);
+            }
+            sort($ids);
+            $this->assertSame(['100000000001', '100000000002', '100000000004', '100000000005', '100000000006'], $ids);
+        }
     }
 
     public function test_paused_promotion_is_resumed_after_update(): void
