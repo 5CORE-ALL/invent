@@ -434,6 +434,16 @@ class YesterdayMarketplaceMetricsService
      */
     private function ebay(int $which, string $date): array
     {
+        // Y Sales is summed from ebay1/ebay2_order_metrics. ebay_orders period=l30
+        // can hold only a slice of that day (e.g. $89 of an $846 day). Profit and
+        // the Y NPFT% denominator have to use the same orders, or the full day's
+        // ad spend is charged against that slice and Y NPFT% goes negative while
+        // Y GROI% (profit ÷ COGS on the slice) stays positive.
+        $fromMetrics = $this->ebayFromOrderMetrics($which, $date);
+        if ($fromMetrics !== null) {
+            return $fromMetrics;
+        }
+
         $model = $which === 1 ? EbayOrder::class : Ebay2Order::class;
         $latest = $model::where('period', 'l30')->whereNotNull('order_date')->max('order_date');
         $window = $this->latestCompleteDay($latest, 'to_pacific');
@@ -502,6 +512,90 @@ class YesterdayMarketplaceMetricsService
 
         $ads = $this->ebayAdMetrics($which, $date);
 
+        $row = $this->pack($orderSales, $merch, $pft, $cogs, $ads['spend'], $orderCount, $qty, $orderSales, $ads['sales']);
+        $row['ad_unmeasured'] = ! $ads['measured'];
+
+        return $row;
+    }
+
+    /**
+     * Profit for eBay 1/2 from the same Fulfillment payloads as Y Sales.
+     * Null when that source has no orders in the window, so the caller can
+     * fall back to ebay_orders.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function ebayFromOrderMetrics(int $which, string $date): ?array
+    {
+        [$from, $to] = $this->windowYmdBounds($date);
+        $payloads = \App\Services\EbayChannelMetricsService::orderPayloadsBetween($which, $from, $to);
+        if ($payloads === []) {
+            return null;
+        }
+
+        $orderSales = 0.0;
+        $merch = 0.0;
+        $pft = 0.0;
+        $cogs = 0.0;
+        $qty = 0;
+        $orderCount = 0;
+
+        foreach ($payloads as $raw) {
+            if (! is_array($raw)) {
+                continue;
+            }
+            $cs = $raw['cancelStatus']['cancelState'] ?? '';
+            $ps = $raw['orderPaymentStatus'] ?? '';
+            if ($cs === 'CANCELED' || $ps === 'FULLY_REFUNDED') {
+                continue;
+            }
+            $created = $raw['creationDate'] ?? null;
+            if (! $created) {
+                continue;
+            }
+            $createdYmd = Carbon::parse($created)->setTimezone(self::TZ)->toDateString();
+            if (! $this->ymdInCompleteWindow($createdYmd, $date)) {
+                continue;
+            }
+
+            $base = (float) ($raw['pricingSummary']['total']['value'] ?? 0);
+            $car = 0.0;
+            foreach (($raw['lineItems'] ?? []) as $li) {
+                if (! is_array($li)) {
+                    continue;
+                }
+                foreach (($li['ebayCollectAndRemitTaxes'] ?? []) as $t) {
+                    $car += (float) ($t['amount']['value'] ?? 0);
+                }
+            }
+            $orderTotal = round($base + $car, 2);
+            if ($orderTotal <= 0) {
+                continue;
+            }
+            $orderSales += $orderTotal;
+            $orderCount++;
+
+            foreach (($raw['lineItems'] ?? []) as $li) {
+                if (! is_array($li)) {
+                    continue;
+                }
+                $quantity = (float) ($li['quantity'] ?? 0);
+                $price = (float) ($li['lineItemCost']['value'] ?? 0);
+                $unitPrice = $quantity > 0 ? $price / $quantity : 0.0;
+                $pm = $this->pm((string) ($li['sku'] ?? ''));
+                $shipCost = $this->shipCost($pm['ship'], $pm['wt'], $quantity);
+                $merch += $quantity * $unitPrice;
+                $qty += (int) $quantity;
+                $cogs += $pm['lp'] * $quantity;
+                $pft += (($unitPrice * 0.85) - $pm['lp'] - $shipCost) * $quantity;
+            }
+        }
+
+        if ($orderSales <= 0 && $merch <= 0) {
+            return null;
+        }
+
+        $ads = $this->ebayAdMetrics($which, $date);
         $row = $this->pack($orderSales, $merch, $pft, $cogs, $ads['spend'], $orderCount, $qty, $orderSales, $ads['sales']);
         $row['ad_unmeasured'] = ! $ads['measured'];
 

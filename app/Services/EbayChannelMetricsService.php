@@ -581,6 +581,24 @@ class EbayChannelMetricsService
     }
 
     /**
+     * Fulfillment payloads for a Pacific date range. Same source as Y Sales:
+     * the 30-minute order-metrics sync, then ebay_orders.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function orderPayloadsBetween(int $which, string $fromYmd, string $toYmd): array
+    {
+        if ($which === 3) {
+            return self::loadEbay3OrderPayloads($fromYmd, $toYmd);
+        }
+        if ($which !== 1 && $which !== 2) {
+            return [];
+        }
+
+        return self::loadEbayOrderPayloads($which, $fromYmd, $toYmd);
+    }
+
+    /**
      * One raw Fulfillment-API order per order_id. Live metrics first, then ebay_orders.
      *
      * @return array<string, array<string, mixed>>
