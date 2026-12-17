@@ -217,16 +217,18 @@ class FlufMarketplaceSalesSync
             }
         }
 
-        // Rows from an earlier CSV upload that cover the same dates: they are NOT touched, but they would
-        // count the same sale twice, so say so.
-        $first = DB::table($table)->whereNotNull('shopify_order_id')->min('sale_date');
-        if ($first !== null) {
-            $overlap = DB::table($table)->whereNull('shopify_order_id')->where('sale_date', '>=', $first);
-            if ($replaceUploads) {
-                $result['replaced_uploads'] = (int) $overlap->delete();
-            } else {
-                $result['manual_overlap'] = (int) $overlap->count();
+        // Uploaded/export rows that duplicate a Shopify sale (same SKU, same price, within 2 days). Only PROVEN
+        // duplicates are reported or removed. An upload row without a matching Shopify row is the only record
+        // of that sale (e.g. while Fluf is not delivering orders) and is never touched.
+        $duplicateIds = $this->duplicateUploadIds($table);
+        if ($replaceUploads) {
+            $removed = 0;
+            foreach (array_chunk($duplicateIds, 500) as $chunk) {
+                $removed += (int) DB::table($table)->whereNull('shopify_order_id')->whereIn('id', $chunk)->delete();
             }
+            $result['replaced_uploads'] = $removed;
+        } else {
+            $result['manual_overlap'] = count($duplicateIds);
         }
 
         $this->refreshDependents($channel);
@@ -234,9 +236,9 @@ class FlufMarketplaceSalesSync
         $result['message'] = $cfg['label'].': '.$result['found'].' Shopify order line(s) in '.$from->toDateString().' → '.$to->toDateString()
             .' (added '.$result['added'].', updated '.$result['updated'].', removed '.$result['removed'].', skipped '.$result['skipped'].', failed '.$result['failed'].')'
             .(($result['replaced_uploads'] ?? 0) > 0
-                ? '. Removed '.$result['replaced_uploads'].' uploaded row(s) dated on or after the first Shopify sale (Shopify now covers them).'
+                ? '. Removed '.$result['replaced_uploads'].' uploaded row(s) that duplicated a Shopify sale (same SKU, price, within 2 days).'
                 : ($result['manual_overlap'] > 0
-                    ? '. '.$result['manual_overlap'].' uploaded row(s) fall on or after the first Shopify sale and may double count (run fluf:sync-sales '.$channel.' --replace-uploads to drop them).'
+                    ? '. '.$result['manual_overlap'].' uploaded row(s) duplicate a Shopify sale and double count (run fluf:sync-sales '.$channel.' --replace-uploads to remove only those duplicates).'
                     : '.'));
 
         $health->recordRun($channel, $result, $startedAt);
@@ -247,6 +249,47 @@ class FlufMarketplaceSalesSync
         ]);
 
         return $result;
+    }
+
+    /**
+     * Ids of uploaded/export rows (no shopify_order_id) that duplicate a Shopify-linked row: same SKU, same unit
+     * price (±1.5c), sale dates within 2 days. One Shopify row can explain only one upload row, so two genuine
+     * identical sales are never both treated as duplicates of a single order.
+     *
+     * @return array<int, int>
+     */
+    private function duplicateUploadIds(string $table): array
+    {
+        $first = DB::table($table)->whereNotNull('shopify_order_id')->min('sale_date');
+        if ($first === null) {
+            return [];
+        }
+        $pool = [];
+        foreach (DB::table($table)->whereNotNull('shopify_order_id')->get(['sale_date', 'sku_code', 'item_price']) as $s) {
+            $sku = strtolower(trim((string) $s->sku_code));
+            if ($sku !== '') {
+                $pool[$sku][] = ['t' => strtotime(substr((string) $s->sale_date, 0, 10)), 'p' => (float) $s->item_price, 'used' => false];
+            }
+        }
+        $ids = [];
+        $uploads = DB::table($table)->whereNull('shopify_order_id')->where('sale_date', '>=', $first)
+            ->orderBy('sale_date')->get(['id', 'sale_date', 'sku_code', 'item_price']);
+        foreach ($uploads as $u) {
+            $sku = strtolower(trim((string) $u->sku_code));
+            if ($sku === '' || ! isset($pool[$sku])) {
+                continue;
+            }
+            $t = strtotime(substr((string) $u->sale_date, 0, 10));
+            foreach ($pool[$sku] as $i => $s) {
+                if (! $s['used'] && abs($s['p'] - (float) $u->item_price) < 0.015 && abs($s['t'] - $t) <= 2 * 86400) {
+                    $pool[$sku][$i]['used'] = true;
+                    $ids[] = (int) $u->id;
+                    break;
+                }
+            }
+        }
+
+        return $ids;
     }
 
     /**

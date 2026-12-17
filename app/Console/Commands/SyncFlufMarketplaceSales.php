@@ -10,7 +10,7 @@ class SyncFlufMarketplaceSales extends Command
     protected $signature = 'fluf:sync-sales
                             {channel=all : vinted, depop or all}
                             {--days=60 : How many days of Shopify orders to read}
-                            {--replace-uploads : Also delete CSV-uploaded rows dated on/after the first Shopify sale (they would double count)}
+                            {--replace-uploads : Delete ONLY uploaded/export rows that duplicate a Shopify sale (same SKU, price, within 2 days); rows with no Shopify match are kept}
                             {--check-duplicates : Only report sales entered twice on the sheet, change nothing}
                             {--inspect : Only list how Fluf/Vinted/Depop orders look in Shopify, change nothing}
                             {--find= : Only look up an order. Searches buyer name, email, SKU, order number and tags in shopify_raw_orders and both sheets, e.g. --find="neikae"}

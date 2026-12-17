@@ -173,6 +173,40 @@ class FlufSyncDatabaseTest extends TestCase
         $this->assertEquals(25.0, (float) $row->item_price); // price still follows Shopify
     }
 
+    #[Test]
+    public function replace_uploads_removes_only_proven_duplicates_and_never_the_only_record_of_a_sale(): void
+    {
+        $this->raw(['channel' => 'depop', 'sku' => 'SKU-A', 'price' => 10, 'net_sales' => 10, 'total_amount' => 10, 'order_date' => '2026-12-04']);
+        $this->sync('depop');
+        $this->assertCount(1, $this->sheet('depop'));
+
+        $export = fn (string $date, string $sku, float $price) => DB::table('depop_sales_data')->insertGetId([
+            'sale_date' => $date, 'item_price' => $price, 'total' => $price, 'quantity' => 1, 'sku_code' => $sku,
+            'source' => 'export', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $dup = $export('2026-12-05', 'sku-a', 10.00);      // same sale Fluf delivered later (case/date drift)
+        $only = $export('2026-12-08', 'SKU-B', 5.00);       // no Shopify order exists: the only record
+        $second = $export('2026-12-05', 'SKU-A', 10.00);    // a genuine second identical sale, Shopify has just one
+        $blank = $export('2026-12-09', '', 10.00);          // blank SKU can never be proven a duplicate
+
+        // Plain sync reports only the proven duplicate and deletes nothing.
+        $service = app(\App\Services\Support\FlufMarketplaceSalesSync::class);
+        $r = $service->sync('depop', 60, false);
+        $this->assertSame(1, $r['manual_overlap']);
+        $this->assertStringContainsString('1 uploaded row(s) duplicate a Shopify sale', $r['message']);
+        $this->assertSame(5, DB::table('depop_sales_data')->count());
+
+        // --replace-uploads removes exactly that one row.
+        $r = $service->sync('depop', 60, true);
+        $this->assertSame(1, $r['replaced_uploads']);
+        $left = DB::table('depop_sales_data')->pluck('id')->all();
+        $this->assertNotContains($dup, $left);
+        foreach ([$only, $second, $blank] as $kept) {
+            $this->assertContains($kept, $left, 'a sale with no Shopify twin must survive --replace-uploads');
+        }
+        $this->assertCount(4, $left);
+    }
+
     // ───────────────────────── partial / independent failures ─────────────────────────
 
     #[Test]
