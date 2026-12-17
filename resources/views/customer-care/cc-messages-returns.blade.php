@@ -394,6 +394,14 @@
         }
         .ccmr-tat-badge--pending .ccmr-tat-badge__value { color: #a71d2a; }
         a.ccmr-tat-badge--pending:hover { filter: brightness(0.97); }
+        /* Red total in the Messages Pending column header. */
+        #ccMessagesReturnsTable .tabulator-col-title .ccmr-hdr-total {
+            display: inline-block;
+            color: #dc3545;
+            font-weight: 800;
+            font-size: 15px;
+            margin-left: 4px;
+        }
         /* Prominent "Total Pending Messages" badge: label + solid red count pill. */
         .ccmr-tat-badge--total { padding: 4px 6px 4px 10px; border-width: 2px; }
         .ccmr-tat-badge--total .ccmr-tat-badge__label { font-size: 12px; color: #a71d2a; }
@@ -1617,8 +1625,12 @@
                     },
                     {
                         title: 'Messages Pending',
+                        titleFormatter: function () {
+                            return '<span>Messages Pending</span> <span class="ccmr-hdr-total">'
+                                + Number(window.__ccmrPendingTotal || 0).toLocaleString('en-US') + '</span>';
+                        },
                         field: 'pending_count',
-                        width: 150,
+                        width: 200,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         headerSort: true,
@@ -1795,6 +1807,9 @@
                 const coverage = `Channels reporting: ${channels - missing} of ${channels}`;
                 if (valueEl) valueEl.textContent = count;
                 if (metaEl) metaEl.textContent = coverage;
+                // Same total, shown in red in the "Messages Pending" column header.
+                window.__ccmrPendingTotal = total;
+                document.querySelectorAll('#ccMessagesReturnsTable .ccmr-hdr-total').forEach(n => { n.textContent = count; });
                 el.title = `Pending messages: ${count}\n${coverage}`
                     + (missing > 0 ? '\nFailed or loading channels are excluded.' : '');
             }
