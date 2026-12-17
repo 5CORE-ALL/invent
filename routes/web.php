@@ -1296,6 +1296,13 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     // Hand-entered pending-message count for channels with no message API.
     Route::post('/customer-care/cc-messages-returns/pending/manual', [AuditMasterController::class, 'storeCcPendingMessagesManual'])
         ->name('customer.care.cc.messages.returns.pending.manual');
+    // Senior audit of the CC executive's messages per channel (Audit + Audit History columns).
+    Route::get('/customer-care/cc-messages-returns/audit/meta', [\App\Http\Controllers\CcMessageAuditController::class, 'meta'])
+        ->name('customer.care.cc.messages.returns.audit.meta');
+    Route::post('/customer-care/cc-messages-returns/audit', [\App\Http\Controllers\CcMessageAuditController::class, 'store'])
+        ->name('customer.care.cc.messages.returns.audit.store');
+    Route::get('/customer-care/cc-messages-returns/audit/history', [\App\Http\Controllers\CcMessageAuditController::class, 'history'])
+        ->name('customer.care.cc.messages.returns.audit.history');
     // Customer Care inbox — read + reply to marketplace conversations (eBay, BestBuy, Macy's, Purchasing Power).
     Route::get('/customer-care/inbox', [\App\Http\Controllers\CcInboxController::class, 'index'])
         ->name('customer.care.inbox');
