@@ -1818,6 +1818,12 @@
                     if (d.pending_status === 'unsupported') return false;
                     if (d.pending_status !== 'ok') return true; // '', 'pending', 'error'
                     const t = d.pending_fetched_at ? Date.parse(d.pending_fetched_at) : NaN;
+                    // eBay: always read the live number on page load (older than a minute), and
+                    // re-pull any count saved by the old "Unanswered" method (source ends ':unanswered').
+                    if (/^ebay\d?:/i.test(d.pending_source || '')) {
+                        if (/:unanswered$/i.test(d.pending_source)) return true;
+                        return isNaN(t) || (Date.now() - t) > 60 * 1000;
+                    }
                     return isNaN(t) || (Date.now() - t) > STALE_MS || /^Stale/i.test(d.pending_note || '');
                 }
 

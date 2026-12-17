@@ -277,7 +277,7 @@ class MarketplacePendingMessagesService
             ? 'Partial count (at least '.$res['count'].'): stopped on '.$res['partial'].'.'
             : null;
 
-        return $this->makeResult($res['count'], self::STATUS_OK, $note, $account.':unanswered');
+        return $this->makeResult($res['count'], self::STATUS_OK, $note, $account.':unread');
     }
 
     /**
