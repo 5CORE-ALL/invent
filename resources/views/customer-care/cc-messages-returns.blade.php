@@ -897,42 +897,15 @@
                 img.className = 'ccmr-link-arrow';
                 img.title = 'Link';
                 a.appendChild(img);
-                // Single click opens the link, double-click edits it. The open is
-                // delayed so the first click of a double-click does not navigate
-                // to a new tab (which steals focus and kills the dblclick).
-                let openTimer = null;
+                // Click opens the link in a new tab. Editing the link is done only
+                // from the Edit column button (no pencil / double-click here).
+                a.title = link;
                 a.addEventListener('click', ev => {
                     ev.stopPropagation();
                     ev.preventDefault();
-                    if (ev.detail > 1) return;
-                    clearTimeout(openTimer);
-                    openTimer = setTimeout(() => {
-                        openTimer = null;
-                        window.open(link, '_blank', 'noopener,noreferrer');
-                    }, 350);
-                });
-                a.addEventListener('dblclick', ev => {
-                    ev.stopPropagation();
-                    ev.preventDefault();
-                    clearTimeout(openTimer);
-                    openTimer = null;
-                    openScopeLinkModal(channelId, channelName, fieldName, link);
+                    window.open(link, '_blank', 'noopener,noreferrer');
                 });
                 wrap.appendChild(a);
-
-                // Explicit edit button — no double-click needed.
-                const editBtn = document.createElement('button');
-                editBtn.type = 'button';
-                editBtn.className = 'link-edit-btn';
-                editBtn.title = 'Edit link';
-                editBtn.setAttribute('aria-label', 'Edit link');
-                editBtn.innerHTML = '<i class="fa-solid fa-pen" aria-hidden="true"></i>';
-                editBtn.addEventListener('click', ev => {
-                    ev.stopPropagation();
-                    ev.preventDefault();
-                    openScopeLinkModal(channelId, channelName, fieldName, link);
-                });
-                wrap.appendChild(editBtn);
                 return wrap;
             }
 
