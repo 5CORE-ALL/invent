@@ -226,7 +226,16 @@
                         formatter: () => '<button type="button" class="btn btn-sm btn-outline-info py-0 px-1" title="All Veeqo fields"><i class="fas fa-eye"></i></button>',
                         cellClick: (e, cell) => openRaw(cell.getRow().getData()),
                     },
-                    col('Shipped<br>(label)', 'shipment_created_at', { frozen: true, width: 140, minWidth: 140 }),
+                    col('Shipped<br>(label)', 'shipment_created_at', {
+                        frozen: true, width: 70, minWidth: 70,
+                        formatter: function (cell) {
+                            const v = cell.getValue();
+                            const m = String(v == null ? '' : v).match(/^(\d{4})-(\d{2})-(\d{2})/);
+                            if (!m) return esc(v);
+                            const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m[2]) - 1];
+                            return '<span title="' + esc(v) + '">' + Number(m[3]) + ' ' + mon + '</span>';
+                        },
+                    }),
                     col('Order<br>#', 'order_number', { frozen: true, width: 120, minWidth: 120 }),
                     col('Source', 'label_source', {
                         minWidth: 100,
