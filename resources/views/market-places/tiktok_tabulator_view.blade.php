@@ -1557,7 +1557,7 @@
             const adSpend = price * (ttChannelAdsPct(rowData) / 100);
             return ((gross - adSpend) / lp) * 100;
         }
-        /** SNPFT = live S GPFT − Dil Ads% (TikTok 2 Ads% = 0 → SNPFT = SGPFT). */
+        /** S GPFT from the displayed S PRC, before Ads%. */
         function ttComputeSgpft(rowData) {
             const price = ttSnroiPrice(rowData);
             if (!(price > 0)) return null;
@@ -1567,11 +1567,11 @@
             const sgpft = ((price * margin) - ship - lp) / price * 100;
             return isFinite(sgpft) ? sgpft : null;
         }
+        /** SNPFT = S GPFT − Ads% (the Ads% column). TikTok 2 Ads% is 0, so SNPFT = S GPFT. */
         function ttComputeSnpft(rowData) {
             const sgpft = ttComputeSgpft(rowData);
             if (sgpft == null || !isFinite(sgpft)) return null;
-            const ads = ttDilAdsPct(rowData);
-            return sgpft - (ads > 0 ? ads : 0);
+            return sgpft - ttChannelAdsPct(rowData);
         }
 
         /** GROI standard as 3 colors: red <60, gray 60-90, green >=90 (yellow->gray, pink->green). */
@@ -4419,8 +4419,8 @@
                                  - ((bNet == null || !isFinite(bNet)) ? 0 : bNet);
                         },
                         headerTooltip: (TTP_CFG.summaryChannel === 'tiktok2')
-                            ? "SNPFT from the displayed S PRC with listing TACOS% (TikTok 2 = 0, so SNPFT = SGPFT)."
-                            : "SNPFT = live S GPFT − TACOS%. Same S PRC as SGPFT / SNROI.",
+                            ? "SNPFT = S GPFT − Ads%. TikTok 2 Ads% is 0, so SNPFT = S GPFT."
+                            : "SNPFT = S GPFT − Ads% (the Ads% column). Same cut as eBay SNPFT.",
                         formatter: function(cell) {
                             const percent = ttComputeSnpft(cell.getRow().getData());
                             if (percent === null || !isFinite(percent)) {

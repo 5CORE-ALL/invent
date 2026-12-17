@@ -958,15 +958,10 @@ class TikTokPricingController extends Controller
             }
             $salesValue = $ttL30 * $ttPrice;
             $processedItem['TACOS%'] = $salesValue > 0 ? round(($spend / $salesValue) * 100, 2) : 0.0;
-            // Listing TACOS stays separate: Dil pricing and suggested returns use it.
-            // TikTok 2 Dil Ads% is 0 — SNPFT/SPFT match SGPFT (do not subtract listing TACOS%).
-            if ($isTiktokTwo) {
-                $processedItem['SPFT'] = $processedItem['SGPFT'];
-                $processedItem['SNPFT'] = $processedItem['SGPFT'];
-            } else {
-                $processedItem['SPFT'] = round($processedItem['SGPFT'] - $processedItem['TACOS%'], 2);
-                $processedItem['SNPFT'] = $processedItem['SPFT'];
-            }
+            // SNPFT is S GPFT − channel Ads%, applied after Ads% is set below.
+            // Listing TACOS stays on SNROI / Sprc Dil only.
+            $processedItem['SPFT'] = $processedItem['SGPFT'];
+            $processedItem['SNPFT'] = $processedItem['SGPFT'];
             $processedItem["ad_sold"] = (int)($metrics['sku_orders'] ?? 0);
             $processedItem["ad_clicks"] = (int)($metrics['clicks'] ?? 0);
             $adSold = $processedItem["ad_sold"];
@@ -1068,6 +1063,10 @@ class TikTokPricingController extends Controller
             $ads = $channelAds ?? ($sales > 0 ? round($row['spend_30'] / $sales * 100, 2) : 0.0);
             $row['Ads%'] = $hasMargin ? $ads : 0.0;
             $row['PFT %'] = round($row['GPFT%'] - $row['Ads%'], 2);
+            if (isset($row['SGPFT']) && is_numeric($row['SGPFT'])) {
+                $row['SPFT'] = round((float) $row['SGPFT'] - (float) $row['Ads%'], 2);
+                $row['SNPFT'] = $row['SPFT'];
+            }
         }
         unset($row);
 
