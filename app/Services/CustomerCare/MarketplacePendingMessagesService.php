@@ -305,8 +305,67 @@ class MarketplacePendingMessagesService
             return ['ok' => false, 'count' => 0, 'error' => $e->getMessage()];
         }
 
+        return $this->parseEbayTradingResponse($call, (string) $response->body());
+    }
+
+    /**
+     * Several calls of the same Trading API verb in parallel (e.g. the pages of a
+     * large GetMyMessages listing). Returns results in the same order/keys as $xmlBodies.
+     *
+     * @param  array<int|string, string>  $xmlBodies
+     * @return array<int|string, array{ok: bool, count: int, error: ?string, data?: array}>
+     */
+    public function ebayTradingCallMany(string $account, string $call, array $xmlBodies): array
+    {
+        $cfg = $this->ebayConfig($account);
+        $headers = [
+            'X-EBAY-API-COMPATIBILITY-LEVEL' => $cfg['compat'],
+            'X-EBAY-API-DEV-NAME' => $cfg['dev'],
+            'X-EBAY-API-APP-NAME' => $cfg['app'],
+            'X-EBAY-API-CERT-NAME' => $cfg['cert'],
+            'X-EBAY-API-CALL-NAME' => $call,
+            'X-EBAY-API-SITEID' => $cfg['site'],
+            'Content-Type' => 'text/xml',
+        ];
+
+        $keys = array_keys($xmlBodies);
+        try {
+            $responses = Http::pool(function (\Illuminate\Http\Client\Pool $pool) use ($xmlBodies, $cfg, $headers) {
+                $requests = [];
+                foreach ($xmlBodies as $key => $body) {
+                    $requests[] = $pool->as((string) $key)
+                        ->withoutVerifying()
+                        ->withHeaders($headers)
+                        ->timeout(25)
+                        ->connectTimeout(6)
+                        ->withBody($body, 'text/xml')
+                        ->post($cfg['endpoint']);
+                }
+
+                return $requests;
+            });
+        } catch (Throwable $e) {
+            return array_fill_keys($keys, ['ok' => false, 'count' => 0, 'error' => $e->getMessage()]);
+        }
+
+        $out = [];
+        foreach ($keys as $key) {
+            $r = $responses[(string) $key] ?? null;
+            $out[$key] = ($r instanceof \Illuminate\Http\Client\Response)
+                ? $this->parseEbayTradingResponse($call, (string) $r->body())
+                : ['ok' => false, 'count' => 0, 'error' => $r instanceof Throwable ? $r->getMessage() : $call.' request failed.'];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @return array{ok: bool, count: int, error: ?string, data?: array}
+     */
+    protected function parseEbayTradingResponse(string $call, string $body): array
+    {
         libxml_use_internal_errors(true);
-        $xml = simplexml_load_string((string) $response->body());
+        $xml = simplexml_load_string($body);
         if ($xml === false) {
             return ['ok' => false, 'count' => 0, 'error' => $call.' returned invalid XML.'];
         }
