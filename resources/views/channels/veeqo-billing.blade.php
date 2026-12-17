@@ -521,6 +521,17 @@
                     const el = document.getElementById('vbRecdVal');
                     if (!el) return;
                     el.textContent = moneyWhole(Number(json.ship_recd_total || 0)).replace(/<[^>]*>/g, '');
+                    // Diff badge = Ship 2B Recd - Ship spent
+                    const diffEl = document.getElementById('vbDiffVal');
+                    if (diffEl) {
+                        const d = Number(json.ship_recd_total || 0) - lastShipSpent;
+                        diffEl.textContent = moneyWhole(d).replace(/<[^>]*>/g, '');
+                        const diffBadge = diffEl.closest('.vb-badge');
+                        if (diffBadge) {
+                            diffBadge.classList.toggle('vb-loss', d < 0);
+                            diffBadge.classList.toggle('vb-money', d >= 0);
+                        }
+                    }
                     const badgeEl = el.closest('.vb-badge');
                     if (badgeEl) {
                         badgeEl.title = 'Total of the Ship 2B Recd column for every row these filters match. ' +
@@ -530,10 +541,13 @@
                 } catch (e) {
                     const el = document.getElementById('vbRecdVal');
                     if (el) el.textContent = 'n/a';
+                    const diffEl = document.getElementById('vbDiffVal');
+                    if (diffEl) diffEl.textContent = 'n/a';
                 }
             }
 
             let summaryFilterKey = '';
+            let lastShipSpent = 0;
             async function loadSummary(rebuildIfChargesChange) {
                 const query = summaryQuery();
                 summaryFilterKey = query;
@@ -542,7 +556,7 @@
                 const t = json.totals || {};
                 const received = Number(t.ship_received || 0);
                 const spent = Number(t.total_cost || 0);
-                const diff = Number(t.ship_diff != null ? t.ship_diff : (received - spent));
+                lastShipSpent = spent;
                 document.getElementById('vbBadges').innerHTML =
                     badge('Shipments', Number(t.shipments || 0).toLocaleString()) +
                     badge('Orders', Number(t.orders || 0).toLocaleString()) +
@@ -550,7 +564,7 @@
                     badge('Buyer paid', moneyWhole(received), 'vb-money', 'Shipping the buyer paid. Counted once per order, even when the order has more than one label.') +
                     badge('Ship 2B Recd', '<span id="vbRecdVal">…</span>', 'vb-money', 'Total of the Ship 2B Recd column for every row these filters match.') +
                     badge('Ship spent', moneyWhole(spent), 'vb-money', 'Label cost plus carrier fees (total billed).') +
-                    badge('Diff', moneyWhole(diff), diff < 0 ? 'vb-loss' : 'vb-money', 'Buyer paid minus ship spent.') +
+                    badge('Diff', '<span id="vbDiffVal">…</span>', 'vb-money', 'Ship 2B Recd minus Ship spent.') +
                     badge('Label cost', moneyWhole(t.label_cost || 0), 'vb-money') +
                     badge('Surcharges', moneyWhole(t.surcharge_total || 0), 'vb-money') +
                     badge('Carrier fees', moneyWhole(t.carrier_fee_total || 0), 'vb-money');
