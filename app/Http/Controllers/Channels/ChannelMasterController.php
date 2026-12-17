@@ -25440,6 +25440,12 @@ class ChannelMasterController extends Controller
      */
     public function archiveChannel(Request $request)
     {
+        // Deleting a channel is restricted to the president account.
+        $currentEmail = strtolower(trim((string) (auth()->user()->email ?? '')));
+        if ($currentEmail !== 'president@5core.com') {
+            return response()->json(['success' => false, 'message' => 'Only president@5core.com can delete a channel.'], 403);
+        }
+
         try {
             $channelName = $request->input('channel');
             

@@ -2080,6 +2080,8 @@
 
 @section('script-bottom')
     <script>
+        // Only president@5core.com may delete a channel (also enforced server-side).
+        const CAN_DELETE_CHANNEL = @json(strtolower(trim((string) (auth()->user()->email ?? ''))) === 'president@5core.com');
         let table = null;
         var channelMetricDotTrendsUrl = "{{ url('channel-metric-dot-trends') }}";
         var ammInvPiesUrl = "{{ route('all.marketplace.master.inv.pies') }}";
@@ -6769,11 +6771,11 @@
                                             title="Edit">
                                         <i class="fas fa-edit"></i>
                                     </button>
-                                    <button class="btn btn-sm btn-outline-danger delete-channel-btn"
+                                    ${CAN_DELETE_CHANNEL ? `<button class="btn btn-sm btn-outline-danger delete-channel-btn"
                                             data-channel-name="${String(rowData['Channel '] || rowData['Channel'] || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"
                                             title="Delete channel">
                                         <i class="fas fa-trash"></i>
-                                    </button>
+                                    </button>` : ''}
                                 </div>
                             `;
                         },
