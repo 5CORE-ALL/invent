@@ -1607,11 +1607,8 @@
                             }
                             const icon = '<span class="' + cls + '"><i class="fa-regular fa-envelope"></i><span>' + label + '</span></span>';
                             const safeTitle = String(title).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-                            // eBay + Mirakl channels can be read and answered in the CC Inbox.
-                            if (/^(ebay\d?|bestbuy|macy|purchasingpower):/i.test(d.pending_source || '')) {
-                                return '<a class="ccmr-mail-link" href="' + @json(route('customer.care.inbox')) + '?channel_id=' + encodeURIComponent(d.id)
-                                    + '" target="_blank" rel="noopener noreferrer" title="' + safeTitle + '. Open in CC Inbox">' + icon + '</a>';
-                            }
+                            // Count only: no in-app inbox link. The icon opens the marketplace's own
+                            // messages page (M link) in a new tab when one is set.
                             const link = String(d.m_link || '');
                             if (/^https?:\/\//i.test(link)) {
                                 const safe = link.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
