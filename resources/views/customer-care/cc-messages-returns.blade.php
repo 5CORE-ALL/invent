@@ -1419,7 +1419,7 @@
                             }
                             const safeChannel = channel.replace(/"/g, '&quot;');
                             const url = `/storage/${logo}`;
-                            return `<img src="${url}" alt="${safeChannel}" class="channel-logo-thumb"
+                            return `<img src="${url}" alt="${safeChannel}" class="channel-logo-thumb no-img-hover" data-no-img-hover
                                          onerror="this.outerHTML='<span class=&quot;channel-logo-placeholder&quot;><i class=&quot;fas fa-image&quot;></i></span>'"/>`;
                         },
                     },
