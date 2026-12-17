@@ -171,14 +171,22 @@ class SyncFlufMarketplaceSales extends Command
 
             return self::SUCCESS;
         }
+        // Each channel is synced on its own: a failure in one never stops the other.
         $failed = 0;
         foreach ($channels as $channel) {
             try {
                 $result = $sync->sync($channel, $days, (bool) $this->option('replace-uploads'));
                 $this->info($result['message']);
+                if (($result['failed'] ?? 0) > 0) {
+                    $failed++;
+                    $this->error($channel.': '.$result['failed'].' order line(s) could not be saved (see storage/logs, "Fluf '.$channel.' sync could not save an order line").');
+                }
+                if (($result['removal_skipped'] ?? 0) > 0) {
+                    $this->warn($channel.': '.$result['removal_skipped'].' sheet row(s) no longer in Shopify were left in place for safety.');
+                }
             } catch (\Throwable $e) {
                 $failed++;
-                $this->error($channel.': '.$e->getMessage());
+                $this->error($channel.': '.\App\Services\Support\FlufSyncHealth::scrub($e->getMessage()));
             }
         }
 

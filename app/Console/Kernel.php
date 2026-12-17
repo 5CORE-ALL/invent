@@ -927,6 +927,16 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log);
 
+        // Alerts when Fluf stops delivering Depop/Vinted orders, the Shopify token expires, or the sync stops
+        // running. Non-zero exit also raises a cron-monitor failure.
+        $schedule->command('fluf:health')
+            ->hourlyAt(40)
+            ->timezone('America/Los_Angeles')
+            ->name('fluf-health-check')
+            ->withoutOverlapping(30)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         $schedule->command('fluf:sync-sales all --days=60')
             ->dailyAt('09:30')
             ->timezone('Asia/Kolkata')

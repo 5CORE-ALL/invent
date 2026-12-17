@@ -4614,6 +4614,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     // Depop Sheet Routes (margin 0.87)
     Route::get('/depop/sheet', [\App\Http\Controllers\Sales\DepopSalesController::class, 'index'])->name('depop.sheet');
     Route::get('/depop/sheet-data', [\App\Http\Controllers\Sales\DepopSalesController::class, 'getData'])->name('depop.sheet.data');
+    Route::get('/fluf/sync-status', \App\Http\Controllers\Sales\FlufSyncStatusController::class)->name('fluf.sync.status');
 
     // Vinted Sheet Routes (margin 0.87)
     Route::get('/vinted/sheet', [\App\Http\Controllers\Sales\VintedSalesController::class, 'index'])->name('vinted.sheet');

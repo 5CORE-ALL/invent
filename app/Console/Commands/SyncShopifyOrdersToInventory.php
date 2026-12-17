@@ -134,7 +134,20 @@ class SyncShopifyOrdersToInventory extends Command
 
                 if ($resp->successful()) {
                     $this->info('✅ API connection OK');
+                    \Illuminate\Support\Facades\Cache::forget(\App\Services\Support\FlufSyncHealth::CACHE_SHOPIFY_AUTH_FAILED);
                     return true;
+                }
+
+                // Expired / revoked token: say exactly what to fix, and let fluf:health alert on it.
+                if (in_array($resp->status(), [401, 403], true)) {
+                    \Illuminate\Support\Facades\Cache::put(
+                        \App\Services\Support\FlufSyncHealth::CACHE_SHOPIFY_AUTH_FAILED,
+                        now()->toIso8601String(),
+                        now()->addDays(7)
+                    );
+                    Log::error('Shopify Admin API rejected the access token (HTTP '.$resp->status().').');
+                    $this->error('❌ Shopify rejected the access token (HTTP '.$resp->status().'). Re-authorise the custom app in Shopify admin (Settings > Apps and sales channels > Develop apps), put the new token in SHOPIFY_ACCESS_TOKEN in .env, then run php artisan config:cache.');
+                    return false;
                 }
 
                 // A 429 means the credentials authenticated fine — we're just being

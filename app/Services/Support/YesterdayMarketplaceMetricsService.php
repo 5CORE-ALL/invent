@@ -350,7 +350,7 @@ class YesterdayMarketplaceMetricsService
             'vinted' => $this->salesOnly(...$this->vintedSales($date)),
             'faire' => $this->faire($start, $end),
             'newegg' => $this->newegg($start, $end),
-            'purchasingpower' => $this->salesOnly(...$this->purchasingPowerSales($start, $end)),
+            'purchasingpower' => $this->purchasingPower($start, $end),
             'reverb' => $this->reverb($date),
             default => $this->fallback($name),
         };
@@ -1378,6 +1378,91 @@ class YesterdayMarketplaceMetricsService
         $m['orders'] = (int) ($row->orders ?? 0);
 
         return $m;
+    }
+
+    /**
+     * Purchasing Power order-level metrics from purchasing_power_sales, same per-line math as the
+     * channel's L30 (ChannelMasterController::computePurchasingPowerMetricsFromApi) and
+     * /purchasing-power-sales: profit = sales × 'Purchase' % − LP × qty − Ship BB (once per line).
+     * Falls back to sales-only (GPFT/GROI "—") when the table is missing or the read fails.
+     *
+     * @return array<string, mixed>
+     */
+    private function purchasingPower(Carbon $start, Carbon $end): array
+    {
+        if (! Schema::hasTable('purchasing_power_sales')) {
+            return $this->salesOnly(0.0);
+        }
+
+        try {
+            [$fromUtc, $toUtc] = PurchasingPowerController::purchasingPowerUtcRange($start, $end);
+            $rows = DB::table('purchasing_power_sales')
+                ->where(fn ($q) => PurchasingPowerController::applyPurchasingPowerSaleFilter($q))
+                ->where('date_created', '>=', $fromUtc)
+                ->where('date_created', '<=', $toUtc)
+                ->get(['order_number', 'order_id', 'offer_sku', 'product_sku', 'quantity', 'unit_price', 'amount']);
+
+            if ($rows->isEmpty()) {
+                return $this->salesOnly(0.0);
+            }
+
+            $mp = MarketplacePercentage::where('marketplace', 'Purchase')->first();
+            $rawPct = ($mp && $mp->percentage !== null) ? (float) $mp->percentage : 0.0;
+            $margin = ($rawPct > 0 ? $rawPct : 65.0) / 100;
+
+            $pmIndex = PurchasingPowerController::indexProductMastersForSkuLookup(
+                ProductMaster::query()->whereNotNull('sku')->get(['id', 'sku', 'Values'])
+            );
+
+            $sales = 0.0;
+            $pft = 0.0;
+            $cogs = 0.0;
+            $qty = 0;
+            $orders = [];
+
+            foreach ($rows as $r) {
+                $quantity = (int) ($r->quantity ?? 0);
+                $amount = (float) ($r->amount ?? 0);
+                $price = (float) ($r->unit_price ?? 0);
+                if ($price <= 0 && $quantity > 0) {
+                    $price = $amount / $quantity;
+                }
+                if ($quantity <= 0 && $amount > 0) {
+                    $quantity = 1;
+                    $price = $amount;
+                }
+                if ($quantity <= 0) {
+                    continue;
+                }
+                $lineSales = $price > 0 ? $price * $quantity : $amount;
+                // Unpriced line: no sales, so no cost/profit either.
+                if ($lineSales <= 0) {
+                    continue;
+                }
+
+                $cost = PurchasingPowerController::lpAndShipBb(
+                    PurchasingPowerController::findProductMasterForSku(
+                        $pmIndex,
+                        (string) ($r->offer_sku ?: $r->product_sku)
+                    )
+                );
+
+                $sales += $lineSales;
+                $qty += $quantity;
+                $cogs += $cost['lp'] * $quantity;
+                $pft += ($lineSales * $margin) - ($cost['lp'] * $quantity) - $cost['ship'];
+                $orderKey = trim((string) ($r->order_number ?: $r->order_id));
+                $orders[$orderKey !== '' ? $orderKey : 'row-'.count($orders)] = true;
+            }
+
+            if ($sales <= 0) {
+                return $this->salesOnly(0.0);
+            }
+
+            return $this->pack($sales, $sales, $pft, $cogs, 0.0, count($orders), $qty, $sales, 0.0, $sales);
+        } catch (\Throwable $e) {
+            return $this->salesOnly(...$this->purchasingPowerSales($start, $end));
+        }
     }
 
     /**

@@ -39,6 +39,7 @@
                     <button type="button" class="btn btn-sm btn-success" id="export-btn"><i class="fa fa-file-excel"></i> Export</button>
                     <span class="text-muted small">Syncs automatically from Shopify (Fluf) every hour; updates L30 on the Analytics page by SKU</span>
                 </div>
+                @include('partials.fluf-sync-status', ['channel' => 'vinted'])
                 <div id="summary-stats" class="mt-2 p-3 bg-light rounded">
                     <div class="d-flex flex-wrap gap-2">
                         <span class="badge bg-primary fs-6 p-2" id="total-rows-badge">Rows: 0</span>

@@ -35,6 +35,7 @@
                 <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
                     <button type="button" class="btn btn-sm btn-success" id="export-btn"><i class="fa fa-file-excel"></i> Export</button>
                 </div>
+                @include('partials.fluf-sync-status', ['channel' => 'depop'])
                 <div id="summary-stats" class="mt-2 p-3 bg-light rounded">
                     <div class="d-flex flex-wrap gap-2">
                         <span class="badge bg-primary fs-6 p-2" id="total-rows-badge">Rows: 0</span>

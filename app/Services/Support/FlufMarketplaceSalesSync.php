@@ -67,10 +67,31 @@ class FlufMarketplaceSalesSync
 
         $result = [
             'channel' => $channel, 'label' => $cfg['label'], 'found' => 0, 'added' => 0, 'updated' => 0,
-            'removed' => 0, 'skipped' => 0, 'manual_overlap' => 0,
+            'removed' => 0, 'skipped' => 0, 'failed' => 0, 'manual_overlap' => 0,
+            'skipped_reasons' => ['other_channel_or_ambiguous' => 0, 'not_a_sale' => 0],
             'from' => $from->toDateString(), 'to' => $to->toDateString(), 'message' => '',
         ];
+        $startedAt = Carbon::now();
+        $health = app(FlufSyncHealth::class);
+        try {
+            return $this->syncChannel($channel, $cfg, $table, $from, $to, $replaceUploads, $result, $startedAt, $health);
+        } catch (\Throwable $e) {
+            // The channel failed as a whole. Record it so monitoring sees it, then let the caller decide
+            // (fluf:sync-sales keeps going with the next channel).
+            $health->recordRun($channel, $result, $startedAt, $e->getMessage());
+            Log::error('Fluf '.$channel.' sync failed: '.FlufSyncHealth::scrub($e->getMessage()), ['exception' => get_class($e)]);
 
+            throw $e;
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $cfg
+     * @param  array<string, mixed>  $result
+     * @return array<string, mixed>
+     */
+    private function syncChannel(string $channel, array $cfg, string $table, Carbon $from, Carbon $to, bool $replaceUploads, array $result, Carbon $startedAt, FlufSyncHealth $health): array
+    {
         if (! Schema::hasTable($table) || ! Schema::hasTable('shopify_raw_orders')) {
             $result['message'] = $cfg['label'].': sheet table or shopify_raw_orders is missing.';
 
@@ -98,7 +119,12 @@ class FlufMarketplaceSalesSync
         $keep = [];
         foreach ($lines as $line) {
             if (self::channelFor($line->source_name ?? null, $line->tags ?? null) !== $channel) {
+                // Matched the SQL pre-filter but names both Vinted and Depop (or neither as a whole word): never silent.
                 $result['skipped']++;
+                $result['skipped_reasons']['other_channel_or_ambiguous']++;
+                Log::warning('Fluf '.$channel.' sync skipped order line: ambiguous channel', [
+                    'order' => $line->order_number ?? null, 'tags' => (string) ($line->tags ?? ''), 'source_name' => (string) ($line->source_name ?? ''),
+                ]);
 
                 continue;
             }
@@ -106,6 +132,7 @@ class FlufMarketplaceSalesSync
             $tags = strtolower((string) ($line->tags ?? ''));
             if (in_array($status, self::NOT_A_SALE_STATUS, true) || str_contains($tags, 'cancel')) {
                 $result['skipped']++;
+                $result['skipped_reasons']['not_a_sale']++;
 
                 continue;
             }
@@ -133,25 +160,36 @@ class FlufMarketplaceSalesSync
             $key = ['shopify_order_id' => (int) $line->order_id, 'shopify_line_item_id' => (int) $line->line_item_id];
             $keep[$key['shopify_order_id'].':'.$key['shopify_line_item_id']] = true;
             $result['found']++;
-
-            $existing = DB::table($table)->where($key)->first($hasSkuSource ? ['id', 'sku_source'] : ['id']);
-            if ($existing) {
-                if ($hasSkuSource && ($existing->sku_source ?? null) === 'manual') {
-                    // A SKU typed in on the sheet is final: the sync must not overwrite it.
-                    unset($row['sku_code'], $row['sku_source']);
+            // Idempotent: the (shopify_order_id, shopify_line_item_id) pair is unique, so a re-run updates
+            // the same row. One bad line is counted and logged, and must not stop the others.
+            try {
+                $existing = DB::table($table)->where($key)->first($hasSkuSource ? ['id', 'sku_source'] : ['id']);
+                if ($existing) {
+                    if ($hasSkuSource && ($existing->sku_source ?? null) === 'manual') {
+                        // A SKU typed in on the sheet is final: the sync must not overwrite it.
+                        unset($row['sku_code'], $row['sku_source']);
+                    }
+                    DB::table($table)->where('id', $existing->id)->update($row + ['updated_at' => now()]);
+                    $result['updated']++;
+                } elseif ($channel === 'depop' && DepopSheetSales::claimExportRow(
+                    (string) ($row['sku_code'] ?? ''),
+                    (float) $row['item_price'],
+                    (string) $row['sale_date'],
+                    $key + ['shopify_order_number' => $row['shopify_order_number'] ?? null]
+                )) {
+                    $result['updated']++;
+                } else {
+                    DB::table($table)->insert($row + $key + ['created_at' => now(), 'updated_at' => now()]);
+                    $result['added']++;
                 }
-                DB::table($table)->where('id', $existing->id)->update($row + ['updated_at' => now()]);
-                $result['updated']++;
-            } elseif ($channel === 'depop' && DepopSheetSales::claimExportRow(
-                (string) ($row['sku_code'] ?? ''),
-                (float) $row['item_price'],
-                (string) $row['sale_date'],
-                $key + ['shopify_order_number' => $row['shopify_order_number'] ?? null]
-            )) {
-                $result['updated']++;
-            } else {
-                DB::table($table)->insert($row + $key + ['created_at' => now(), 'updated_at' => now()]);
-                $result['added']++;
+            } catch (\Throwable $e) {
+                $result['failed']++;
+                Log::error('Fluf '.$channel.' sync could not save an order line', [
+                    'order' => $line->order_number ?? null,
+                    'order_id' => $line->order_id ?? null,
+                    'line_item_id' => $line->line_item_id ?? null,
+                    'error' => FlufSyncHealth::scrub($e->getMessage()),
+                ]);
             }
         }
 
@@ -167,8 +205,16 @@ class FlufMarketplaceSalesSync
             }
         }
         if ($staleIds !== []) {
-            DB::table($table)->whereIn('id', $staleIds)->delete();
-            $result['removed'] = count($staleIds);
+            if ($result['failed'] > 0 || ($result['found'] === 0 && $stale->count() > 0)) {
+                // Safety: never remove sales rows when this run could not see (or save) the full picture,
+                // e.g. shopify_raw_orders is incomplete. Report it instead.
+                Log::warning('Fluf '.$channel.' sync did not remove '.count($staleIds).' row(s) no longer in Shopify: '
+                    .($result['failed'] > 0 ? $result['failed'].' line(s) failed this run' : 'Shopify returned no matching orders'));
+                $result['removal_skipped'] = count($staleIds);
+            } else {
+                DB::table($table)->whereIn('id', $staleIds)->delete();
+                $result['removed'] = count($staleIds);
+            }
         }
 
         // Rows from an earlier CSV upload that cover the same dates: they are NOT touched, but they would
@@ -186,12 +232,19 @@ class FlufMarketplaceSalesSync
         $this->refreshDependents($channel);
 
         $result['message'] = $cfg['label'].': '.$result['found'].' Shopify order line(s) in '.$from->toDateString().' → '.$to->toDateString()
-            .' (added '.$result['added'].', updated '.$result['updated'].', removed '.$result['removed'].')'
+            .' (added '.$result['added'].', updated '.$result['updated'].', removed '.$result['removed'].', skipped '.$result['skipped'].', failed '.$result['failed'].')'
             .(($result['replaced_uploads'] ?? 0) > 0
                 ? '. Removed '.$result['replaced_uploads'].' uploaded row(s) dated on or after the first Shopify sale (Shopify now covers them).'
                 : ($result['manual_overlap'] > 0
                     ? '. '.$result['manual_overlap'].' uploaded row(s) fall on or after the first Shopify sale and may double count (run fluf:sync-sales '.$channel.' --replace-uploads to drop them).'
                     : '.'));
+
+        $health->recordRun($channel, $result, $startedAt);
+        Log::info('Fluf '.$channel.' sync finished', [
+            'found' => $result['found'], 'inserted' => $result['added'], 'updated' => $result['updated'],
+            'removed' => $result['removed'], 'skipped' => $result['skipped'], 'skipped_reasons' => $result['skipped_reasons'],
+            'failed' => $result['failed'], 'from' => $result['from'], 'to' => $result['to'],
+        ]);
 
         return $result;
     }
@@ -642,7 +695,7 @@ class FlufMarketplaceSalesSync
                 app(\App\Http\Controllers\Channels\ChannelMasterController::class)->refreshDepopYSalesAfterSheetUpload();
             }
         } catch (\Throwable $e) {
-            Log::warning('Fluf '.$channel.' sheet follow-up refresh failed: '.$e->getMessage());
+            Log::warning('Fluf '.$channel.' sheet follow-up refresh failed: '.FlufSyncHealth::scrub($e->getMessage()));
         }
     }
 }
