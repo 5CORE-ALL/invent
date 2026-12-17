@@ -228,7 +228,15 @@
                     },
                     col('Shipped<br>(label)', 'shipment_created_at', { frozen: true, width: 140, minWidth: 140 }),
                     col('Order<br>#', 'order_number', { frozen: true, width: 120, minWidth: 120 }),
-                    col('Source', 'label_source', { minWidth: 100, headerTooltip: 'Where the label was bought: Veeqo, Shopify, ShipStation, GOFO, 4Seller, or GoShippo.' }),
+                    col('Source', 'label_source', {
+                        minWidth: 100,
+                        formatter: function (cell) {
+                            const v = cell.getValue();
+                            if (v === null || v === undefined || v === '') return '';
+                            const abbr = { veeqo: 'V', shopify: 'S', goshippo: 'GS' }[String(v).trim().toLowerCase()];
+                            return abbr ? '<span title="' + esc(v) + '">' + abbr + '</span>' : esc(v);
+                        },
+                        headerTooltip: 'Where the label was bought: Veeqo, Shopify, ShipStation, GOFO, 4Seller, or GoShippo.' }),
                     col('SKU', 'sku', { minWidth: 140, headerSort: false, headerTooltip: 'SKU on the order.' }),
                     col('QTY', 'qty', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 70, headerTooltip: 'Quantity on the order.' }),
                     col('ACT<br>wt', 'act_wt', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 80, headerTooltip: 'Actual weight (lb) of the SKU from Shipping Master.' }),
