@@ -273,7 +273,15 @@
                     col('Decl<br>wt', 'decl_wt', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 80, headerTooltip: 'Declared weight (lb) of the SKU from Shipping Master.' }),
                     col('Total<br>Weight', 'total_weight', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 110, headerTooltip: 'Qty × ACT wt, added across every SKU on the order.' }),
                     col('Cust<br>Pin', 'cust_pin', { headerSort: false, minWidth: 90, headerTooltip: 'Customer postal code.' }),
-                    col('Zone', 'zone', { headerSort: false, minWidth: 90, headerTooltip: 'Zone 1 to 9 by distance from pin 43311 to the customer pin. Zone 9 is AK, HI, and US territories.' }),
+                    col('Zone', 'zone', {
+                        headerSort: false, minWidth: 50,
+                        formatter: function (cell) {
+                            const v = cell.getValue();
+                            if (v === null || v === undefined || v === '') return '';
+                            const s = String(v).trim();
+                            const m = s.match(/^zone\s*(\d+)$/i);
+                            return m ? '<span title="' + esc(s) + '">Z' + m[1] + '</span>' : esc(s);
+                        }, headerTooltip: 'Zone 1 to 9 by distance from pin 43311 to the customer pin. Zone 9 is AK, HI, and US territories.' }),
                     col('Ship 2B<br>Recd', 'ship_recd', {
                         hozAlign: 'right', formatter: shipRecdCell, headerFilter: false, headerSort: false, minWidth: 130,
                         headerTooltip: 'Shipping Master ship rate for Total Weight. Red triangle when this is less than Ship Spent.',
