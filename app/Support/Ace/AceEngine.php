@@ -728,12 +728,47 @@ class AceEngine
         }
 
         $targets = $split ? array_map(fn ($u) => [$u->email, 1], $assignees) : [[$joinedEmails, 0]];
-        foreach ($titles as $title) {
-            foreach ($targets as [$email, $isSplit]) {
-                $exists = DB::table('automate_tasks')->where('title', $title)->where('assign_to', $email)->where('schedule_type', $freq)
-                    ->where('assignor', $assignorEmail)
-                    ->when($group, fn ($q) => $q->where('group', $group), fn ($q) => $q->whereNull('group'))->exists();
-                if (! $exists) {
+        $byRule = $aceId > 0 && Schema::hasColumn('automate_tasks', 'ace_id');
+
+        foreach ($targets as [$email, $isSplit]) {
+            $scope = fn () => DB::table('automate_tasks')->where('assign_to', $email)->where('schedule_type', $freq)
+                ->where('assignor', $assignorEmail)
+                ->when($group, fn ($q) => $q->where('group', $group), fn ($q) => $q->whereNull('group'));
+
+            if (! $byRule) {
+                foreach ($titles as $title) {
+                    if (! $scope()->where('title', $title)->exists()) {
+                        DB::table('automate_tasks')->insert($tpl + ['title' => $title, 'assign_to' => $email, 'split_tasks' => $isSplit]);
+                    }
+                }
+
+                continue;
+            }
+
+            // A rule owns its recurring templates. Titles can hold live values ("Fix Inactive Child SKUs ({count})"), so
+            // matching on the rendered title alone inserted a NEW daily template every time the value changed and every
+            // one of them then generated a task each day. Match the rule's existing templates instead and refresh the title.
+            $existing = $scope()->where('ace_id', $aceId)->orderBy('id')->get(['id', 'title'])->all();
+            $pending = [];
+            foreach ($titles as $title) {
+                $hit = null;
+                foreach ($existing as $i => $row) {
+                    if ($row->title === $title) {
+                        $hit = $i;
+                        break;
+                    }
+                }
+                if ($hit !== null) {
+                    unset($existing[$hit]); // already scheduled with this exact title
+                } else {
+                    $pending[] = $title;
+                }
+            }
+            $existing = array_values($existing);
+            foreach ($pending as $n => $title) {
+                if (isset($existing[$n])) {
+                    DB::table('automate_tasks')->where('id', $existing[$n]->id)->update(['title' => $title, 'updated_at' => now()]);
+                } else {
                     DB::table('automate_tasks')->insert($tpl + ['title' => $title, 'assign_to' => $email, 'split_tasks' => $isSplit]);
                 }
             }
