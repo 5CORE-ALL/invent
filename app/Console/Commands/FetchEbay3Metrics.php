@@ -6,6 +6,7 @@ use App\Models\Ebay3Metric;
 use App\Models\Ebay3DailyData;
 use App\Models\EbayTask;
 use App\Services\ChannelLivePriceSync;
+use App\Support\EbayGetItemPrice;
 use App\Support\Marketplace\EbayMetricsRefresh;
 use App\Services\EbayThreeApiService;
 use Carbon\Carbon;
@@ -560,7 +561,7 @@ class FetchEbay3Metrics extends Command
 
             // capture primary SKU (if present) and variations
             $primarySku = trim((string) ($item->SKU ?? ''));
-            $price = isset($item->Price) ? (float) $item->Price : null;
+            $price = isset($item->Price) ? EbayGetItemPrice::fromXmlElement($item->Price) : null;
             $quantity = isset($item->Quantity) ? (int) $item->Quantity : null;
             $title = isset($item->Title) ? preg_replace('/[^\x20-\x7E]/', '', trim((string) $item->Title)) : null;
 
@@ -568,7 +569,7 @@ class FetchEbay3Metrics extends Command
             $variationData = [];
             foreach ($item->Variations->Variation ?? [] as $v) {
                 $varSku = (string) $v->SKU;
-                $varPrice = isset($v->Price) ? (float) $v->Price : $price;
+                $varPrice = EbayGetItemPrice::fromVariationXml($v, $price);
                 $varQuantity = isset($v->Quantity) ? (int) $v->Quantity : $quantity;
                 
                 $variationData[$varSku] = [
@@ -653,7 +654,7 @@ class FetchEbay3Metrics extends Command
             $data[] = [
                 'item_id' => $itemId,
                 'sku' => $sku,
-                'price' => $d['price'] ?? null,
+                'price' => EbayGetItemPrice::fromReportRow($d),
                 'quantity' => isset($d['availableQuantity']) ? (int) $d['availableQuantity'] : null,
                 'title' => $title,
             ];

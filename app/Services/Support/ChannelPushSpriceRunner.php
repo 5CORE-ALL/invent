@@ -376,6 +376,14 @@ class ChannelPushSpriceRunner
                     }
                     if (EbaySpricePush::supports($this->channel)) {
                         $live = $this->pullEbayLivePrice($sku, (float) $price, is_numeric($live) ? (float) $live : (float) $price);
+                        // Seller hub Current price is what the Price column must show. A revise eBay
+                        // accepted but did not apply leaves that price unchanged — report the failure
+                        // and keep the pulled current price (already stored by the pull).
+                        if (abs((float) $live - (float) $price) > 0.05) {
+                            throw new \RuntimeException(
+                                'eBay did not update the current price (still $'.number_format((float) $live, 2).')'
+                            );
+                        }
                     }
                     $stamp = (float) $price;
                     if ($this->channel === 'wayfair') {

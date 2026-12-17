@@ -255,6 +255,125 @@ class Ebay2ApiService
         return htmlspecialchars((string) $value, ENT_XML1 | ENT_NOQUOTES, 'UTF-8');
     }
 
+    /**
+     * S PRC push. Variation listings are updated by SKU (ReviseInventoryStatus) so the
+     * seller-hub current price changes without resending variation names. ReviseFixedPriceItem
+     * remains the fallback, including single-SKU listings.
+     *
+     * @return array{success: bool, message: string, errors?: mixed, data?: array}
+     */
+    public function reviseVariationPrice($itemId, $price, $sku = null): array
+    {
+        $skuTrim = trim((string) $sku);
+        if ($skuTrim !== '') {
+            $quick = $this->revisePriceBySku((string) $itemId, $skuTrim, round((float) $price, 2));
+            if (! empty($quick['success'])) {
+                return $quick;
+            }
+        }
+
+        return $this->reviseFixedPriceItem($itemId, $price, null, $skuTrim !== '' ? $skuTrim : null);
+    }
+
+    /**
+     * Price only — Quantity is omitted so available stock is left unchanged.
+     * For a variation, ItemID + that variation's SKU + StartPrice is what seller hub applies.
+     *
+     * @return array{success: bool, message: string, errors?: mixed, data?: array}
+     */
+    public function revisePriceBySku(string $itemId, string $sku, float $price): array
+    {
+        $itemId = trim($itemId);
+        $sku = trim($sku);
+        $price = round($price, 2);
+        if ($itemId === '' || $sku === '' || $price <= 0) {
+            return ['success' => false, 'message' => 'ItemID, SKU and a price are required.'];
+        }
+
+        try {
+            $xml = new SimpleXMLElement('<?xml version="1.0" encoding="utf-8"?><ReviseInventoryStatusRequest xmlns="urn:ebay:apis:eBLBaseComponents"/>');
+            $credentials = $xml->addChild('RequesterCredentials');
+            $credentials->addChild('eBayAuthToken', $this->generateBearerToken() ?? '');
+            $xml->addChild('ErrorLanguage', 'en_US');
+            $xml->addChild('WarningLevel', 'High');
+
+            $status = $xml->addChild('InventoryStatus');
+            $status->addChild('ItemID', $itemId);
+            $status->addChild('SKU', self::xmlText($sku));
+            $status->addChild('StartPrice', number_format($price, 2, '.', ''));
+
+            $headers = [
+                'X-EBAY-API-COMPATIBILITY-LEVEL' => $this->compatLevel,
+                'X-EBAY-API-DEV-NAME' => $this->devId,
+                'X-EBAY-API-APP-NAME' => $this->appId,
+                'X-EBAY-API-CERT-NAME' => $this->certId,
+                'X-EBAY-API-CALL-NAME' => 'ReviseInventoryStatus',
+                'X-EBAY-API-SITEID' => $this->siteId,
+                'Content-Type' => 'text/xml',
+            ];
+
+            $response = $this->tradingHttp(60)
+                ->withHeaders($headers)
+                ->withBody($xml->asXML(), 'text/xml')
+                ->post($this->endpoint);
+
+            $body = $response->body();
+            libxml_use_internal_errors(true);
+            $xmlResp = simplexml_load_string($body);
+            if ($xmlResp === false) {
+                return ['success' => false, 'message' => 'Invalid XML response from eBay.', 'raw' => $body];
+            }
+
+            $data = json_decode(json_encode($xmlResp), true) ?: [];
+            $ack = $data['Ack'] ?? 'Failure';
+            $ignored = $this->priceIgnoredOnVariation($data);
+            if (($ack === 'Success' || $ack === 'Warning') && $ignored === null) {
+                return [
+                    'success' => true,
+                    'message' => 'Item updated successfully.',
+                    'data' => $data,
+                ];
+            }
+
+            $msg = $ignored ?? ($this->flattenEbayErrors($data) ?: 'ReviseInventoryStatus failed.');
+
+            return [
+                'success' => false,
+                'message' => $msg,
+                'errors' => $data['Errors'] ?? [],
+                'data' => $data,
+            ];
+        } catch (\Throwable $e) {
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function priceIgnoredOnVariation(array $data): ?string
+    {
+        $errors = $data['Errors'] ?? [];
+        if ($errors !== [] && ! isset($errors[0]) && is_array($errors)) {
+            $errors = [$errors];
+        }
+        if (! is_array($errors)) {
+            return null;
+        }
+        foreach ($errors as $err) {
+            if (! is_array($err)) {
+                continue;
+            }
+            $code = (string) ($err['ErrorCode'] ?? '');
+            $msg = (string) ($err['LongMessage'] ?? $err['ShortMessage'] ?? '');
+            if ($code === '21916618' || stripos($msg, 'will be ignored') !== false) {
+                return $msg !== '' ? $msg : 'eBay ignored the price update on this variation listing.';
+            }
+        }
+
+        return null;
+    }
+
     public function reviseFixedPriceItem($itemId, $price, $quantity = null, $sku = null, $variationSpecifics = null, $variationSpecificsSet = null, bool $variationResolved = false)
     {
         // Multi-variation listings ignore item-level StartPrice (ErrorCode 21916618).

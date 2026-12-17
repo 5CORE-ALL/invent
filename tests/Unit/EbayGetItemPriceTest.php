@@ -43,4 +43,59 @@ class EbayGetItemPriceTest extends TestCase
             'StartPrice' => ['#text' => '105.99'],
         ]));
     }
+
+    public function test_variation_sku_does_not_inherit_a_sibling_or_parent_price(): void
+    {
+        $item = [
+            'StartPrice' => 13.99,
+            'SellingStatus' => ['CurrentPrice' => 13.99],
+            'Variations' => [
+                'Variation' => [
+                    [
+                        'SKU' => 'GH ABS R 1PC',
+                        'StartPrice' => 8.06,
+                        'SellingStatus' => ['CurrentPrice' => 13.99],
+                    ],
+                    [
+                        'SKU' => 'GH ST 3PCS',
+                        'StartPrice' => 8.79,
+                        'SellingStatus' => ['CurrentPrice' => 10.99],
+                    ],
+                    [
+                        'SKU' => 'GH ABS YLW',
+                        'StartPrice' => 8.54,
+                        'SellingStatus' => ['CurrentPrice' => 9.99],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->assertSame(13.99, EbayGetItemPrice::fromItem($item, 'GH ABS R 1PC'));
+        $this->assertSame(10.99, EbayGetItemPrice::fromItem($item, 'gh-st-3pcs'));
+        $this->assertSame(9.99, EbayGetItemPrice::fromItem($item, 'GH ABS YLW'));
+        $this->assertNull(EbayGetItemPrice::fromItem($item, 'NOT ON THIS LISTING'));
+    }
+
+    public function test_report_variation_current_price_beats_start_price(): void
+    {
+        $xml = simplexml_load_string(
+            '<Variation>'
+            .'<SKU>GH ABS R 1PC</SKU>'
+            .'<StartPrice currencyID="USD">8.06</StartPrice>'
+            .'<Price currencyID="USD">8.06</Price>'
+            .'<SellingStatus><CurrentPrice currencyID="USD">13.99</CurrentPrice></SellingStatus>'
+            .'</Variation>'
+        );
+
+        $this->assertSame(13.99, EbayGetItemPrice::fromVariationXml($xml, 10.99));
+    }
+
+    public function test_report_row_prefers_current_price_column(): void
+    {
+        $this->assertSame(13.99, EbayGetItemPrice::fromReportRow([
+            'price' => '8.06',
+            'currentPrice' => '13.99',
+        ]));
+        $this->assertSame(10.99, EbayGetItemPrice::fromReportRow(['price' => '10.99']));
+    }
 }

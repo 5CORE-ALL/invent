@@ -2,6 +2,9 @@
 
 namespace App\Support;
 
+use App\Services\MarketplaceManager\EbayLiveListingMapper;
+use SimpleXMLElement;
+
 /**
  * Live listing price from Trading GetItem / GetSellerList payloads.
  * CurrentPrice is what seller hub shows; StartPrice can stay at an older Dil stamp.
@@ -25,28 +28,101 @@ class EbayGetItemPrice
     {
         $sku = trim($sku);
         $vars = $item['Variations']['Variation'] ?? null;
-        if ($vars !== null && $sku !== '') {
-            $list = (is_array($vars) && (isset($vars['SKU']) || isset($vars['StartPrice']) || isset($vars['SellingStatus'])))
+        if (is_array($vars) && $vars !== [] && $sku !== '') {
+            $list = (isset($vars['SKU']) || isset($vars['StartPrice']) || isset($vars['SellingStatus']))
                 ? [$vars]
-                : (is_array($vars) ? $vars : []);
+                : $vars;
+            $sawVariation = false;
             foreach ($list as $variation) {
                 if (! is_array($variation)) {
                     continue;
                 }
-                if (strcasecmp(trim((string) ($variation['SKU'] ?? '')), $sku) !== 0) {
+                $sawVariation = true;
+                if (! EbayLiveListingMapper::skuEquals(self::variationSku($variation), $sku)) {
                     continue;
                 }
-                $price = self::parseMoney($variation['SellingStatus']['CurrentPrice'] ?? null)
+                // Matched this variation. Never fall through to the parent price — that is a sibling's price.
+                return self::parseMoney($variation['SellingStatus']['CurrentPrice'] ?? null)
                     ?? self::parseMoney($variation['StartPrice'] ?? null);
-                if ($price !== null) {
-                    return $price;
-                }
+            }
+            if ($sawVariation) {
+                return null;
             }
         }
 
         return self::parseMoney($item['SellingStatus']['CurrentPrice'] ?? null)
             ?? self::parseMoney($item['StartPrice'] ?? null)
             ?? self::parseMoney($item['BuyItNowPrice'] ?? null);
+    }
+
+    /**
+     * Seller-hub current price on one Active Inventory Report variation.
+     * CurrentPrice wins; Price / StartPrice are only used when it is absent.
+     */
+    public static function fromVariationXml(SimpleXMLElement $variation, ?float $parentPrice = null): ?float
+    {
+        if (isset($variation->SellingStatus->CurrentPrice)) {
+            $current = self::fromXmlElement($variation->SellingStatus->CurrentPrice);
+            if ($current !== null) {
+                return $current;
+            }
+        }
+        foreach (['CurrentPrice', 'Price', 'StartPrice', 'BuyItNowPrice'] as $field) {
+            if (! isset($variation->{$field})) {
+                continue;
+            }
+            $amount = self::fromXmlElement($variation->{$field});
+            if ($amount !== null) {
+                return $amount;
+            }
+        }
+
+        return ($parentPrice !== null && $parentPrice > 0) ? round($parentPrice, 2) : null;
+    }
+
+    public static function fromXmlElement(SimpleXMLElement $node): ?float
+    {
+        return self::parseMoney(trim((string) $node));
+    }
+
+    /**
+     * TSV inventory row. A current-price column beats the list / start price.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    public static function fromReportRow(array $row): ?float
+    {
+        $lower = [];
+        foreach ($row as $key => $value) {
+            $lower[strtolower(trim((string) $key))] = $value;
+        }
+        foreach (['currentprice', 'current_price', 'price', 'startprice', 'buyitnowprice'] as $key) {
+            if (! array_key_exists($key, $lower)) {
+                continue;
+            }
+            $amount = self::parseMoney($lower[$key]);
+            if ($amount !== null) {
+                return $amount;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $variation
+     */
+    private static function variationSku(array $variation): string
+    {
+        $raw = $variation['SKU'] ?? '';
+        if (is_array($raw)) {
+            $raw = $raw[0] ?? $raw['#text'] ?? $raw['@content'] ?? '';
+            if (is_array($raw)) {
+                $raw = '';
+            }
+        }
+
+        return trim((string) $raw);
     }
 
     public static function parseMoney(mixed $raw): ?float
