@@ -30,7 +30,15 @@
         #veeqo-billing-table .tabulator-header-filter input { border:none; border-radius:4px; padding:3px 5px; font-size:11px; color:#333; }
         #veeqo-billing-table .tabulator-cell { font-size:11.5px; color:#334155; text-align:center !important; padding:3px 4px; overflow:hidden; text-overflow:ellipsis; }
         #veeqo-billing-table .tabulator-col .tabulator-col-content { padding:3px 4px; }
-        #veeqo-billing-table .tabulator-col-title { font-size:10px; }
+        /* Vertical (rotated) column headers */
+        #veeqo-billing-table .tabulator-col .tabulator-col-content .tabulator-col-title {
+            writing-mode: vertical-rl; text-orientation: mixed; transform: rotate(180deg);
+            white-space: nowrap; text-transform: none; font-size: 11px; font-weight: 600;
+            display: flex; align-items: center; justify-content: center;
+            min-height: 64px; margin: 0 auto; padding: 0; overflow: visible; text-overflow: clip;
+        }
+        #veeqo-billing-table .tabulator-col .tabulator-col-content { text-align: center; }
+        #veeqo-billing-table .tabulator-col .tabulator-col-content .tabulator-col-sorter { right: 1px; }
         .vb-card .card-body { padding:.6rem; }
         #veeqo-billing-table .tabulator-row:nth-child(even) { background:#f8fafc; }
         #veeqo-billing-table .tabulator-row:hover { background:#e8f0fe !important; }
@@ -291,6 +299,8 @@
                     // Hidden columns are applied in the definition (not hide() after build) so the frozen
                     // left columns measure their header and body together.
                     if (c.field && c.field !== '_view' && (savedColumnVisibility || {})[c.field] === false) c.visible = false;
+                    // Vertical headers read on one line, so the manual line breaks become spaces.
+                    if (typeof c.title === 'string') c.title = c.title.replace(/<br\s*\/?>/gi, ' ');
                     // Fit to screen: every visible column shares the table width (no sideways scroll).
                     // The old widths only decide how much extra room a column gets.
                     if (c.field && c.field !== '_view') {
