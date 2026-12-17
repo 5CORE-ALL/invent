@@ -729,20 +729,20 @@ class AuditMasterController extends Controller
             }
         }
 
-        // L30 sales per channel from the same pre-calculated table the Active Channel
+        // L30 orders per channel from the same pre-calculated table the Active Channel
         // (/all-marketplace-master) datatable reads, matched by its snapshot key.
-        $l30SalesMap = [];
+        $l30OrdersMap = [];
         $channelMasterCtl = app(\App\Http\Controllers\Channels\ChannelMasterController::class);
         if (Schema::hasTable('channel_master_calculated_data')) {
             \App\Models\ChannelMasterCalculatedData::query()
-                ->get(['channel', 'l30_sales'])
-                ->each(function ($r) use (&$l30SalesMap, $channelMasterCtl) {
-                    $l30SalesMap[$channelMasterCtl->allMarketplaceSnapshotKey((string) $r->channel)] = (float) $r->l30_sales;
+                ->get(['channel', 'l30_orders'])
+                ->each(function ($r) use (&$l30OrdersMap, $channelMasterCtl) {
+                    $l30OrdersMap[$channelMasterCtl->allMarketplaceSnapshotKey((string) $r->channel)] = (int) $r->l30_orders;
                 });
         }
 
         $rows = $channels->map(function (ChannelMaster $c) use (
-            $l30SalesMap, $channelMasterCtl,
+            $l30OrdersMap, $channelMasterCtl,
             $ahmController, $hasLogo, $hasType,
             &$scopeToMLink, &$scopeToHLink,
             $latestChecklistMap, $prevChecklistMap,
@@ -892,7 +892,7 @@ class AuditMasterController extends Controller
                 'channel'                  => $c->channel,
                 'logo'                     => $hasLogo ? ($c->logo ?? null) : null,
                 'type'                     => $hasType ? (trim((string) ($c->type ?? '')) ?: null) : null,
-                'l30_sales'                => $l30SalesMap[$channelMasterCtl->allMarketplaceSnapshotKey((string) $c->channel)] ?? null,
+                'l30_orders'               => $l30OrdersMap[$channelMasterCtl->allMarketplaceSnapshotKey((string) $c->channel)] ?? null,
                 'm_link'                   => $scopeToMLink[$scope] ?: null,
                 'h_link'                   => $scopeToHLink[$scope] ?: null,
                 'r_link'                   => $rLinkValue,

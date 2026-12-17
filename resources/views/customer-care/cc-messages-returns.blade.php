@@ -1632,7 +1632,7 @@
                 next_returns_value:       (row.next_returns_value === 0 || row.next_returns_value) ? row.next_returns_value : null,
                 tat_minutes:              (row.tat_minutes === 0 || row.tat_minutes) ? row.tat_minutes : null,
                 tat_returns_minutes:      (row.tat_returns_minutes === 0 || row.tat_returns_minutes) ? row.tat_returns_minutes : null,
-                l30_sales:                (row.l30_sales === 0 || row.l30_sales) ? Number(row.l30_sales) : null,
+                l30_orders:               (row.l30_orders === 0 || row.l30_orders) ? Number(row.l30_orders) : null,
                 pending_count:            Number(row.pending_count || 0),
                 pending_origin:           row.pending_origin || 'none',
                 pending_manual:           (row.pending_manual === 0 || row.pending_manual) ? Number(row.pending_manual) : null,
@@ -1901,18 +1901,18 @@
                         },
                     },
                     {
-                        title: 'L30 Sales',
-                        field: 'l30_sales',
-                        width: 120,
+                        title: 'L30 Orders',
+                        field: 'l30_orders',
+                        width: 110,
                         hozAlign: 'right',
                         vertAlign: 'middle',
                         headerSort: true,
                         sorter: 'number',
-                        headerTooltip: 'Last 30 days sales for this channel (same figure as the Sales column on Active Channels / All Marketplace Master)',
+                        headerTooltip: 'Number of orders in the last 30 days for this channel (same figure as the Orders column on Active Channels / All Marketplace Master)',
                         formatter: function (cell) {
                             const v = cell.getValue();
                             if (v === null || v === undefined || isNaN(v)) return '<span class="text-muted">—</span>';
-                            return '<span class="fw-semibold">$' + Math.round(Number(v)).toLocaleString('en-US') + '</span>';
+                            return '<span class="fw-semibold">' + Math.round(Number(v)).toLocaleString('en-US') + '</span>';
                         },
                     },
                     {
