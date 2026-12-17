@@ -307,6 +307,8 @@
                     // Hidden columns are applied in the definition (not hide() after build) so the frozen
                     // left columns measure their header and body together.
                     if (c.field && c.field !== '_view' && (savedColumnVisibility || {})[c.field] === false) c.visible = false;
+                    // Always USD, so it is hidden on load (can still be shown from the Columns box until reload).
+                    if (c.field === 'label_currency') c.visible = false;
                     // Vertical headers read on one line, so the manual line breaks become spaces.
                     if (typeof c.title === 'string') c.title = c.title.replace(/<br\s*\/?>/gi, ' ');
                     // Fit to screen: every visible column shares the table width (no sideways scroll).
