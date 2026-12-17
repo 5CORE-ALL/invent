@@ -215,7 +215,7 @@ class NeweggPricingController extends Controller
         }
 
         // 6) User-entered SPRICE / SPFT / SROI overlay (newegg_data_views), keyed by exact SKU.
-        $dataViews = NeweggDataView::all()->keyBy('sku');
+        $dataViews = $this->neweggViewsBySku();
 
         // 7) Amazon live selling price keyed by uppercased SKU (same source the
         //    Purchasing-Power / Macys / etc. pages use for the "A Price" column).
@@ -309,7 +309,7 @@ class NeweggPricingController extends Controller
             $roi      = $lp > 0 ? round(($pftEach / $lp) * 100, 0) : 0;
 
             // SPRICE / SPFT / SROI overlay (user-entered selling price + computed margin/roi).
-            $dv      = $dataViews[$sku] ?? null;
+            $dv      = $dataViews->get($exact);
             $dvValue = $dv ? (is_array($dv->value) ? $dv->value : []) : [];
             $sprice  = isset($dvValue['SPRICE']) ? (float) $dvValue['SPRICE'] : null;
             $spft    = isset($dvValue['SPFT'])
@@ -574,10 +574,9 @@ class NeweggPricingController extends Controller
                 ->whereIn('sku', array_keys($bulkSkus))
                 ->get(['sku', 'Values'])
                 ->keyBy(fn ($row) => (string) $row->sku);
-            $dvBySku = NeweggDataView::query()
-                ->whereIn('sku', array_keys($bulkSkus))
-                ->get()
-                ->keyBy('sku');
+            $dvBySku = $this->neweggViewsBySku(
+                NeweggDataView::query()->whereIn('sku', array_keys($bulkSkus))->get()
+            );
             $suggestAmazon = $request->boolean('suggest_amazon');
             $increase = $request->boolean('increase');
             if ($increase && $suggestAmazon) {
@@ -599,7 +598,7 @@ class NeweggPricingController extends Controller
                     $pm = $pmBySku->get((string) $sku);
                     [$lp, $ship] = $this->extractCosts($pm);
 
-                    $dv = $dvBySku->get($sku) ?: new NeweggDataView(['sku' => $sku]);
+                    $dv = $dvBySku->get($this->exactSkuKey((string) $sku)) ?: new NeweggDataView(['sku' => $sku]);
                     $values = is_array($dv->value) ? $dv->value : [];
 
                     $hasTargetRoi  = array_key_exists('target_roi', $u) && $u['target_roi'] !== null && $u['target_roi'] !== '';
@@ -849,7 +848,9 @@ class NeweggPricingController extends Controller
             $items = [];   // Newegg payload rows (one PUT covers them all)
             $skuBySpn = []; // SPN → local sku, for mapping results back
             $errors = [];
-            $savedPrices = NeweggDataView::whereIn('sku', array_column($updates, 'sku'))->get(['sku', 'value'])->keyBy('sku');
+            $savedPrices = $this->neweggViewsBySku(
+                NeweggDataView::whereIn('sku', array_column($updates, 'sku'))->get(['sku', 'value'])
+            );
             foreach ($updates as $u) {
                 $sku   = trim((string) ($u['sku'] ?? ''));
                 $price = isset($u['price']) ? (float) $u['price'] : 0.0;
@@ -861,7 +862,7 @@ class NeweggPricingController extends Controller
                     $errors[] = ['sku' => $sku, 'success' => false, 'error' => 'Price must be > 0'];
                     continue;
                 }
-                if (!NeweggDataView::isSavedIncrease($savedPrices->get($sku)?->value ?? [], $price)) {
+                if (!NeweggDataView::isSavedIncrease($savedPrices->get($this->exactSkuKey($sku))?->value ?? [], $price)) {
                     $price = $this->applyAmazonFloor($sku, $price);
                 }
                 $exact = $this->exactSkuKey($sku);
@@ -1140,6 +1141,20 @@ class NeweggPricingController extends Controller
     /**
      * Case-insensitive SKU with NBSP folded to space (keeps punctuation).
      */
+    /**
+     * Saved S PRC is keyed by SKU text. MySQL matches "Pair" and "PAIR"; a PHP keyBy('sku') does not,
+     * so the grid drops the price and Suggest Amazon inserts a second row that the unique index rejects.
+     *
+     * @param  \Illuminate\Support\Collection<int, NeweggDataView>|null  $rows
+     * @return \Illuminate\Support\Collection<string, NeweggDataView>
+     */
+    private function neweggViewsBySku($rows = null)
+    {
+        $rows = $rows ?? NeweggDataView::all();
+
+        return $rows->keyBy(fn ($row) => $this->exactSkuKey((string) $row->sku));
+    }
+
     private function exactSkuKey(?string $sku): string
     {
         if ($sku === null || $sku === '') {
