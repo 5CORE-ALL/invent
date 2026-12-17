@@ -654,14 +654,30 @@
     // Instead, fetch ALL active (filter-passing) rows and slice them by the
     // current page bounds. That way "select all" always selects every row on
     // the current pagination page, regardless of scroll position.
+    //
+    // Tabulator's "All" page size is the boolean true (getPageSize() === true).
+    // true is truthy, and `0 + true === 1`, so slicing with it selects only the
+    // first SKU. "All" must return every eligible row on the page.
     function tdGetCurrentPageRows() {
         if (!table) return [];
-        const allActive = table.getRows('active').filter(r => {
-            const p = (r.getData().Parent || '');
-            return !(p && String(p).toUpperCase().startsWith('PARENT'));
-        });
-        const pageSize = (typeof table.getPageSize === 'function' ? table.getPageSize() : 0) || 100;
+        let allActive = [];
+        try {
+            allActive = (table.getRows('active') || []).filter(r => {
+                const p = (r.getData().Parent || '');
+                return !(p && String(p).toUpperCase().startsWith('PARENT'));
+            });
+        } catch (e) {
+            return [];
+        }
+        let pageSize = (typeof table.getPageSize === 'function' ? table.getPageSize() : 0);
         const currentPage = (typeof table.getPage === 'function' ? table.getPage() : 1) || 1;
+        if (pageSize === true || pageSize === 'true') {
+            return allActive;
+        }
+        pageSize = Number(pageSize) || 100;
+        if (pageSize >= allActive.length && allActive.length > 0) {
+            return allActive;
+        }
         const start = (currentPage - 1) * pageSize;
         return allActive.slice(start, start + pageSize);
     }
@@ -1857,6 +1873,7 @@
                 $(this).prop('checked', tdSelectedSkus.has(sku));
             });
             tdUpdateSelectedCount();
+            tdUpdateSelectAllHeaderCheckbox();
         });
 
         $(document).on('change', '.td-sku-chk', function() {
