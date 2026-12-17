@@ -1831,6 +1831,8 @@
                 data: tableData,
                 layout: 'fitColumns',
                 rowHeight: 52,
+                // Red Status rows on top, oldest first.
+                initialSort: [{ column: 'latest_checklist', dir: 'asc' }],
                 pagination: 'local',
                 paginationSize: 25,
                 paginationSizeSelector: [10, 25, 50, 100],
@@ -1983,7 +1985,22 @@
                         width: 80,
                         hozAlign: 'center',
                         vertAlign: 'middle',
-                        headerSort: false,
+                        // Red (not fresh / due) first, oldest submission on top; never-submitted
+                        // channels are the oldest of all. Green ones follow, oldest first.
+                        headerSort: true,
+                        sorter: function (a, b, aRow, bRow) {
+                            const key = row => {
+                                const d = row.getData() || {};
+                                const fresh = isStatusFresh(d.latest_checklist, d.next_value);
+                                const t = d.latest_checklist && d.latest_checklist.submitted_at
+                                    ? new Date(d.latest_checklist.submitted_at).getTime() : NaN;
+                                return { fresh: fresh ? 1 : 0, t: isNaN(t) ? -Infinity : t };
+                            };
+                            const ka = key(aRow), kb = key(bRow);
+                            if (ka.fresh !== kb.fresh) return ka.fresh - kb.fresh;
+                            if (ka.t === kb.t) return 0;
+                            return ka.t < kb.t ? -1 : 1;
+                        },
                         headerTooltip: 'Open the CC Messages checklist for this channel',
                         formatter: messagesStatusFormatter,
                     },
