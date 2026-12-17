@@ -19,13 +19,15 @@
         #ccMessagesReturnsTable .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title {
             color: #000000;
             font-weight: 700;
-            font-size: 13px;
-            letter-spacing: 0.3px;
+            font-size: 12px;
+            letter-spacing: 0.1px;
             white-space: nowrap;
+            overflow: visible;
+            text-overflow: clip;
         }
 
         #ccMessagesReturnsTable .tabulator-header .tabulator-col .tabulator-col-content {
-            padding: 10px 14px;
+            padding: 10px 6px;
         }
 
         #ccMessagesReturnsTable .tabulator-col .tabulator-arrow {
@@ -37,7 +39,7 @@
            Vertical centering is requested per-column via the `vertAlign` option
            in the JS column definitions below. */
         #ccMessagesReturnsTable .tabulator-cell {
-            padding: 8px 14px !important;
+            padding: 8px 6px !important;
             white-space: normal !important;
         }
 
@@ -1841,7 +1843,7 @@
                     {
                         title: 'IMG',
                         field: 'logo',
-                        width: 90,
+                        width: 60,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         headerSort: false,
@@ -1862,7 +1864,7 @@
                     {
                         title: 'Type',
                         field: 'type',
-                        width: 80,
+                        width: 78,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         headerSort: true,
@@ -1888,6 +1890,8 @@
                     {
                         title: 'Channels',
                         field: 'channel',
+                        minWidth: 120,
+                        widthGrow: 2,
                         hozAlign: 'left',
                         vertAlign: 'middle',
                         headerSort: true,
@@ -1903,7 +1907,7 @@
                     {
                         title: 'L30 Orders',
                         field: 'l30_orders',
-                        width: 110,
+                        width: 92,
                         hozAlign: 'right',
                         vertAlign: 'middle',
                         headerSort: true,
@@ -1918,7 +1922,7 @@
                     {
                         title: 'M link',
                         field: 'm_link',
-                        width: 80,
+                        width: 66,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         headerSort: false,
@@ -1932,7 +1936,7 @@
                                 + Number(window.__ccmrPendingTotal || 0).toLocaleString('en-US') + '</span>';
                         },
                         field: 'pending_count',
-                        width: 200,
+                        width: 170,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         headerSort: true,
@@ -1982,7 +1986,7 @@
                     {
                         title: 'Status',
                         field: 'latest_checklist',
-                        width: 80,
+                        width: 70,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         // Red (not fresh / due) first, oldest submission on top; never-submitted
@@ -2007,7 +2011,7 @@
                     {
                         title: 'History',
                         field: '_history',
-                        minWidth: 220,
+                        minWidth: 150,
                         widthGrow: 1,
                         hozAlign: 'left',
                         vertAlign: 'middle',
@@ -2018,7 +2022,7 @@
                     {
                         title: 'TAT',
                         field: 'tat_minutes',
-                        width: 90,
+                        width: 72,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         headerSort: true,
@@ -2030,7 +2034,7 @@
                     {
                         title: 'Next',
                         field: 'next_value',
-                        width: 80,
+                        width: 66,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         headerSort: true,
@@ -2046,7 +2050,7 @@
                     {
                         title: 'Edit',
                         field: '_edit',
-                        width: 70,
+                        width: 58,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         headerSort: false,
@@ -2063,7 +2067,7 @@
                     {
                         title: 'Audit History',
                         field: '_audit_history',
-                        minWidth: 250,
+                        minWidth: 170,
                         widthGrow: 1,
                         hozAlign: 'left',
                         vertAlign: 'middle',
@@ -2079,7 +2083,7 @@
                     {
                         title: 'Audit',
                         field: '_audit',
-                        width: 90,
+                        width: 84,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         headerSort: false,
