@@ -95,6 +95,26 @@
     .el30cpn-svg .pt:hover { r: 7; }
     .el30cpn-svg .grid { stroke: #ede9fe; stroke-width: 1; }
     .el30cpn-svg text { font-size: 11px; font-weight: 700; fill: #6b7280; }
+    .el30cpn-scope { margin-top: 16px; padding: 14px 16px; border-radius: 18px; background: #fff; border: 2px solid #ede9fe; box-shadow: 0 6px 20px rgba(76, 29, 149, .08); }
+    /* Row one: title on the left, "N selected" pill on the right (it shortens with "…" instead of wrapping). Row two: the two options. Same at every modal width. */
+    .el30cpn-scope-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+    .el30cpn-scope-top { flex: 1 1 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+    .el30cpn-scope-head b { flex: 0 0 auto; color: #3b0764; white-space: nowrap; }
+    .el30cpn-scope-modes { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+    .el30cpn-scope-head label { margin: 0; font-weight: 700; font-size: .85rem; color: #4c1d95; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .el30cpn-scope-count { flex: 0 1 auto; min-width: 5.6rem; max-width: 100%; margin-left: auto; padding: 2px 12px; border-radius: 999px; font-size: .74rem; font-weight: 800; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #4c1d95; background: #f3e8ff; }
+    .el30cpn-scope-count:empty { display: none; }
+    .el30cpn-scope-count.dirty { color: #92400e; background: #fef3c7; }
+    .el30cpn-scope-body { margin-top: 12px; }
+    .el30cpn-scope-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .el30cpn-scope-tools input[type=search] { flex: 1 1 200px; min-width: 160px; border-radius: 10px; border: 2px solid #ede9fe; padding: 4px 10px; font-size: .82rem; }
+    .el30cpn-mini { border: 0; border-radius: 999px; padding: 4px 12px; font-size: .74rem; font-weight: 800; color: #4c1d95; background: #f3e8ff; }
+    .el30cpn-mini:hover { background: #e9d5ff; }
+    .el30cpn-sku-list { max-height: 210px; overflow: auto; border: 2px solid #ede9fe; border-radius: 12px; padding: 6px 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 2px 12px; background: #faf7ff; }
+    .el30cpn-sku-list label { margin: 0; font-size: .78rem; font-weight: 600; color: #374151; display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .el30cpn-sku-more { grid-column: 1 / -1; font-size: .74rem; color: #7c3aed; font-weight: 700; padding: 4px 0; }
+    .el30cpn-paste { width: 100%; margin-top: 8px; border-radius: 10px; border: 2px solid #ede9fe; padding: 6px 10px; font-size: .8rem; min-height: 54px; }
+    .el30cpn-scope-note { font-size: .74rem; color: #6b21a8; margin-top: 6px; }
     .el30cpn-empty { padding: 24px 0; text-align: center; color: #7c3aed; font-weight: 700; }
 </style>
 <div class="modal fade el30cpn" id="{{ $ebayZeroSoldPrefix }}-modal" tabindex="-1" aria-hidden="true">
@@ -144,6 +164,32 @@
                     </table>
                 </div>
                 <button type="button" class="el30cpn-add" id="{{ $ebayZeroSoldPrefix }}-add"><i class="fas fa-plus me-1"></i> Add slab</button>
+                @unless($ebayZeroSoldSnapshot)
+                <div class="el30cpn-scope" id="{{ $ebayZeroSoldPrefix }}-scope">
+                    <div class="el30cpn-scope-head">
+                        <div class="el30cpn-scope-top">
+                            <b><i class="fas fa-check-square me-1"></i> Run coupon on</b>
+                            <span class="el30cpn-scope-count" id="{{ $ebayZeroSoldPrefix }}-scope-count"></span>
+                        </div>
+                        <div class="el30cpn-scope-modes">
+                            <label><input type="radio" name="{{ $ebayZeroSoldPrefix }}-scope-mode" value="all" checked> All SKUs</label>
+                            <label><input type="radio" name="{{ $ebayZeroSoldPrefix }}-scope-mode" value="selected"> Selected SKUs only</label>
+                        </div>
+                    </div>
+                    <div class="el30cpn-scope-body" id="{{ $ebayZeroSoldPrefix }}-scope-body" style="display:none;">
+                        <div class="el30cpn-scope-tools">
+                            <input type="search" id="{{ $ebayZeroSoldPrefix }}-sku-search" placeholder="Search SKU…" autocomplete="off">
+                            <button type="button" class="el30cpn-mini" id="{{ $ebayZeroSoldPrefix }}-sku-all">Select all matching</button>
+                            <button type="button" class="el30cpn-mini" id="{{ $ebayZeroSoldPrefix }}-sku-none">Clear selection</button>
+                        </div>
+                        <div class="el30cpn-sku-list" id="{{ $ebayZeroSoldPrefix }}-sku-list"></div>
+                        <textarea class="el30cpn-paste" id="{{ $ebayZeroSoldPrefix }}-sku-paste" placeholder="Or paste SKUs here (comma or one per line)"></textarea>
+                        <button type="button" class="el30cpn-mini mt-1" id="{{ $ebayZeroSoldPrefix }}-sku-addpaste">Add pasted SKUs</button>
+                        <div class="el30cpn-scope-note">The coupon slabs above then apply only to the selected SKUs. A SKU that is not selected gets no coupon, and one it already has is removed from eBay when you click Apply.</div>
+                    </div>
+                    <button type="button" class="el30cpn-add mt-2" id="{{ $ebayZeroSoldPrefix }}-scope-apply"><i class="fas fa-check me-1"></i> Apply</button>
+                </div>
+                @endunless
                 <div class="el30cpn-status" id="{{ $ebayZeroSoldPrefix }}-status"></div>
                 <div class="el30cpn-hist" id="{{ $ebayZeroSoldPrefix }}-hist">
                     <div class="el30cpn-hist-head">
@@ -209,7 +255,12 @@
         saving: false,
         pending: false,
         abort: false,
-        afterSave: null
+        afterSave: null,
+        // Which SKUs the coupon runs on: "all", or only `selected` (the applied, saved list). `draft` is the list being edited.
+        scope: 'all',
+        selected: [],
+        selSet: {},
+        draft: {}
     };
     let applyTimer = null;
 
@@ -288,6 +339,7 @@
     }
     function columnCode(data) {
         if (!state.enabled) return '';
+        if (state.scope === 'selected' && !state.selSet[rowSku(data).toUpperCase()]) return '';
         const slab = slabFor(data);
         return slab ? codeFor(slab.pct) : '';
     }
@@ -371,6 +423,7 @@
         let label = 'EL30 CPN Off';
         if (on && codes.length === 1) label = 'EL30 CPN ' + codes[0];
         else if (on && codes.length > 1) label = 'EL30 CPN On';
+        if (on && codes.length && state.scope === 'selected') label += ' · ' + state.selected.length + ' SKUs';
         $('#' + prefix + '-switch').prop('checked', on);
         $('#' + prefix + '-switch-state').text(on ? 'On' : 'Off').toggleClass('is-on', on);
         $('#' + prefix + '-btn')
@@ -747,7 +800,7 @@
             method: 'POST',
             contentType: 'application/json',
             headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
-            data: JSON.stringify({ enabled: !!state.enabled, slabs: state.slabs, items: [] }),
+            data: JSON.stringify({ enabled: !!state.enabled, slabs: state.slabs, items: [], scope: state.scope, selected_skus: state.selected }),
         });
     }
     function autoSync() {
@@ -774,6 +827,146 @@
         clearTimeout(applyTimer);
         applyTimer = setTimeout(applyFromModal, 400);
     }
+    // ---- Run the coupon on all SKUs, or only on the chosen ones ----
+    const $scopeBox = $('#' + prefix + '-scope');
+    const hasScopeUi = $scopeBox.length > 0;
+    function setApplied(scope, skus) {
+        const list = Array.isArray(skus) ? skus.map(function(x) { return String(x || '').trim(); }).filter(Boolean) : [];
+        state.selected = list;
+        state.selSet = {};
+        list.forEach(function(x) { state.selSet[x.toUpperCase()] = true; });
+        state.scope = (scope === 'selected' && list.length) ? 'selected' : 'all';
+    }
+    function draftCount() { return Object.keys(state.draft).length; }
+    function draftMode() {
+        return $('input[name="' + prefix + '-scope-mode"]:checked').val() === 'selected' ? 'selected' : 'all';
+    }
+    function resetDraft() {
+        if (!hasScopeUi) return;
+        state.draft = {};
+        state.selected.forEach(function(x) { state.draft[x.toUpperCase()] = x; });
+        $('input[name="' + prefix + '-scope-mode"][value="' + state.scope + '"]').prop('checked', true);
+        $('#' + prefix + '-sku-search').val('');
+        $('#' + prefix + '-sku-paste').val('');
+        paintScope();
+    }
+    function allSkus() {
+        const seen = {};
+        const out = [];
+        rows().forEach(function(d) {
+            if (!d || isParent(d)) return;
+            const sku = rowSku(d);
+            const key = sku.toUpperCase();
+            if (!sku || seen[key]) return;
+            seen[key] = true;
+            out.push(sku);
+        });
+        out.sort(function(a, b) { return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }); });
+        return out;
+    }
+    function matchingSkus() {
+        const q = String($('#' + prefix + '-sku-search').val() || '').trim().toUpperCase();
+        const all = allSkus();
+        return q ? all.filter(function(x) { return x.toUpperCase().indexOf(q) !== -1; }) : all;
+    }
+    function escHtml(v) {
+        return String(v).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+    }
+    function paintScopeCount() {
+        const mode = draftMode();
+        const sameList = draftCount() === state.selected.length
+            && state.selected.every(function(x) { return !!state.draft[x.toUpperCase()]; });
+        const dirty = mode !== state.scope || (mode === 'selected' && !sameList);
+        const label = mode === 'selected' ? (draftCount() + ' selected' + (dirty ? ' · not applied yet' : '')) : (dirty ? 'not applied yet' : 'every SKU');
+        $('#' + prefix + '-scope-count').text(label).attr('title', label).toggleClass('dirty', dirty);
+    }
+    function paintSkuList() {
+        const MAX = 200;
+        const list = matchingSkus();
+        let html = list.slice(0, MAX).map(function(sku) {
+            return '<label title="' + escHtml(sku) + '"><input type="checkbox" class="el30cpn-sku" data-sku="' + escHtml(sku) + '"'
+                + (state.draft[sku.toUpperCase()] ? ' checked' : '') + '> ' + escHtml(sku) + '</label>';
+        }).join('');
+        if (!list.length) html = '<div class="el30cpn-sku-more">' + (rows().length ? 'No SKU matches.' : 'The grid has not loaded yet.') + '</div>';
+        else if (list.length > MAX) html += '<div class="el30cpn-sku-more">Showing ' + MAX + ' of ' + list.length + ' matching SKUs. Narrow the search, or use “Select all matching”.</div>';
+        $('#' + prefix + '-sku-list').html(html);
+    }
+    function paintScope() {
+        if (!hasScopeUi) return;
+        const selected = draftMode() === 'selected';
+        $('#' + prefix + '-scope-body').toggle(selected);
+        if (selected) paintSkuList();
+        paintScopeCount();
+    }
+    // Short-lived messages of the SKU picker (validation, "Added N SKUs"). They are removed on cancel, close and reopen,
+    // and only while they are still on screen: push progress / results written to the same line are never touched.
+    let tempStatusMsg = null;
+    let tempStatusPrev = '';
+    function setTempStatus(msg) {
+        const $st = $('#' + prefix + '-status');
+        if (tempStatusMsg === null || $st.text() !== tempStatusMsg) tempStatusPrev = $st.text();
+        tempStatusMsg = msg;
+        $st.text(msg);
+    }
+    function clearTempStatus() {
+        if (tempStatusMsg === null) return;
+        const $st = $('#' + prefix + '-status');
+        if ($st.text() === tempStatusMsg) $st.text(tempStatusPrev);
+        tempStatusMsg = null;
+        tempStatusPrev = '';
+    }
+    function applyScope() {
+        if (!hasScopeUi || !state.ready) return;
+        const mode = draftMode();
+        const skus = Object.keys(state.draft).map(function(k) { return state.draft[k]; });
+        if (mode === 'selected') {
+            if (!skus.length) { setTempStatus('Select at least one SKU first.'); return; }
+            if (!window.confirm('Run the coupon only on ' + skus.length + ' selected SKU' + (skus.length === 1 ? '' : 's') + '?\n\n'
+                + 'Every other SKU gets no coupon, and a coupon it already has is removed from eBay.')) { clearTempStatus(); return; }
+        }
+        clearTempStatus();
+        setApplied(mode, skus);
+        paintScope();
+        applyFromModal();
+    }
+    if (hasScopeUi) {
+        $scopeBox.on('change', 'input[name="' + prefix + '-scope-mode"]', paintScope);
+        let searchTimer = null;
+        $('#' + prefix + '-sku-search').on('input', function() { clearTimeout(searchTimer); searchTimer = setTimeout(paintSkuList, 200); });
+        $('#' + prefix + '-sku-list').on('change', '.el30cpn-sku', function() {
+            const sku = String($(this).attr('data-sku') || '');
+            if (this.checked) state.draft[sku.toUpperCase()] = sku; else delete state.draft[sku.toUpperCase()];
+            paintScopeCount();
+        });
+        $('#' + prefix + '-sku-all').on('click', function() {
+            matchingSkus().forEach(function(x) { state.draft[x.toUpperCase()] = x; });
+            paintSkuList();
+            paintScopeCount();
+        });
+        $('#' + prefix + '-sku-none').on('click', function() {
+            state.draft = {};
+            paintSkuList();
+            paintScopeCount();
+        });
+        $('#' + prefix + '-sku-addpaste').on('click', function() {
+            const typed = String($('#' + prefix + '-sku-paste').val() || '').split(/[\r\n,;\t]+/).map(function(x) { return x.trim(); }).filter(Boolean);
+            const known = {};
+            allSkus().forEach(function(x) { known[x.toUpperCase()] = x; });
+            const haveGrid = Object.keys(known).length > 0;
+            let added = 0, unknown = 0;
+            typed.forEach(function(x) {
+                const key = x.toUpperCase();
+                if (haveGrid && !known[key]) { unknown++; return; }
+                if (!state.draft[key]) added++;
+                state.draft[key] = known[key] || x;
+            });
+            $('#' + prefix + '-sku-paste').val('');
+            setTempStatus('Added ' + added + ' SKU' + (added === 1 ? '' : 's') + (unknown ? ' (' + unknown + ' not found in this grid, skipped)' : '') + '. Click Apply to use the selection.');
+            paintSkuList();
+            paintScopeCount();
+        });
+        $('#' + prefix + '-scope-apply').on('click', applyScope);
+    }
     function load() {
         if (state.ready) { autoSync(); paintChrome(); return; }
         if (state.loading) return;
@@ -782,6 +975,7 @@
             state.loading = false;
             state.enabled = !!(res && (res.enabled === true || res.enabled === 1 || res.enabled === '1'));
             if (res && Array.isArray(res.slabs) && res.slabs.length) state.slabs = res.slabs;
+            setApplied(res && res.scope, res && res.selected_skus);
             state.ready = true;
             loadHist();
             paintSlabs();
@@ -803,6 +997,8 @@
         });
     }
     function openModal() {
+        clearTempStatus();
+        resetDraft();
         histOpenIdx = null;
         $('#' + prefix + '-hist').removeClass('show');
         loadHist();
@@ -849,6 +1045,7 @@
     $('#' + prefix + '-hist').on('change', '.el30cpn-hist-range', drawHist);
     $('#' + prefix + '-hist').on('click', '.el30cpn-x', function() { histOpenIdx = null; drawHist(); });
     $('#' + prefix + '-modal').on('hidden.bs.modal', function() {
+        clearTempStatus();
         histOpenIdx = null;
         $('#' + prefix + '-hist').removeClass('show');
         scheduleHistReport();

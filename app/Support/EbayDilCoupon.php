@@ -131,6 +131,84 @@ class EbayDilCoupon
         return $loOk && $dil <= $max;
     }
 
+    public const SCOPE_ALL = 'all';
+
+    public const SCOPE_SELECTED = 'selected';
+
+    /** Most SKUs one selection can hold (keeps the saved setting small). */
+    public const MAX_SELECTED_SKUS = 20000;
+
+    /**
+     * Clean a list of SKUs (array or comma / line separated text): trimmed, de-duplicated (case-insensitive),
+     * PARENT rows dropped, first spelling kept.
+     *
+     * @return list<string>
+     */
+    public static function normalizeSkus(mixed $raw): array
+    {
+        if (is_string($raw)) {
+            $raw = preg_split('/[\r\n,;\t]+/', $raw) ?: [];
+        }
+        if (! is_array($raw)) {
+            return [];
+        }
+        $out = [];
+        $seen = [];
+        foreach ($raw as $sku) {
+            if (! is_scalar($sku)) {
+                continue;
+            }
+            $sku = trim((string) $sku);
+            $key = strtoupper($sku);
+            if ($sku === '' || strlen($sku) > 255 || isset($seen[$key]) || stripos($sku, 'PARENT') !== false) {
+                continue;
+            }
+            $seen[$key] = true;
+            $out[] = $sku;
+            if (count($out) >= self::MAX_SELECTED_SKUS) {
+                break;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * "selected" with nothing selected would take the coupon off every SKU, so it counts as "all".
+     *
+     * @param  list<string>  $skus
+     */
+    public static function effectiveScope(mixed $scope, array $skus): string
+    {
+        return $scope === self::SCOPE_SELECTED && $skus !== [] ? self::SCOPE_SELECTED : self::SCOPE_ALL;
+    }
+
+    /**
+     * Upper-cased lookup of a SKU list, for skuInScope().
+     *
+     * @param  list<string>  $skus
+     * @return array<string, true>
+     */
+    public static function skuSet(array $skus): array
+    {
+        $set = [];
+        foreach ($skus as $sku) {
+            $set[strtoupper(trim((string) $sku))] = true;
+        }
+
+        return $set;
+    }
+
+    /**
+     * Whether the coupon rule applies to this SKU: every SKU in scope "all", only the chosen ones in "selected".
+     *
+     * @param  array<string, true>  $set  from skuSet()
+     */
+    public static function skuInScope(string $scope, array $set, string $sku): bool
+    {
+        return $scope !== self::SCOPE_SELECTED || isset($set[strtoupper(trim($sku))]);
+    }
+
     /**
      * @param  list<array{min:float,max:float,pct:int}>  $slabs
      */

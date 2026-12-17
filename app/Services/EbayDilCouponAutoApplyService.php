@@ -22,6 +22,8 @@ use Illuminate\Support\Facades\Log;
  *  - Switch Off = the job does nothing. It never removes coupons because the switch is off (the page does that).
  *  - No stacking: a SKU on a PRMT sale (live PEF_SALE_PCT or saved prmt_pct of 5+) is never GIVEN a coupon. A coupon it
  *    already has is left alone, unless $stripStacked is on (--strip-stacked), which removes it.
+ *  - "Run on selected SKUs only" (saved from the page): every other SKU is treated as "no coupon", the same as the page
+ *    does, so a coupon it still has is removed. With nothing selected the scope is "all SKUs".
  *  - SKUs with no eBay item id or an ended listing are skipped (eBay can only answer "item_id not found").
  *  - At most MAX_PER_RUN SKUs per channel per run, so a first run cannot hammer eBay. The rest follow next run.
  *  - A SKU that fails is not retried for RETRY_MINUTES.
@@ -38,7 +40,7 @@ class EbayDilCouponAutoApplyService
 
     /**
      * @return array{skus:int,wanted_on:int,wanted_off:int,in_sync:int,sent:int,ok:int,failed:int,skipped_prmt:int,
-     *     skipped_no_listing:int,kept_stacked:int,throttled:int,deferred:int,switch_off:bool,errors:list<string>}
+     *     skipped_no_listing:int,kept_stacked:int,throttled:int,deferred:int,out_of_scope:int,switch_off:bool,errors:list<string>}
      */
     public function run(string $channel, bool $dryRun = false, ?callable $logger = null, ?int $max = null, bool $stripStacked = false): array
     {
@@ -61,6 +63,7 @@ class EbayDilCouponAutoApplyService
             'kept_stacked' => 0,
             'throttled' => 0,
             'deferred' => 0,
+            'out_of_scope' => 0,
             'switch_off' => false,
             'errors' => [],
         ];
@@ -85,6 +88,7 @@ class EbayDilCouponAutoApplyService
             $children = $this->childRows($this->tabulator->tabulatorRows($channel));
             $stats['skus'] = count($children);
             $family = $channel === 'ebay2' ? $this->familyTotals($children) : [];
+            $selectedSet = EbayDilCoupon::skuSet($cfg['selected_skus']);
             $service = Ebay1CouponService::for($channel);
 
             /** @var array<string, list<array{sku:string,on:bool}>> $groups keyed by wanted coupon %, or "off" */
@@ -109,6 +113,10 @@ class EbayDilCouponAutoApplyService
                     $inv = $this->invOf($row);
                 }
                 $pct = EbayDilCoupon::percentFor($el30, $inv, $cfg['slabs']);
+                if (! EbayDilCoupon::skuInScope($cfg['scope'], $selectedSet, $sku)) {
+                    $pct = 0; // not one of the chosen SKUs: no coupon
+                    $stats['out_of_scope']++;
+                }
 
                 // No stacking with a PRMT sale (live sale % or the saved PRMT% the PRMT job pushes).
                 $prmt = max(
@@ -201,7 +209,7 @@ class EbayDilCouponAutoApplyService
             }
 
             $log(sprintf(
-                '%s: %d SKUs; coupon on %d, off %d; sent %d (ok %d, failed %d); in sync %d, PRMT sale (no new coupon) %d (kept existing coupon %d), no eBay item id %d, retry-throttled %d, deferred to next run %d.',
+                '%s: %d SKUs; coupon on %d, off %d; sent %d (ok %d, failed %d); in sync %d, PRMT sale (no new coupon) %d (kept existing coupon %d), no eBay item id %d, retry-throttled %d, deferred to next run %d, outside the selected SKUs %d.',
                 $channel,
                 $stats['skus'],
                 $stats['wanted_on'],
@@ -214,7 +222,8 @@ class EbayDilCouponAutoApplyService
                 $stats['kept_stacked'],
                 $stats['skipped_no_listing'],
                 $stats['throttled'],
-                $stats['deferred']
+                $stats['deferred'],
+                $stats['out_of_scope']
             ));
 
             return $stats;
@@ -238,7 +247,7 @@ class EbayDilCouponAutoApplyService
     /**
      * Saved switch, slabs and promotion ids (same row the page saves: {channel}_zero_sold_coupon).
      *
-     * @return array{enabled:bool,slabs:list<array{min:float,max:float,pct:int}>,promotions:array<string,string>}
+     * @return array{enabled:bool,slabs:list<array{min:float,max:float,pct:int}>,promotions:array<string,string>,scope:string,selected_skus:list<string>}
      */
     private function config(string $channel): array
     {
@@ -258,10 +267,14 @@ class EbayDilCouponAutoApplyService
             }
         }
 
+        $selected = EbayDilCoupon::normalizeSkus($vis['selected_skus'] ?? []);
+
         return [
             'enabled' => $row ? filter_var($vis['enabled'] ?? false, FILTER_VALIDATE_BOOLEAN) : false,
             'slabs' => $slabs,
             'promotions' => $promos,
+            'scope' => EbayDilCoupon::effectiveScope($vis['scope'] ?? null, $selected),
+            'selected_skus' => $selected,
         ];
     }
 

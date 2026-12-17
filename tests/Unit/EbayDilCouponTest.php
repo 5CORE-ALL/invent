@@ -72,4 +72,31 @@ class EbayDilCouponTest extends TestCase
         $this->assertSame(15, $slabs[0]['pct']);
         $this->assertSame(0, $slabs[1]['pct']);
     }
+
+    public function test_selected_skus_are_cleaned_and_deduplicated(): void
+    {
+        $this->assertSame(['AB 1', 'cd-2', 'EF'], EbayDilCoupon::normalizeSkus([' AB 1 ', 'ab 1', 'cd-2', '', 'PARENT XY', 'EF', ['x'], 'Ef']));
+        $this->assertSame(['A', 'B', 'c d'], EbayDilCoupon::normalizeSkus("A, B\nc d;a\n\nC D"));
+        $this->assertSame([], EbayDilCoupon::normalizeSkus(null));
+        $this->assertSame([], EbayDilCoupon::normalizeSkus(42));
+    }
+
+    public function test_selected_scope_with_nothing_selected_counts_as_all_so_no_coupon_is_taken_off_by_accident(): void
+    {
+        $this->assertSame('all', EbayDilCoupon::effectiveScope('selected', []));
+        $this->assertSame('all', EbayDilCoupon::effectiveScope(null, ['A']));
+        $this->assertSame('all', EbayDilCoupon::effectiveScope('all', ['A']));
+        $this->assertSame('selected', EbayDilCoupon::effectiveScope('selected', ['A']));
+    }
+
+    public function test_the_coupon_runs_on_every_sku_in_scope_all_and_only_chosen_ones_in_scope_selected(): void
+    {
+        $set = EbayDilCoupon::skuSet(['Sku One', 'sku-two']);
+
+        $this->assertTrue(EbayDilCoupon::skuInScope('all', $set, 'ANY SKU'));
+        $this->assertTrue(EbayDilCoupon::skuInScope('selected', $set, 'sku one'));
+        $this->assertTrue(EbayDilCoupon::skuInScope('selected', $set, ' SKU-TWO '));
+        $this->assertFalse(EbayDilCoupon::skuInScope('selected', $set, 'Sku Three'));
+        $this->assertFalse(EbayDilCoupon::skuInScope('selected', [], 'Sku One'));
+    }
 }

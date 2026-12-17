@@ -5668,13 +5668,21 @@ class EbayController extends Controller
         }
         $items = array_slice($items, 0, 6);
 
+        // Which SKUs the coupon runs on. Only sent when the page saves the setting; a plain push keeps what is saved.
+        $scope = $cfg['scope'];
+        $selected = $cfg['selected_skus'];
+        if ($request->has('scope')) {
+            $selected = EbayDilCoupon::normalizeSkus($request->input('selected_skus', []));
+            $scope = EbayDilCoupon::effectiveScope($request->input('scope'), $selected);
+        }
+
         $promos = $cfg['promotions'];
         $service = Ebay1CouponService::for($channel);
         // Save the switch and slabs before the eBay call. A refresh during a
         // slow push must still read On, instead of Off and then removing coupons.
-        $this->persistZeroSoldCouponSetting($channel, $enabled, $slabs, $promos);
+        $this->persistZeroSoldCouponSetting($channel, $enabled, $slabs, $promos, $scope, $selected);
 
-        $payload = $this->dilCouponPayload($items, $enabled, $slabs, $channel);
+        $payload = $this->dilCouponPayload($items, $enabled, $slabs, $channel, $scope, $selected);
         $results = [];
         $ok = true;
         $message = null;
@@ -5730,10 +5738,12 @@ class EbayController extends Controller
         $latest = $this->ebayZeroSoldCouponConfig($channel);
         $enabled = $latest['enabled'];
         $slabs = $latest['slabs'];
+        $scope = $latest['scope'];
+        $selected = $latest['selected_skus'];
         // array_replace keeps the percent keys. array_merge renumbered them to 0, 1, … and every
         // saved promotion id was then dropped (promotions stayed empty), forcing a full coupon scan per push.
         $promos = array_replace($latest['promotions'], $promos);
-        $this->persistZeroSoldCouponSetting($channel, $enabled, $slabs, $promos);
+        $this->persistZeroSoldCouponSetting($channel, $enabled, $slabs, $promos, $scope, $selected);
         $legacyPct = EbayDilCoupon::legacyPct($slabs);
         $code = $legacyPct >= 5 ? $service->zeroSoldCouponCode($legacyPct) : '';
         $promoId = $legacyPct >= 5 ? ($promos[(string) $legacyPct] ?? '') : '';
@@ -5742,6 +5752,8 @@ class EbayController extends Controller
             'success' => $ok,
             'enabled' => $enabled,
             'slabs' => $slabs,
+            'scope' => $scope,
+            'selected_count' => count($selected),
             'pct' => $legacyPct,
             'coupon_code' => $code,
             'promotion_id' => $promoId !== '' ? $promoId : null,
@@ -5754,10 +5766,12 @@ class EbayController extends Controller
     /**
      * @param  list<mixed>  $items
      * @param  list<array{min:float,max:float,pct:int}>  $slabs
+     * @param  list<string>  $selected  SKUs the coupon runs on when $scope is "selected"; every other SKU gets no coupon
      * @return list<array{sku:string,on:bool,pct:int}>
      */
-    private function dilCouponPayload(array $items, bool $enabled, array $slabs, string $channel = 'ebay1'): array
+    private function dilCouponPayload(array $items, bool $enabled, array $slabs, string $channel = 'ebay1', string $scope = EbayDilCoupon::SCOPE_ALL, array $selected = []): array
     {
+        $selectedSet = EbayDilCoupon::skuSet($selected);
         // Slabs follow EL30 Dil % = E L30 ÷ INV × 100. E L30 is the eBay L30 the grid shows for the SKU,
         // so the page sends it with each item. INV always comes from Shopify here.
         $el30Fallback = [];
@@ -5817,7 +5831,9 @@ class EbayController extends Controller
                 $el30 = max(0.0, (float) $item['family_el30']);
                 $inv = (float) $item['family_inv'];
             }
-            $pct = $enabled ? EbayDilCoupon::percentFor($el30, $inv, $slabs) : 0;
+            $pct = $enabled && EbayDilCoupon::skuInScope($scope, $selectedSet, $sku)
+                ? EbayDilCoupon::percentFor($el30, $inv, $slabs)
+                : 0;
             $out[] = ['sku' => $sku, 'on' => $pct >= 5, 'pct' => $pct];
         }
 
@@ -5827,8 +5843,9 @@ class EbayController extends Controller
     /**
      * @param  list<array{min:float,max:float,pct:int}>  $slabs
      * @param  array<string, string>  $promotions
+     * @param  list<string>  $selected
      */
-    private function persistZeroSoldCouponSetting(string $channel, bool $enabled, array $slabs, array $promotions): void
+    private function persistZeroSoldCouponSetting(string $channel, bool $enabled, array $slabs, array $promotions, string $scope = EbayDilCoupon::SCOPE_ALL, array $selected = []): void
     {
         $legacyPct = EbayDilCoupon::legacyPct($slabs);
         $service = Ebay1CouponService::for($channel);
@@ -5855,6 +5872,8 @@ class EbayController extends Controller
                     'promotions' => $cleanPromos,
                     'promotion_id' => ($promoId !== null && $promoId !== '') ? $promoId : null,
                     'coupon_code' => $code,
+                    'scope' => EbayDilCoupon::effectiveScope($scope, $selected),
+                    'selected_skus' => $selected,
                 ],
                 'column_order' => [],
             ]
@@ -5945,7 +5964,7 @@ class EbayController extends Controller
     }
 
     /**
-     * @return array{enabled:bool,pct:int,coupon_code:string,promotion_id:string,slabs:list<array{min:float,max:float,pct:int}>,promotions:array<string,string>}
+     * @return array{enabled:bool,pct:int,coupon_code:string,promotion_id:string,slabs:list<array{min:float,max:float,pct:int}>,promotions:array<string,string>,scope:string,selected_skus:list<string>}
      */
     private function ebayZeroSoldCouponConfig(string $channel = 'ebay1'): array
     {
@@ -5976,6 +5995,8 @@ class EbayController extends Controller
                 $promos[(string) $promoPctInt] = $promoId;
             }
         }
+        $selectedSkus = EbayDilCoupon::normalizeSkus($vis['selected_skus'] ?? []);
+        $scope = EbayDilCoupon::effectiveScope($vis['scope'] ?? null, $selectedSkus);
         $legacyPromo = isset($vis['promotion_id']) ? trim((string) $vis['promotion_id']) : '';
         if ($legacyPromo !== '' && $legacyPct >= 5 && ! isset($promos[(string) $legacyPct])) {
             $promos[(string) $legacyPct] = $legacyPromo;
@@ -5988,6 +6009,8 @@ class EbayController extends Controller
             'coupon_code' => $storedCode !== '' ? $storedCode : ($legacyPct >= 5 ? $service->zeroSoldCouponCode($legacyPct) : ''),
             'promotion_id' => $legacyPct >= 5 ? ($promos[(string) $legacyPct] ?? $legacyPromo) : '',
             'promotions' => $promos,
+            'scope' => $scope,
+            'selected_skus' => $selectedSkus,
         ];
     }
 }
