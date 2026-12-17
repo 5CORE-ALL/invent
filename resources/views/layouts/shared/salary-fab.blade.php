@@ -365,6 +365,7 @@
                 <div class="sal-chart sal-hidden" id="salSiPanel">
                     <div class="sal-chart-head">
                         <div class="sal-chart-title">🛠️ My Scope of Improvement<small>What was filed against you, with the root cause and the fix</small></div>
+                        <button type="button" class="btn btn-sm btn-success" id="salSiAdd" title="Add a Scope of Improvement point (opens the form)">+ Add Scope of Improvement</button>
                         <a class="btn btn-sm btn-light" href="{{ route('scope-of-improvement.index') }}" title="Open the full Scope of Improvement page">Open full page</a>
                         <button type="button" class="sal-chart-x" id="salSiClose" aria-label="Close Scope of Improvement">&times;</button>
                     </div>
@@ -831,6 +832,17 @@
         $('salIncClose').addEventListener('click', function () { $('salIncPanel').classList.add('sal-hidden'); });
         modalEl.addEventListener('hidden.bs.modal', function () { $('salIncPanel').classList.add('sal-hidden'); $('salKpiPanel').classList.add('sal-hidden'); $('salSiPanel').classList.add('sal-hidden'); });
         $('salSiClose').addEventListener('click', function () { $('salSiPanel').classList.add('sal-hidden'); });
+        // "+ Add Scope of Improvement": close this window, then open the same create form as the top-bar SI button.
+        $('salSiAdd').addEventListener('click', function () {
+            var topbarSi = document.getElementById('activityTopbarBtn');
+            if (!topbarSi && !window.ScopeOfImprovementTopbarModal) return;
+            modalEl.addEventListener('hidden.bs.modal', function openAdd() {
+                modalEl.removeEventListener('hidden.bs.modal', openAdd);
+                if (window.ScopeOfImprovementTopbarModal) window.ScopeOfImprovementTopbarModal.open('add');
+                else topbarSi.click();
+            });
+            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+        });
         // "Update my progress" closes this window and opens the progress form for that point.
         $('salSiBody').addEventListener('click', function (e) {
             var b = e.target.closest('.sal-si-progress'); if (!b) return;
