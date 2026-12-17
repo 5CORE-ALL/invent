@@ -510,6 +510,39 @@
         </div>
     </div>
 
+    {{-- ================ Row Edit modal (Edit column, after Next) ================
+         Edits the channel's M link and Next priority in one place. The two
+         values save through the same endpoints as the inline pencil / Next cell. --}}
+    <div class="modal fade" id="ccmrEditModal" tabindex="-1" aria-labelledby="ccmrEditModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-sm modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title fw-semibold mb-0" id="ccmrEditModalLabel">Edit channel</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="small text-muted mb-2"><span id="ccmr-edit-channel">—</span></div>
+                    <label class="form-label small mb-1" for="ccmr-edit-mlink">M link (URL)</label>
+                    <input type="url" class="form-control form-control-sm mb-1" id="ccmr-edit-mlink" placeholder="https://…" autocomplete="off">
+                    <div class="small text-muted mb-3">Leave blank to clear the link.</div>
+                    <label class="form-label small mb-1" for="ccmr-edit-next">Next (priority 1–9)</label>
+                    <select class="form-select form-select-sm" id="ccmr-edit-next">
+                        <option value="">— (clear)</option>
+                        @for ($i = 1; $i <= 9; $i++)
+                            <option value="{{ $i }}">{{ $i }}</option>
+                        @endfor
+                    </select>
+                    <div class="small text-muted mt-1 d-none" id="ccmr-edit-next-note">Only the manager can change Next.</div>
+                    <div class="small text-danger mt-2 d-none" id="ccmr-edit-error"></div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="ccmr-edit-save">Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {{-- ================ CC checklist modal ================
          Triggered by the red-cross "Status" column. Four required items the
          agent confirms before submission. Submit POSTs to the checklist
@@ -1372,6 +1405,78 @@
             const tatCellFormatter        = makeTatCellFormatter('Messages');
             const returnsTatCellFormatter = makeTatCellFormatter('Returns');
 
+            // ---- Row "Edit" modal (M link + Next) ----
+            const editModalEl   = document.getElementById('ccmrEditModal');
+            const editChannelEl = document.getElementById('ccmr-edit-channel');
+            const editMLinkEl   = document.getElementById('ccmr-edit-mlink');
+            const editNextEl    = document.getElementById('ccmr-edit-next');
+            const editNextNote  = document.getElementById('ccmr-edit-next-note');
+            const editErrorEl   = document.getElementById('ccmr-edit-error');
+            const editSaveBtn   = document.getElementById('ccmr-edit-save');
+            let editCtx = null;
+
+            function openRowEditModal(rowData) {
+                if (!editModalEl || typeof bootstrap === 'undefined' || !rowData || rowData.id == null) return;
+                editCtx = {
+                    id: rowData.id,
+                    m_link: rowData.m_link ? String(rowData.m_link) : '',
+                    next: (rowData.next_value === 0 || rowData.next_value) ? String(rowData.next_value) : '',
+                };
+                editChannelEl.textContent = rowData.channel || '';
+                editMLinkEl.value = editCtx.m_link;
+                editNextEl.value = editCtx.next;
+                editNextEl.disabled = !canEditNext;
+                editNextNote.classList.toggle('d-none', !!canEditNext);
+                editErrorEl.textContent = '';
+                editErrorEl.classList.add('d-none');
+                editSaveBtn.disabled = false;
+                bootstrap.Modal.getOrCreateInstance(editModalEl).show();
+            }
+
+            function saveRowEdit() {
+                if (!editCtx || editSaveBtn.disabled) return;
+                const ctx = editCtx;
+                const newLink = (editMLinkEl.value || '').trim();
+                const newNext = editNextEl.value;
+                const jobs = [];
+
+                if (newLink !== ctx.m_link) {
+                    jobs.push(saveScopeLink(ctx.id, 'm_link', newLink).then(resp => {
+                        const val = (resp && Object.prototype.hasOwnProperty.call(resp, 'value')) ? (resp.value || '') : newLink;
+                        // M link is shared by every channel row (same as the inline pencil).
+                        window.__ccmrTable.getRows().forEach(r => r.update({ m_link: val || null }));
+                    }));
+                }
+                if (canEditNext && newNext !== ctx.next) {
+                    const payload = { channel_id: ctx.id };
+                    if (newNext !== '') payload.next_value = parseInt(newNext, 10);
+                    jobs.push(api(urlNextValueSave, { method: 'POST', body: JSON.stringify(payload) }).then(resp => {
+                        const val = resp && resp.row && resp.row.next_value !== undefined
+                            ? resp.row.next_value
+                            : (newNext === '' ? null : parseInt(newNext, 10));
+                        window.__ccmrTable.getRows().forEach(r => {
+                            if (channelIdsMatch(r.getData().id, ctx.id)) r.update({ next_value: val });
+                        });
+                    }));
+                }
+                if (!jobs.length) {
+                    bootstrap.Modal.getOrCreateInstance(editModalEl).hide();
+                    return;
+                }
+
+                editSaveBtn.disabled = true;
+                Promise.all(jobs).then(() => {
+                    bootstrap.Modal.getOrCreateInstance(editModalEl).hide();
+                }).catch(e => {
+                    const msg = (e && e.body && (e.body.message ||
+                        (e.body.errors && JSON.stringify(e.body.errors)))) || 'Could not save changes.';
+                    editErrorEl.textContent = msg;
+                    editErrorEl.classList.remove('d-none');
+                    editSaveBtn.disabled = false;
+                });
+            }
+            if (editSaveBtn) editSaveBtn.addEventListener('click', saveRowEdit);
+
             // ---- Build table data + columns ----
             const tableData = channelsWithLogo.map(row => ({
                 id:                       row.id != null ? row.id : null,
@@ -1543,6 +1648,23 @@
                         editor: 'list',
                         editorParams: NEXT_EDITOR_PARAMS,
                         cellEdited: makeNextCellEditedHandler(urlNextValueSave, 'next_value'),
+                    },
+                    {
+                        title: 'Edit',
+                        field: '_edit',
+                        width: 70,
+                        hozAlign: 'center',
+                        vertAlign: 'middle',
+                        headerSort: false,
+                        headerTooltip: 'Edit this channel (M link, Next)',
+                        formatter: function () {
+                            return '<button type="button" class="btn btn-sm btn-outline-primary ccmr-row-edit-btn" title="Edit">'
+                                + '<i class="fa-solid fa-pen" aria-hidden="true"></i></button>';
+                        },
+                        cellClick: function (e, cell) {
+                            e.stopPropagation();
+                            openRowEditModal(cell.getRow().getData());
+                        },
                     },
                 ],
             });
