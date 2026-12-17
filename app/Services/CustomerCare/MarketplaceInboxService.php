@@ -172,19 +172,27 @@ class MarketplaceInboxService
             return ['count' => 0, 'scanned' => 0, 'partial' => null, 'error' => 'eBay credentials are missing.'];
         }
 
-        $inbox = $this->ebayInboxHeaders($marketplace, $token);
+        $inbox = $this->ebayFolderHeaders($marketplace, $token, 0, strtotime('-'.self::EBAY_WINDOW_DAYS.' days'));
         if ($inbox['error'] !== null && $inbox['headers'] === []) {
             return ['count' => 0, 'scanned' => 0, 'partial' => null, 'error' => $inbox['error']];
         }
 
         $groups = [];
+        $systemUnread = 0; // unread notices from eBay itself ("Unread from eBay" in eBay Messages)
         foreach ($inbox['headers'] as $h) {
             $buyer = trim($this->scalar($h['Sender'] ?? ''));
             $seller = trim($this->scalar($h['RecipientUserID'] ?? $h['SendToName'] ?? ''));
-            if ($buyer === '' || strcasecmp($buyer, 'eBay') === 0 || strcasecmp($buyer, $seller) === 0) {
+            $unread = strtolower($this->scalar($h['Read'] ?? '')) === 'false';
+            if (strcasecmp($buyer, 'eBay') === 0) {
+                if ($unread) {
+                    $systemUnread++;
+                }
                 continue;
             }
-            if (strtolower($this->scalar($h['Read'] ?? '')) !== 'false') {
+            if ($buyer === '' || strcasecmp($buyer, $seller) === 0) {
+                continue;
+            }
+            if (! $unread) {
                 continue; // already read: not waiting for the seller
             }
 
@@ -237,26 +245,91 @@ class MarketplaceInboxService
             ? 'eBay Inbox only partly loaded ('.$inbox['error'].')'
             : null;
 
-        $count = $this->storeOpenThreads($channel, $marketplace, array_values($groups), $partialReason === null);
+        // eBay keeps a buyer message "unread" when the seller answers it from the Sent side
+        // without opening it; eBay Messages then no longer lists it as unread. Drop every
+        // conversation the seller has already replied to after the buyer's last unread message.
+        if ($groups !== []) {
+            try {
+                $groups = $this->dropAnsweredEbayThreads($marketplace, $token, $groups);
+            } catch (Throwable $e) {
+                Log::warning('CC inbox eBay sent-folder check failed', ['marketplace' => $marketplace, 'error' => $e->getMessage()]);
+                $partialReason = $partialReason ?? 'could not read the eBay Sent folder, so replied conversations may be included';
+            }
+        }
 
-        return ['count' => $count, 'scanned' => count($inbox['headers']), 'partial' => $partialReason, 'error' => null];
+        $this->storeOpenThreads($channel, $marketplace, array_values($groups), $partialReason === null);
+
+        // The shown number comes straight from this eBay read (not from the stored thread rows):
+        // unread member conversations + unread messages from eBay = eBay Messages' unread total.
+        return ['count' => count($groups) + $systemUnread, 'scanned' => count($inbox['headers']), 'partial' => $partialReason, 'error' => null];
     }
 
     /**
-     * Headers of every message in the eBay Inbox (folder 0) for the last
-     * EBAY_WINDOW_DAYS days. The first page tells how many pages there are; the rest
-     * are fetched in parallel, otherwise a busy account takes ~20 s.
+     * @param  array<string, array<string, mixed>>  $groups  buyer|item => thread
+     * @return array<string, array<string, mixed>>
+     */
+    protected function dropAnsweredEbayThreads(string $marketplace, string $token, array $groups): array
+    {
+        $earliest = null;
+        foreach ($groups as $g) {
+            $ts = strtotime((string) ($g['last_message_at'] ?? '')) ?: 0;
+            if ($ts > 0 && ($earliest === null || $ts < $earliest)) {
+                $earliest = $ts;
+            }
+        }
+        if ($earliest === null) {
+            return $groups;
+        }
+        $sinceTs = max($earliest - 3600, strtotime('-'.self::EBAY_WINDOW_DAYS.' days'));
+
+        $sentByBuyer = []; // replies with no listing
+        $sentByBuyerItem = [];
+        foreach ($this->ebaySentHeaders($marketplace, $token, $sinceTs) as $h) {
+            $to = strtolower(trim($h['to']));
+            $ts = strtotime($h['at']) ?: 0;
+            if ($to === '' || $ts === 0) {
+                continue;
+            }
+            $item = trim($h['item']);
+            if ($item === '' || $item === '0') {
+                $sentByBuyer[$to] = max($sentByBuyer[$to] ?? 0, $ts);
+            } else {
+                $k = $to.'|'.$item;
+                $sentByBuyerItem[$k] = max($sentByBuyerItem[$k] ?? 0, $ts);
+            }
+        }
+
+        foreach ($groups as $key => $g) {
+            $buyer = strtolower(trim((string) ($g['customer_ref'] ?? '')));
+            $item = trim((string) ($g['entity_ref'] ?? ''));
+            $last = strtotime((string) ($g['last_message_at'] ?? '')) ?: 0;
+            if ($buyer === '' || $last === 0) {
+                continue;
+            }
+            $repliedAt = max($sentByBuyerItem[$buyer.'|'.$item] ?? 0, $sentByBuyer[$buyer] ?? 0);
+            if ($repliedAt > $last) {
+                unset($groups[$key]);
+            }
+        }
+
+        return $groups;
+    }
+
+    /**
+     * Headers of every message in an eBay folder (0 = Inbox, 1 = Sent) since $sinceTs.
+     * Page 1 is fetched first, the remaining pages in parallel batches, otherwise a busy
+     * account takes ~20 s.
      *
      * @return array{headers: list<array<string, mixed>>, error: ?string}
      */
-    protected function ebayInboxHeaders(string $marketplace, string $token): array
+    protected function ebayFolderHeaders(string $marketplace, string $token, int $folder, int $sinceTs): array
     {
-        $build = function (int $page) use ($token): string {
+        $build = function (int $page) use ($token, $folder, $sinceTs): string {
             $xml = new \SimpleXMLElement('<?xml version="1.0" encoding="utf-8"?><GetMyMessagesRequest xmlns="urn:ebay:apis:eBLBaseComponents"/>');
             $xml->addChild('RequesterCredentials')->addChild('eBayAuthToken', htmlspecialchars($token, ENT_XML1));
             $xml->addChild('DetailLevel', 'ReturnHeaders');
-            $xml->addChild('FolderID', '0'); // 0 = Inbox
-            $xml->addChild('StartTime', gmdate('Y-m-d\TH:i:s.000\Z', strtotime('-'.self::EBAY_WINDOW_DAYS.' days')));
+            $xml->addChild('FolderID', (string) $folder); // 0 = Inbox, 1 = Sent
+            $xml->addChild('StartTime', gmdate('Y-m-d\TH:i:s.000\Z', $sinceTs));
             $xml->addChild('EndTime', gmdate('Y-m-d\TH:i:s.000\Z'));
             $pagination = $xml->addChild('Pagination');
             $pagination->addChild('EntriesPerPage', '200');
@@ -289,6 +362,10 @@ class MarketplaceInboxService
                 $bodies[$p] = $build($p);
             }
             foreach ($this->pending->ebayTradingCallMany($marketplace, 'GetMyMessages', $bodies) as $page => $parsed) {
+                if (! $parsed['ok']) {
+                    // A parallel request can fail on its own (timeout, connection limit): retry it alone once.
+                    $parsed = $this->pending->ebayTradingCall($marketplace, 'GetMyMessages', $bodies[$page]);
+                }
                 if (! $parsed['ok']) {
                     $error = 'page '.$page.': '.$parsed['error'];
                     $lastPage = true;
@@ -534,37 +611,19 @@ class MarketplaceInboxService
         $cacheKey = 'cc_inbox:ebay_sent:'.$marketplace.':'.gmdate('Ymd', $sinceTs);
 
         return \Illuminate\Support\Facades\Cache::remember($cacheKey, 180, function () use ($marketplace, $token, $sinceTs) {
-            $all = [];
-            for ($page = 1; $page <= 40; $page++) {
-                $xml = new \SimpleXMLElement('<?xml version="1.0" encoding="utf-8"?><GetMyMessagesRequest xmlns="urn:ebay:apis:eBLBaseComponents"/>');
-                $xml->addChild('RequesterCredentials')->addChild('eBayAuthToken', htmlspecialchars($token, ENT_XML1));
-                $xml->addChild('DetailLevel', 'ReturnHeaders');
-                $xml->addChild('FolderID', '1'); // 1 = Sent
-                $xml->addChild('StartTime', gmdate('Y-m-d\TH:i:s.000\Z', $sinceTs));
-                $xml->addChild('EndTime', gmdate('Y-m-d\TH:i:s.000\Z'));
-                $pagination = $xml->addChild('Pagination');
-                $pagination->addChild('EntriesPerPage', '200');
-                $pagination->addChild('PageNumber', (string) $page);
+            $res = $this->ebayFolderHeaders($marketplace, $token, 1, $sinceTs);
+            if ($res['error'] !== null) {
+                throw new \RuntimeException($res['error']);
+            }
 
-                $parsed = $this->pending->ebayTradingCall($marketplace, 'GetMyMessages', $xml->asXML() ?: '');
-                if (! $parsed['ok']) {
-                    throw new \RuntimeException((string) $parsed['error']);
-                }
-                $rows = $parsed['data']['Messages']['Message'] ?? [];
-                if (isset($rows['MessageID'])) {
-                    $rows = [$rows];
-                }
-                foreach ($rows as $r) {
-                    $all[] = [
-                        'id' => $this->scalar($r['MessageID'] ?? ''),
-                        'to' => $this->scalar($r['SendToName'] ?? ''),
-                        'item' => $this->scalar($r['ItemID'] ?? ''),
-                        'at' => $this->scalar($r['ReceiveDate'] ?? ''),
-                    ];
-                }
-                if (count($rows) < 200) {
-                    break;
-                }
+            $all = [];
+            foreach ($res['headers'] as $r) {
+                $all[] = [
+                    'id' => $this->scalar($r['MessageID'] ?? ''),
+                    'to' => $this->scalar($r['SendToName'] ?? ''),
+                    'item' => $this->scalar($r['ItemID'] ?? ''),
+                    'at' => $this->scalar($r['ReceiveDate'] ?? ''),
+                ];
             }
 
             return $all;
