@@ -58,7 +58,17 @@ class RawImagesAiImageService
                 if ($geminiError !== null) {
                     throw new \RuntimeException('Gemini: '.$geminiError.' | OpenAI fallback: '.preg_replace('/sk-[A-Za-z0-9_\-\*]+/', 'sk-…', $e->getMessage()), 0, $e);
                 }
-                throw $e;
+                // No Gemini key and OpenAI refused the key: say what to fix instead of echoing OpenAI's
+                // (key-fragment) message once per SKU.
+                if (stripos($e->getMessage(), 'Incorrect API key') !== false || stripos($e->getMessage(), 'invalid_api_key') !== false) {
+                    throw new \RuntimeException(
+                        'No working AI image key: GEMINI_API_KEY is not set in .env and the OpenAI key was rejected (invalid or revoked). '
+                        .'Add GEMINI_API_KEY (Google AI Studio) to .env, or replace OPENAI_API_KEY, then run php artisan config:clear.',
+                        0,
+                        $e
+                    );
+                }
+                throw new \RuntimeException(preg_replace('/sk-[A-Za-z0-9_\-\*]+/', 'sk-…', $e->getMessage()), 0, $e);
             } finally {
                 @unlink($tmpPng);
             }
