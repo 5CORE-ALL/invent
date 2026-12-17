@@ -17713,7 +17713,7 @@ class ChannelMasterController extends Controller
     /**
      * ChannelMasterSummary / chart / dot-trend key used by All Marketplace Master.
      */
-    private function allMarketplaceSnapshotKey(?string $name): string
+    public function allMarketplaceSnapshotKey(?string $name): string
     {
         $key = strtolower(str_replace([' ', '-', '&', '/'], '', trim((string) $name)));
 
