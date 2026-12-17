@@ -1293,6 +1293,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     // Live pending-message pull for the "Messages Pending" column on CC Message.
     Route::post('/customer-care/cc-messages-returns/pending/pull', [AuditMasterController::class, 'pullCcPendingMessages'])
         ->name('customer.care.cc.messages.returns.pending.pull');
+    // Hand-entered pending-message count for channels with no message API.
+    Route::post('/customer-care/cc-messages-returns/pending/manual', [AuditMasterController::class, 'storeCcPendingMessagesManual'])
+        ->name('customer.care.cc.messages.returns.pending.manual');
     // Customer Care inbox — read + reply to marketplace conversations (eBay, BestBuy, Macy's, Purchasing Power).
     Route::get('/customer-care/inbox', [\App\Http\Controllers\CcInboxController::class, 'index'])
         ->name('customer.care.inbox');

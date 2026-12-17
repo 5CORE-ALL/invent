@@ -533,6 +533,11 @@
                         @endfor
                     </select>
                     <div class="small text-muted mt-1 d-none" id="ccmr-edit-next-note">Only the manager can change Next.</div>
+                    <div id="ccmr-edit-pending-wrap" class="mt-3">
+                        <label class="form-label small mb-1" for="ccmr-edit-pending">Messages pending (manual)</label>
+                        <input type="number" min="0" step="1" class="form-control form-control-sm" id="ccmr-edit-pending" placeholder="Count">
+                        <div class="small text-muted mt-1" id="ccmr-edit-pending-note"></div>
+                    </div>
                     <div class="small text-danger mt-2 d-none" id="ccmr-edit-error"></div>
                 </div>
                 <div class="modal-footer py-2">
@@ -1413,15 +1418,30 @@
             const editNextNote  = document.getElementById('ccmr-edit-next-note');
             const editErrorEl   = document.getElementById('ccmr-edit-error');
             const editSaveBtn   = document.getElementById('ccmr-edit-save');
+            const editPendingEl   = document.getElementById('ccmr-edit-pending');
+            const editPendingNote = document.getElementById('ccmr-edit-pending-note');
+            const urlPendingManualSave = @json(route('customer.care.cc.messages.returns.pending.manual'));
             let editCtx = null;
 
             function openRowEditModal(rowData) {
                 if (!editModalEl || typeof bootstrap === 'undefined' || !rowData || rowData.id == null) return;
+                // A live API count is never overridden by hand; manual entry is for marketplaces
+                // without a (working) message API.
+                const pendingEditable = rowData.pending_status === 'unsupported' || rowData.pending_status === 'error';
                 editCtx = {
                     id: rowData.id,
                     m_link: rowData.m_link ? String(rowData.m_link) : '',
                     next: (rowData.next_value === 0 || rowData.next_value) ? String(rowData.next_value) : '',
+                    pending: (rowData.pending_manual === 0 || rowData.pending_manual) ? String(rowData.pending_manual) : '',
+                    pendingEditable: pendingEditable,
                 };
+                editPendingEl.value = editCtx.pending;
+                editPendingEl.disabled = !pendingEditable;
+                editPendingNote.textContent = pendingEditable
+                    ? 'This marketplace has no working message API. Enter the count by hand; leave blank to clear.'
+                    : (rowData.pending_status === 'ok'
+                        ? 'Live count from the marketplace API — cannot be edited.'
+                        : 'Still loading the live count.');
                 editChannelEl.textContent = rowData.channel || '';
                 editMLinkEl.value = editCtx.m_link;
                 editNextEl.value = editCtx.next;
@@ -1459,6 +1479,25 @@
                         });
                     }));
                 }
+                const newPending = (editPendingEl.value || '').trim();
+                if (ctx.pendingEditable && newPending !== ctx.pending) {
+                    const count = newPending === '' ? null : Math.max(0, parseInt(newPending, 10) || 0);
+                    jobs.push(api(urlPendingManualSave, {
+                        method: 'POST',
+                        body: JSON.stringify({ channel_id: ctx.id, count }),
+                    }).then(resp => {
+                        const r = (resp && resp.row) || {};
+                        const manual = (r.manual_count === 0 || r.manual_count) ? Number(r.manual_count) : null;
+                        window.__ccmrTable.getRows().forEach(row => {
+                            if (!channelIdsMatch(row.getData().id, ctx.id)) return;
+                            row.update({
+                                pending_manual: manual,
+                                pending_origin: manual !== null ? 'manual' : 'none',
+                            });
+                        });
+                        refreshPendingTotalBadge();
+                    }));
+                }
                 if (!jobs.length) {
                     bootstrap.Modal.getOrCreateInstance(editModalEl).hide();
                     return;
@@ -1492,6 +1531,8 @@
                 tat_minutes:              (row.tat_minutes === 0 || row.tat_minutes) ? row.tat_minutes : null,
                 tat_returns_minutes:      (row.tat_returns_minutes === 0 || row.tat_returns_minutes) ? row.tat_returns_minutes : null,
                 pending_count:            Number(row.pending_count || 0),
+                pending_origin:           row.pending_origin || 'none',
+                pending_manual:           (row.pending_manual === 0 || row.pending_manual) ? Number(row.pending_manual) : null,
                 pending_status:           row.pending_status || '',
                 pending_source:           row.pending_source || '',
                 pending_note:             row.pending_note || '',
@@ -1568,8 +1609,14 @@
                             const note = String(d.pending_note || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
                             let cls = 'ccmr-mail';
                             let label = '—';
-                            let title = note || 'No message count';
-                            if (status === 'error') {
+                            let title = (note || 'No message count') + ' — use the Edit button to enter the count by hand';
+                            if (d.pending_origin === 'manual' && status !== 'ok') {
+                                // No (working) API for this marketplace: show the hand-entered count.
+                                const mv = Number(d.pending_manual || 0);
+                                cls += mv === 0 ? ' is-clear' : ' is-unread';
+                                label = mv.toLocaleString('en-US') + ' <i class="fas fa-pen" style="font-size:9px;opacity:.6"></i>';
+                                title = 'Entered manually — use the Edit button to change';
+                            } else if (status === 'error') {
                                 cls += ' is-fail';
                                 label = '<i class="fas fa-triangle-exclamation"></i>';
                                 title = note || 'Pull failed';
@@ -1590,7 +1637,7 @@
                             // eBay + Mirakl channels can be read and answered in the CC Inbox.
                             if (/^(ebay\d?|bestbuy|macy|purchasingpower):/i.test(d.pending_source || '')) {
                                 return '<a class="ccmr-mail-link" href="' + @json(route('customer.care.inbox')) + '?channel_id=' + encodeURIComponent(d.id)
-                                    + '" title="' + safeTitle + '. Open in CC Inbox">' + icon + '</a>';
+                                    + '" target="_blank" rel="noopener noreferrer" title="' + safeTitle + '. Open in CC Inbox">' + icon + '</a>';
                             }
                             const link = String(d.m_link || '');
                             if (/^https?:\/\//i.test(link)) {
@@ -1713,9 +1760,12 @@
                 let total = 0, channels = 0, missing = 0;
                 window.__ccmrTable.getRows().forEach(r => {
                     const d = r.getData() || {};
-                    if (d.pending_status === 'unsupported') return;
+                    const manualCounted = d.pending_origin === 'manual' && d.pending_status !== 'ok';
+                    if (d.pending_status === 'unsupported' && !manualCounted) return;
                     channels++;
-                    if (d.pending_status === 'ok') {
+                    if (manualCounted) {
+                        total += Number(d.pending_manual || 0);
+                    } else if (d.pending_status === 'ok') {
                         total += Number(d.pending_count || 0);
                     } else {
                         missing++;
@@ -1770,8 +1820,11 @@
                     if (!window.__ccmrTable || !row) return;
                     window.__ccmrTable.getRows().forEach(r => {
                         if (String(r.getData().id) !== String(id)) return;
+                        const manual = (row.manual_count === 0 || row.manual_count) ? Number(row.manual_count) : null;
                         r.update({
                             pending_count:      Number(row.pending_count || 0),
+                            pending_manual:     manual,
+                            pending_origin:     (row.fetch_status === 'ok') ? 'api' : (manual !== null ? 'manual' : 'none'),
                             pending_status:     row.fetch_status || '',
                             pending_source:     row.source || r.getData().pending_source || '',
                             pending_note:       row.fetch_note || '',
@@ -1796,6 +1849,7 @@
                                 if (cur.pending_status === 'ok') return;
                                 applyRow(id, {
                                     pending_count: 0,
+                                    manual_count: cur.pending_manual,
                                     fetch_status: 'error',
                                     fetch_note: (e && e.body && e.body.message) || 'Pull failed',
                                     last_fetched_at: null,

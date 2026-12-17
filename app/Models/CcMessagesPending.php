@@ -12,6 +12,8 @@ class CcMessagesPending extends Model
     protected $fillable = [
         'channel_id',
         'pending_count',
+        'manual_count',
+        'manual_updated_at',
         'messages_link',
         'fetch_status',
         'fetch_note',
@@ -24,6 +26,8 @@ class CcMessagesPending extends Model
     protected $casts = [
         'channel_id' => 'integer',
         'pending_count' => 'integer',
+        'manual_count' => 'integer',
+        'manual_updated_at' => 'datetime',
         'updated_by_user_id' => 'integer',
         'last_fetched_at' => 'datetime',
     ];

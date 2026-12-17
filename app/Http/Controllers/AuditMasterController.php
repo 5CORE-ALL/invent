@@ -335,6 +335,31 @@ class AuditMasterController extends Controller
     }
 
     /**
+     * Save (or clear) a hand-entered pending-message count for a channel whose
+     * marketplace has no message API ("Messages Pending" column on CC Message).
+     */
+    public function storeCcPendingMessagesManual(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'channel_id' => 'required|integer|min:1',
+            'count' => 'nullable|integer|min:0|max:1000000',
+        ]);
+
+        $channel = ChannelMaster::query()->find((int) $validated['channel_id']);
+        if ($channel === null) {
+            return response()->json(['success' => false, 'message' => 'Channel not found.'], 422);
+        }
+
+        $count = array_key_exists('count', $validated) && $validated['count'] !== null
+            ? (int) $validated['count']
+            : null;
+
+        $row = app(\App\Services\CustomerCare\MarketplacePendingMessagesService::class)->saveManual($channel, $count);
+
+        return response()->json(['success' => true, 'row' => $row]);
+    }
+
+    /**
      * Pull one channel's live pending-message count from its marketplace API
      * (used by the "Messages Pending" column on the CC Message page).
      */
@@ -825,7 +850,7 @@ class AuditMasterController extends Controller
                 : 0;
             // Returns page: channels without a trusted API count fall back to
             // the hand-entered value so the column + total are never blank.
-            $pendingManual = ($page === 'returns' && $pendingRow && $pendingRow->manual_count !== null)
+            $pendingManual = (in_array($page, ['returns', 'messages_returns'], true) && $pendingRow && $pendingRow->manual_count !== null)
                 ? (int) $pendingRow->manual_count
                 : null;
             $pendingOrigin = $pendingStatus === \App\Services\CustomerCare\MarketplacePendingMessagesService::STATUS_OK
