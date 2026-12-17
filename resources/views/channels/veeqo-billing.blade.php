@@ -28,7 +28,10 @@
         #veeqo-billing-table .tabulator-col.tabulator-frozen { background:#2262c6 !important; z-index:5; }
         #veeqo-billing-table .tabulator-col-title { font-size:11px; font-weight:700; text-transform:uppercase; white-space:normal; line-height:1.2; }
         #veeqo-billing-table .tabulator-header-filter input { border:none; border-radius:4px; padding:3px 5px; font-size:11px; color:#333; }
-        #veeqo-billing-table .tabulator-cell { font-size:12.5px; color:#334155; text-align:center !important; }
+        #veeqo-billing-table .tabulator-cell { font-size:11.5px; color:#334155; text-align:center !important; padding:3px 4px; overflow:hidden; text-overflow:ellipsis; }
+        #veeqo-billing-table .tabulator-col .tabulator-col-content { padding:3px 4px; }
+        #veeqo-billing-table .tabulator-col-title { font-size:10px; }
+        .vb-card .card-body { padding:.6rem; }
         #veeqo-billing-table .tabulator-row:nth-child(even) { background:#f8fafc; }
         #veeqo-billing-table .tabulator-row:hover { background:#e8f0fe !important; }
         #veeqo-billing-table .vb-ship-alert { color:#dc3545; margin-left:3px; font-size:11px; }
@@ -288,6 +291,15 @@
                     // Hidden columns are applied in the definition (not hide() after build) so the frozen
                     // left columns measure their header and body together.
                     if (c.field && c.field !== '_view' && (savedColumnVisibility || {})[c.field] === false) c.visible = false;
+                    // Fit to screen: every visible column shares the table width (no sideways scroll).
+                    // The old widths only decide how much extra room a column gets.
+                    if (c.field && c.field !== '_view') {
+                        const basis = c.width || c.minWidth || 90;
+                        c.widthGrow = Math.max(1, Math.round(basis / 70));
+                        c.widthShrink = 1;
+                        c.minWidth = 44;
+                        delete c.width;
+                    }
                     return c;
                 });
             }
@@ -400,8 +412,9 @@
             function buildTable() {
                 if (table) table.destroy();
                 table = new Tabulator('#veeqo-billing-table', {
-                    layout: 'fitDataStretch',
-                    height: 'calc(100vh - 270px)',
+                    layout: 'fitColumns',
+                    responsiveLayout: false,
+                    height: 'calc(100vh - 250px)',
                     placeholder: 'No Veeqo shipments for these filters yet.',
                     pagination: true,
                     paginationMode: 'remote',
@@ -421,6 +434,14 @@
                     columnBox.build();
                     table.redraw(true);
                 });
+                if (!window.__vbResizeBound) {
+                    window.__vbResizeBound = true;
+                    let vbResizeTimer = null;
+                    window.addEventListener('resize', function () {
+                        clearTimeout(vbResizeTimer);
+                        vbResizeTimer = setTimeout(function () { if (table) table.redraw(true); }, 150);
+                    });
+                }
                 table.on('dataLoaded', function () {
                     if (summaryQuery() !== summaryFilterKey) loadSummary(false);
                 });
