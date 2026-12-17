@@ -483,7 +483,7 @@
         <div class="col-12">
             <div class="card">
                 <div class="card-body">
-                    <div id="ccMessagesReturnsTable"></div>
+                    <div id="ccMessagesReturnsTable" data-no-img-hover></div>
                 </div>
             </div>
         </div>
