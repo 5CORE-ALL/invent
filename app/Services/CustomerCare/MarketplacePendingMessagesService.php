@@ -435,7 +435,7 @@ class MarketplacePendingMessagesService
             ? 'Partial count (at least '.$res['count'].'): scanned '.$res['scanned'].' threads, stopped on '.$res['partial'].'.'
             : null;
 
-        return $this->makeResult($res['count'], self::STATUS_OK, $note, $configKey.':mirakl');
+        return $this->makeResult($res['count'], self::STATUS_OK, $note, $configKey.':mirakl:recent');
     }
 
     /**

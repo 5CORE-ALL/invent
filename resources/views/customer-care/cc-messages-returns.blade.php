@@ -1852,6 +1852,8 @@
                         if (/:unanswered$/i.test(d.pending_source)) return true;
                         return isNaN(t) || (Date.now() - t) > 60 * 1000;
                     }
+                    // Mirakl: re-pull counts saved by the old "all reply-needed threads" method.
+                    if (/:mirakl$/i.test(d.pending_source || '')) return true;
                     return isNaN(t) || (Date.now() - t) > STALE_MS || /^Stale/i.test(d.pending_note || '');
                 }
 

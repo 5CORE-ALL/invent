@@ -29,6 +29,9 @@ class MarketplaceInboxService
     /** eBay "Unanswered" look-back; a longer window times out on the Trading API. */
     private const EBAY_WINDOW_DAYS = 90;
 
+    /** Mirakl: a reply-needed thread counts as "unread" while it is newer than this. */
+    private const MIRAKL_UNREAD_HOURS = 48;
+
     public const MAX_REPLY_LENGTH = 2000;
 
     public function __construct(protected MarketplacePendingMessagesService $pending)
@@ -145,7 +148,22 @@ class MarketplaceInboxService
             $partialReason = 'page limit reached';
         }
 
-        $count = $this->storeOpenThreads($channel, $marketplace, $threads, $partialReason === null);
+        // All reply-needed threads stay stored for the Customer Care inbox.
+        $this->storeOpenThreads($channel, $marketplace, $threads, $partialReason === null);
+
+        // The Mirakl API exposes no read/unread flag (the seller UI "Unread" tab is
+        // per-user state), and ~160 Best Buy threads have "needed a reply" for months
+        // (automated "Error with Offer" notices that are never answered). The
+        // count therefore only includes threads whose customer message arrived
+        // within the last MIRAKL_UNREAD_HOURS, which tracks the UI's Unread tab.
+        $cutoff = time() - self::MIRAKL_UNREAD_HOURS * 3600;
+        $count = 0;
+        foreach ($threads as $row) {
+            $since = strtotime((string) ($row['waiting_since'] ?? ''));
+            if ($since !== false && $since >= $cutoff) {
+                $count++;
+            }
+        }
 
         return ['count' => $count, 'scanned' => $scanned, 'partial' => $partialReason, 'error' => null];
     }
