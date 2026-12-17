@@ -394,6 +394,19 @@
         }
         .ccmr-tat-badge--pending .ccmr-tat-badge__value { color: #a71d2a; }
         a.ccmr-tat-badge--pending:hover { filter: brightness(0.97); }
+        /* Prominent "Total Pending Messages" badge: label + solid red count pill. */
+        .ccmr-tat-badge--total { padding: 4px 6px 4px 10px; border-width: 2px; }
+        .ccmr-tat-badge--total .ccmr-tat-badge__label { font-size: 12px; color: #a71d2a; }
+        .ccmr-tat-badge--total .ccmr-total-pill {
+            background: #dc3545;
+            color: #fff;
+            font-size: 14px;
+            min-width: 30px;
+            text-align: center;
+            padding: 2px 10px;
+            border-radius: 999px;
+        }
+        .ccmr-tat-badge--pending.ccmr-tat-badge--total .ccmr-total-pill { color: #fff; }
 
         .ccmr-tat-badge--returns {
             background: linear-gradient(135deg, #fff7e6 0%, #ffffff 60%);
@@ -457,14 +470,14 @@
                             <span class="ccmr-tat-badge__meta" data-role="meta">no data</span>
                         </span>
                     </div>
-                    <div class="ccmr-tat-badge ccmr-tat-badge--pending" id="ccmrMessagesPendingTotal"
+                    <div class="ccmr-tat-badge ccmr-tat-badge--pending ccmr-tat-badge--total" id="ccmrMessagesPendingTotal"
                         title="Total pending marketplace messages.">
                         <span class="ccmr-tat-badge__icon">
-                            <i class="fa-regular fa-envelope"></i>
+                            <i class="fa-solid fa-envelope"></i>
                         </span>
                         <span class="ccmr-tat-badge__body">
-                            <span class="ccmr-tat-badge__label">Pending</span>
-                            <span class="ccmr-tat-badge__value" data-role="value">0</span>
+                            <span class="ccmr-tat-badge__label">Total Pending Messages</span>
+                            <span class="ccmr-tat-badge__value ccmr-total-pill" data-role="value">0</span>
                             <span class="ccmr-tat-badge__meta" data-role="meta">across all channels</span>
                         </span>
                     </div>
