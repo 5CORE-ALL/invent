@@ -25447,16 +25447,30 @@ class ChannelMasterController extends Controller
                 return response()->json(['success' => false, 'message' => 'Channel name is required'], 400);
             }
 
-            // Find the channel
-            $channel = ChannelMaster::where('channel', $channelName)->first();
-            
-            if (!$channel) {
+            // Every row of the channel (the page may show an alias of the stored name, e.g. "TikTok 2" = "Tiktok Shop 2",
+            // and duplicate rows can exist): all of them go inactive, otherwise the channel would stay on the page.
+            $lookupNames = $this->channelAliasNames((string) $channelName);
+            $channels = ChannelMaster::query()
+                ->whereIn(DB::raw('LOWER(TRIM(channel))'), $lookupNames)
+                ->get();
+
+            if ($channels->isEmpty()) {
+                // The page can show a display name ("eBay 3") for a stored one ("EbayThree"): match by the snapshot key.
+                $wanted = $this->allMarketplaceSnapshotKey((string) $channelName);
+                $channels = ChannelMaster::query()->get()->filter(
+                    fn ($row) => $this->allMarketplaceSnapshotKey((string) $row->channel) === $wanted
+                )->values();
+            }
+
+            if ($channels->isEmpty()) {
                 return response()->json(['success' => false, 'message' => 'Channel not found'], 404);
             }
 
-            // Archive by setting status to Inactive
-            $channel->status = 'Inactive';
-            $channel->save();
+            // Archive by setting status to Inactive (nothing is removed from the database)
+            foreach ($channels as $channel) {
+                $channel->status = 'Inactive';
+                $channel->save();
+            }
 
             \Log::info('Channel archived: ' . $channelName);
 

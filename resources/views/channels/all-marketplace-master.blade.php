@@ -6757,7 +6757,7 @@
                         field: "_action",
                         frozen: true,
                         responsive: 0,
-                        minWidth: 72,
+                        minWidth: 96,
                         hozAlign: "center",
                         headerSort: false,
                         formatter: function(cell) {
@@ -6769,6 +6769,11 @@
                                             title="Edit">
                                         <i class="fas fa-edit"></i>
                                     </button>
+                                    <button class="btn btn-sm btn-outline-danger delete-channel-btn"
+                                            data-channel-name="${String(rowData['Channel '] || rowData['Channel'] || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"
+                                            title="Delete channel">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
                                 </div>
                             `;
                         },
@@ -6776,6 +6781,37 @@
                             e.stopPropagation();
 
                             const $target = $(e.target);
+
+                            // Handle Delete button: removes the channel from this page (status -> Inactive; its history is kept)
+                            if ($target.hasClass('delete-channel-btn') || $target.closest('.delete-channel-btn').length) {
+                                const $del = $target.hasClass('delete-channel-btn') ? $target : $target.closest('.delete-channel-btn');
+                                const channelName = String($del.attr('data-channel-name') || '').trim();
+                                if (!channelName) return;
+                                if (!confirm('Delete channel "' + channelName + '"?\n\nIt will be removed from All Marketplace Master and every list of active channels. Its past sales and history are kept.')) {
+                                    return;
+                                }
+                                $del.prop('disabled', true);
+                                $.ajax({
+                                    url: '/channel-archive',
+                                    method: 'POST',
+                                    data: { channel: channelName, _token: $('meta[name="csrf-token"]').attr('content') },
+                                    headers: { 'Accept': 'application/json' },
+                                    success: function(res) {
+                                        if (res && res.success) {
+                                            showToast('success', 'Channel "' + channelName + '" deleted');
+                                            table.setData();
+                                        } else {
+                                            $del.prop('disabled', false);
+                                            showToast('error', (res && res.message) || 'Could not delete the channel');
+                                        }
+                                    },
+                                    error: function(xhr) {
+                                        $del.prop('disabled', false);
+                                        showToast('error', (xhr.responseJSON && xhr.responseJSON.message) || ('Could not delete the channel (HTTP ' + xhr.status + ')'));
+                                    }
+                                });
+                                return;
+                            }
 
                             // Handle Edit button
                             if ($target.hasClass('edit-channel-btn') || $target.closest(

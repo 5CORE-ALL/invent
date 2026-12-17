@@ -22,6 +22,7 @@ class RawImagesAiImageService
 
         $gemini = $this->geminiKey();
         $openai = $this->openaiKey();
+        $geminiError = null;
         if ($gemini !== null) {
             try {
                 $bytes = $this->editWithGemini($heroBytes, $fullPrompt, $gemini, $logoBytes);
@@ -33,7 +34,8 @@ class RawImagesAiImageService
                 if ($openai === null) {
                     throw $e;
                 }
-                Log::warning('Raw images AI Gemini failed, falling back to OpenAI', ['error' => $e->getMessage()]);
+                $geminiError = $e->getMessage();
+                Log::warning('Raw images AI Gemini failed, falling back to OpenAI', ['error' => $geminiError]);
             }
         }
 
@@ -50,6 +52,13 @@ class RawImagesAiImageService
                 if (is_string($bytes) && $bytes !== '') {
                     return $this->resizeToSquareJpeg($bytes, 2000);
                 }
+            } catch (\Throwable $e) {
+                // The OpenAI key is only the fallback: when Gemini failed first, its error is the real reason, so show
+                // both instead of only "Incorrect API key" from the fallback.
+                if ($geminiError !== null) {
+                    throw new \RuntimeException('Gemini: '.$geminiError.' | OpenAI fallback: '.preg_replace('/sk-[A-Za-z0-9_\-\*]+/', 'sk-…', $e->getMessage()), 0, $e);
+                }
+                throw $e;
             } finally {
                 @unlink($tmpPng);
             }
