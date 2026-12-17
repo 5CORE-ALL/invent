@@ -43,6 +43,14 @@
         #veeqo-billing-table .tabulator-row:nth-child(even) { background:#f8fafc; }
         #veeqo-billing-table .tabulator-row:hover { background:#e8f0fe !important; }
         #veeqo-billing-table .vb-ship-alert { color:#dc3545; margin-left:3px; font-size:11px; }
+        .vb-dot { display:inline-block; width:12px; height:12px; border-radius:50%; cursor:pointer; vertical-align:middle; box-shadow:0 0 0 2px rgba(0,0,0,.06); }
+        .vb-dot-red { background:#dc3545; }
+        .vb-dot-green { background:#22c55e; }
+        .vb-dot-grey { background:#cbd5e1; }
+        #vbOrderPop { position:fixed; z-index:2100; display:none; align-items:center; gap:.4rem; background:#0f172a; color:#fff; border-radius:8px; padding:.3rem .45rem .3rem .6rem; font-size:12px; font-weight:600; box-shadow:0 6px 18px rgba(15,23,42,.3); }
+        #vbOrderPop .vb-op-copy { border:0; background:rgba(255,255,255,.14); color:#fff; border-radius:6px; padding:.1rem .4rem; cursor:pointer; font-size:12px; }
+        #vbOrderPop .vb-op-copy:hover { background:rgba(255,255,255,.28); }
+        #vbOrderPop .vb-op-copy.copied { background:#22c55e; }
         #vbRaw { white-space:pre-wrap; word-break:break-word; font-family:ui-monospace,Consolas,monospace; font-size:12px; max-height:65vh; overflow:auto; }
     </style>
 @endsection
@@ -107,6 +115,8 @@
             </div>
         </div>
     </div>
+
+    <div id="vbOrderPop"><span class="vb-op-num"></span><button type="button" class="vb-op-copy" title="Copy order number"><i class="fas fa-copy"></i></button></div>
 
     <div class="modal fade" id="vbRawModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
@@ -236,7 +246,18 @@
                             return '<span title="' + esc(v) + '">' + Number(m[3]) + ' ' + mon + '</span>';
                         },
                     }),
-                    col('Order<br>#', 'order_number', { frozen: true, width: 120, minWidth: 120 }),
+                    col('Order<br>#', 'order_number', {
+                        frozen: true, minWidth: 64,
+                        // Dot only: red = Ship 2B Recd is below Ship spent, green = covered, grey = no Ship 2B Recd price.
+                        // The order number shows on hover (with a copy button).
+                        formatter: function (cell) {
+                            const v = cell.getValue();
+                            if (v === null || v === undefined || v === '') return '';
+                            const d = cell.getRow().getData();
+                            const cls = d.ship_short ? 'vb-dot-red' : (d.ship_recd !== null && d.ship_recd !== undefined && d.ship_recd !== '' ? 'vb-dot-green' : 'vb-dot-grey');
+                            return '<span class="vb-dot ' + cls + '" data-order="' + esc(v) + '"></span>';
+                        },
+                    }),
                     col('Source', 'label_source', {
                         minWidth: 100,
                         formatter: function (cell) {
@@ -608,6 +629,62 @@
                     btn.innerHTML = html;
                 }
             }
+
+            /* ---- Order number hover bubble with copy ---- */
+            const pop = document.getElementById('vbOrderPop');
+            const popNum = pop.querySelector('.vb-op-num');
+            const popCopy = pop.querySelector('.vb-op-copy');
+            let popHideTimer = null;
+            function showPop(dot) {
+                clearTimeout(popHideTimer);
+                popNum.textContent = dot.getAttribute('data-order') || '';
+                popCopy.classList.remove('copied');
+                popCopy.innerHTML = '<i class="fas fa-copy"></i>';
+                pop.style.display = 'flex';
+                const r = dot.getBoundingClientRect();
+                const w = pop.offsetWidth;
+                const left = Math.min(Math.max(4, r.left + r.width / 2 - w / 2), window.innerWidth - w - 4);
+                pop.style.left = left + 'px';
+                pop.style.top = (r.bottom + 6) + 'px';
+            }
+            function hidePopSoon() {
+                clearTimeout(popHideTimer);
+                popHideTimer = setTimeout(function () { pop.style.display = 'none'; }, 250);
+            }
+            function copyText(text) {
+                if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+                return new Promise(function (resolve, reject) {
+                    const ta = document.createElement('textarea');
+                    ta.value = text;
+                    ta.style.position = 'fixed';
+                    ta.style.opacity = '0';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    try { document.execCommand('copy') ? resolve() : reject(); } catch (e) { reject(e); }
+                    document.body.removeChild(ta);
+                });
+            }
+            function doCopy() {
+                copyText(popNum.textContent).then(function () {
+                    popCopy.classList.add('copied');
+                    popCopy.innerHTML = '<i class="fas fa-check"></i>';
+                }).catch(function () { alert('Could not copy. Order number: ' + popNum.textContent); });
+            }
+            popCopy.addEventListener('click', doCopy);
+            pop.addEventListener('mouseenter', function () { clearTimeout(popHideTimer); });
+            pop.addEventListener('mouseleave', hidePopSoon);
+            document.addEventListener('mouseover', function (e) {
+                const dot = e.target.closest && e.target.closest('.vb-dot');
+                if (dot) showPop(dot);
+            });
+            document.addEventListener('mouseout', function (e) {
+                if (e.target.closest && e.target.closest('.vb-dot')) hidePopSoon();
+            });
+            document.addEventListener('click', function (e) {
+                const dot = e.target.closest && e.target.closest('.vb-dot');
+                if (dot) { showPop(dot); doCopy(); } // clicking the dot copies too
+            });
+            document.addEventListener('scroll', function () { pop.style.display = 'none'; }, true);
 
             document.addEventListener('DOMContentLoaded', function () {
                 rawModal = new bootstrap.Modal(document.getElementById('vbRawModal'));
