@@ -404,15 +404,83 @@
             background: #f8f9fa; font-weight: 700; text-transform: uppercase; font-size: 11px;
             color: #495057; letter-spacing: 0.3px; position: sticky; top: 0;
         }
-        .ccmr-audit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-        .ccmr-audit-list li {
-            display: flex; align-items: center; justify-content: space-between; gap: 10px;
-            padding: 7px 10px; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff;
+        /* Right-side full-height audit sheet */
+        #ccmrAuditModal .ccmr-audit-dialog {
+            position: fixed; top: 0; right: 0; bottom: 0; margin: 0;
+            width: 460px; max-width: 96vw; height: 100vh; display: flex;
         }
-        .ccmr-audit-list li.is-pass { border-color: #86efac; background: #f0fdf4; }
-        .ccmr-audit-list li.is-fail { border-color: #fca5a5; background: #fef2f2; }
-        .ccmr-audit-list .ccmr-audit-label { font-size: 13px; flex: 1; }
-        .ccmr-audit-list .btn-group .btn { font-size: 11px; padding: 2px 9px; }
+        #ccmrAuditModal.fade .ccmr-audit-dialog { transform: translateX(105%); transition: transform .32s cubic-bezier(.2,.9,.3,1); }
+        #ccmrAuditModal.show .ccmr-audit-dialog { transform: none; }
+        #ccmrAuditModal .ccmr-audit-content {
+            width: 100%; height: 100vh; border: 0; overflow: hidden; display: flex; flex-direction: column;
+            border-radius: 28px 0 0 28px; background: #f6f4ff; box-shadow: -18px 0 50px rgba(76, 29, 149, .25);
+        }
+        .ccmr-audit-head {
+            padding: 18px 20px 16px; color: #fff;
+            background: linear-gradient(135deg, #7c3aed 0%, #db2777 55%, #f97316 100%);
+        }
+        .ccmr-audit-eyebrow { font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; opacity: .9; }
+        .ccmr-audit-title { margin: 2px 0 8px; font-weight: 900; font-size: 1.35rem; color: #fff; }
+        .ccmr-audit-x {
+            border: 0; background: rgba(255,255,255,.22); color: #fff; width: 32px; height: 32px;
+            border-radius: 50%; font-size: 20px; line-height: 1; cursor: pointer;
+        }
+        .ccmr-audit-x:hover { background: rgba(255,255,255,.4); }
+        .ccmr-audit-chan {
+            display: inline-block; background: rgba(255,255,255,.25); border: 1px solid rgba(255,255,255,.5);
+            padding: 2px 12px; border-radius: 999px; font-weight: 800; font-size: 12px;
+        }
+        .ccmr-audit-meter { margin-top: 12px; }
+        .ccmr-audit-meter__bar { height: 10px; border-radius: 999px; background: rgba(255,255,255,.28); overflow: hidden; }
+        .ccmr-audit-meter__bar span { display: block; height: 100%; border-radius: 999px; background: #fff; transition: width .35s ease; }
+        .ccmr-audit-meter__txt { margin-top: 5px; font-size: 12px; }
+        .ccmr-audit-meter__txt b { font-size: 15px; }
+        .ccmr-audit-body { flex: 1 1 auto; overflow-y: auto; padding: 16px 18px; }
+        .ccmr-audit-foot {
+            display: flex; align-items: center; gap: 8px; padding: 12px 18px;
+            background: #fff; border-top: 1px solid #ece9f8;
+        }
+        .ccmr-card { background: #fff; border-radius: 20px; padding: 14px; box-shadow: 0 4px 16px rgba(124,58,237,.08); }
+        .ccmr-lbl { display: block; font-size: 12px; font-weight: 800; color: #4c1d95; margin-bottom: 4px; }
+        .ccmr-input { border-radius: 14px !important; border: 2px solid #ede9fe !important; background: #faf8ff; }
+        .ccmr-input:focus { border-color: #a78bfa !important; box-shadow: 0 0 0 .2rem rgba(167,139,250,.25) !important; }
+        .ccmr-section { font-size: 13px; font-weight: 900; color: #4c1d95; letter-spacing: .02em; }
+        .ccmr-add-cp-btn {
+            border: 2px dashed #a78bfa; background: #fff; color: #6d28d9; font-weight: 800; font-size: 12px;
+            padding: 4px 12px; border-radius: 999px; cursor: pointer;
+        }
+        .ccmr-add-cp-btn:hover { background: #ede9fe; }
+        .ccmr-add-cp { background: #fff; border-radius: 18px; padding: 12px; margin-bottom: 10px; box-shadow: 0 4px 16px rgba(124,58,237,.1); }
+        .ccmr-pill {
+            border: 0; border-radius: 999px; padding: 8px 18px; font-weight: 800; font-size: 13px; cursor: pointer;
+            transition: transform .12s ease, filter .12s ease;
+        }
+        .ccmr-pill:hover { transform: translateY(-1px); filter: brightness(1.05); }
+        .ccmr-pill:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+        .ccmr-pill--go { color: #fff; background: linear-gradient(135deg, #7c3aed, #db2777); box-shadow: 0 6px 16px rgba(219,39,119,.35); }
+        .ccmr-pill--ghost { background: #ede9fe; color: #5b21b6; }
+        .ccmr-audit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+        .ccmr-audit-list li {
+            background: #fff; border: 2px solid transparent; border-radius: 18px; padding: 11px 13px;
+            box-shadow: 0 4px 14px rgba(124,58,237,.07); transition: border-color .15s, background .15s;
+        }
+        .ccmr-audit-list li.is-pass { border-color: #34d399; background: #ecfdf5; }
+        .ccmr-audit-list li.is-fail { border-color: #fb7185; background: #fff1f2; }
+        .ccmr-audit-list li.is-na   { border-color: #c4b5fd; background: #f5f3ff; }
+        .ccmr-audit-list .ccmr-audit-label { display: flex; align-items: flex-start; gap: 6px; font-size: 13px; font-weight: 700; color: #1e1b4b; margin-bottom: 8px; }
+        .ccmr-audit-list .ccmr-audit-label span.t { flex: 1; }
+        .ccmr-cp-x { border: 0; background: transparent; color: #9ca3af; font-size: 16px; line-height: 1; cursor: pointer; padding: 0 2px; }
+        .ccmr-cp-x:hover { color: #e11d48; }
+        .ccmr-cp-new { font-size: 10px; font-weight: 900; background: #f97316; color: #fff; border-radius: 999px; padding: 1px 7px; align-self: center; }
+        .ccmr-seg { display: flex; gap: 6px; }
+        .ccmr-seg button {
+            flex: 1; border: 2px solid #ede9fe; background: #fff; border-radius: 999px; padding: 5px 4px;
+            font-size: 12px; font-weight: 800; color: #4b5563; cursor: pointer; transition: all .12s ease;
+        }
+        .ccmr-seg button:hover { transform: translateY(-1px); border-color: #a78bfa; }
+        .ccmr-seg button.on[data-v="pass"] { background: #10b981; border-color: #10b981; color: #fff; }
+        .ccmr-seg button.on[data-v="fail"] { background: #f43f5e; border-color: #f43f5e; color: #fff; }
+        .ccmr-seg button.on[data-v="na"]   { background: #8b5cf6; border-color: #8b5cf6; color: #fff; }
         .ccmr-audit-score { display: inline-block; min-width: 42px; text-align: center; font-weight: 800; font-size: 12px; border-radius: 999px; padding: 1px 8px; }
         .ccmr-audit-score.is-good { background: #d1fae5; color: #065f46; }
         .ccmr-audit-score.is-mid  { background: #fef3c7; color: #92400e; }
@@ -685,49 +753,70 @@
             </div>
         </div>
     </div>
-    {{-- ================ Senior audit modal ================ --}}
+    {{-- ================ Senior audit sheet (right side, full height) ================ --}}
     <div class="modal fade" id="ccmrAuditModal" tabindex="-1" aria-labelledby="ccmrAuditLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-            <div class="modal-content">
-                <div class="modal-header py-2">
-                    <h6 class="modal-title fw-semibold mb-0" id="ccmrAuditLabel">
-                        <i class="fa-solid fa-clipboard-check me-1 text-primary"></i>
-                        Audit — CC Messages
-                        <span class="badge bg-info-subtle text-info ms-2" id="ccmrAuditChannel">—</span>
-                    </h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <div class="modal-dialog ccmr-audit-dialog">
+            <div class="modal-content ccmr-audit-content">
+                <div class="ccmr-audit-head">
+                    <div class="d-flex align-items-start justify-content-between gap-2">
+                        <div>
+                            <div class="ccmr-audit-eyebrow">🕵️ audit mode</div>
+                            <h5 class="ccmr-audit-title" id="ccmrAuditLabel">Vibe check the inbox</h5>
+                        </div>
+                        <button type="button" class="ccmr-audit-x" data-bs-dismiss="modal" aria-label="Close">&times;</button>
+                    </div>
+                    <span class="ccmr-audit-chan" id="ccmrAuditChannel">—</span>
+                    <div class="ccmr-audit-meter" title="Live score">
+                        <div class="ccmr-audit-meter__bar"><span id="ccmrAuditBar" style="width:0%"></span></div>
+                        <div class="ccmr-audit-meter__txt"><b id="ccmrAuditScore">—</b> <span id="ccmrAuditVibe">mark the check points to see the vibe</span></div>
+                    </div>
                 </div>
-                <div class="modal-body">
+
+                <div class="ccmr-audit-body">
                     <div class="alert alert-warning py-2 small d-none" id="ccmrAuditNoAccess">
-                        Only seniors can audit. You can still view the audit history.
+                        🔒 Only seniors can audit. You can still read the audit history.
                     </div>
-                    <div class="row g-2 mb-3">
-                        <div class="col-md-8">
-                            <label class="form-label small mb-1" for="ccmrAuditExec">Customer care executive audited</label>
-                            <select class="form-select form-select-sm" id="ccmrAuditExec">
-                                <option value="">— Select executive —</option>
-                            </select>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label small mb-1" for="ccmrAuditCount">Messages checked</label>
-                            <input type="number" min="0" step="1" class="form-control form-control-sm" id="ccmrAuditCount" placeholder="e.g. 10">
-                        </div>
+
+                    <div class="ccmr-card">
+                        <label class="ccmr-lbl" for="ccmrAuditExec">👤 Who are we auditing?</label>
+                        <select class="form-select ccmr-input" id="ccmrAuditExec">
+                            <option value="">— Select executive —</option>
+                        </select>
+                        <label class="ccmr-lbl mt-3" for="ccmrAuditCount">💬 Messages checked</label>
+                        <input type="number" min="0" step="1" class="form-control ccmr-input" id="ccmrAuditCount" placeholder="e.g. 10">
                     </div>
-                    <div class="small fw-semibold mb-1">Check points</div>
+
+                    <div class="d-flex align-items-center justify-content-between mt-3 mb-2">
+                        <div class="ccmr-section">✅ Check points</div>
+                        <button type="button" class="ccmr-add-cp-btn" id="ccmrAuditAddBtn">＋ add check point</button>
+                    </div>
+
+                    <div class="ccmr-add-cp d-none" id="ccmrAuditAddBox">
+                        <input type="text" class="form-control ccmr-input" id="ccmrAuditAddInput" maxlength="255"
+                               placeholder="Type the new check point… e.g. Greeted the customer by name">
+                        <div class="d-flex gap-2 mt-2">
+                            <button type="button" class="ccmr-pill ccmr-pill--go" id="ccmrAuditAddSave">Add it ✨</button>
+                            <button type="button" class="ccmr-pill ccmr-pill--ghost" id="ccmrAuditAddCancel">Nvm</button>
+                        </div>
+                        <div class="small text-danger mt-1 d-none" id="ccmrAuditAddError"></div>
+                    </div>
+
                     <ul class="ccmr-audit-list" id="ccmrAuditList"></ul>
-                    <label class="form-label small mt-3 mb-1" for="ccmrAuditRemark">
-                        Remark <span class="text-muted fw-normal">(required if any check point fails)</span>
-                    </label>
-                    <textarea id="ccmrAuditRemark" class="form-control form-control-sm" rows="3"
-                              placeholder="What was good, what was wrong, and what the executive must fix…"></textarea>
+
+                    <div class="ccmr-card mt-3">
+                        <label class="ccmr-lbl" for="ccmrAuditRemark">
+                            📝 Remark <span class="text-muted fw-normal">(must-have if anything fails)</span>
+                        </label>
+                        <textarea id="ccmrAuditRemark" class="form-control ccmr-input" rows="4"
+                                  placeholder="What went well, what flopped, and what they should fix next time…"></textarea>
+                    </div>
                     <div class="small text-danger mt-2 d-none" id="ccmrAuditError"></div>
                 </div>
-                <div class="modal-footer py-2">
-                    <span class="me-auto small fw-semibold" id="ccmrAuditSummary">Pass 0 · Fail 0 · N/A 0</span>
-                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" class="btn btn-sm btn-primary" id="ccmrAuditSubmit">
-                        <i class="fa-solid fa-paper-plane me-1"></i>Submit audit
-                    </button>
+
+                <div class="ccmr-audit-foot">
+                    <span class="me-auto small fw-semibold" id="ccmrAuditSummary">✅ 0 · ❌ 0 · 🤷 0</span>
+                    <button type="button" class="ccmr-pill ccmr-pill--ghost" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="ccmr-pill ccmr-pill--go" id="ccmrAuditSubmit">Send audit 🚀</button>
                 </div>
             </div>
         </div>
@@ -1648,7 +1737,8 @@
             const urlAuditMeta    = @json(route('customer.care.cc.messages.returns.audit.meta'));
             const urlAuditStore   = @json(route('customer.care.cc.messages.returns.audit.store'));
             const urlAuditHistory = @json(route('customer.care.cc.messages.returns.audit.history'));
-            const auditState = { loaded: false, canAudit: false, checkpoints: [], executives: [], latest: {}, totals: {} };
+            const urlAuditCheckpoint = @json(route('customer.care.cc.messages.returns.audit.checkpoint.add'));
+            const auditState = { loaded: false, canAudit: false, checkpoints: [], labels: {}, executives: [], latest: {}, totals: {} };
             const auditModalEl   = document.getElementById('ccmrAuditModal');
             const auditListEl    = document.getElementById('ccmrAuditList');
             const auditExecEl    = document.getElementById('ccmrAuditExec');
@@ -1677,6 +1767,7 @@
                     auditState.loaded = true;
                     auditState.canAudit = !!res.can_audit;
                     auditState.checkpoints = res.checkpoints || [];
+                    auditState.labels = res.labels || {};
                     auditState.executives = res.executives || [];
                     auditState.latest = res.latest || {};
                     auditState.totals = res.totals || {};
@@ -1693,8 +1784,37 @@
                     if (v === 'pass') pass++; else if (v === 'fail') fail++; else if (v === 'na') na++; else open++;
                 });
                 const score = (pass + fail) > 0 ? Math.round(pass / (pass + fail) * 100) : null;
-                auditSummaryEl.textContent = 'Pass ' + pass + ' · Fail ' + fail + ' · N/A ' + na
-                    + (open ? ' · Not marked ' + open : '') + (score !== null ? ' · Score ' + score + '%' : '');
+                auditSummaryEl.textContent = '✅ ' + pass + ' · ❌ ' + fail + ' · 🤷 ' + na
+                    + (open ? ' · ⏳ ' + open + ' left' : '');
+                const bar = document.getElementById('ccmrAuditBar');
+                const scoreEl = document.getElementById('ccmrAuditScore');
+                const vibeEl = document.getElementById('ccmrAuditVibe');
+                if (bar) bar.style.width = (score === null ? 0 : score) + '%';
+                if (scoreEl) scoreEl.textContent = score === null ? '—' : score + '%';
+                if (vibeEl) {
+                    vibeEl.textContent = score === null ? 'mark the check points to see the vibe'
+                        : (score >= 90 ? 'immaculate vibes ✨' : (score >= 80 ? 'lowkey solid 👌' : (score >= 50 ? 'mid… needs work 😬' : 'rough one, big fixes needed 🚨')));
+                }
+            }
+
+            // (Re)draw the check point cards, keeping whatever was already marked.
+            function renderAuditList() {
+                const kept = {};
+                auditListEl.querySelectorAll('li').forEach(li => { kept[li.getAttribute('data-key')] = li.getAttribute('data-value') || ''; });
+                auditListEl.innerHTML = auditState.checkpoints.map((cp, i) => {
+                    const v = kept[cp.key] || '';
+                    return '<li data-key="' + auditEsc(cp.key) + '" data-value="' + v + '" class="' + (v ? 'is-' + v : '') + '">'
+                        + '<div class="ccmr-audit-label"><span class="t">' + (i + 1) + '. ' + auditEsc(cp.label) + '</span>'
+                        + (cp.custom ? '<span class="ccmr-cp-new">NEW</span>'
+                            + (auditState.canAudit ? '<button type="button" class="ccmr-cp-x" data-remove="' + auditEsc(cp.key) + '" title="Remove this check point">&times;</button>' : '') : '')
+                        + '</div>'
+                        + '<div class="ccmr-seg">'
+                        + '<button type="button" data-v="pass" class="' + (v === 'pass' ? 'on' : '') + '">✅ Pass</button>'
+                        + '<button type="button" data-v="fail" class="' + (v === 'fail' ? 'on' : '') + '">❌ Fail</button>'
+                        + '<button type="button" data-v="na" class="' + (v === 'na' ? 'on' : '') + '">🤷 N/A</button>'
+                        + '</div></li>';
+                }).join('');
+                auditTally();
             }
 
             function openAuditModal(rowData) {
@@ -1702,14 +1822,10 @@
                 if (!auditState.loaded) { loadAuditMeta(); }
                 auditCtx = { id: rowData.id, channel: rowData.channel || '' };
                 document.getElementById('ccmrAuditChannel').textContent = rowData.channel || '';
-                auditListEl.innerHTML = auditState.checkpoints.map(cp =>
-                    '<li data-key="' + auditEsc(cp.key) + '" data-value="">'
-                    + '<span class="ccmr-audit-label">' + auditEsc(cp.label) + '</span>'
-                    + '<span class="btn-group btn-group-sm" role="group">'
-                    + '<button type="button" class="btn btn-outline-success" data-v="pass">Pass</button>'
-                    + '<button type="button" class="btn btn-outline-danger" data-v="fail">Fail</button>'
-                    + '<button type="button" class="btn btn-outline-secondary" data-v="na">N/A</button>'
-                    + '</span></li>').join('');
+                auditListEl.innerHTML = '';
+                renderAuditList();
+                document.getElementById('ccmrAuditAddBox').classList.add('d-none');
+                document.getElementById('ccmrAuditAddBtn').classList.toggle('d-none', !auditState.canAudit);
                 auditExecEl.value = '';
                 auditCountEl.value = '';
                 auditRemarkEl.value = '';
@@ -1722,20 +1838,61 @@
 
             if (auditListEl) {
                 auditListEl.addEventListener('click', function (e) {
+                    const rm = e.target.closest('button[data-remove]');
+                    if (rm) {
+                        if (!auditState.canAudit || !confirm('Remove this check point for everyone? Old audits keep it.')) return;
+                        const key = rm.getAttribute('data-remove');
+                        api(urlAuditCheckpoint + '/' + encodeURIComponent(key.replace(/^c/, '')) + '/remove', { method: 'POST', body: JSON.stringify({}) })
+                            .then(() => {
+                                auditState.checkpoints = auditState.checkpoints.filter(c => c.key !== key);
+                                renderAuditList();
+                            })
+                            .catch(() => { auditErrorEl.textContent = 'Could not remove the check point.'; auditErrorEl.classList.remove('d-none'); });
+                        return;
+                    }
                     const btn = e.target.closest('button[data-v]');
                     if (!btn || !auditState.canAudit) return;
                     const li = btn.closest('li');
                     const v = btn.getAttribute('data-v');
                     li.setAttribute('data-value', v);
-                    li.classList.toggle('is-pass', v === 'pass');
-                    li.classList.toggle('is-fail', v === 'fail');
-                    li.querySelectorAll('button[data-v]').forEach(b => {
-                        const on = b === btn;
-                        b.classList.toggle('active', on);
-                    });
+                    li.classList.remove('is-pass', 'is-fail', 'is-na');
+                    li.classList.add('is-' + v);
+                    li.querySelectorAll('button[data-v]').forEach(b => b.classList.toggle('on', b === btn));
                     auditTally();
                 });
             }
+
+            // "＋ add check point": saved for everyone, available in every future audit.
+            (function wireAddCheckpoint() {
+                const addBtn = document.getElementById('ccmrAuditAddBtn');
+                const box = document.getElementById('ccmrAuditAddBox');
+                const input = document.getElementById('ccmrAuditAddInput');
+                const save = document.getElementById('ccmrAuditAddSave');
+                const cancel = document.getElementById('ccmrAuditAddCancel');
+                const err = document.getElementById('ccmrAuditAddError');
+                if (!addBtn) return;
+                addBtn.addEventListener('click', () => { box.classList.remove('d-none'); err.classList.add('d-none'); input.value = ''; input.focus(); });
+                cancel.addEventListener('click', () => box.classList.add('d-none'));
+                function doAdd() {
+                    const label = (input.value || '').trim();
+                    if (label.length < 3) { err.textContent = 'Write at least 3 characters.'; err.classList.remove('d-none'); return; }
+                    save.disabled = true;
+                    api(urlAuditCheckpoint, { method: 'POST', body: JSON.stringify({ label: label }) }).then(res => {
+                        auditState.checkpoints.push(res.checkpoint);
+                        auditState.labels[res.checkpoint.key] = res.checkpoint.label;
+                        box.classList.add('d-none');
+                        renderAuditList();
+                        const last = auditListEl.lastElementChild;
+                        if (last) last.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }).catch(e => {
+                        const b = (e && e.body) || {};
+                        err.textContent = b.message || (b.errors && b.errors.label && b.errors.label[0]) || 'Could not add the check point.';
+                        err.classList.remove('d-none');
+                    }).finally(() => { save.disabled = false; });
+                }
+                save.addEventListener('click', doAdd);
+                input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doAdd(); } });
+            })();
 
             function submitAudit() {
                 if (!auditCtx || auditSubmitEl.disabled) return;
@@ -1784,7 +1941,7 @@
                 bodyEl.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">Loading…</td></tr>';
                 emptyEl.classList.add('d-none');
                 bootstrap.Modal.getOrCreateInstance(auditHistModalEl).show();
-                const labels = {};
+                const labels = Object.assign({}, auditState.labels || {});
                 auditState.checkpoints.forEach(cp => { labels[cp.key] = cp.label; });
                 api(urlAuditHistory + '?channel_id=' + encodeURIComponent(rowData.id)).then(res => {
                     const rows = (res && res.rows) || [];

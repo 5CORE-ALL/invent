@@ -66,6 +66,20 @@ class CcMessageAuditController extends Controller
     /** Create the table on first use so a plain `git pull` is enough to deploy. */
     private function ensureSchema(): bool
     {
+        try {
+            if (! Schema::hasTable('cc_message_audit_checkpoints')) {
+                Schema::create('cc_message_audit_checkpoints', function ($table) {
+                    $table->id();
+                    $table->string('label', 255);
+                    $table->boolean('active')->default(true);
+                    $table->string('created_by_name')->nullable();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         if (Schema::hasTable('cc_message_audits')) {
             return true;
         }
@@ -93,6 +107,73 @@ class CcMessageAuditController extends Controller
         }
 
         return Schema::hasTable('cc_message_audits');
+    }
+
+    /**
+     * Built-in checkpoints plus the ones seniors added (key "c{id}").
+     *
+     * @return array{active: array<int, array<string, mixed>>, labels: array<string, string>}
+     */
+    private function checkpointSet(): array
+    {
+        $active = [];
+        $labels = [];
+        foreach (self::CHECKPOINTS as $key => $label) {
+            $active[] = ['key' => $key, 'label' => $label, 'custom' => false];
+            $labels[$key] = $label;
+        }
+        if (Schema::hasTable('cc_message_audit_checkpoints')) {
+            foreach (\Illuminate\Support\Facades\DB::table('cc_message_audit_checkpoints')->orderBy('id')->get() as $c) {
+                $key = 'c' . $c->id;
+                $labels[$key] = (string) $c->label;
+                if ($c->active) {
+                    $active[] = ['key' => $key, 'label' => (string) $c->label, 'custom' => true];
+                }
+            }
+        }
+
+        return ['active' => $active, 'labels' => $labels];
+    }
+
+    public function addCheckpoint(Request $request): JsonResponse
+    {
+        if (! $this->canAudit()) {
+            return response()->json(['success' => false, 'message' => 'Only seniors can add check points.'], 403);
+        }
+        $this->ensureSchema();
+        $validated = $request->validate(['label' => 'required|string|min:3|max:255']);
+        $label = trim(preg_replace('/\s+/', ' ', $validated['label']));
+
+        foreach ($this->checkpointSet()['active'] as $cp) {
+            if (strcasecmp($cp['label'], $label) === 0) {
+                return response()->json(['success' => false, 'message' => 'That check point already exists.'], 422);
+            }
+        }
+
+        $user = Auth::user();
+        $id = \Illuminate\Support\Facades\DB::table('cc_message_audit_checkpoints')->insertGetId([
+            'label'           => $label,
+            'active'          => true,
+            'created_by_name' => trim((string) ($user->name ?? '')) ?: strtok((string) ($user->email ?? ''), '@'),
+            'created_at'      => now(),
+            'updated_at'      => now(),
+        ]);
+
+        return response()->json(['success' => true, 'checkpoint' => ['key' => 'c' . $id, 'label' => $label, 'custom' => true]]);
+    }
+
+    public function removeCheckpoint(int $id): JsonResponse
+    {
+        if (! $this->canAudit()) {
+            return response()->json(['success' => false, 'message' => 'Only seniors can remove check points.'], 403);
+        }
+        if (Schema::hasTable('cc_message_audit_checkpoints')) {
+            // Soft remove: old audits keep showing the label.
+            \Illuminate\Support\Facades\DB::table('cc_message_audit_checkpoints')
+                ->where('id', $id)->update(['active' => false, 'updated_at' => now()]);
+        }
+
+        return response()->json(['success' => true]);
     }
 
     private function row(CcMessageAudit $a): array
@@ -137,7 +218,8 @@ class CcMessageAuditController extends Controller
         return response()->json([
             'success'     => true,
             'can_audit'   => $this->canAudit(),
-            'checkpoints' => collect(self::CHECKPOINTS)->map(fn ($label, $key) => ['key' => $key, 'label' => $label])->values(),
+            'checkpoints' => $this->checkpointSet()['active'],
+            'labels'      => (object) $this->checkpointSet()['labels'],
             'executives'  => User::active()->orderBy('name')->get(['id', 'name'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values(),
             'latest'      => (object) $latest,
             'totals'      => (object) $total,
@@ -163,7 +245,7 @@ class CcMessageAuditController extends Controller
         ]);
 
         $checks = [];
-        foreach (array_keys(self::CHECKPOINTS) as $key) {
+        foreach (array_column($this->checkpointSet()['active'], 'key') as $key) {
             $value = $validated['checks'][$key] ?? null;
             if (! in_array($value, self::RESULTS, true)) {
                 return response()->json(['success' => false, 'message' => 'Mark every checkpoint as Pass, Fail or N/A.'], 422);

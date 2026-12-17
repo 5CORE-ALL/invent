@@ -1301,6 +1301,10 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         ->name('customer.care.cc.messages.returns.audit.meta');
     Route::post('/customer-care/cc-messages-returns/audit', [\App\Http\Controllers\CcMessageAuditController::class, 'store'])
         ->name('customer.care.cc.messages.returns.audit.store');
+    Route::post('/customer-care/cc-messages-returns/audit/checkpoint', [\App\Http\Controllers\CcMessageAuditController::class, 'addCheckpoint'])
+        ->name('customer.care.cc.messages.returns.audit.checkpoint.add');
+    Route::post('/customer-care/cc-messages-returns/audit/checkpoint/{id}/remove', [\App\Http\Controllers\CcMessageAuditController::class, 'removeCheckpoint'])
+        ->whereNumber('id')->name('customer.care.cc.messages.returns.audit.checkpoint.remove');
     Route::get('/customer-care/cc-messages-returns/audit/history', [\App\Http\Controllers\CcMessageAuditController::class, 'history'])
         ->name('customer.care.cc.messages.returns.audit.history');
     // Customer Care inbox — read + reply to marketplace conversations (eBay, BestBuy, Macy's, Purchasing Power).
