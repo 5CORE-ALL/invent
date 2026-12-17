@@ -567,6 +567,11 @@ class AuditMasterController extends Controller
         if ($hasLogo) {
             $columns[] = 'logo';
         }
+        // Channel type (B2C / B2B / C2C / Dropship / Wholesale), same source as All Marketplace Master.
+        $hasType = Schema::hasColumn('channel_master', 'type');
+        if ($hasType) {
+            $columns[] = 'type';
+        }
 
         $channels = ChannelMaster::where('status', 'Active')
             ->orderBy('channel')
@@ -725,7 +730,7 @@ class AuditMasterController extends Controller
         }
 
         $rows = $channels->map(function (ChannelMaster $c) use (
-            $ahmController, $hasLogo,
+            $ahmController, $hasLogo, $hasType,
             &$scopeToMLink, &$scopeToHLink,
             $latestChecklistMap, $prevChecklistMap,
             $latestReturnsMap,   $prevReturnsMap,
@@ -873,6 +878,7 @@ class AuditMasterController extends Controller
                 'id'                       => $c->id,
                 'channel'                  => $c->channel,
                 'logo'                     => $hasLogo ? ($c->logo ?? null) : null,
+                'type'                     => $hasType ? (trim((string) ($c->type ?? '')) ?: null) : null,
                 'm_link'                   => $scopeToMLink[$scope] ?: null,
                 'h_link'                   => $scopeToHLink[$scope] ?: null,
                 'r_link'                   => $rLinkValue,

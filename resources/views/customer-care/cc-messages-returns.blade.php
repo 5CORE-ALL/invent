@@ -66,6 +66,14 @@
             font-size: 14px;
         }
 
+        /* Channel type badge (same colours as /all-marketplace-master). */
+        .type-badge { font-size: 12px; font-weight: 700; line-height: 1.2; }
+        .type-b2c { color: #11998e; }
+        .type-b2b { color: #4568dc; }
+        .type-c2c { color: #8e44ad; }
+        .type-dropship { color: #f5576c; }
+        .type-wholesale { color: #e67e22; }
+
         /* Channel name "pill" — light blue background, blue bold text. */
         .channel-pill {
             display: inline-block;
@@ -1494,6 +1502,7 @@
                 id:                       row.id != null ? row.id : null,
                 channel:                  row.channel || '',
                 logo:                     row.logo    || null,
+                type:                     row.type    || null,
                 m_link:                   row.m_link  || null,
                 h_link:                   row.h_link  || null,
                 r_link:                   row.r_link  || null,
@@ -1540,6 +1549,32 @@
                             const url = `/storage/${logo}`;
                             return `<img src="${url}" alt="${safeChannel}" class="channel-logo-thumb no-img-hover" data-no-img-hover
                                          onerror="this.outerHTML='<span class=&quot;channel-logo-placeholder&quot;><i class=&quot;fas fa-image&quot;></i></span>'"/>`;
+                        },
+                    },
+                    {
+                        title: 'Type',
+                        field: 'type',
+                        width: 80,
+                        hozAlign: 'center',
+                        vertAlign: 'middle',
+                        headerSort: true,
+                        headerFilter: 'list',
+                        headerFilterParams: {
+                            values: { '': 'All', 'B2C': 'B2C', 'B2B': 'B2B', 'C2C': 'C2C', 'Dropship': 'DS', 'Wholesale': 'WS' },
+                            clearable: true,
+                        },
+                        headerFilterFunc: '=',
+                        headerTooltip: 'Channel type from Channel Master (B2C, B2B, C2C, DS, Wholesale)',
+                        formatter: function (cell) {
+                            const type = (cell.getValue() || '').toString().trim();
+                            if (!type) return '<span style="color:#adb5bd;">-</span>';
+                            const slug = type.toLowerCase().replace(/[^a-z0-9]+/g, '');
+                            const known = { b2c: 'type-b2c', b2b: 'type-b2b', c2c: 'type-c2c', dropship: 'type-dropship', ds: 'type-dropship', wholesale: 'type-wholesale' };
+                            const labels = { dropship: 'DS', ds: 'DS', wholesale: 'WS' };
+                            const titles = { dropship: 'Dropship', ds: 'Dropship', wholesale: 'Wholesale' };
+                            const label = labels[slug] || type;
+                            const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+                            return '<span class="type-badge ' + (known[slug] || 'type-b2c') + '" title="' + esc(titles[slug] || label) + '">' + esc(label) + '</span>';
                         },
                     },
                     {
