@@ -263,8 +263,8 @@ final class EbaySpricePush
         $api = app(self::MAP[$channel][2]);
         $itemId = (string) $metric->item_id;
         if (method_exists($api, 'reviseVariationPrice')) {
-            // eBay 2 / 3: set the variation current price by SKU. Item-level StartPrice
-            // is ignored on these multi-variation listings (21916618) and never shows in seller hub.
+            // Set the variation current price by SKU. Item-level StartPrice is ignored
+            // on multi-variation listings (21916618) and never shows in seller hub.
             $res = $api->reviseVariationPrice($itemId, $price, $sku);
         } elseif (self::reviseAsSingleListing($channel, $itemId)) {
             // Passing the SKU first tries a variation revise, which eBay rejects for a single listing
