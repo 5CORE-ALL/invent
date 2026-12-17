@@ -117,7 +117,7 @@ class SyncShipmentTrackingStatus extends Command
             ));
 
             try {
-                $results = $tracking->track($shipments);
+                $results = $tracking->track($shipments, ['veeqo_budget' => 80]);
             } catch (\Throwable $e) {
                 $errors++;
                 Log::error('tracking:sync-status batch failed', ['error' => $e->getMessage()]);

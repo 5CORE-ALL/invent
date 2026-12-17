@@ -150,6 +150,32 @@ class ShipmentTrackingService
         }
 
         $out = [];
+
+        // Labels are bought in Veeqo, and Veeqo follows each parcel itself. Ask Veeqo first for
+        // USPS / UPS / FedEx numbers. A real scan from Veeqo is final. "Label created" from Veeqo
+        // is weak, so the carrier is still asked for it and only falls back to Veeqo's answer.
+        $weakVeeqo = [];
+        if ($this->veeqoFirst()) {
+            $viaVeeqo = [];
+            foreach (['usps', 'ups', 'fedex'] as $p) {
+                foreach ($byProvider[$p] as $s) {
+                    $viaVeeqo[] = $s;
+                }
+            }
+            $veeqoResults = $viaVeeqo !== [] ? $this->trackVeeqo($viaVeeqo, isset($options['veeqo_budget']) ? (float) $options['veeqo_budget'] : null) : [];
+            foreach ($veeqoResults as $number => $res) {
+                if (($res['status'] ?? '') === self::STATUS_INFO_RECEIVED) {
+                    $weakVeeqo[$number] = $res;
+
+                    continue;
+                }
+                $out[$number] = $res;
+            }
+            foreach (['usps', 'ups', 'fedex'] as $p) {
+                $byProvider[$p] = array_values(array_filter($byProvider[$p], fn ($s) => ! isset($out[$s['number']])));
+            }
+        }
+
         if ($byProvider['usps'] !== []) {
             if ($this->hasUsps()) {
                 $out += $this->trackUspsStrippingRouting($byProvider['usps']);
@@ -211,7 +237,151 @@ class ShipmentTrackingService
             $out[$s['number']] = $this->transientResult('none', 'Not looked up: carrier is not USPS, UPS, FedEx or GOFO', 'unsupported_carrier');
         }
 
+        // Veeqo only had "label created". Keep the carrier's answer when it gave a real one,
+        // otherwise show Veeqo's (the carrier was unreachable, over quota, or has no scan either).
+        foreach ($weakVeeqo as $number => $res) {
+            if (! isset($out[$number]) || ! self::isPersistableResult($out[$number])) {
+                $out[$number] = $res;
+            }
+        }
+
         return $out;
+    }
+
+    public function veeqoFirst(): bool
+    {
+        return $this->hasVeeqo() && (bool) config('services.tracking.veeqo_first', true);
+    }
+
+    /**
+     * Status of parcels whose label was bought in Veeqo. Veeqo keeps a status and scan times on
+     * each shipment's tracking_number. The order is found with /orders?query=<tracking number>.
+     * Numbers Veeqo does not know are left out so the carrier API can be asked instead.
+     *
+     * @param  list<array{number: string, carrier: ?string}>  $shipments
+     * @return array<string, array{status: string, detail: ?string, provider: string}>
+     */
+    public function trackVeeqo(array $shipments, ?float $budgetSeconds = null): array
+    {
+        $veeqo = app(VeeqoApiService::class);
+        if (! $veeqo->isConfigured()) {
+            return [];
+        }
+
+        $budget = $budgetSeconds ?? (float) config('services.tracking.veeqo_budget_seconds', 25);
+        $deadline = microtime(true) + max(3.0, $budget);
+        $veeqo->setTimeout(10);
+        $out = [];
+        $failures = 0;
+
+        foreach ($shipments as $s) {
+            if (microtime(true) > $deadline || $failures >= 3) {
+                break;
+            }
+            $number = (string) $s['number'];
+            $bare = self::uspsApiNumber($number);
+            if (strlen($bare) < 8) {
+                continue;
+            }
+
+            $resp = $veeqo->request('GET', '/orders', ['query' => $bare, 'page_size' => 5]);
+            for ($retry = 0; $retry < 2 && (int) ($resp['http_status'] ?? 0) === 429 && microtime(true) < $deadline; $retry++) {
+                sleep(2 + $retry * 2); // rate limited: wait, then ask again
+                $resp = $veeqo->request('GET', '/orders', ['query' => $bare, 'page_size' => 5]);
+            }
+            if (! ($resp['ok'] ?? false) || ! is_array($resp['data'] ?? null)) {
+                $failures++;
+
+                continue;
+            }
+            $failures = 0;
+
+            $tn = $this->veeqoTrackingRecord($resp['data'], $bare);
+            if ($tn !== null) {
+                $mapped = $this->mapVeeqoTracking($tn);
+                if ($mapped !== null) {
+                    $out[$number] = $mapped;
+                }
+            }
+            usleep(350000); // stay under Veeqo's rate limit
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $orders
+     * @return array<string, mixed>|null  the tracking_number object of the shipment that carries $bare
+     */
+    protected function veeqoTrackingRecord(array $orders, string $bare): ?array
+    {
+        $want = strtoupper($bare);
+        foreach ($orders as $order) {
+            foreach ((array) ($order['allocations'] ?? []) as $allocation) {
+                $tn = $allocation['shipment']['tracking_number'] ?? null;
+                if (is_array($tn) && strtoupper(trim((string) ($tn['tracking_number'] ?? ''))) === $want) {
+                    return $tn;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $tn  Veeqo shipment tracking_number object
+     * @return array{status: string, detail: ?string, provider: string}|null
+     */
+    protected function mapVeeqoTracking(array $tn): ?array
+    {
+        if (! empty($tn['cancelled'])) {
+            return null; // voided label, nothing to report
+        }
+
+        $at = fn (string $key): ?string => ! empty($tn[$key]) ? (string) $tn[$key] : null;
+        $when = fn (?string $iso): string => $iso ? ' ('.\Illuminate\Support\Carbon::parse($iso)->format('M j, Y').')' : '';
+
+        // Most advanced event first.
+        $steps = [
+            ['delivered_at', self::STATUS_DELIVERED, 'Delivered'],
+            ['delivered_to_secure_location_at', self::STATUS_DELIVERED, 'Delivered to a secure location'],
+            ['returned_to_sender_at', self::STATUS_EXCEPTION, 'Returned to sender'],
+            ['recipient_refused_at', self::STATUS_EXCEPTION, 'Recipient refused'],
+            ['contact_support_at', self::STATUS_EXCEPTION, 'Carrier needs attention'],
+            ['attempted_delivery_at', self::STATUS_FAILED, 'Delivery attempted'],
+            ['out_for_delivery_at', self::STATUS_OUT_FOR_DELIV, 'Out for delivery'],
+            ['collect_from_depot_at', self::STATUS_PICKUP, 'Available for pickup'],
+            ['delayed_at', self::STATUS_IN_TRANSIT, 'Delayed in transit'],
+            ['in_clearance_at', self::STATUS_IN_TRANSIT, 'In customs clearance'],
+            ['notified_recipient_at', self::STATUS_IN_TRANSIT, 'Recipient notified'],
+            ['in_transit_at', self::STATUS_IN_TRANSIT, 'In transit'],
+            ['collected_at', self::STATUS_IN_TRANSIT, 'Collected by carrier'],
+        ];
+        foreach ($steps as [$key, $status, $label]) {
+            $iso = $at($key);
+            if ($iso !== null) {
+                return ['status' => $status, 'detail' => 'Veeqo: '.$label.$when($iso), 'provider' => 'veeqo'];
+            }
+        }
+
+        // No timestamp: fall back on Veeqo's own status word.
+        $word = strtolower(trim((string) ($tn['status'] ?? '')));
+        $byWord = [
+            'delivered' => [self::STATUS_DELIVERED, 'Delivered'],
+            'out_for_delivery' => [self::STATUS_OUT_FOR_DELIV, 'Out for delivery'],
+            'in_transit' => [self::STATUS_IN_TRANSIT, 'In transit'],
+            'collected' => [self::STATUS_IN_TRANSIT, 'Collected by carrier'],
+            'attempted_delivery' => [self::STATUS_FAILED, 'Delivery attempted'],
+            'returned_to_sender' => [self::STATUS_EXCEPTION, 'Returned to sender'],
+            'recipient_refused' => [self::STATUS_EXCEPTION, 'Recipient refused'],
+            'delayed' => [self::STATUS_IN_TRANSIT, 'Delayed in transit'],
+        ];
+        if (isset($byWord[$word])) {
+            return ['status' => $byWord[$word][0], 'detail' => 'Veeqo: '.$byWord[$word][1], 'provider' => 'veeqo'];
+        }
+
+        // created / awaiting_collection / awaiting_drop_off: the label exists, nothing has been scanned.
+        return ['status' => self::STATUS_INFO_RECEIVED, 'detail' => 'Veeqo: label created'.($word !== '' ? ' ('.$word.')' : ''), 'provider' => 'veeqo'];
     }
 
     public function uspsCanRequest(): bool
