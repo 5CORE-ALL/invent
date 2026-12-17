@@ -205,7 +205,7 @@ class FlufSyncDatabaseTest extends TestCase
             $this->assertContains($kept, $left, 'a sale with no Shopify twin must survive --replace-uploads');
         }
         $this->assertCount(4, $left);
-    }
+    }                         
 
     // ───────────────────────── partial / independent failures ─────────────────────────
 
