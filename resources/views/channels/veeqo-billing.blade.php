@@ -28,7 +28,7 @@
         #veeqo-billing-table .tabulator-col.tabulator-frozen { background:#2262c6 !important; z-index:5; }
         #veeqo-billing-table .tabulator-col-title { font-size:11px; font-weight:700; text-transform:uppercase; white-space:normal; line-height:1.2; }
         #veeqo-billing-table .tabulator-header-filter input { border:none; border-radius:4px; padding:3px 5px; font-size:11px; color:#333; }
-        #veeqo-billing-table .tabulator-cell { font-size:11.5px; color:#334155; text-align:center !important; padding:3px 4px; overflow:hidden; text-overflow:ellipsis; }
+        #veeqo-billing-table .tabulator-cell { font-size:11.5px; color:#334155; text-align:center !important; padding:3px 6px; white-space:nowrap; }
         #veeqo-billing-table .tabulator-col .tabulator-col-content { padding:3px 4px; }
         /* Vertical (rotated) column headers */
         #veeqo-billing-table .tabulator-col .tabulator-col-content .tabulator-col-title {
@@ -320,13 +320,10 @@
                     if (c.field === 'label_currency') c.visible = false;
                     // Vertical headers read on one line, so the manual line breaks become spaces.
                     if (typeof c.title === 'string') c.title = c.title.replace(/<br\s*\/?>/gi, ' ');
-                    // Fit to screen: every visible column shares the table width (no sideways scroll).
-                    // The old widths only decide how much extra room a column gets.
+                    // Auto-fit: each column is as wide as its data (nothing cut off); when the columns
+                    // are narrower than the screen the table stretches to fill it.
                     if (c.field && c.field !== '_view') {
-                        const basis = c.width || c.minWidth || 90;
-                        c.widthGrow = Math.max(1, Math.round(basis / 70));
-                        c.widthShrink = 1;
-                        c.minWidth = 44;
+                        c.minWidth = 40;
                         delete c.width;
                     }
                     return c;
@@ -441,7 +438,7 @@
             function buildTable() {
                 if (table) table.destroy();
                 table = new Tabulator('#veeqo-billing-table', {
-                    layout: 'fitColumns',
+                    layout: 'fitDataStretch',
                     responsiveLayout: false,
                     height: 'calc(100vh - 250px)',
                     placeholder: 'No Veeqo shipments for these filters yet.',
