@@ -4088,7 +4088,11 @@
                             : "NPFT deduction: TikTok 1 L30 campaign spend ÷ channel sales. If unavailable, uses Spend 30 ÷ Sales L30 for this row.",
                         hozAlign: "center",
                         sorter: "number",
-                        formatter: cell => `${cell.getValue()}%`,
+                        formatter: function(cell) {
+                            const n = parseFloat(cell.getValue());
+                            if (!isFinite(n)) return '';
+                            return Math.round(n) + '%';
+                        },
                         width: 68
                     },
                     {

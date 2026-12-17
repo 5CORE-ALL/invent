@@ -1061,7 +1061,7 @@ class TikTokPricingController extends Controller
             // With no channel feed, Spend 30 already includes the GMV fallback.
             // Never add overlapping L7 spend or deduct listing TACOS a second time.
             $ads = $channelAds ?? ($sales > 0 ? round($row['spend_30'] / $sales * 100, 2) : 0.0);
-            $row['Ads%'] = $hasMargin ? $ads : 0.0;
+            $row['Ads%'] = $hasMargin ? (int) round((float) $ads) : 0;
             $row['PFT %'] = round($row['GPFT%'] - $row['Ads%'], 2);
             if (isset($row['SGPFT']) && is_numeric($row['SGPFT'])) {
                 $row['SPFT'] = round((float) $row['SGPFT'] - (float) $row['Ads%'], 2);
