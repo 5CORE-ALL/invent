@@ -647,6 +647,12 @@ class FetchEbay2Metrics extends Command
                         </ActiveList>
                         <OutputSelector>ActiveList.ItemArray.Item.ItemID</OutputSelector>
                         <OutputSelector>ActiveList.ItemArray.Item.Title</OutputSelector>
+                        <OutputSelector>ActiveList.ItemArray.Item.SKU</OutputSelector>
+                        <OutputSelector>ActiveList.ItemArray.Item.SellingStatus.CurrentPrice</OutputSelector>
+                        <OutputSelector>ActiveList.ItemArray.Item.StartPrice</OutputSelector>
+                        <OutputSelector>ActiveList.ItemArray.Item.Variations.Variation.SKU</OutputSelector>
+                        <OutputSelector>ActiveList.ItemArray.Item.Variations.Variation.StartPrice</OutputSelector>
+                        <OutputSelector>ActiveList.ItemArray.Item.Variations.Variation.SellingStatus.CurrentPrice</OutputSelector>
                         <OutputSelector>ActiveList.PaginationResult</OutputSelector>
                     </GetMyeBaySellingRequest>';
 
@@ -667,8 +673,8 @@ class FetchEbay2Metrics extends Command
 
                 $xml = simplexml_load_string($response->body());
                 
-                if (isset($xml->Errors)) {
-                    $this->error('eBay API error: ' . (string)$xml->Errors->LongMessage);
+                if (strcasecmp((string) ($xml->Ack ?? ''), 'Failure') === 0) {
+                    $this->error('eBay API error: ' . (string) ($xml->Errors->LongMessage ?? 'GetMyeBaySelling failed'));
                     break;
                 }
 
@@ -693,6 +699,7 @@ class FetchEbay2Metrics extends Command
                         if ($itemId && $title) {
                             $itemTitles[$itemId] = $title;
                         }
+                        $this->writeLivePricesFromSellingItem($item, 'ebay2');
                     }
                 }
 
@@ -729,6 +736,28 @@ class FetchEbay2Metrics extends Command
         
         DB::connection()->disconnect();
         $this->info('✅ Titles and links updated');
+    }
+
+    /**
+     * Seller-hub current price per variation. The inventory report Price / StartPrice
+     * can stay on an older stamp, and a variation must not copy the parent price.
+     */
+    private function writeLivePricesFromSellingItem(\SimpleXMLElement $item, string $channel): void
+    {
+        $itemId = trim((string) ($item->ItemID ?? ''));
+        if ($itemId === '') {
+            return;
+        }
+        foreach (EbayGetItemPrice::pricesBySkuFromSellingItem($item) as $sku => $price) {
+            $kept = ChannelLivePriceSync::preferIncoming($channel, $sku, $price, $this->pushedLookup());
+            if (! ($kept > 0)) {
+                continue;
+            }
+            Ebay2Metric::query()
+                ->where('item_id', $itemId)
+                ->whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper(trim((string) $sku))])
+                ->update(['ebay_price' => $kept]);
+        }
     }
 
     private function updateViews($token, $map)

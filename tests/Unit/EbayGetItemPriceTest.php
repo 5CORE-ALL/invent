@@ -90,6 +90,37 @@ class EbayGetItemPriceTest extends TestCase
         $this->assertSame(13.99, EbayGetItemPrice::fromVariationXml($xml, 10.99));
     }
 
+    public function test_report_variation_without_its_own_price_does_not_inherit_parent(): void
+    {
+        $xml = simplexml_load_string('<Variation><SKU>GH ABS YLW</SKU><Quantity>199</Quantity></Variation>');
+
+        $this->assertNull(EbayGetItemPrice::fromVariationXml($xml, 13.99));
+    }
+
+    public function test_selling_item_uses_each_variation_current_price(): void
+    {
+        $xml = simplexml_load_string(
+            '<Item>'
+            .'<ItemID>1</ItemID>'
+            .'<SKU>PARENT</SKU>'
+            .'<SellingStatus><CurrentPrice currencyID="USD">13.99</CurrentPrice></SellingStatus>'
+            .'<Variations>'
+            .'<Variation><SKU>GH ABS R 1PC</SKU><StartPrice currencyID="USD">8.06</StartPrice>'
+            .'<SellingStatus><CurrentPrice currencyID="USD">13.99</CurrentPrice></SellingStatus></Variation>'
+            .'<Variation><SKU>GH ST 3PCS</SKU><StartPrice currencyID="USD">8.79</StartPrice>'
+            .'<SellingStatus><CurrentPrice currencyID="USD">10.99</CurrentPrice></SellingStatus></Variation>'
+            .'<Variation><SKU>GH ABS YLW</SKU><Quantity>199</Quantity></Variation>'
+            .'</Variations></Item>'
+        );
+
+        $prices = EbayGetItemPrice::pricesBySkuFromSellingItem($xml);
+
+        $this->assertSame(13.99, $prices['GH ABS R 1PC']);
+        $this->assertSame(10.99, $prices['GH ST 3PCS']);
+        $this->assertArrayNotHasKey('GH ABS YLW', $prices);
+        $this->assertArrayNotHasKey('PARENT', $prices);
+    }
+
     public function test_report_row_prefers_current_price_column(): void
     {
         $this->assertSame(13.99, EbayGetItemPrice::fromReportRow([

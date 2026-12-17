@@ -56,11 +56,13 @@ class EbayGetItemPrice
     }
 
     /**
-     * Seller-hub current price on one Active Inventory Report variation.
+     * Seller-hub current price on one variation.
      * CurrentPrice wins; Price / StartPrice are only used when it is absent.
+     * A variation with no price of its own returns null — never the parent listing price.
      */
     public static function fromVariationXml(SimpleXMLElement $variation, ?float $parentPrice = null): ?float
     {
+        unset($parentPrice);
         if (isset($variation->SellingStatus->CurrentPrice)) {
             $current = self::fromXmlElement($variation->SellingStatus->CurrentPrice);
             if ($current !== null) {
@@ -77,7 +79,49 @@ class EbayGetItemPrice
             }
         }
 
-        return ($parentPrice !== null && $parentPrice > 0) ? round($parentPrice, 2) : null;
+        return null;
+    }
+
+    /**
+     * SKU => seller-hub current price from a GetMyeBaySelling or GetItem item.
+     * Variation SKUs do not inherit the parent price.
+     *
+     * @return array<string, float>
+     */
+    public static function pricesBySkuFromSellingItem(SimpleXMLElement $item): array
+    {
+        $out = [];
+        $sawVariation = false;
+        foreach ($item->Variations->Variation as $variation) {
+            $sawVariation = true;
+            $sku = trim((string) ($variation->SKU ?? ''));
+            if ($sku === '') {
+                continue;
+            }
+            $price = self::fromVariationXml($variation);
+            if ($price !== null) {
+                $out[$sku] = $price;
+            }
+        }
+        if ($sawVariation) {
+            return $out;
+        }
+
+        $sku = trim((string) ($item->SKU ?? ''));
+        if ($sku === '') {
+            return $out;
+        }
+        $price = isset($item->SellingStatus->CurrentPrice)
+            ? self::fromXmlElement($item->SellingStatus->CurrentPrice)
+            : null;
+        if ($price === null && isset($item->StartPrice)) {
+            $price = self::fromXmlElement($item->StartPrice);
+        }
+        if ($price !== null) {
+            $out[$sku] = $price;
+        }
+
+        return $out;
     }
 
     public static function fromXmlElement(SimpleXMLElement $node): ?float
