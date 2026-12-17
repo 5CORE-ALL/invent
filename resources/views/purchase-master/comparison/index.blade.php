@@ -1267,6 +1267,47 @@
         line-height: 1;
     }
 
+    .cd-sheet-table .cd-sheet-col-delete-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 19.6px;
+        height: 19.6px;
+        padding: 0;
+        border: 0;
+        outline: none;
+        box-shadow: none;
+        border-radius: 4px;
+        background: transparent;
+        color: #dc3545;
+        line-height: 1;
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+
+    .cd-sheet-table .cd-sheet-col-delete-btn:hover,
+    .cd-sheet-table .cd-sheet-col-delete-btn:focus {
+        background: #fee2e2;
+        color: #a71d2a;
+        outline: none;
+        box-shadow: none;
+    }
+
+    .cd-sheet-table .cd-sheet-col-delete-btn i {
+        font-size: 13px;
+        line-height: 1;
+    }
+
+    .cd-sheet-table .cd-col-header.cd-axis-selected .cd-sheet-col-delete-btn {
+        color: #fecaca;
+    }
+
+    .cd-sheet-table .cd-col-header.cd-axis-selected .cd-sheet-col-delete-btn:hover,
+    .cd-sheet-table .cd-col-header.cd-axis-selected .cd-sheet-col-delete-btn:focus {
+        background: rgba(255, 255, 255, 0.18);
+        color: #fff;
+    }
+
     #comparisonColumnEditModal {
         z-index: 1080;
     }
@@ -3058,14 +3099,16 @@
     html:not([data-bs-theme="dark"]) .cd-sheet-row-edit-btn,
     html:not([data-bs-theme="dark"]) .cd-sheet-supplier-edit-btn,
     html:not([data-bs-theme="dark"]) .cd-sheet-row-delete-btn,
-    html:not([data-bs-theme="dark"]) .cd-sheet-col-edit-btn {
+    html:not([data-bs-theme="dark"]) .cd-sheet-col-edit-btn,
+    html:not([data-bs-theme="dark"]) .cd-sheet-col-delete-btn {
         border-radius: 8px;
         transition: background-color .12s ease, transform .12s ease;
     }
     html:not([data-bs-theme="dark"]) .cd-sheet-row-edit-btn:hover,
     html:not([data-bs-theme="dark"]) .cd-sheet-supplier-edit-btn:hover,
     html:not([data-bs-theme="dark"]) .cd-sheet-col-edit-btn:hover { background: #e7f5f4; transform: scale(1.08); }
-    html:not([data-bs-theme="dark"]) .cd-sheet-row-delete-btn:hover { background: #fee2e2; transform: scale(1.08); }
+    html:not([data-bs-theme="dark"]) .cd-sheet-row-delete-btn:hover,
+    html:not([data-bs-theme="dark"]) .cd-sheet-col-delete-btn:hover { background: #fee2e2; transform: scale(1.08); }
     html:not([data-bs-theme="dark"]) .cd-sheet-table .cd-sheet-supplier-select { border-radius: 8px; }
     html:not([data-bs-theme="dark"]) .cd-sheet-table .cd-sheet-supplier-select:hover,
     html:not([data-bs-theme="dark"]) .cd-sheet-table .cd-sheet-supplier-select:focus { border-color: var(--ng-teal-2); box-shadow: var(--ng-ring); }
@@ -6922,59 +6965,26 @@ document.addEventListener('DOMContentLoaded', function () {
         if (col === null || col === undefined || Number.isNaN(col)) {
             return;
         }
-
-        const colCount = Math.max(...currentSheetCells.map(row => (Array.isArray(row) ? row.length : 0)), 0);
-        if (colCount <= 1) {
-            setSheetStatus('Cannot delete the last column.', true);
+        if (!deleteSheetColumnByIndex(col, { keepModal: true })) {
             return;
-        }
-        if (isProtectedSheetColumn(col)) {
-            setSheetStatus('Protected column (Amz / 5 Core / Spec / Critical / QC) cannot be deleted.', true);
-            return;
-        }
-
-        applyColumnEditModalDrafts();
-        readCellsFromEditor({ expandImages: false });
-
-        const deletedLabel = getSheetColumnHeaderLabel(col);
-        currentSheetCells = currentSheetCells.map(row => {
-            const next = Array.isArray(row) ? row.slice() : [String(row || '')];
-            if (next.length > col) {
-                next.splice(col, 1);
-            }
-            return next;
-        });
-        currentSheetFormats.cols = shiftNumericFormatMap(currentSheetFormats.cols, col, -1);
-        currentSheetFormats.cells = shiftCellFormatMap(currentSheetFormats.cells, col, 'col', -1);
-
-        if (selectedSheetCell && selectedSheetCell.col === col) {
-            selectedSheetCell = null;
-        } else if (selectedSheetCell && selectedSheetCell.col > col) {
-            selectedSheetCell = { row: selectedSheetCell.row, col: selectedSheetCell.col - 1 };
         }
 
         const nextColCount = Math.max(...currentSheetCells.map(row => (Array.isArray(row) ? row.length : 0)), 0);
         if (!nextColCount) {
             columnEditTargetCol = null;
             selectedSheetCol = null;
-            renderSheetEditor(currentSheetCells, { migrateDimWt: false, sortByPrice: false });
-            scheduleAutoSaveComparisonSheet(300, { rerender: false, refreshTable: false });
             const modalEl = document.getElementById('comparisonColumnEditModal');
             if (modalEl && typeof bootstrap !== 'undefined') {
                 bootstrap.Modal.getOrCreateInstance(modalEl).hide();
             }
-            setSheetStatus(`Column ${deletedLabel} deleted.`, false);
             return;
         }
 
         columnEditTargetCol = Math.min(col, nextColCount - 1);
         selectedSheetCol = columnEditTargetCol;
-
-        renderSheetEditor(currentSheetCells, { migrateDimWt: false, sortByPrice: false });
+        applySheetSelectionHighlight();
         refreshColumnEditModalChrome();
         renderColumnEditModalRows();
-        scheduleAutoSaveComparisonSheet(400, { rerender: false, refreshTable: false });
-        setSheetStatus(`Column ${deletedLabel} deleted.`, false);
     }
 
     function saveColumnEditModal() {
@@ -10621,12 +10631,16 @@ document.addEventListener('DOMContentLoaded', function () {
                     headerText = columnLetter(c);
                 }
             }
+            const canDeleteCol = !isProtectedSheetColumn(c, currentSheetCells);
             headHtml += `<th class="cd-col-header cd-select-col${c === specCol ? ' cd-spec-col' : ''}${isPriorityCol ? ' cd-priority-col' : ''}${(qcCol !== null && c === qcCol) ? ' cd-qc-col' : ''}${c >= visibleColCount ? ' cd-blank-hidden' : ''}${selectedClass}" data-col="${c}" draggable="true" title="${escapeHtmlAttr(headerText)}">
                 <span class="cd-col-header-inner">
                     ${isPriorityCol ? '' : columnHeaderDotHtml(columnSupplierMeta(c, currentSheetCells))}<span class="cd-col-header-label" title="${escapeHtmlAttr(headerText)}">${escapeHtml(headerText)}</span>
                     <button type="button" class="cd-sheet-col-edit-btn" data-col="${c}" draggable="false" title="Edit column ${escapeHtmlAttr(headerText)}" aria-label="Edit column ${escapeHtmlAttr(headerText)}">
                         <i class="mdi mdi-pencil-outline" aria-hidden="true"></i>
                     </button>
+                    ${canDeleteCol ? `<button type="button" class="cd-sheet-col-delete-btn" data-col="${c}" draggable="false" title="Delete column ${escapeHtmlAttr(headerText)}" aria-label="Delete column ${escapeHtmlAttr(headerText)}">
+                        <i class="mdi mdi-delete-outline" aria-hidden="true"></i>
+                    </button>` : ''}
                 </span>
             </th>`;
         }
@@ -10990,18 +11004,41 @@ document.addEventListener('DOMContentLoaded', function () {
         }, 80);
     }
 
-    function deleteSheetColumn() {
-        readCellsFromEditor();
-        const colCount = currentSheetCells[0]?.length || 0;
-        if (colCount <= 1) {
-            setSheetStatus('Cannot delete the last column.', true);
-            return;
+    // Trash on a supplier column header, Layout → Delete column, and the column editor.
+    // Amz / 5 Core / Spec / Critical / QC stay. Asks before removing the column.
+    function deleteSheetColumnByIndex(colIndex, options) {
+        const opts = Object.assign({ confirm: true, keepModal: false }, options || {});
+        const idx = parseInt(colIndex, 10);
+        if (Number.isNaN(idx) || idx < 0) {
+            return false;
         }
 
-        const idx = selectedSheetCol !== null ? selectedSheetCol : colCount - 1;
+        readCellsFromEditor({ expandImages: false });
+        const colCount = Math.max(...currentSheetCells.map(row => (Array.isArray(row) ? row.length : 0)), 0);
+        if (colCount <= 1) {
+            setSheetStatus('Cannot delete the last column.', true);
+            return false;
+        }
+        if (idx >= colCount) {
+            setSheetStatus('That column is no longer on the sheet.', true);
+            return false;
+        }
+        if (isProtectedSheetColumn(idx)) {
+            setSheetStatus('Protected column (Amz / 5 Core / Spec / Critical / QC) cannot be deleted.', true);
+            return false;
+        }
+
+        const deletedLabel = getSheetColumnHeaderLabel(idx);
+        if (opts.confirm && !window.confirm(`Delete column "${deletedLabel}"? This removes that column from the sheet.`)) {
+            return false;
+        }
+
         currentSheetCells = currentSheetCells.map(row => {
-            row.splice(idx, 1);
-            return row;
+            const next = Array.isArray(row) ? row.slice() : [String(row || '')];
+            if (next.length > idx) {
+                next.splice(idx, 1);
+            }
+            return next;
         });
         currentSheetFormats.cols = shiftNumericFormatMap(currentSheetFormats.cols, idx, -1);
         currentSheetFormats.cells = shiftCellFormatMap(currentSheetFormats.cells, idx, 'col', -1);
@@ -11010,11 +11047,30 @@ document.addEventListener('DOMContentLoaded', function () {
         } else if (selectedSheetCell && selectedSheetCell.col > idx) {
             selectedSheetCell = { row: selectedSheetCell.row, col: selectedSheetCell.col - 1 };
         }
-        selectedSheetCol = Math.min(idx, (currentSheetCells[0]?.length || 1) - 1);
-        if (sheetMinVisibleCols > 0) { sheetMinVisibleCols -= 1; }
-        renderSheetEditor(currentSheetCells);
-        setSheetStatus(`Column ${columnLetter(idx)} deleted.`, false);
-        scheduleAutoSaveComparisonSheet(400);
+        const nextColCount = Math.max(...currentSheetCells.map(row => (Array.isArray(row) ? row.length : 0)), 0);
+        selectedSheetCol = nextColCount ? Math.min(idx, nextColCount - 1) : null;
+        if (sheetMinVisibleCols > 0) {
+            sheetMinVisibleCols -= 1;
+        }
+
+        if (!opts.keepModal) {
+            columnEditTargetCol = null;
+            const modalEl = document.getElementById('comparisonColumnEditModal');
+            if (modalEl && modalEl.classList.contains('show') && typeof bootstrap !== 'undefined') {
+                bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+            }
+        }
+
+        renderSheetEditor(currentSheetCells, { migrateDimWt: false, sortByPrice: false });
+        scheduleAutoSaveComparisonSheet(400, { rerender: false, refreshTable: false });
+        setSheetStatus(`Column ${deletedLabel} deleted.`, false);
+        return true;
+    }
+
+    function deleteSheetColumn() {
+        const colCount = Math.max(...(currentSheetCells || []).map(row => (Array.isArray(row) ? row.length : 0)), 0);
+        const idx = selectedSheetCol !== null ? selectedSheetCol : Math.max(0, colCount - 1);
+        deleteSheetColumnByIndex(idx);
     }
 
     function moveSheetRow(direction) {
@@ -17017,6 +17073,14 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
+        const colDeleteBtn = e.target.closest('.cd-sheet-col-delete-btn');
+        if (colDeleteBtn) {
+            e.preventDefault();
+            e.stopPropagation();
+            deleteSheetColumnByIndex(colDeleteBtn.dataset.col);
+            return;
+        }
+
         if (e.target.closest('.cd-row-select-col, .cd-sheet-row-select, #cd-sheet-select-all-rows')) {
             e.stopPropagation();
         }
@@ -17475,7 +17539,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         wrap.addEventListener('dragstart', function (e) {
-            if (e.target.closest('.cd-sheet-col-edit-btn, .cd-sheet-row-edit-btn, .cd-sheet-supplier-edit-btn, .cd-sheet-row-delete-btn')) {
+            if (e.target.closest('.cd-sheet-col-edit-btn, .cd-sheet-col-delete-btn, .cd-sheet-row-edit-btn, .cd-sheet-supplier-edit-btn, .cd-sheet-row-delete-btn')) {
                 e.preventDefault();
                 return;
             }
@@ -17667,7 +17731,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
-        if (e.target.closest('.cd-sheet-row-edit-btn, .cd-sheet-supplier-edit-btn, .cd-row-select-col, .cd-sheet-cell-priority')) {
+        if (e.target.closest('.cd-sheet-col-edit-btn, .cd-sheet-col-delete-btn, .cd-sheet-row-edit-btn, .cd-sheet-supplier-edit-btn, .cd-row-select-col, .cd-sheet-cell-priority')) {
             e.stopPropagation();
             const cellTarget = e.target.closest('.cd-sheet-cell');
             if (cellTarget) {
@@ -17988,7 +18052,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 </div>
             </div>
             <div class="modal-footer py-2">
-                <button type="button" class="btn btn-sm btn-primary ms-auto" id="comparison-column-edit-save-btn">
+                <button type="button" class="btn btn-sm btn-outline-danger me-auto" id="comparison-column-edit-delete-col-btn-footer" title="Delete this column">
+                    <i class="mdi mdi-delete-outline me-1" aria-hidden="true"></i> Delete column
+                </button>
+                <button type="button" class="btn btn-sm btn-primary" id="comparison-column-edit-save-btn">
                     <i class="mdi mdi-content-save-outline me-1"></i> Save column
                 </button>
             </div>

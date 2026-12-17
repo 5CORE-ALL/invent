@@ -580,6 +580,9 @@
                                 <span class="badge bg-info fs-6 p-2 tt-badge-chart" data-metric="avg_gpft" id="avg-gpft-badge"
                                     style="color: black; font-weight: bold; cursor: pointer;" title="Click for daily trend">GPFT:
                                     0%</span>
+                                <span class="badge fs-6 p-2" id="tt-ads-pct-badge"
+                                    style="background-color:#e0f2fe;color:#075985;font-weight:bold;"
+                                    title="{{ (($tiktokPricingClientConfig['summaryChannel'] ?? '') === 'tiktok2') ? 'TikTok 2 has no ad deduction, so Ads% is 0.' : 'Ads% = L30 campaign spend ÷ TikTok Shop L30 sales. Same rate as the Ads% column. NPFT% = GPFT% − Ads%.' }}">Ads%: 0%</span>
                                 <span class="badge bg-success fs-6 p-2 tt-badge-chart" data-metric="total_l30"
                                     id="total-l30-badge" style="color: black; font-weight: bold; cursor: pointer;"
                                     title="Click for daily trend">L30: 0</span>
@@ -5658,6 +5661,13 @@
                 updateRowsCountBadge();
                 $('#total-sales-amt-badge').text(`Sales: $${Math.round(totalSales).toLocaleString()}`);
                 $('#avg-gpft-badge').text(`GPFT: ${Math.round(avgGpft)}%`);
+                let channelAds = 0;
+                for (let i = 0; i < data.length; i++) {
+                    const price = parseFloat(data[i]['TT Price']) || 0;
+                    const ads = parseFloat(data[i]['Ads%']);
+                    if (price > 0 && isFinite(ads)) { channelAds = ads; break; }
+                }
+                $('#tt-ads-pct-badge').text('Ads%: ' + Math.round(channelAds) + '%');
                 $('#total-l30-badge').text(`L30: ${totalL30.toLocaleString()}`);
                 $('#tt-cvr-badge').text('CVR%: ' + Math.round(listingCvr) + '%');
                 $('#zero-sold-count-badge').text(`0 Sold: ${zeroSoldCount}`);
