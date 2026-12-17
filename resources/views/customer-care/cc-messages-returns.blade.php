@@ -407,7 +407,7 @@
         /* Right-side full-height audit sheet */
         #ccmrAuditModal .ccmr-audit-dialog {
             position: fixed; top: 0; right: 0; bottom: 0; margin: 0;
-            width: 460px; max-width: 96vw; height: 100vh; display: flex;
+            width: 820px; max-width: 98vw; height: 100vh; display: flex;
         }
         #ccmrAuditModal.fade .ccmr-audit-dialog { transform: translateX(105%); transition: transform .32s cubic-bezier(.2,.9,.3,1); }
         #ccmrAuditModal.show .ccmr-audit-dialog { transform: none; }
@@ -416,11 +416,21 @@
             border-radius: 28px 0 0 28px; background: #f6f4ff; box-shadow: -18px 0 50px rgba(76, 29, 149, .25);
         }
         .ccmr-audit-head {
-            padding: 18px 20px 16px; color: #fff;
+            padding: 12px 18px 10px; color: #fff;
             background: linear-gradient(135deg, #7c3aed 0%, #db2777 55%, #f97316 100%);
         }
-        .ccmr-audit-eyebrow { font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; opacity: .9; }
-        .ccmr-audit-title { margin: 2px 0 8px; font-weight: 900; font-size: 1.35rem; color: #fff; }
+        .ccmr-audit-eyebrow { font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; opacity: .9; }
+        .ccmr-audit-title { margin: 0; font-weight: 900; font-size: 1.15rem; color: #fff; }
+        .ccmr-audit-meter__row { display: flex; align-items: center; gap: 12px; }
+        .ccmr-audit-pts b { font-size: 1.5rem; font-weight: 900; }
+        .ccmr-audit-pts small { font-size: 12px; font-weight: 700; opacity: .95; }
+        .ccmr-audit-meter__row .ccmr-audit-meter__bar { flex: 1; }
+        .ccmr-audit-pct { font-size: 1.05rem; min-width: 46px; text-align: right; }
+        .ccmr-audit-meter__txt { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+        .ccmr-audit-rule { opacity: .9; font-size: 11px; }
+        .ccmr-card--row { display: flex; gap: 12px; }
+        .ccmr-card--row .ccmr-col-grow { flex: 1; }
+        .ccmr-card--row .ccmr-col-count { width: 190px; }
         .ccmr-audit-x {
             border: 0; background: rgba(255,255,255,.22); color: #fff; width: 32px; height: 32px;
             border-radius: 50%; font-size: 20px; line-height: 1; cursor: pointer;
@@ -430,19 +440,18 @@
             display: inline-block; background: rgba(255,255,255,.25); border: 1px solid rgba(255,255,255,.5);
             padding: 2px 12px; border-radius: 999px; font-weight: 800; font-size: 12px;
         }
-        .ccmr-audit-meter { margin-top: 12px; }
+        .ccmr-audit-meter { margin-top: 8px; }
         .ccmr-audit-meter__bar { height: 10px; border-radius: 999px; background: rgba(255,255,255,.28); overflow: hidden; }
         .ccmr-audit-meter__bar span { display: block; height: 100%; border-radius: 999px; background: #fff; transition: width .35s ease; }
-        .ccmr-audit-meter__txt { margin-top: 5px; font-size: 12px; }
-        .ccmr-audit-meter__txt b { font-size: 15px; }
-        .ccmr-audit-body { flex: 1 1 auto; overflow-y: auto; padding: 16px 18px; }
+        .ccmr-audit-meter__txt { margin-top: 3px; font-size: 12px; }
+        .ccmr-audit-body { flex: 1 1 auto; overflow-y: auto; padding: 10px 16px; }
         .ccmr-audit-foot {
-            display: flex; align-items: center; gap: 8px; padding: 12px 18px;
+            display: flex; align-items: center; gap: 8px; padding: 9px 16px;
             background: #fff; border-top: 1px solid #ece9f8;
         }
-        .ccmr-card { background: #fff; border-radius: 20px; padding: 14px; box-shadow: 0 4px 16px rgba(124,58,237,.08); }
-        .ccmr-lbl { display: block; font-size: 12px; font-weight: 800; color: #4c1d95; margin-bottom: 4px; }
-        .ccmr-input { border-radius: 14px !important; border: 2px solid #ede9fe !important; background: #faf8ff; }
+        .ccmr-card { background: #fff; border-radius: 16px; padding: 10px 12px; box-shadow: 0 4px 16px rgba(124,58,237,.08); }
+        .ccmr-lbl { display: block; font-size: 12px; font-weight: 800; color: #4c1d95; margin-bottom: 3px; }
+        .ccmr-input { border-radius: 12px !important; border: 2px solid #ede9fe !important; background: #faf8ff; padding-top: 4px; padding-bottom: 4px; font-size: 13px; }
         .ccmr-input:focus { border-color: #a78bfa !important; box-shadow: 0 0 0 .2rem rgba(167,139,250,.25) !important; }
         .ccmr-section { font-size: 13px; font-weight: 900; color: #4c1d95; letter-spacing: .02em; }
         .ccmr-add-cp-btn {
@@ -459,23 +468,24 @@
         .ccmr-pill:disabled { opacity: .5; cursor: not-allowed; transform: none; }
         .ccmr-pill--go { color: #fff; background: linear-gradient(135deg, #7c3aed, #db2777); box-shadow: 0 6px 16px rgba(219,39,119,.35); }
         .ccmr-pill--ghost { background: #ede9fe; color: #5b21b6; }
-        .ccmr-audit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+        .ccmr-audit-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        @media (max-width: 700px) { .ccmr-audit-list { grid-template-columns: 1fr; } }
         .ccmr-audit-list li {
-            background: #fff; border: 2px solid transparent; border-radius: 18px; padding: 11px 13px;
+            background: #fff; border: 2px solid transparent; border-radius: 16px; padding: 8px 10px;
             box-shadow: 0 4px 14px rgba(124,58,237,.07); transition: border-color .15s, background .15s;
         }
         .ccmr-audit-list li.is-pass { border-color: #34d399; background: #ecfdf5; }
         .ccmr-audit-list li.is-fail { border-color: #fb7185; background: #fff1f2; }
         .ccmr-audit-list li.is-na   { border-color: #c4b5fd; background: #f5f3ff; }
-        .ccmr-audit-list .ccmr-audit-label { display: flex; align-items: flex-start; gap: 6px; font-size: 13px; font-weight: 700; color: #1e1b4b; margin-bottom: 8px; }
+        .ccmr-audit-list .ccmr-audit-label { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; line-height: 1.3; font-weight: 700; color: #1e1b4b; margin-bottom: 6px; min-height: 31px; }
         .ccmr-audit-list .ccmr-audit-label span.t { flex: 1; }
         .ccmr-cp-x { border: 0; background: transparent; color: #9ca3af; font-size: 16px; line-height: 1; cursor: pointer; padding: 0 2px; }
         .ccmr-cp-x:hover { color: #e11d48; }
         .ccmr-cp-new { font-size: 10px; font-weight: 900; background: #f97316; color: #fff; border-radius: 999px; padding: 1px 7px; align-self: center; }
         .ccmr-seg { display: flex; gap: 6px; }
         .ccmr-seg button {
-            flex: 1; border: 2px solid #ede9fe; background: #fff; border-radius: 999px; padding: 5px 4px;
-            font-size: 12px; font-weight: 800; color: #4b5563; cursor: pointer; transition: all .12s ease;
+            flex: 1; border: 2px solid #ede9fe; background: #fff; border-radius: 999px; padding: 2px 4px;
+            font-size: 11.5px; font-weight: 800; color: #4b5563; cursor: pointer; transition: all .12s ease;
         }
         .ccmr-seg button:hover { transform: translateY(-1px); border-color: #a78bfa; }
         .ccmr-seg button.on[data-v="pass"] { background: #10b981; border-color: #10b981; color: #fff; }
@@ -758,17 +768,22 @@
         <div class="modal-dialog ccmr-audit-dialog">
             <div class="modal-content ccmr-audit-content">
                 <div class="ccmr-audit-head">
-                    <div class="d-flex align-items-start justify-content-between gap-2">
-                        <div>
-                            <div class="ccmr-audit-eyebrow">🕵️ audit mode</div>
+                    <div class="d-flex align-items-center justify-content-between gap-2">
+                        <div class="d-flex align-items-center flex-wrap gap-2">
+                            <span class="ccmr-audit-eyebrow">🕵️ audit mode</span>
                             <h5 class="ccmr-audit-title" id="ccmrAuditLabel">Vibe check the inbox</h5>
+                            <span class="ccmr-audit-chan" id="ccmrAuditChannel">—</span>
                         </div>
                         <button type="button" class="ccmr-audit-x" data-bs-dismiss="modal" aria-label="Close">&times;</button>
                     </div>
-                    <span class="ccmr-audit-chan" id="ccmrAuditChannel">—</span>
-                    <div class="ccmr-audit-meter" title="Live score">
-                        <div class="ccmr-audit-meter__bar"><span id="ccmrAuditBar" style="width:0%"></span></div>
-                        <div class="ccmr-audit-meter__txt"><b id="ccmrAuditScore">—</b> <span id="ccmrAuditVibe">mark the check points to see the vibe</span></div>
+                    <div class="ccmr-audit-meter" title="Pass = 1 point, Fail = 0 points, N/A is not counted">
+                        <div class="ccmr-audit-meter__row">
+                            <span class="ccmr-audit-pts"><b id="ccmrAuditPts">0</b><small> / <span id="ccmrAuditMax">0</span> pts</small></span>
+                            <div class="ccmr-audit-meter__bar"><span id="ccmrAuditBar" style="width:0%"></span></div>
+                            <b id="ccmrAuditScore" class="ccmr-audit-pct">—</b>
+                        </div>
+                        <div class="ccmr-audit-meter__txt"><span id="ccmrAuditVibe">mark the check points to see the vibe</span>
+                            <span class="ccmr-audit-rule">✅ Pass = 1 pt · ❌ Fail = 0 · 🤷 N/A not counted</span></div>
                     </div>
                 </div>
 
@@ -777,16 +792,20 @@
                         🔒 Only seniors can audit. You can still read the audit history.
                     </div>
 
-                    <div class="ccmr-card">
-                        <label class="ccmr-lbl" for="ccmrAuditExec">👤 Who are we auditing?</label>
-                        <select class="form-select ccmr-input" id="ccmrAuditExec">
-                            <option value="">— Select executive —</option>
-                        </select>
-                        <label class="ccmr-lbl mt-3" for="ccmrAuditCount">💬 Messages checked</label>
-                        <input type="number" min="0" step="1" class="form-control ccmr-input" id="ccmrAuditCount" placeholder="e.g. 10">
+                    <div class="ccmr-card ccmr-card--row">
+                        <div class="ccmr-col-grow">
+                            <label class="ccmr-lbl" for="ccmrAuditExec">👤 Who are we auditing?</label>
+                            <select class="form-select ccmr-input" id="ccmrAuditExec">
+                                <option value="">— Select executive —</option>
+                            </select>
+                        </div>
+                        <div class="ccmr-col-count">
+                            <label class="ccmr-lbl" for="ccmrAuditCount">💬 Messages checked</label>
+                            <input type="number" min="0" step="1" class="form-control ccmr-input" id="ccmrAuditCount" placeholder="e.g. 10">
+                        </div>
                     </div>
 
-                    <div class="d-flex align-items-center justify-content-between mt-3 mb-2">
+                    <div class="d-flex align-items-center justify-content-between mt-2 mb-2">
                         <div class="ccmr-section">✅ Check points</div>
                         <button type="button" class="ccmr-add-cp-btn" id="ccmrAuditAddBtn">＋ add check point</button>
                     </div>
@@ -803,11 +822,11 @@
 
                     <ul class="ccmr-audit-list" id="ccmrAuditList"></ul>
 
-                    <div class="ccmr-card mt-3">
+                    <div class="ccmr-card mt-2">
                         <label class="ccmr-lbl" for="ccmrAuditRemark">
                             📝 Remark <span class="text-muted fw-normal">(must-have if anything fails)</span>
                         </label>
-                        <textarea id="ccmrAuditRemark" class="form-control ccmr-input" rows="4"
+                        <textarea id="ccmrAuditRemark" class="form-control ccmr-input" rows="2"
                                   placeholder="What went well, what flopped, and what they should fix next time…"></textarea>
                     </div>
                     <div class="small text-danger mt-2 d-none" id="ccmrAuditError"></div>
@@ -1789,6 +1808,11 @@
                 const bar = document.getElementById('ccmrAuditBar');
                 const scoreEl = document.getElementById('ccmrAuditScore');
                 const vibeEl = document.getElementById('ccmrAuditVibe');
+                // Points: Pass = 1, Fail = 0, N/A not counted.
+                const ptsEl = document.getElementById('ccmrAuditPts');
+                const maxEl = document.getElementById('ccmrAuditMax');
+                if (ptsEl) ptsEl.textContent = pass;
+                if (maxEl) maxEl.textContent = pass + fail;
                 if (bar) bar.style.width = (score === null ? 0 : score) + '%';
                 if (scoreEl) scoreEl.textContent = score === null ? '—' : score + '%';
                 if (vibeEl) {
@@ -1809,8 +1833,8 @@
                             + (auditState.canAudit ? '<button type="button" class="ccmr-cp-x" data-remove="' + auditEsc(cp.key) + '" title="Remove this check point">&times;</button>' : '') : '')
                         + '</div>'
                         + '<div class="ccmr-seg">'
-                        + '<button type="button" data-v="pass" class="' + (v === 'pass' ? 'on' : '') + '">✅ Pass</button>'
-                        + '<button type="button" data-v="fail" class="' + (v === 'fail' ? 'on' : '') + '">❌ Fail</button>'
+                        + '<button type="button" data-v="pass" class="' + (v === 'pass' ? 'on' : '') + '">✅ Pass +1</button>'
+                        + '<button type="button" data-v="fail" class="' + (v === 'fail' ? 'on' : '') + '">❌ Fail 0</button>'
                         + '<button type="button" data-v="na" class="' + (v === 'na' ? 'on' : '') + '">🤷 N/A</button>'
                         + '</div></li>';
                 }).join('');
@@ -1959,6 +1983,7 @@
                             + '<td>' + auditEsc(r.executive_name || '—') + '</td>'
                             + '<td class="text-center">' + (r.messages_checked === null ? '—' : auditEsc(r.messages_checked)) + '</td>'
                             + '<td class="text-center">' + auditScoreHtml(r.score)
+                            + '<div class="fw-semibold" style="font-size:11px">' + r.pass_count + ' / ' + (r.pass_count + r.fail_count) + ' pts</div>'
                             + '<div class="text-muted" style="font-size:10px">' + r.pass_count + 'P · ' + r.fail_count + 'F · ' + r.na_count + 'NA</div></td>'
                             + '<td class="ccmr-audit-cp">' + cps + '</td>'
                             + '<td style="white-space:pre-wrap;min-width:160px">' + (r.remark ? auditEsc(r.remark) : '<span class="text-muted">—</span>') + '</td>'
@@ -1978,6 +2003,8 @@
                 }
                 return '<div class="d-flex align-items-center gap-2" title="Latest audit — click the magnifier for the full history">'
                     + auditScoreHtml(last.score)
+                    + '<span class="small fw-semibold" title="Points: Pass = 1, Fail = 0, N/A not counted">'
+                    + last.pass_count + '/' + (last.pass_count + last.fail_count) + ' pts</span>'
                     + '<span class="small text-truncate" style="max-width:150px">'
                     + auditEsc(last.executive_name || '—') + ' · by ' + auditEsc(last.auditor_name || '—')
                     + ' · ' + auditEsc(fmtRelative(last.audited_at)) + ' ago'
