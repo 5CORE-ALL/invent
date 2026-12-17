@@ -8696,6 +8696,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/salary-fab', [\App\Http\Controllers\SalaryFabController::class, 'show'])->middleware('auth')->name('salaryFab.show');
     Route::get('/salary-fab/tat-history', [\App\Http\Controllers\SalaryFabController::class, 'tatHistory'])->middleware('auth')->name('salaryFab.tatHistory');
     Route::get('/salary-fab/dar-history', [\App\Http\Controllers\SalaryFabController::class, 'darHistory'])->middleware('auth')->name('salaryFab.darHistory');
+    Route::get('/salary-fab/scope-items', [\App\Http\Controllers\SalaryFabController::class, 'scopeItems'])->middleware('auth')->name('salaryFab.scopeItems');
     Route::get('/salary-fab/overdue-history', [\App\Http\Controllers\SalaryFabController::class, 'overdueHistory'])->middleware('auth')->name('salaryFab.overdueHistory');
     Route::post('/salary-fab/future', [\App\Http\Controllers\SalaryFabController::class, 'setFuture'])->middleware('auth')->name('salaryFab.setFuture');
     // Floating "SOP" icon: the SOP / Do's / Don'ts of the current page (5Core users edit)

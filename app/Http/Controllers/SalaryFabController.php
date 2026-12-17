@@ -671,6 +671,38 @@ class SalaryFabController extends Controller
         return response()->json(['success' => true, 'days' => $days, 'points' => $points]);
     }
 
+    /**
+     * My Scope of Improvement points: the rows filed against the logged-in user
+     * (same rows the SI count on the salary window is built from).
+     */
+    public function scopeItems(Request $request): JsonResponse
+    {
+        $items = [];
+        if (Schema::hasTable('scope_of_improvements')) {
+            $items = ScopeOfImprovement::query()
+                ->where('user_id', (int) $request->user()->id)
+                ->orderByDesc('updated_at')
+                ->get()
+                ->map(function ($row) {
+                    return [
+                        'id' => $row->id,
+                        'user_id' => $row->user_id,
+                        'issue' => $row->issue,
+                        'root_cause' => $row->root_cause,
+                        'fixing_root_cause' => $row->fixing_root_cause,
+                        's_by' => $row->s_by,
+                        'history' => $row->history ?? [],
+                        'created_at' => optional($row->created_at)->format('d M Y'),
+                        'updated_at' => optional($row->updated_at)->format('d M Y, H:i'),
+                    ];
+                })
+                ->values()
+                ->all();
+        }
+
+        return response()->json(['success' => true, 'items' => $items]);
+    }
+
     public function show(Request $request): JsonResponse
     {
         $me = $request->user();
