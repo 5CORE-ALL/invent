@@ -562,11 +562,6 @@
                         @endfor
                     </select>
                     <div class="small text-muted mt-1 d-none" id="ccmr-edit-next-note">Only the manager can change Next.</div>
-                    <div id="ccmr-edit-pending-wrap" class="mt-3">
-                        <label class="form-label small mb-1" for="ccmr-edit-pending">Messages pending (manual)</label>
-                        <input type="number" min="0" step="1" class="form-control form-control-sm" id="ccmr-edit-pending" placeholder="Count">
-                        <div class="small text-muted mt-1" id="ccmr-edit-pending-note"></div>
-                    </div>
                     <div class="small text-danger mt-2 d-none" id="ccmr-edit-error"></div>
                 </div>
                 <div class="modal-footer py-2">
@@ -1420,8 +1415,6 @@
             const editNextNote  = document.getElementById('ccmr-edit-next-note');
             const editErrorEl   = document.getElementById('ccmr-edit-error');
             const editSaveBtn   = document.getElementById('ccmr-edit-save');
-            const editPendingEl   = document.getElementById('ccmr-edit-pending');
-            const editPendingNote = document.getElementById('ccmr-edit-pending-note');
             const urlPendingManualSave = @json(route('customer.care.cc.messages.returns.pending.manual'));
             let editCtx = null;
 
@@ -1429,7 +1422,8 @@
                 if (!editModalEl || typeof bootstrap === 'undefined' || !rowData || rowData.id == null) return;
                 // A live API count is never overridden by hand; manual entry is for marketplaces
                 // without a (working) message API.
-                const pendingEditable = rowData.pending_status === 'unsupported' || rowData.pending_status === 'error';
+                // The manual "Messages pending" field was removed from this modal.
+                const pendingEditable = false;
                 editCtx = {
                     id: rowData.id,
                     m_link: rowData.m_link ? String(rowData.m_link) : '',
@@ -1437,13 +1431,6 @@
                     pending: (rowData.pending_manual === 0 || rowData.pending_manual) ? String(rowData.pending_manual) : '',
                     pendingEditable: pendingEditable,
                 };
-                editPendingEl.value = editCtx.pending;
-                editPendingEl.disabled = !pendingEditable;
-                editPendingNote.textContent = pendingEditable
-                    ? 'This marketplace has no working message API. Enter the count by hand; leave blank to clear.'
-                    : (rowData.pending_status === 'ok'
-                        ? 'Live count from the marketplace API — cannot be edited.'
-                        : 'Still loading the live count.');
                 editChannelEl.textContent = rowData.channel || '';
                 editMLinkEl.value = editCtx.m_link;
                 editNextEl.value = editCtx.next;
@@ -1481,7 +1468,7 @@
                         });
                     }));
                 }
-                const newPending = (editPendingEl.value || '').trim();
+                const newPending = '';
                 if (ctx.pendingEditable && newPending !== ctx.pending) {
                     const count = newPending === '' ? null : Math.max(0, parseInt(newPending, 10) || 0);
                     jobs.push(api(urlPendingManualSave, {
