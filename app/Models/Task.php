@@ -25,6 +25,7 @@ class Task extends Model
         'Hold',
         'Monitor',
         'Rework',
+        'Not Possible',
     ];
 
     // If your old table has a different name, specify it here

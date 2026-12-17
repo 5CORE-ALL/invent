@@ -2761,6 +2761,7 @@
                                     <option value="Hold">Hold</option>
                                     <option value="Monitor">Monitor</option>
                                     <option value="Rework">Rework</option>
+                                    <option value="Not Possible">Not Possible</option>
                                     <option value="Cancelled">Cancelled</option>
                                     <option value="Missed" style="color: #dc3545; font-weight: 600;">Missed</option>
                                 </select>
@@ -3605,7 +3606,7 @@
                         <h6 class="alert-heading"><i class="mdi mdi-information me-2"></i>Sheet Format:</h6>
                         <p class="mb-1"><strong>Required:</strong> Task, Assignee</p>
                         <p class="mb-1"><strong>Optional:</strong> Assignor, Group, Priority, Status, Description, ETC Minutes, Start Date, L1, L2, Training, Video, Form, Form Report, Checklist, PL, Process, Corrective Action</p>
-                        <p class="mb-1"><strong>Status Options:</strong> Todo, Working, Done, Need Help, Need Approval, Dependent, Approved, Hold, Monitor, Rework, Cancelled</p>
+                        <p class="mb-1"><strong>Status Options:</strong> Todo, Working, Done, Need Help, Need Approval, Dependent, Approved, Hold, Monitor, Rework, Not Possible, Cancelled</p>
                         <p class="mb-1"><strong>Priority Options:</strong> Low, Normal, Urgent</p>
                         <p class="mb-0"><small class="text-muted">Download the <strong>Excel</strong> template. Click Assignee and choose the person from the dropdown. Use Assignee 2 / Assignee 3 for more people. Do not type a different name.</small></p>
                     </div>
@@ -4858,6 +4859,9 @@
                         case 'Monitor':
                             statusBadge = 'bg-info text-dark';
                             break;
+                        case 'Not Possible':
+                            statusBadge = 'bg-dark text-white';
+                            break;
                         case 'Cancelled':
                             statusBadge = 'bg-dark text-white';
                             break;
@@ -5683,6 +5687,7 @@
                                 'Hold': {bg: '#495057', text: '#fff'},
                                 'Monitor': {bg: '#0f766e', text: '#fff'},
                                 'Rework': {bg: '#f5576c', text: '#fff'},
+                                'Not Possible': {bg: '#343a40', text: '#fff'},
                                 'Missed': {bg: '#dc3545', text: '#fff'}
                             };
                             var currentStatus = statuses[value] || {bg: '#6c757d', text: '#fff'};
@@ -5709,6 +5714,7 @@
                                     <option value="Hold" ${value === 'Hold' ? 'selected' : ''}>Hold</option>
                                     <option value="Monitor" ${value === 'Monitor' ? 'selected' : ''}>Monitor</option>
                                     <option value="Rework" ${value === 'Rework' ? 'selected' : ''}>Rework</option>
+                                    <option value="Not Possible" ${value === 'Not Possible' ? 'selected' : ''}>Not Possible</option>
                                     ${value === 'Missed' ? '<option value="Missed" selected>Missed</option>' : ''}
                                 </select>
                                 ${doneWhen}
@@ -8531,7 +8537,8 @@
                     'Approved':      { bg: '#20c997', text: '#000' },
                     'Hold':          { bg: '#495057', text: '#fff' },
                     'Monitor':       { bg: '#0f766e', text: '#fff' },
-                    'Rework':        { bg: '#f5576c', text: '#fff' }
+                    'Rework':        { bg: '#f5576c', text: '#fff' },
+                    'Not Possible':  { bg: '#343a40', text: '#fff' }
                 };
                 var statusVal = d && d.status ? d.status : '-';
                 var pal = statusPalette[statusVal] || { bg: '#6c757d', text: '#fff' };
@@ -8807,6 +8814,7 @@
                 'Hold': {bg: '#495057', text: '#fff'},
                 'Monitor': {bg: '#0f766e', text: '#fff'},
                 'Rework': {bg: '#f5576c', text: '#fff'},
+                'Not Possible': {bg: '#343a40', text: '#fff'},
                 'Missed': {bg: '#dc3545', text: '#fff'}
             };
 
@@ -8826,7 +8834,7 @@
                     return;
                 }
                 var current = rowData.status || 'Todo';
-                var list = ['Todo', 'Working', 'Done', 'Need Help', 'Need Approval', 'Dependent', 'Approved', 'Hold', 'Monitor', 'Rework'];
+                var list = ['Todo', 'Working', 'Done', 'Need Help', 'Need Approval', 'Dependent', 'Approved', 'Hold', 'Monitor', 'Rework', 'Not Possible'];
                 // Archived / Missed are system statuses: show them as the current value only.
                 if (current === 'Archived' || current === 'Missed') {
                     list.unshift(current);
@@ -9886,7 +9894,8 @@
                 'Approved': 'Approved',
                 'Hold': 'Hold',
                 'Monitor': 'Monitor',
-                'Rework': 'Rework'
+                'Rework': 'Rework',
+                'Not Possible': 'Not Possible'
             };
             
             var addAssigneeStatusConfig = {
