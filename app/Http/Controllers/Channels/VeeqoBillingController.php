@@ -65,6 +65,15 @@ class VeeqoBillingController extends Controller
 
                 continue;
             }
+            // Columns that are shown differently from the database field they sort on.
+            $alias = ['sku' => 'skus', 'cust_pin' => 'customer_zip', 'zone' => 'customer_zone'];
+            if (isset($alias[$field])) {
+                if (Schema::hasColumn('veeqo_billing_shipments', $alias[$field])) {
+                    $query->orderBy($alias[$field], $dir);
+                }
+
+                continue;
+            }
             if (in_array($field, self::COLUMNS, true)) {
                 $query->orderBy($field, $dir);
             }

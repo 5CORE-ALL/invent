@@ -38,7 +38,13 @@
             min-height: 64px; margin: 0 auto; padding: 0; overflow: visible; text-overflow: clip;
         }
         #veeqo-billing-table .tabulator-col .tabulator-col-content { text-align: center; }
-        #veeqo-billing-table .tabulator-col .tabulator-col-content .tabulator-col-sorter { right: 1px; }
+        /* Sort arrow sits under the rotated title, white on the blue header */
+        #veeqo-billing-table .tabulator-col .tabulator-col-content .tabulator-col-title-holder { display:flex; flex-direction:column; align-items:center; }
+        #veeqo-billing-table .tabulator-col .tabulator-col-content .tabulator-col-sorter { position:static; display:flex; justify-content:center; align-items:center; height:14px; margin:2px auto 0; padding:0; }
+        #veeqo-billing-table .tabulator-col .tabulator-col-content .tabulator-col-sorter .tabulator-arrow { border-left:5px solid transparent !important; border-right:5px solid transparent !important; border-bottom:6px solid rgba(255,255,255,.45) !important; border-top:none !important; }
+        #veeqo-billing-table .tabulator-col[aria-sort="ascending"] .tabulator-col-sorter .tabulator-arrow { border-bottom:6px solid #fff !important; border-top:none !important; }
+        #veeqo-billing-table .tabulator-col[aria-sort="descending"] .tabulator-col-sorter .tabulator-arrow { border-top:6px solid #fff !important; border-bottom:none !important; }
+        #veeqo-billing-table .tabulator-col[tabulator-field] { cursor:pointer; }
         .vb-card .card-body { padding:.6rem; }
         #veeqo-billing-table .tabulator-row:nth-child(even) { background:#f8fafc; }
         #veeqo-billing-table .tabulator-row:hover { background:#e8f0fe !important; }
@@ -284,14 +290,14 @@
                             return abbr ? '<span title="' + esc(v) + '">' + abbr + '</span>' : esc(v);
                         },
                         headerTooltip: 'Where the label was bought: Veeqo, Shopify, ShipStation, GOFO, 4Seller, or GoShippo.' }),
-                    col('SKU', 'sku', { minWidth: 140, headerSort: false, headerTooltip: 'SKU on the order.' }),
+                    col('SKU', 'sku', { minWidth: 140, headerTooltip: 'SKU on the order.' }),
                     col('QTY', 'qty', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 70, headerTooltip: 'Quantity on the order.' }),
                     col('ACT<br>wt', 'act_wt', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 80, headerTooltip: 'Actual weight (lb) of the SKU from Shipping Master.' }),
                     col('Decl<br>wt', 'decl_wt', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 80, headerTooltip: 'Declared weight (lb) of the SKU from Shipping Master.' }),
                     col('Total<br>Weight', 'total_weight', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 110, headerTooltip: 'Qty × ACT wt, added across every SKU on the order.' }),
-                    col('Cust<br>Pin', 'cust_pin', { headerSort: false, minWidth: 90, headerTooltip: 'Customer postal code.' }),
+                    col('Cust<br>Pin', 'cust_pin', { minWidth: 90, headerTooltip: 'Customer postal code.' }),
                     col('Zone', 'zone', {
-                        headerSort: false, minWidth: 50,
+                        minWidth: 50,
                         formatter: function (cell) {
                             const v = cell.getValue();
                             if (v === null || v === undefined || v === '') return '';
