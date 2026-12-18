@@ -58,6 +58,12 @@
         #vbZoneMenu .vb-zone-opt { display:flex; align-items:center; gap:.5rem; margin:0 0 .25rem; padding:.1rem .2rem; cursor:pointer; text-transform:none; font-size:.82rem; font-weight:600; letter-spacing:0; color:#334155; }
         #vbZoneMenu .vb-zone-opt:hover { background:#f1f5f9; border-radius:4px; }
         #vbZoneMenu input.vb-zone-cb { width:16px !important; height:16px !important; min-width:16px; padding:0; margin:0; flex:none; cursor:pointer; }
+        .vb-section { display:flex; align-items:center; gap:.6rem; margin:0 0 .5rem; padding:.35rem .6rem; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:10px; }
+        .vb-section-title { font-size:.68rem; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:#2c6ed5; white-space:nowrap; }
+        .vb-badge.vb-carrier { cursor:pointer; background:#fff; }
+        .vb-badge.vb-carrier:hover { border-color:#2c6ed5; }
+        .vb-badge.vb-carrier.vb-active { background:#2c6ed5; border-color:#2c6ed5; }
+        .vb-badge.vb-carrier.vb-active .vb-k, .vb-badge.vb-carrier.vb-active .vb-v { color:#fff; }
         .vb-dot { display:inline-block; width:12px; height:12px; border-radius:50%; cursor:pointer; vertical-align:middle; box-shadow:0 0 0 2px rgba(0,0,0,.06); }
         .vb-dot-red { background:#dc3545; }
         .vb-dot-green { background:#22c55e; }
@@ -94,6 +100,11 @@
                             <button type="button" class="btn btn-sm btn-primary" id="vbExport" title="Export page" aria-label="Export page"><i class="fas fa-download"></i></button>
                             <button type="button" class="btn btn-sm btn-success" id="vbSync"><i class="fas fa-sync"></i> Sync now</button>
                         </div>
+                    </div>
+
+                    <div class="vb-section">
+                        <div class="vb-section-title">Carriers</div>
+                        <div class="vb-badges" id="vbCarrierBadges"><span class="text-muted small">Loading…</span></div>
                     </div>
 
                     <div class="vb-toolbar">
@@ -696,6 +707,16 @@
 
                 loadShipRecdTotal(summaryFilterKey);
 
+                // Carrier section: one badge per carrier with its shipment count; click one to filter by it.
+                const picked = document.getElementById('vbCarrier').value;
+                const carriers = json.carrier_counts || [];
+                document.getElementById('vbCarrierBadges').innerHTML = carriers.length
+                    ? carriers.map(function (c) {
+                        return '<div class="vb-badge vb-carrier' + (picked === c.carrier ? ' vb-active' : '') + '" data-carrier="' + esc(c.carrier) + '" title="Click to filter by ' + esc(c.carrier) + '">' +
+                            '<div class="vb-k">' + esc(c.carrier) + '</div><div class="vb-v">' + Number(c.count).toLocaleString() + '</div></div>';
+                    }).join('')
+                    : '<span class="text-muted small">No shipments for these filters.</span>';
+
                 const f = json.filters || {};
                 setOptions('vbCarrier', f.carriers);
                 setOptions('vbChannel', f.channels);
@@ -874,6 +895,16 @@
                     e.preventDefault();
                     document.querySelectorAll('.vb-zone-cb').forEach(function (cb) { cb.checked = false; });
                     zoneChanged();
+                });
+                document.getElementById('vbCarrierBadges').addEventListener('click', function (e) {
+                    const b = e.target.closest('.vb-carrier');
+                    if (!b) return;
+                    const sel = document.getElementById('vbCarrier');
+                    const name = b.getAttribute('data-carrier');
+                    const unknown = name === 'Unknown';
+                    if (unknown) return; // blank carriers cannot be filtered
+                    sel.value = sel.value === name ? '' : name; // click again to clear
+                    refresh();
                 });
                 document.getElementById('vbSync').addEventListener('click', function () { syncNow(this); });
                 document.getElementById('vbExport').addEventListener('click', function () {

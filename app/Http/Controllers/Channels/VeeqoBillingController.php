@@ -189,8 +189,21 @@ class VeeqoBillingController extends Controller
             'last_row_at' => VeeqoBillingShipment::query()->max('updated_at'),
         ]);
 
+        // Shipments per carrier under the other filters (the Carrier filter itself is left out so every carrier stays visible).
+        $carrierCounts = $this->filtered($request->duplicate(Arr::except($request->query(), ['carrier'])))
+            ->reorder()
+            ->toBase()
+            ->selectRaw("COALESCE(NULLIF(TRIM(sub_carrier_id), ''), 'Unknown') as carrier")
+            ->selectRaw('COUNT(*) as n')
+            ->groupBy('carrier')
+            ->orderByDesc('n')
+            ->get()
+            ->map(fn ($r) => ['carrier' => (string) $r->carrier, 'count' => (int) $r->n])
+            ->all();
+
         return [
             'totals' => $totals,
+            'carrier_counts' => $carrierCounts,
             'filters' => $static['filters'],
             'sync' => app(VeeqoBillingSync::class)->status() + [
                 'rows' => $static['rows'],
