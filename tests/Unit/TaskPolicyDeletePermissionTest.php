@@ -205,6 +205,38 @@ class TaskPolicyDeletePermissionTest extends TestCase
         $this->assertTrue(TaskPolicy::userCanEditTask($president, $this->task('someone@5core.com')));
     }
 
+    public function test_missed_tasks_follow_the_same_delete_rules_as_other_tasks(): void
+    {
+        TaskPolicy::resetFullAccessEmailCache();
+
+        $missed = $this->task('someone@5core.com', false, 'shebha@5core.com');
+        $missed->status = 'Missed';
+        $missed->is_missed = 1;
+
+        $missedCa = $this->task('someone@5core.com', true, 'shebha@5core.com');
+        $missedCa->status = 'Missed';
+        $missedCa->is_missed = 1;
+
+        $president = $this->user('president@5core.com', 'President');
+        $assignor = $this->user('someone@5core.com', 'Someone');
+        $assignee = $this->user('shebha@5core.com', 'Shebha');
+        $other = $this->user('other@5core.com', 'Other Person');
+        $ritu = $this->user('inventory@5core.com', 'Ritu');
+
+        $this->assertTrue(TaskPolicy::taskIsMissed($missed));
+        $this->assertTrue(TaskPolicy::userCanDeleteTask($president, $missed));
+        $this->assertTrue(TaskPolicy::userCanDeleteTask($assignor, $missed));
+        $this->assertTrue(TaskPolicy::userCanDeleteTask($ritu, $missed));
+        $this->assertFalse(TaskPolicy::userCanDeleteTask($assignee, $missed));
+        $this->assertFalse(TaskPolicy::userCanDeleteTask($other, $missed));
+
+        $this->assertTrue(TaskPolicy::userCanDeleteTask($president, $missedCa));
+        $this->assertTrue(TaskPolicy::userCanDeleteTask($assignee, $missedCa));
+        $this->assertTrue(TaskPolicy::userCanDeleteTask($ritu, $missedCa));
+        $this->assertFalse(TaskPolicy::userCanDeleteTask($assignor, $missedCa));
+        $this->assertFalse(TaskPolicy::userCanDeleteTask($other, $missedCa));
+    }
+
     public function test_name_needles_are_used_only_to_find_users_table_emails(): void
     {
         $this->assertTrue(TaskPolicy::userNameMatchesFullAccessNeedles('Jasmine'));

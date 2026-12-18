@@ -3996,9 +3996,7 @@ class TaskController extends Controller
 
         // Checked before authorize() so Gate::before cannot restore delete-any for seniors or super-admins.
         if (! TaskPolicy::userCanDeleteTask($user, $task)) {
-            if (TaskPolicy::taskIsMissed($task)) {
-                $message = 'A missed task can only be deleted by the person who assigned it.';
-            } elseif (TaskPolicy::taskIsCorrectiveAction($task)) {
+            if (TaskPolicy::taskIsCorrectiveAction($task)) {
                 $message = 'Corrective action tasks can only be deleted by the assignee or president@5core.com.';
             } else {
                 $message = 'You can only delete tasks you assigned.';
@@ -4024,7 +4022,7 @@ class TaskController extends Controller
         $skippedCaSubtasks = 0;
         $deletedSubtasks = 0;
         foreach ($subtasks as $subtask) {
-            if ((TaskPolicy::taskIsCorrectiveAction($subtask) || TaskPolicy::taskIsMissed($subtask))
+            if (TaskPolicy::taskIsCorrectiveAction($subtask)
                 && ! TaskPolicy::userCanDeleteTask($user, $subtask)) {
                 $skippedCaSubtasks++;
                 continue;
@@ -4040,7 +4038,7 @@ class TaskController extends Controller
             $message = 'Task and ' . $deletedSubtasks . ' subtask(s) deleted successfully!';
         }
         if ($skippedCaSubtasks > 0) {
-            $message .= ' '.$skippedCaSubtasks.' subtask(s) were left — corrective action subtasks can only be deleted by the assignee or president@5core.com, and missed subtasks only by whoever assigned them.';
+            $message .= ' '.$skippedCaSubtasks.' corrective action subtask(s) were left — only the assignee or president@5core.com can delete those.';
         }
 
         return response()->json(['success' => true, 'message' => $message]);
@@ -5007,10 +5005,6 @@ class TaskController extends Controller
                             ->filter(fn ($task) => TaskPolicy::taskIsCorrectiveAction($task)
                                 && ! TaskPolicy::userCanDeleteTask($user, $task))
                             ->count();
-                        $skippedMissed = $selectedTasks
-                            ->filter(fn ($task) => TaskPolicy::taskIsMissed($task)
-                                && ! TaskPolicy::userCanDeleteTask($user, $task))
-                            ->count();
                         $tasksToDelete = $selectedTasks
                             ->filter(fn ($task) => TaskPolicy::userCanDeleteTask($user, $task))
                             ->values();
@@ -5019,9 +5013,7 @@ class TaskController extends Controller
                         $requestedCount = count($taskIds);
 
                         if ($deletedCount === 0) {
-                            if ($skippedMissed > 0) {
-                                $message = 'Missed tasks can only be deleted by the person who assigned them.';
-                            } elseif ($skippedCa > 0) {
+                            if ($skippedCa > 0) {
                                 $message = 'Corrective action tasks can only be deleted by the assignee or president@5core.com.';
                             } else {
                                 $message = 'You can only delete tasks you assigned. None of the selected tasks belong to you.';
@@ -5074,17 +5066,9 @@ class TaskController extends Controller
                         if ($deletedCount < $requestedCount) {
                             $skipped = $requestedCount - $deletedCount;
                             $skipReasons = [];
-                            $skippedCa = $skippedMissed > 0
-                                ? $selectedTasks->filter(fn ($t) => TaskPolicy::taskIsCorrectiveAction($t)
-                                    && ! TaskPolicy::taskIsMissed($t)
-                                    && ! TaskPolicy::userCanDeleteTask($user, $t))->count()
-                                : $skippedCa;
-                            $otherSkipped = max(0, $skipped - $skippedCa - $skippedMissed);
+                            $otherSkipped = max(0, $skipped - $skippedCa);
                             if ($otherSkipped > 0) {
                                 $skipReasons[] = $otherSkipped.' task(s) skipped — you can only delete tasks you assigned';
-                            }
-                            if ($skippedMissed > 0) {
-                                $skipReasons[] = $skippedMissed.' missed task(s) skipped — only the person who assigned a missed task can delete it';
                             }
                             if ($skippedCa > 0) {
                                 $skipReasons[] = $skippedCa.' corrective action task(s) skipped — only the assignee or president@5core.com can delete those';

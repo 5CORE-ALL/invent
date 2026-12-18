@@ -368,18 +368,13 @@ class TaskPolicy
 
     /**
      * Single source of truth for delete (row + bulk).
-     * president@5core.com can delete any task (including CA).
+     * president@5core.com can delete any task (including CA and missed).
      * The assignee can delete a corrective-action task assigned to them.
      * Everyone else can delete only their own non-CA tasks.
+     * Missed tasks follow the same delete rules as other tasks.
      */
     public static function userCanDeleteTask(User $user, Task $task): bool
     {
-        // A missed task is a record against the assignee, so it can only be deleted by the
-        // person who assigned it. Not even the president / delete-any users, nor the assignee.
-        if (self::taskIsMissed($task)) {
-            return self::userIsAssignor($user, $task->assignor);
-        }
-
         if (self::userCanDeleteAnyTask($user)) {
             return true;
         }

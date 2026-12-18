@@ -4100,8 +4100,6 @@
 
             function userCanDeleteTaskRow(rowData) {
                 if (!rowData) return false;
-                // Missed tasks can only be deleted by whoever assigned them (president included).
-                if (taskCountsAsMissed(rowData)) return currentUserIsAssignorOnTask(rowData);
                 if (canDeleteOthersTasks) return true;
                 if (taskIsCorrectiveAction(rowData)) {
                     return currentUserIsAssigneeOnTask(rowData);
@@ -5853,14 +5851,6 @@
                                     <button class="action-btn-icon action-btn-delete delete-task" data-id="${id}" title="Delete (or delete all selected)">
                                         <i class="mdi mdi-delete"></i>
                                     </button>
-                                `;
-                            } else if (taskCountsAsMissed(rowData) && (canDeleteOthersTasks || currentUserIsAssigneeOnTask(rowData))) {
-                                buttons += `
-                                    <span class="action-btn-lock-wrap" title="A missed task can only be deleted by the person who assigned it">
-                                        <button type="button" class="action-btn-icon action-btn-delete-disabled" disabled tabindex="-1">
-                                            <i class="mdi mdi-lock-outline"></i>
-                                        </button>
-                                    </span>
                                 `;
                             } else if (wouldDeleteWithoutCa && taskIsCorrectiveAction(rowData)) {
                                 buttons += `
@@ -9135,9 +9125,7 @@
                 var rowData = null;
                 try { rowData = table.getRow(taskId) ? table.getRow(taskId).getData() : null; } catch (e) { rowData = null; }
                 if (rowData && !userCanDeleteTaskRow(rowData)) {
-                    alert(taskCountsAsMissed(rowData)
-                        ? 'A missed task can only be deleted by the person who assigned it.'
-                        : 'Corrective action tasks can only be deleted by the assignee or president@5core.com.');
+                    alert('Corrective action tasks can only be deleted by the assignee or president@5core.com.');
                     return;
                 }
                 if (!confirm('Delete this task? This action cannot be undone.')) return;
@@ -9205,9 +9193,7 @@
                 var rowData = null;
                 try { rowData = table.getRow(taskId) ? table.getRow(taskId).getData() : null; } catch (e) { rowData = null; }
                 if (rowData && !userCanDeleteTaskRow(rowData) && !(selectedTasks.length > 1)) {
-                    alert(taskCountsAsMissed(rowData)
-                        ? 'A missed task can only be deleted by the person who assigned it.'
-                        : 'Corrective action tasks can only be deleted by the assignee or president@5core.com.');
+                    alert('Corrective action tasks can only be deleted by the assignee or president@5core.com.');
                     return;
                 }
                 var selectedIdSet = new Set((selectedTasks || []).map(function(sid) { return String(sid); }));
