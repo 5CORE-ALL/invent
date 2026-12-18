@@ -384,7 +384,8 @@
                     if (c.field && c.field !== '_view' && (savedColumnVisibility || {})[c.field] === false) c.visible = false;
                     // Not useful (always USD / always $0.00), so hidden on load. They can still be shown
                     // from the Columns box until the page is reloaded.
-                    if (['label_currency', 'insured_value', 'warehouse_name', 'order_currency', 'skus'].indexOf(c.field) !== -1) c.visible = false;
+                    if (['label_currency', 'insured_value', 'warehouse_name', 'order_currency', 'skus',
+                        'shipment_id', 'allocation_id', 'order_id', 'veeqo_updated_at'].indexOf(c.field) !== -1) c.visible = false;
                     // Vertical headers read on one line, so the manual line breaks become spaces.
                     if (typeof c.title === 'string') c.title = c.title.replace(/<br\s*\/?>/gi, ' ');
                     // Auto-fit: each column is as wide as its data (nothing cut off); when the columns
