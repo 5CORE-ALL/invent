@@ -7,6 +7,7 @@ use App\Support\ChatWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
@@ -44,18 +45,33 @@ class FollowupController extends Controller
             ? DB::table('followup_remarks')->pluck('remarks', 'member_id')
             : collect();
 
+        // CL R&R / CL Mgr / CL Gen: same flags the Task Summary page uses (cached briefly, the calculation is heavy).
+        try {
+            $flags = Cache::remember('followup_checklist_flags_'.Auth::id(), 60, fn () => app(TaskController::class)->checklistFlagsByUser());
+        } catch (\Throwable $e) {
+            report($e);
+            $flags = [];
+        }
+
         $rows = User::query()
             ->active()
             ->orderBy('name')
-            ->get(['id', 'name', 'avatar'])
-            ->map(function (User $u) use ($minimized, $remarks) {
+            ->get(['id', 'name', 'avatar', 'designation'])
+            ->map(function (User $u) use ($minimized, $remarks, $flags) {
                 $m = $minimized[$u->id] ?? null;
+                $f = $flags[$u->id] ?? null;
 
                 return [
                     'id' => $u->id,
                     'avatar' => ChatWorkspace::avatarUrl($u),
                     'username' => (string) $u->name,
                     'remarks' => (string) ($remarks[$u->id] ?? ''),
+                    'designation' => $f['designation'] ?? trim((string) ($u->designation ?? '')),
+                    'has_rr' => $f['has_rr'] ?? false,
+                    'has_clrr' => $f['has_clrr'] ?? false,
+                    'has_clmgr' => $f['has_clmgr'] ?? false,
+                    'has_clgen' => $f['has_clgen'] ?? false,
+                    'can_manage' => $f['can_manage'] ?? false,
                     'minimized_frequency' => $m->frequency ?? null,
                     'minimized_until' => $m ? \Carbon\Carbon::parse($m->hidden_until)->toIso8601String() : null,
                 ];

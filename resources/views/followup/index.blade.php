@@ -27,6 +27,10 @@
             padding: .15rem .45rem; border-radius: 6px; cursor: pointer;
         }
         .fu-pen-btn:hover { background: #eef2ff; }
+        /* CL columns: red glyph when that list is empty, green when it has data (same as Task Summary). */
+        .task-checklist-glyph { font-size: 22px; line-height: 1; display: inline-block; vertical-align: middle; pointer-events: none; }
+        .task-checklist-glyph.is-no-data { color: #dc2626; }
+        .task-checklist-glyph.is-has-data { color: #16a34a; }
         .fu-min-btn {
             border: 0; background: transparent; padding: 0 .6rem; line-height: 1.4;
             font-size: 1.4rem; font-weight: 700; color: #334155; border-radius: 6px; cursor: pointer;
@@ -98,6 +102,9 @@
     {{-- Same modals the Summ column opens on /tasks/summary --}}
     @include('partials.user-dashboard')
     @include('partials.dar-user-detail')
+    @include('partials.cl-r-and-r')
+    @include('partials.cl-mgr')
+    @include('partials.cl-gen')
 @endsection
 
 @section('script-after-vite')
@@ -105,6 +112,24 @@
     <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.54.1/dist/apexcharts.min.js"></script>
     <script>
         @include('partials.user-dashboard-script')
+        @include('partials.checklists-script')
+
+        // Keeps the glyph colours in step when a checklist is created or emptied in its modal
+        // (the modals call this, same name as on /tasks/summary).
+        window.taskSummaryMarkChecklist = function (kind, designation, hasData) {
+            var tbl = window.followupTable;
+            if (!tbl) { return; }
+            designation = (designation || '').trim();
+            var field = 'has_' + kind;
+            tbl.getRows().forEach(function (row) {
+                var d = row.getData();
+                if (kind === 'clgen' || (d.designation || '').trim() === designation) {
+                    var patch = {};
+                    patch[field] = !!hasData;
+                    row.update(patch);
+                }
+            });
+        };
 
         (function () {
             var magnifyUrl = @json(asset('assets/images/task-magnify-icon.png'));
@@ -132,6 +157,47 @@
                         return j;
                     });
                 });
+            }
+
+            // CL R&R / CL Mgr / CL Gen magnifier buttons: same markup, classes and data attributes as
+            // /tasks/summary, so the checklist modals open from them unchanged.
+            function checklistColumn(title, kind, hint) {
+                var cls = { clrr: 'clrr', clmgr: 'clmgr', clgen: 'clgen' }[kind];
+                return {
+                    title: title.replace('&', '&amp;'), field: 'has_' + kind, width: 90, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
+                    headerTooltip: hint,
+                    formatter: function (cell) {
+                        var d = cell.getData();
+                        var has = !!cell.getValue();
+                        var locked = !d.can_manage;
+                        var noDesig = !d.designation;
+                        var disabled = kind === 'clgen' ? (locked) : (noDesig || locked);
+                        var t;
+                        if (locked) {
+                            t = 'Managers can only manage their tagged juniors or Executives.';
+                        } else if (kind !== 'clgen' && noDesig) {
+                            t = 'Set a designation on this user to view ' + title;
+                        } else if (kind === 'clrr') {
+                            t = has ? 'View CL R&R checklist & score for ' + d.designation : 'No CL R&R data for ' + d.designation;
+                        } else if (kind === 'clmgr') {
+                            t = has ? 'View Manager checklist & combined score for ' + d.username : 'No CL Mgr data for ' + d.designation;
+                        } else {
+                            t = has ? 'View General Checklist & score for ' + d.username : 'No CL Gen data yet';
+                        }
+                        var btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = cls + '-search-icon-btn task-summary-' + cls + '-btn';
+                        btn.setAttribute('data-user-id', d.id);
+                        btn.setAttribute('data-user-name', d.username);
+                        if (kind !== 'clgen') { btn.setAttribute('data-designation', d.designation || ''); }
+                        if (locked) { btn.setAttribute('data-perm-locked', '1'); }
+                        if (disabled) { btn.disabled = true; }
+                        btn.title = t;
+                        btn.setAttribute('aria-label', 'Open ' + title + ' for ' + d.username);
+                        btn.innerHTML = '<i class="ri-search-line task-checklist-glyph ' + (has ? 'is-has-data' : 'is-no-data') + '" aria-hidden="true"></i>';
+                        return btn;
+                    }
+                };
             }
 
             function initials(name) {
@@ -184,6 +250,9 @@
                             return btn;
                         }
                     },
+                    checklistColumn('CL R&R', 'clrr', 'CL R&R - open the checklist for R&R (weighted checkpoints, tracks score)'),
+                    checklistColumn('CL MGR', 'clmgr', 'CL Mgr - open the Manager checklist (leadership checkpoints, score includes juniors)'),
+                    checklistColumn('CL GEN', 'clgen', 'CL Gen - open the General Checklist (team-wide list, tracks General score)'),
                     {
                         title: 'Remarks', field: 'remarks', minWidth: 220, widthGrow: 3, headerSort: false,
                         formatter: function (cell) {
@@ -351,6 +420,7 @@
             window.addEventListener('resize', closeMenu);
             document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeMenu(); } });
 
+            window.followupTable = table;
             table.on('tableBuilt', applyFilter);
             table.on('dataLoaded', applyFilter);
             document.getElementById('followupSearch').addEventListener('input', function () {

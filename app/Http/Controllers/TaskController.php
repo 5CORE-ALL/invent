@@ -591,6 +591,33 @@ class TaskController extends Controller
     }
 
     /**
+     * Checklist flags per user for the /followup table (CL R&R, CL Mgr, CL Gen buttons):
+     * designation, whether each checklist has data, and whether the viewer may open it.
+     *
+     * @return array<int, array{designation: string, has_rr: bool, has_clrr: bool, has_clmgr: bool, has_clgen: bool, can_manage: bool}>
+     */
+    public function checklistFlagsByUser(): array
+    {
+        $out = [];
+        foreach ($this->getTaskSummaryMemberRows() as $row) {
+            $id = (int) ($row['user_id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            $out[$id] = [
+                'designation' => trim((string) ($row['designation'] ?? '')),
+                'has_rr' => ! empty($row['has_rr']),
+                'has_clrr' => ! empty($row['has_clrr']),
+                'has_clmgr' => ! empty($row['has_clmgr']),
+                'has_clgen' => ! empty($row['has_clgen']),
+                'can_manage' => (bool) ($row['can_manage'] ?? false),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
      * Per–team-member task counts (assignee-based), matching Task Manager visibility for the viewer only.
      * Does not apply {@see Session::get('selected_user_name')} — Task Summary stays global within that visibility;
      * the /tasks page keeps its own session + UI filters.
