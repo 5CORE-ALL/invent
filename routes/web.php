@@ -3744,6 +3744,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/openbox-godown/sales-records', [WarehouseController::class, 'openBoxSalesPage'])->name('openbox.godown.sales.page');
     Route::get('/openbox-godown/sales', [WarehouseController::class, 'listOpenBoxSales'])->name('openbox.godown.sales.list');
     Route::post('/openbox-godown/sales', [WarehouseController::class, 'storeOpenBoxSale'])->name('openbox.godown.sales.store');
+    Route::get('/openbox-godown/audits', [WarehouseController::class, 'listOpenBoxAudits'])->name('openbox.godown.audits.list');
+    Route::post('/openbox-godown/audits', [WarehouseController::class, 'storeOpenBoxAudit'])->name('openbox.godown.audits.store');
     Route::post('/openbox-godown/channel', [WarehouseController::class, 'saveOpenBoxChannel'])->name('openbox.godown.channel');
     Route::post('/openbox-godown/sprice', [WarehouseController::class, 'saveOpenBoxSprice'])->name('openbox.godown.sprice');
     Route::post('/openbox-godown/bulk-update', [WarehouseController::class, 'bulkUpdateOpenBoxRows'])->name('openbox.godown.bulk');

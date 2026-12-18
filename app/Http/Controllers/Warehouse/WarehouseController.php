@@ -13,6 +13,7 @@ use App\Models\EbayMetric;
 use App\Models\MarketplacePercentage;
 use App\Models\OpenboxSprice;
 use App\Models\OpenboxSale;
+use App\Models\OpenboxAudit;
 use App\Models\OpenboxChannelListing;
 use App\Models\OpenboxInventoryLog;
 use App\Models\ShopifySku;
@@ -234,7 +235,27 @@ class WarehouseController extends Controller
             ->get()
             ->keyBy('sku');
 
-        $data->each(function ($r) use ($images, $ebayPrices, $costs, $savedSprices, $channelFlags) {
+        // latest audit per SKU (the AUDITOR column); older audits stay in the history
+        $lastAudits = [];
+        if (Schema::hasTable('openbox_audits')) {
+            $latestIds = OpenboxAudit::query()
+                ->selectRaw('MAX(id) as id, COUNT(*) as n, UPPER(TRIM(sku)) as k')
+                ->groupBy('k')
+                ->get();
+            $byId = OpenboxAudit::query()->whereIn('id', $latestIds->pluck('id'))->get()->keyBy('id');
+            foreach ($latestIds as $g) {
+                $a = $byId[$g->id] ?? null;
+                if ($a) {
+                    $lastAudits[$g->k] = ['name' => $a->auditor_name, 'at' => $a->audited_at?->format('Y-m-d H:i:s'), 'n' => (int) $g->n];
+                }
+            }
+        }
+
+        $data->each(function ($r) use ($images, $ebayPrices, $costs, $savedSprices, $channelFlags, $lastAudits) {
+            $audit = $lastAudits[strtoupper(trim((string) $r->sku))] ?? null;
+            $r->setAttribute('last_auditor', $audit['name'] ?? null);
+            $r->setAttribute('last_audited_at', $audit['at'] ?? null);
+            $r->setAttribute('audit_count', $audit['n'] ?? 0);
             $flags = $channelFlags[strtoupper(trim((string) $r->sku))] ?? null;
             foreach (OpenboxChannelListing::CHANNELS as $ch) {
                 $r->setAttribute('ch_' . $ch, $flags ? (bool) $flags->{$ch} : false);
@@ -273,7 +294,9 @@ class WarehouseController extends Controller
             ->orderBy('sku')
             ->pluck('sku');
 
-        return view('warehouses.openbox-godown', compact('data', 'skus'));
+        $auditQuestions = OpenboxAudit::DEFAULT_QUESTIONS;
+
+        return view('warehouses.openbox-godown', compact('data', 'skus', 'auditQuestions'));
     }
 
     /**
@@ -471,6 +494,132 @@ class WarehouseController extends Controller
             ]);
 
         return response()->json(['data' => $rows]);
+    }
+
+    /**
+     * Save an audit report for a listing. Always inserts a new row (history is never overwritten) and
+     * rejects a repeated submission of the same form (token) or an identical double-click.
+     */
+    public function storeOpenBoxAudit(Request $request): JsonResponse
+    {
+        if (! Schema::hasTable('openbox_audits')) {
+            return response()->json(['success' => false, 'message' => 'Audit tables are not installed yet (run migrations).'], 503);
+        }
+
+        $rules = [
+            'token' => 'required|string|min:8|max:64',
+            'sku' => 'required|string|max:255',
+            'source' => 'nullable|in:openbox,inventory,incoming',
+            'row_id' => 'nullable|integer|min:1',
+            'answers' => 'required|array',
+            'custom' => 'nullable|array|max:20',
+            'custom.*.question' => 'required|string|min:3|max:255',
+            'custom.*.answer' => 'required|in:yes,no',
+            'remarks' => 'nullable|string|max:1000',
+        ];
+        foreach (array_keys(OpenboxAudit::DEFAULT_QUESTIONS) as $no) {
+            $rules["answers.$no"] = 'required|in:yes,no';
+        }
+        $validated = $request->validate($rules, [
+            'answers.*.required' => 'Please answer every checklist question.',
+            'answers.*.in' => 'Answers must be Yes or No.',
+            'custom.*.question.required' => 'Each added question needs some text.',
+            'custom.*.question.min' => 'Each added question needs some text.',
+            'custom.*.answer.required' => 'Please answer every added question.',
+        ]);
+
+        $sku = trim($validated['sku']);
+        $user = Auth::user();
+        $auditorName = $user->name ?? 'N/A';
+
+        // the audit must point at a real listing on this page
+        $found = null;
+        $source = null;
+        foreach (['openbox' => OpenboxInventory::class, 'inventory' => Inventory::class, 'incoming' => IncomingData::class] as $src => $model) {
+            $q = $model::where('warehouse_id', OpenboxInventory::WAREHOUSE_ID)->where('sku', $sku);
+            if (! empty($validated['source']) && $validated['source'] === $src && ! empty($validated['row_id'])) {
+                $q->where('id', $validated['row_id']);
+            }
+            $row = $q->first();
+            if ($row) {
+                $found = $row;
+                $source = $src;
+                break;
+            }
+        }
+        if (! $found) {
+            return response()->json(['success' => false, 'message' => 'Selected SKU is not in the OB Warehouse.'], 422);
+        }
+
+        // snapshot of the whole checklist: default questions first, then the auditor's own questions
+        $items = [];
+        foreach (OpenboxAudit::DEFAULT_QUESTIONS as $no => $text) {
+            $items[] = ['no' => $no, 'question' => $text, 'answer' => $validated['answers'][$no], 'custom' => false];
+        }
+        $no = count($items);
+        foreach (($validated['custom'] ?? []) as $c) {
+            $items[] = ['no' => ++$no, 'question' => trim(preg_replace('/\s+/', ' ', $c['question'])), 'answer' => $c['answer'], 'custom' => true];
+        }
+        $yes = count(array_filter($items, fn ($i) => $i['answer'] === 'yes'));
+
+        // duplicate guards: same form token, or the same auditor auditing the same SKU again within 15 seconds
+        $dup = OpenboxAudit::where('submission_token', $validated['token'])->exists()
+            || OpenboxAudit::where('auditor_name', $auditorName)
+                ->where('sku', $found->sku)
+                ->where('created_at', '>=', Carbon::now()->subSeconds(15))
+                ->exists();
+        if ($dup) {
+            return response()->json(['success' => false, 'duplicate' => true, 'message' => 'This audit was already submitted.'], 409);
+        }
+
+        try {
+            $audit = OpenboxAudit::create([
+                'submission_token' => $validated['token'],
+                'sku' => $found->sku,
+                'source' => $source,
+                'row_id' => $found->id,
+                'auditor_id' => $user->id ?? null,
+                'auditor_name' => $auditorName,
+                'items' => $items,
+                'yes_count' => $yes,
+                'no_count' => count($items) - $yes,
+                'remarks' => isset($validated['remarks']) ? trim($validated['remarks']) ?: null : null,
+                'audited_at' => Carbon::now('America/New_York'),
+            ]);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            return response()->json(['success' => false, 'duplicate' => true, 'message' => 'This audit was already submitted.'], 409);
+        }
+
+        return response()->json(['success' => true, 'message' => 'Audit submitted.', 'data' => $this->auditPayload($audit)]);
+    }
+
+    /** All audit reports, newest first (read-only). */
+    public function listOpenBoxAudits(): JsonResponse
+    {
+        if (! Schema::hasTable('openbox_audits')) {
+            return response()->json(['data' => []]);
+        }
+
+        $rows = OpenboxAudit::query()->orderByDesc('audited_at')->orderByDesc('id')->limit(1000)->get()
+            ->map(fn ($a) => $this->auditPayload($a));
+
+        return response()->json(['data' => $rows]);
+    }
+
+    private function auditPayload(OpenboxAudit $a): array
+    {
+        return [
+            'id' => $a->id,
+            'sku' => $a->sku,
+            'source' => $a->source,
+            'row_id' => $a->row_id,
+            'auditor_name' => $a->auditor_name,
+            'audited_at' => $a->audited_at ? $a->audited_at->format('Y-m-d H:i:s') : null,
+            'items' => $a->items ?? [],
+            'yes_count' => $a->yes_count,
+            'no_count' => $a->no_count,
+            'remarks' => $a->remarks,
+        ];
     }
 
     /**

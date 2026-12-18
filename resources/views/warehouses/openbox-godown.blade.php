@@ -411,6 +411,30 @@
         #ob-grid-wrap .tabulator-row { background-color: #ffffff !important; }
         #ob-grid-wrap .tabulator .tabulator-header .tabulator-col.tabulator-sortable .tabulator-col-title { padding-right: 0 !important; }
 
+        /* use the full screen width: trim the page / card side padding (no empty strip on the left) */
+        .content-page .content > .container-fluid { padding-left: 6px !important; padding-right: 6px !important; }
+        .ob-page { margin-left: 0 !important; margin-right: 0 !important; }
+        .ob-page > .col-12 { padding-left: 0 !important; padding-right: 0 !important; }
+        .ob-page .card { margin-bottom: 0; }
+        .ob-page .card-body { padding: 10px 8px 0 !important; }
+
+        /* ---- Audit report ---- */
+        .ob-aq { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; padding: 10px 12px;
+                 border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; margin-bottom: 8px; transition: background .15s, border-color .15s; }
+        .ob-aq.is-yes { border-color: #bbf7d0; background: #f0fdf4; }
+        .ob-aq.is-no { border-color: #fecaca; background: #fef2f2; }
+        .ob-aq-no { width: 30px; height: 30px; border-radius: 50%; background: #eef2ff; color: #4361ee; font-weight: 700;
+                    display: flex; align-items: center; justify-content: center; font-size: .85rem; }
+        .ob-aq-text { font-weight: 600; color: #1e293b; }
+        .ob-aq-tools { display: flex; align-items: center; gap: 6px; }
+        .ob-aq .btn-group .btn { min-width: 58px; font-weight: 600; }
+        .ob-audit-section { font-size: .72rem; letter-spacing: .06em; font-weight: 700; color: #64748b; text-transform: uppercase; margin: 14px 0 6px; }
+        .ob-ans { display: inline-block; min-width: 40px; text-align: center; padding: 2px 10px; border-radius: 20px; font-size: .75rem; font-weight: 700; color: #fff; }
+        .ob-ans.yes { background: #16a34a; } .ob-ans.no { background: #dc2626; }
+        #auditHistoryModal .ob-hist-row { cursor: pointer; }
+        #auditHistoryModal .ob-hist-row:hover { background: #f1f5f9; }
+        #obToast { position: fixed; right: 20px; bottom: 90px; z-index: 2000; display: none; }
+
         /* Open Box specifics: vertically centre cell content, compact thumbnails */
         #ob-grid-wrap .tabulator .tabulator-row .tabulator-cell { display: inline-flex; align-items: center; }
         #ob-grid-wrap .tabulator .tabulator-row .tabulator-cell.ob-c { justify-content: center; }
@@ -443,6 +467,12 @@
                             <a href="{{ route('openbox.godown.sales.page') }}" class="btn btn-sm btn-info text-white text-nowrap" id="openSalesRecordsPage" title="Sale OB Records">
                                 <i class="fas fa-list me-1"></i> Sale OB Records
                             </a>
+                            <button type="button" class="btn btn-sm btn-warning text-dark text-nowrap" id="openAuditModal" title="Audit a listing after the action is done">
+                                <i class="fas fa-clipboard-check me-1"></i> Audit
+                            </button>
+                            <button type="button" class="btn btn-sm btn-dark text-nowrap" id="openAuditHistory" title="All previous audit reports">
+                                <i class="fas fa-history me-1"></i> Audit History
+                            </button>
                             <button type="button" class="btn btn-sm btn-danger text-nowrap d-none" id="deleteSelectedBtn" title="Delete all ticked rows">
                                 <i class="fas fa-trash me-1"></i> Delete Selected (<span id="deleteSelectedCount">0</span>)
                             </button>
@@ -711,6 +741,82 @@
                         </div>
                     </div>
 
+                    <!-- Audit Report Modal -->
+                    <div class="modal fade" id="auditModal" tabindex="-1" aria-labelledby="auditModalLabel" aria-hidden="true">
+                        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+                            <div class="modal-content">
+                                <div class="modal-header bg-warning">
+                                    <h5 class="modal-title" id="auditModalLabel"><i class="fas fa-clipboard-check me-2"></i>Audit Report</h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <div id="auditErrors"></div>
+                                    <div class="row g-2 mb-2">
+                                        <div class="col-md-8">
+                                            <label for="auditSku" class="form-label fw-bold">Listing (SKU) <span class="text-danger">*</span></label>
+                                            <select id="auditSku" class="form-select" style="width:100%"><option value=""></option></select>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label fw-bold">Auditor</label>
+                                            <div class="form-control bg-light">{{ Auth::user()->name ?? 'N/A' }}</div>
+                                        </div>
+                                    </div>
+
+                                    <div class="ob-audit-section">Checklist</div>
+                                    <div id="auditChecklist"></div>
+
+                                    <div class="d-flex align-items-center justify-content-between">
+                                        <div class="ob-audit-section mb-0">Additional questions</div>
+                                        <button type="button" class="btn btn-sm btn-outline-primary" id="auditAddQuestion"><i class="fas fa-plus me-1"></i> Add More Questions</button>
+                                    </div>
+                                    <div id="auditCustom" class="mt-2"></div>
+
+                                    <div class="ob-audit-section">Remarks (optional)</div>
+                                    <textarea id="auditRemarks" class="form-control" rows="2" maxlength="1000" placeholder="Anything the audit should note"></textarea>
+                                    <div class="form-text">The audit date and time are recorded when you submit. Submitted audits cannot be edited.</div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="button" class="btn btn-success" id="submitAuditBtn"><i class="fas fa-check me-1"></i> Submit Audit</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Audit History Modal (read-only) -->
+                    <div class="modal fade" id="auditHistoryModal" tabindex="-1" aria-labelledby="auditHistoryLabel" aria-hidden="true">
+                        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+                            <div class="modal-content">
+                                <div class="modal-header bg-dark text-white">
+                                    <h5 class="modal-title" id="auditHistoryLabel"><i class="fas fa-history me-2"></i>Audit History</h5>
+                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <div id="auditHistList">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <input type="text" id="auditHistSearch" class="form-control form-control-sm" style="max-width:280px" placeholder="Search SKU / auditor">
+                                            <div class="text-muted small"><span id="auditHistCount">0</span> audit reports &middot; click a row to view</div>
+                                        </div>
+                                        <div class="table-responsive">
+                                            <table class="table table-sm table-hover align-middle mb-0">
+                                                <thead class="table-light">
+                                                    <tr><th>#</th><th>Date</th><th>Auditor</th><th>Listing / action reference</th><th class="text-center">Yes</th><th class="text-center">No</th><th>Remarks</th><th></th></tr>
+                                                </thead>
+                                                <tbody id="auditHistBody"></tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                    <div id="auditHistDetail" class="d-none"></div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-outline-secondary me-auto d-none" id="auditHistBack"><i class="fas fa-arrow-left me-1"></i> Back to list</button>
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="obToast" class="alert alert-success shadow mb-0 py-2 px-3"></div>
+
                     <!-- History Modal -->
                     <div class="modal fade" id="historyModal" tabindex="-1" aria-labelledby="historyModalLabel" aria-hidden="true">
                         <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -833,7 +939,7 @@
             // Select2 positions its dropdown from getBoundingClientRect() values, which are wrong inside a CSS-zoomed
             // body (dropdown shows displaced / closes straight away). Cancel the page zoom inside the modals that
             // contain a Select2 so their coordinates line up.
-            ['addInventoryModal', 'addSaleModal'].forEach(id => {
+            ['addInventoryModal', 'addSaleModal', 'auditModal'].forEach(id => {
                 document.getElementById(id).style.zoom = String(1 / 0.75);
             });
 
@@ -1388,6 +1494,236 @@
                     });
                 });
 
+                // ---- Audit report (post-action audit) + audit history ----
+                const AUDIT_QUESTIONS = @json($auditQuestions);
+                const auditModal = new bootstrap.Modal(document.getElementById('auditModal'));
+                const auditHistModal = new bootstrap.Modal(document.getElementById('auditHistoryModal'));
+                const $auditSku = $('#auditSku');
+                let auditToken = '';
+                let auditRowKey = '';
+                let auditSending = false;
+                let auditSeq = 0;
+
+                $auditSku.select2({
+                    dropdownParent: $('#auditModal .modal-content'),
+                    placeholder: 'Select the listing (SKU) to audit',
+                    allowClear: true,
+                    width: '100%'
+                });
+
+                function obToast(msg) {
+                    $('#obToast').stop(true, true).text(msg).fadeIn(150).delay(2500).fadeOut(300);
+                }
+
+                function ynGroup(name) {
+                    return `<div class="btn-group" role="group">
+                        <input type="radio" class="btn-check" name="${name}" id="${name}-yes" value="yes" autocomplete="off">
+                        <label class="btn btn-outline-success" for="${name}-yes">Yes</label>
+                        <input type="radio" class="btn-check" name="${name}" id="${name}-no" value="no" autocomplete="off">
+                        <label class="btn btn-outline-danger" for="${name}-no">No</label>
+                    </div>`;
+                }
+
+                function renumberAuditCustom() {
+                    const base = Object.keys(AUDIT_QUESTIONS).length;
+                    $('#auditCustom .ob-aq').each(function (i) { $(this).find('.ob-aq-no').text(base + i + 1); });
+                }
+
+                function addAuditQuestion(focus) {
+                    const id = 'aqc' + (++auditSeq);
+                    const $q = $(`<div class="ob-aq custom">
+                        <div class="ob-aq-no"></div>
+                        <input type="text" class="form-control form-control-sm ob-aq-input" maxlength="255" placeholder="Type your question">
+                        <div class="ob-aq-tools">${ynGroup(id)}
+                            <button type="button" class="btn btn-sm btn-outline-secondary ob-aq-remove" title="Remove question"><i class="fas fa-times"></i></button>
+                        </div>
+                    </div>`);
+                    $('#auditCustom').append($q);
+                    renumberAuditCustom();
+                    if (focus) $q.find('.ob-aq-input').trigger('focus');
+                }
+
+                function resetAudit(sku, rowKey) {
+                    auditToken = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2, 14));
+                    auditRowKey = rowKey || '';
+                    auditSending = false;
+
+                    $('#auditErrors').empty();
+                    $('#auditRemarks').val('');
+                    $('#auditCustom').empty();
+                    $('#auditChecklist').html(Object.entries(AUDIT_QUESTIONS).map(([no, text]) =>
+                        `<div class="ob-aq" data-no="${no}"><div class="ob-aq-no">${no}</div>
+                            <div class="ob-aq-text">${escapeHtml(text)}</div>${ynGroup('aq' + no)}</div>`).join(''));
+
+                    const skus = Array.from(new Set(tableData.map(r => String(r.sku || '').trim()).filter(Boolean)))
+                        .sort((a, b) => a.localeCompare(b));
+                    $auditSku.empty().append('<option value=""></option>');
+                    skus.forEach(v => $auditSku.append($('<option>').val(v).text(v)));
+                    $auditSku.val(sku || null).trigger('change');
+
+                    $('#submitAuditBtn').prop('disabled', false).html('<i class="fas fa-check me-1"></i> Submit Audit');
+                }
+
+                function openAudit(rowKey) {
+                    let key = rowKey || '';
+                    if (!key && selectedRows.size === 1) key = Array.from(selectedRows)[0]; // exactly one ticked row = the listing
+                    const row = key ? tableData.find(r => `${r.source}:${r.id}` === key) : null;
+                    resetAudit(row ? String(row.sku).trim() : '', row ? key : '');
+                    auditModal.show();
+                }
+
+                $('#openAuditModal').on('click', function () { openAudit(''); });
+                $(document).on('click', '.audit-row-btn', function () { openAudit(String($(this).data('key'))); });
+                $('#auditAddQuestion').on('click', function () { addAuditQuestion(true); });
+                $('#auditCustom').on('click', '.ob-aq-remove', function () { $(this).closest('.ob-aq').remove(); renumberAuditCustom(); });
+                $('#auditModal').on('change', '.btn-check', function () {
+                    $(this).closest('.ob-aq').removeClass('is-yes is-no').addClass(this.value === 'yes' ? 'is-yes' : 'is-no');
+                });
+                // picking a different SKU drops the row that was pre-selected from the grid
+                $auditSku.on('change', function () {
+                    const row = auditRowKey ? tableData.find(r => `${r.source}:${r.id}` === auditRowKey) : null;
+                    if (row && String(row.sku).trim() !== String($(this).val() || '')) auditRowKey = '';
+                });
+
+                $('#submitAuditBtn').on('click', function () {
+                    if (auditSending) return; // no double submit
+                    const $err = $('#auditErrors').empty();
+                    const fail = msg => $err.html('<div class="alert alert-danger py-2">' + msg + '</div>');
+
+                    const sku = String($auditSku.val() || '').trim();
+                    if (!sku) return fail('Please select the listing (SKU) being audited.');
+
+                    const answers = {};
+                    let missing = false;
+                    Object.keys(AUDIT_QUESTIONS).forEach(no => {
+                        const v = $(`input[name="aq${no}"]:checked`).val();
+                        if (!v) missing = true; else answers[no] = v;
+                    });
+                    if (missing) return fail('Please answer every checklist question (Yes / No).');
+
+                    const custom = [];
+                    let customBad = false;
+                    $('#auditCustom .ob-aq').each(function () {
+                        const q = $.trim($(this).find('.ob-aq-input').val());
+                        const a = $(this).find('.btn-check:checked').val();
+                        if (!q || !a) { customBad = true; return; }
+                        custom.push({ question: q, answer: a });
+                    });
+                    if (customBad) return fail('Each added question needs its text and a Yes / No answer (or remove it).');
+
+                    const row = (auditRowKey && tableData.find(r => `${r.source}:${r.id}` === auditRowKey))
+                        || tableData.find(r => String(r.sku).trim() === sku);
+
+                    auditSending = true;
+                    const $btn = $(this).prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Submitting...');
+
+                    $.ajax({
+                        url: '{{ route('openbox.godown.audits.store') }}',
+                        method: 'POST',
+                        contentType: 'application/json',
+                        headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'), 'Accept': 'application/json' },
+                        data: JSON.stringify({
+                            token: auditToken, sku: sku,
+                            source: row ? row.source : null, row_id: row ? row.id : null,
+                            answers: answers, custom: custom, remarks: $('#auditRemarks').val() || ''
+                        }),
+                        success: function () {
+                            auditModal.hide();
+                            obToast('Audit submitted for ' + sku);
+                            loadData(); // the AUDITOR column picks up the new audit
+                        },
+                        error: function (xhr) {
+                            const res = xhr.responseJSON || {};
+                            let msg = res.message || 'Failed to submit the audit.';
+                            if (res.errors) msg = Object.values(res.errors).flat().join('<br>');
+                            if (res.duplicate) { // already saved: nothing more to send, refresh the grid
+                                loadData();
+                                $btn.prop('disabled', true).html('<i class="fas fa-check me-1"></i> Already submitted');
+                                $err.html('<div class="alert alert-warning py-2">' + escapeHtml(msg) + '</div>');
+                                return;
+                            }
+                            $err.html('<div class="alert alert-danger py-2">' + msg + '</div>');
+                            auditSending = false;
+                            $btn.prop('disabled', false).html('<i class="fas fa-check me-1"></i> Submit Audit');
+                        }
+                    });
+                });
+
+                // ---- Audit history (read-only) ----
+                let auditRows = [];
+
+                function ansBadge(a) { return `<span class="ob-ans ${a === 'yes' ? 'yes' : 'no'}">${a === 'yes' ? 'Yes' : 'No'}</span>`; }
+
+                function auditRef(a) {
+                    const src = { openbox: 'OB inventory', inventory: 'Inventory', incoming: 'Incoming' }[a.source] || a.source || '';
+                    return escapeHtml(a.sku) + (src ? ` <span class="text-muted small">(${escapeHtml(src)}${a.row_id ? ' #' + a.row_id : ''})</span>` : '');
+                }
+
+                function renderAuditList() {
+                    const q = String($('#auditHistSearch').val() || '').toLowerCase().trim();
+                    const rows = auditRows.filter(a => !q || String(a.sku).toLowerCase().includes(q) || String(a.auditor_name || '').toLowerCase().includes(q));
+                    $('#auditHistCount').text(rows.length);
+                    $('#auditHistBody').html(rows.length ? rows.map(a => `
+                        <tr class="ob-hist-row" data-id="${a.id}">
+                            <td class="text-muted">${a.id}</td>
+                            <td class="text-nowrap">${escapeHtml(formatDateTime(a.audited_at))}</td>
+                            <td class="fw-semibold">${escapeHtml(a.auditor_name)}</td>
+                            <td>${auditRef(a)}</td>
+                            <td class="text-center text-success fw-bold">${a.yes_count}</td>
+                            <td class="text-center text-danger fw-bold">${a.no_count}</td>
+                            <td class="small text-muted">${escapeHtml(String(a.remarks || '').slice(0, 60))}</td>
+                            <td class="text-end"><button type="button" class="btn btn-sm btn-outline-dark">View</button></td>
+                        </tr>`).join('') : '<tr><td colspan="8" class="text-center text-muted py-4">No audit reports yet</td></tr>');
+                }
+
+                function showAuditDetail(id) {
+                    const a = auditRows.find(r => String(r.id) === String(id));
+                    if (!a) return;
+                    const items = a.items || [];
+                    const std = items.filter(i => !i.custom), extra = items.filter(i => i.custom);
+                    const block = list => list.map(i => `
+                        <div class="ob-aq ${i.answer === 'yes' ? 'is-yes' : 'is-no'}">
+                            <div class="ob-aq-no">${i.no}</div><div class="ob-aq-text">${escapeHtml(i.question)}</div>${ansBadge(i.answer)}
+                        </div>`).join('');
+                    $('#auditHistDetail').html(`
+                        <div class="d-flex flex-wrap gap-3 mb-2">
+                            <div><div class="text-muted small">Auditor</div><div class="fw-bold">${escapeHtml(a.auditor_name)}</div></div>
+                            <div><div class="text-muted small">Audit date &amp; time</div><div class="fw-bold">${escapeHtml(formatDateTime(a.audited_at))}</div></div>
+                            <div><div class="text-muted small">Listing / action reference</div><div class="fw-bold">${auditRef(a)}</div></div>
+                            <div><div class="text-muted small">Result</div><div><span class="text-success fw-bold">${a.yes_count} Yes</span> &middot; <span class="text-danger fw-bold">${a.no_count} No</span></div></div>
+                            <div class="ms-auto text-muted small align-self-end">Audit #${a.id} &middot; read-only</div>
+                        </div>
+                        <div class="ob-audit-section">Checklist</div>${block(std)}
+                        ${extra.length ? '<div class="ob-audit-section">Additional questions</div>' + block(extra) : ''}
+                        ${a.remarks ? '<div class="ob-audit-section">Remarks</div><div class="border rounded p-2 bg-light">' + escapeHtml(a.remarks) + '</div>' : ''}
+                    `);
+                    $('#auditHistList').addClass('d-none');
+                    $('#auditHistDetail').removeClass('d-none');
+                    $('#auditHistBack').removeClass('d-none');
+                }
+
+                function showAuditList() {
+                    $('#auditHistDetail').addClass('d-none').empty();
+                    $('#auditHistList').removeClass('d-none');
+                    $('#auditHistBack').addClass('d-none');
+                }
+
+                $('#openAuditHistory').on('click', function () {
+                    showAuditList();
+                    $('#auditHistSearch').val('');
+                    $('#auditHistBody').html('<tr><td colspan="8" class="text-center text-muted py-4">Loading...</td></tr>');
+                    auditHistModal.show();
+                    $.getJSON('{{ route('openbox.godown.audits.list') }}', function (res) {
+                        auditRows = res.data || [];
+                        renderAuditList();
+                    }).fail(function () {
+                        $('#auditHistBody').html('<tr><td colspan="8" class="text-center text-danger py-4">Failed to load audit history</td></tr>');
+                    });
+                });
+                $('#auditHistSearch').on('input', renderAuditList);
+                $('#auditHistBody').on('click', '.ob-hist-row', function () { showAuditDetail($(this).data('id')); });
+                $('#auditHistBack').on('click', showAuditList);
+
                 // ---- Marketplace checkboxes (eBay / Reverb / Vinted / Depop) ----
                 $(document).on('change', '.channel-check', function () {
                     const box = this;
@@ -1937,10 +2273,20 @@
                             formatter: c => formatDateTime(c.getValue())
                         },
                         {
-                            title: 'ACTION', field: '_act', width: 92, minWidth: 92, widthGrow: 0, headerSort: false,
+                            title: 'AUDITOR', field: 'last_auditor', minWidth: 84,
+                            sorter: obSorter(d => firstName(d.last_auditor)),
                             formatter: c => {
                                 const d = c.getData();
-                                return `<button type="button" class="btn btn-sm btn-outline-primary edit-row-btn"
+                                if (!d.last_auditor) return '<span class="text-muted">-</span>';
+                                const tip = 'Last audit ' + formatDateTime(d.last_audited_at) + ' (' + (d.audit_count || 1) + ' audit' + ((d.audit_count || 1) > 1 ? 's' : '') + ')';
+                                return `<span class="text-nowrap" title="${escapeHtml(tip)}">${escapeHtml(firstName(d.last_auditor))}</span>`;
+                            }
+                        },
+                        {
+                            title: 'ACTION', field: '_act', width: 126, minWidth: 126, widthGrow: 0, headerSort: false,
+                            formatter: c => {
+                                const d = c.getData();
+                                return `<button type="button" class="btn btn-sm btn-outline-warning audit-row-btn me-1" data-key="${escapeHtml(d._key)}" title="Audit this listing"><i class="fas fa-clipboard-check"></i></button><button type="button" class="btn btn-sm btn-outline-primary edit-row-btn"
                                         data-source="${escapeHtml(d.source)}" data-id="${escapeHtml(d.id)}" title="Edit"><i class="fas fa-pen"></i></button>
                                     <button type="button" class="btn btn-sm btn-outline-danger delete-row-btn ms-1"
                                         data-source="${escapeHtml(d.source)}" data-id="${escapeHtml(d.id)}" title="Delete"><i class="fas fa-trash"></i></button>`;
