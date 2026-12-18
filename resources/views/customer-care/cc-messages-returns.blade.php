@@ -2144,7 +2144,13 @@
                 if (!last) {
                     return '<span class="text-muted small">No audits yet</span>';
                 }
+                // Re-audit due: the last audit is 84 hours old or more.
+                const ageHrs = (Date.now() - new Date(last.audited_at).getTime()) / 36e5;
+                const reAudit = isFinite(ageHrs) && ageHrs >= 84
+                    ? '<i class="fa-solid fa-triangle-exclamation" style="color:#f5b400;font-size:15px" title="Re-audit due — last audit was ' + auditEsc(fmtRelative(last.audited_at)) + ' ago (due after 84 hrs)"></i>'
+                    : '';
                 return '<div class="d-flex align-items-center gap-2" title="Latest audit — click the magnifier for the full history">'
+                    + reAudit
                     + auditScoreHtml(last.score)
                     + '<span class="small text-truncate" style="max-width:150px">'
                     + auditEsc(last.executive_name || '—') + ' · by ' + auditEsc(last.auditor_name || '—')
