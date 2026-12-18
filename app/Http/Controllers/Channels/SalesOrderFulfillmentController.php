@@ -9411,7 +9411,10 @@ class SalesOrderFulfillmentController extends Controller
             'alibaba' => [['alibaba_pricing_prices', 'sku', 'price'], ['alibaba_metrics', 'sku', 'price']],
             'topdawg' => [['topdawg_products', 'sku', 'price']],
             'purchasingpower' => [['purchasing_power_products', 'sku', 'price']],
-            'bestbuy' => [['bestbuy_price_data', 'sku', 'price'], ['bestbuy_usa_products', 'sku', 'price']],
+            // Same live Best Buy price /bestbuy-pricing shows (bestbuy_usa_products.price). bestbuy_price_data can hold an
+            // older / different price (e.g. 6.83 against a live 8.13), which showed -11% GPFT / -103% GROI where the
+            // Best Buy page shows 2% / 21%.
+            'bestbuy' => [['bestbuy_usa_products', 'sku', 'price'], ['bestbuy_price_data', 'sku', 'price']],
             'macy' => [['macys_price_data', 'sku', 'price'], ['macy_products', 'sku', 'price']],
             'newegg' => [['newegg_pricing_prices', 'sku', 'price']],
             'tiktok' => [['tiktok_metrics', 'sku', 'price'], ['tiktok_products', 'sku', 'price']],
