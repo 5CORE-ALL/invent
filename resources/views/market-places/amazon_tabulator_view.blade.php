@@ -33,7 +33,6 @@
 
         @include('partials.amazon-pef-promo', ['amazonPefPromoPart' => 'css'])
         @include('partials.amazon-basket-promo', ['amazonBasketPromoPart' => 'css'])
-        @include('partials.amazon-multi-buy', ['amazonMultiBuyPart' => 'css'])
 
         /* Uniform body-cell font + fixed row height (prevents tall/short rows from wrap) */
         #amazon-table .tabulator-row {
@@ -865,7 +864,6 @@
                     @include('partials.amazon-pef-promo', ['amazonPefPromoPart' => 'buttons'])
                     @include('partials.amazon-cvr-price-rule', ['amazonCvrRulePart' => 'buttons'])
                     @include('partials.amazon-basket-promo', ['amazonBasketPromoPart' => 'buttons'])
-                    @include('partials.amazon-multi-buy', ['amazonMultiBuyPart' => 'buttons'])
 
                     <!-- Selected Rows Count -->
                     <span class="badge bg-primary" id="selected-rows-count" style="display: none;">
@@ -1437,7 +1435,6 @@
     @include('partials.amazon-pef-promo', ['amazonPefPromoPart' => 'modals'])
     @include('partials.amazon-cvr-price-rule', ['amazonCvrRulePart' => 'modals'])
     @include('partials.amazon-basket-promo', ['amazonBasketPromoPart' => 'modals'])
-    @include('partials.amazon-multi-buy', ['amazonMultiBuyPart' => 'modals'])
 
 @endsection
 
@@ -1492,7 +1489,6 @@
         @include('partials.amazon-pef-promo', ['amazonPefPromoPart' => 'script'])
         @include('partials.amazon-cvr-price-rule', ['amazonCvrRulePart' => 'script'])
         @include('partials.amazon-basket-promo', ['amazonBasketPromoPart' => 'script'])
-        @include('partials.amazon-multi-buy', ['amazonMultiBuyPart' => 'script'])
         @include('partials.temu-rule-hover', ['temuRuleHoverKind' => 'amazon'])
 
         function amazonNormalizeSkuKey(sku) {
