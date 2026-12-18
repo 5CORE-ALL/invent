@@ -530,6 +530,7 @@
                             <select id="inv-filter" class="form-select form-select-sm filter-select" aria-label="INV">
                                 <option value="all" selected>INV: All</option>
                                 <option value="inv-only">INV Only</option>
+                                <option value="inv-zero">INV = 0</option>
                             </select>
                             <select id="nr-req-filter" class="form-select form-select-sm filter-select" aria-label="NRL/REQ">
                                 <option value="all" selected>NRL/REQ</option>
