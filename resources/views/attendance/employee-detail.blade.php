@@ -574,8 +574,12 @@
                             @php
                                 $color = $seg['color'] ?? ($seg['state'] === 'idle' ? '#ef4444' : ($seg['state'] === 'break' ? '#eab308' : '#22c55e'));
                                 $segTip = $activityDay['date_label'].' · '.ucfirst($seg['state']).' · '.$seg['start_label'].' – '.$seg['end_label'];
-                                if ($seg['state'] !== 'break' && !empty($activityDay['input_tracked']) && isset($seg['click_count'])) {
-                                    $segTip .= ' · Clicks/min '.number_format((float) ($seg['clicks_per_min'] ?? 0), 1).' · Keys/min '.number_format((float) ($seg['keys_per_min'] ?? 0), 1);
+                                if ($seg['state'] !== 'break') {
+                                    if (!empty($seg['input_known'])) {
+                                        $segTip .= ' · Clicks/min '.number_format((float) ($seg['clicks_per_min'] ?? 0), 1).' · Keys/min '.number_format((float) ($seg['keys_per_min'] ?? 0), 1);
+                                    } else {
+                                        $segTip .= ' · Clicks/min & Keys/min: no data (the desktop agent did not report keyboard/mouse counts for this time)';
+                                    }
                                 }
                             @endphp
                             <div class="act-seg {{ $seg['state'] }}"

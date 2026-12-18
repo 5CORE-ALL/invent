@@ -398,6 +398,35 @@ class AttendanceTimelineBreakBarTest extends TestCase
         $this->assertEqualsWithDelta(7.0, $first['keys_per_min'], 0.4);
     }
 
+    public function test_segment_without_agent_input_data_is_marked_unknown_not_zero(): void
+    {
+        $tz = 'America/Los_Angeles';
+        Carbon::setTestNow(Carbon::parse('2026-12-16 18:30:00', $tz));
+
+        $employee = User::forceCreate(['name' => 'Alex', 'email' => 'alex@example.com', 'password' => 'x']);
+        $session = AttendanceSession::create([
+            'user_id' => $employee->id,
+            'started_at' => Carbon::parse('2026-12-16 09:00:00', $tz),
+            'ended_at' => Carbon::parse('2026-12-16 10:00:00', $tz),
+            'status' => 'completed',
+            'clock_source' => 'desktop',
+            'total_active_seconds' => 3600,
+            'total_idle_seconds' => 0,
+            'total_break_seconds' => 0,
+            'last_activity_state' => 'working',
+        ]);
+        // Heartbeats exist, but the agent reported no click/key data (old agent / no permission).
+        $this->logsEveryMinute($session, $employee, '2026-12-16 09:00:00', '2026-12-16 09:59:00', $tz);
+
+        $days = app(AttendanceTimelineService::class)->employeePeriodDayRows($employee, '2026-12-16', '2026-12-16', $tz, '00:00');
+        $working = collect($days['days'][0]['segments'])->where('state', 'working');
+
+        $this->assertNotEmpty($working);
+        foreach ($working as $segment) {
+            $this->assertFalse($segment['input_known']);
+        }
+    }
+
     public function test_late_join_is_flagged_against_the_persons_own_shift_timing(): void
     {
         config(['attendance.shift_timezone' => 'Asia/Kolkata']);

@@ -1122,15 +1122,32 @@ class AttendanceTimelineService
    */
   private function annotateSegmentInput(array $segments, Collection $logs, Carbon $dayStart, Carbon $dayEnd): array
   {
-    if ($segments === [] || $logs->isEmpty()) {
+    if ($segments === []) {
+      return $segments;
+    }
+    if ($logs->isEmpty()) {
+      // No heartbeats at all in this window: the tooltip must say so instead of staying silent.
+      foreach ($segments as &$segment) {
+        $segment['input_known'] = false;
+      }
+      unset($segment);
+
       return $segments;
     }
 
+    $hasTrackedColumn = AttendanceService::inputTrackedColumnExists();
     $sorted = $logs->sortBy(fn (AttendanceActivityLog $log) => $log->recorded_at->getTimestamp())->values();
     $times = [];
     $clickSums = [0];
     $keySums = [0];
+    $trackedSums = [0];
     foreach ($sorted as $log) {
+      // "Tracked" = the agent's input hook was verified working for this heartbeat. Without it a 0 would
+      // be a guess (old agent, or no Accessibility permission), so it is shown as "no data", not 0.
+      $isTracked = $hasTrackedColumn
+        ? (int) ($log->input_tracked ?? 0) === 1
+        : ((int) ($log->mouse_click_count ?? 0) > 0 || (int) ($log->keystroke_count ?? 0) > 0);
+      $trackedSums[] = end($trackedSums) + ($isTracked ? 1 : 0);
       $times[] = $log->recorded_at->getTimestamp();
       $clickSums[] = end($clickSums) + (int) ($log->mouse_click_count ?? 0);
       $keySums[] = end($keySums) + (int) ($log->keystroke_count ?? 0);
@@ -1160,6 +1177,7 @@ class AttendanceTimelineService
       $to = (int) ceil($dayStartTs + (($segment['start_pct'] + $segment['width_pct']) / 100) * $window);
       $a = $lowerBound($from);
       $b = $lowerBound($to);
+      $segment['input_known'] = ($trackedSums[$b] - $trackedSums[$a]) > 0 || ($clickSums[$b] - $clickSums[$a]) > 0 || ($keySums[$b] - $keySums[$a]) > 0;
       $segment['click_count'] = $clickSums[$b] - $clickSums[$a];
       $segment['key_count'] = $keySums[$b] - $keySums[$a];
       // Average per minute of the segment's own span (what the bar tooltip shows).
