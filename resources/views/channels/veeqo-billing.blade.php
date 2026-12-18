@@ -333,15 +333,15 @@
                         headerTooltip: 'Shipping Master ship rate for Total Weight. Red triangle when this is less than Ship Spent.',
                     }),
                     moneyCol('Ship<br>spent', 'total_cost'),
+                    col('Buyer<br>paid', 'order_delivery_cost', {
+                        hozAlign: 'right', formatter: moneyCell, headerFilter: false, minWidth: 100,
+                        headerTooltip: 'Shipping the buyer paid on this order.',
+                    }),
                     col('Diff', 'ship_diff', {
                         hozAlign: 'right', formatter: signedMoneyCell, headerFilter: false, minWidth: 90,
                         headerTooltip: 'Ship 2B Recd minus this shipment\'s total billed. Green means the Shipping Master rate is higher than the label cost.',
                     }),
                     col('Delivery<br>Method', 'delivery_method', { minWidth: 110 }),
-                    col('Buyer<br>paid', 'order_delivery_cost', {
-                        hozAlign: 'right', formatter: moneyCell, headerFilter: false, minWidth: 100,
-                        headerTooltip: 'Shipping the buyer paid on this order.',
-                    }),
                     moneyCol('Label<br>Cost', 'label_cost'),
                     moneyCol('Surcharges', 'surcharge_total'),
                     moneyCol('Carrier<br>Fees', 'carrier_fee_total'),
