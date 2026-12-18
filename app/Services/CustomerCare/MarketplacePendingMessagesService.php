@@ -98,7 +98,7 @@ class MarketplacePendingMessagesService
     /**
      * @return array<string, mixed>
      */
-    protected function rowPayload(CcMessagesPending $row): array
+    protected function rowPayload(\Illuminate\Database\Eloquent\Model $row): array
     {
         return [
             'channel_id' => (int) $row->channel_id,
