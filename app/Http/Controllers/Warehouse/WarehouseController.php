@@ -295,8 +295,9 @@ class WarehouseController extends Controller
             ->pluck('sku');
 
         $auditQuestions = OpenboxAudit::DEFAULT_QUESTIONS;
+        $canAudit = OpenboxAudit::canAudit(Auth::user()); // audits are Ritu-only
 
-        return view('warehouses.openbox-godown', compact('data', 'skus', 'auditQuestions'));
+        return view('warehouses.openbox-godown', compact('data', 'skus', 'auditQuestions', 'canAudit'));
     }
 
     /**
@@ -502,6 +503,10 @@ class WarehouseController extends Controller
      */
     public function storeOpenBoxAudit(Request $request): JsonResponse
     {
+        if (! OpenboxAudit::canAudit(Auth::user())) {
+            return response()->json(['success' => false, 'message' => 'Only Ritu can submit audits.'], 403);
+        }
+
         if (! Schema::hasTable('openbox_audits')) {
             return response()->json(['success' => false, 'message' => 'Audit tables are not installed yet (run migrations).'], 503);
         }
@@ -594,13 +599,18 @@ class WarehouseController extends Controller
     }
 
     /** All audit reports, newest first (read-only). */
-    public function listOpenBoxAudits(): JsonResponse
+    public function listOpenBoxAudits(Request $request): JsonResponse
     {
         if (! Schema::hasTable('openbox_audits')) {
             return response()->json(['data' => []]);
         }
 
-        $rows = OpenboxAudit::query()->orderByDesc('audited_at')->orderByDesc('id')->limit(1000)->get()
+        $q = OpenboxAudit::query();
+        if ($request->filled('sku')) { // one row's history
+            $q->whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper(trim((string) $request->query('sku')))]);
+        }
+
+        $rows = $q->orderByDesc('audited_at')->orderByDesc('id')->limit(1000)->get()
             ->map(fn ($a) => $this->auditPayload($a));
 
         return response()->json(['data' => $rows]);

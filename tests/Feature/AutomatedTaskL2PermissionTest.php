@@ -66,15 +66,21 @@ class AutomatedTaskL2PermissionTest extends TestCase
         $response = $this->actingAs($this->assignee)->get('/tasks/automated/'.$this->taskId.'/edit');
 
         $response->assertOk();
-        $response->assertSee('You can update L2 on this automated task. Other fields stay locked.');
-        $response->assertSee('Save L2');
+        $response->assertSee('You can update L1, L2, Training, Video, Form, Form Report, Checklist, Image and Time. Other fields stay locked.');
         $response->assertDontSee('id="channel-task-from-edit-btn"', false);
         $response->assertDontSee('id="duplicate-from-edit-btn"', false);
-        $this->assertMatchesRegularExpression('/id="l2"[^>]*>/', $response->getContent());
+        $this->assertDoesNotMatchRegularExpression('/id="l1"[^>]*(readonly|disabled)/', $response->getContent());
         $this->assertDoesNotMatchRegularExpression('/id="l2"[^>]*(readonly|disabled)/', $response->getContent());
+        $this->assertDoesNotMatchRegularExpression('/id="training_link"[^>]*(readonly|disabled)/', $response->getContent());
+        $this->assertDoesNotMatchRegularExpression('/id="video_link"[^>]*(readonly|disabled)/', $response->getContent());
+        $this->assertDoesNotMatchRegularExpression('/id="image"[^>]*(readonly|disabled)/', $response->getContent());
+        $this->assertDoesNotMatchRegularExpression('/id="schedule_time"[^>]*(readonly|disabled)/', $response->getContent());
         $this->assertMatchesRegularExpression('/id="title"[^>]*(readonly|disabled)/', $response->getContent());
-        $this->assertMatchesRegularExpression('/id="l1"[^>]*(readonly|disabled)/', $response->getContent());
-        $this->assertMatchesRegularExpression('/id="image"[^>]*(readonly|disabled)/', $response->getContent());
+        $this->assertMatchesRegularExpression('/id="group"[^>]*(readonly|disabled)/', $response->getContent());
+        $this->assertMatchesRegularExpression('/id="assignor_id"[^>]*readonly/', $response->getContent());
+        $this->assertMatchesRegularExpression('/id="assignee_id"[^>]*readonly/', $response->getContent());
+        $this->assertDoesNotMatchRegularExpression('/<select[^>]*id="assignor_id"/', $response->getContent());
+        $this->assertDoesNotMatchRegularExpression('/<select[^>]*id="assignee_id"/', $response->getContent());
     }
 
     public function test_assignor_still_gets_the_full_edit_form(): void
@@ -105,19 +111,21 @@ class AutomatedTaskL2PermissionTest extends TestCase
                 'title' => 'Hacked title',
                 'group' => 'HACKED',
                 'schedule_type' => 'monthly',
-                'l1' => 'https://evil.example/l1',
+                'l1' => 'https://example.com/l1-new',
                 'l2' => 'https://example.com/l2-new',
-                'training_link' => 'https://evil.example/sop',
-                'video_link' => 'https://evil.example/video',
+                'training_link' => 'https://example.com/sop-new',
+                'video_link' => 'https://example.com/video-new',
+                'schedule_time' => '09:30',
                 'etc_minutes' => 99,
             ])
             ->assertRedirect(route('tasks.automated'));
 
         $row = DB::table('automate_tasks')->where('id', $this->taskId)->first();
         $this->assertSame('https://example.com/l2-new', $row->link2);
-        $this->assertSame('https://example.com/l1', $row->link1);
-        $this->assertSame('https://example.com/sop', $row->link3);
-        $this->assertSame('https://example.com/video', $row->link4);
+        $this->assertSame('https://example.com/l1-new', $row->link1);
+        $this->assertSame('https://example.com/sop-new', $row->link3);
+        $this->assertSame('https://example.com/video-new', $row->link4);
+        $this->assertStringStartsWith('09:30', (string) $row->schedule_time);
         $this->assertSame('TEST-L2', $row->group);
         $this->assertSame('keep-me', $row->description);
         $this->assertSame(10, (int) $row->eta_time);

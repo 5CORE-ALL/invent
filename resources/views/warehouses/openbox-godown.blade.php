@@ -439,6 +439,11 @@
         .ob-ans.yes { background: #16a34a; } .ob-ans.no { background: #dc2626; }
         #auditHistoryModal .ob-hist-row { cursor: pointer; }
         #auditHistoryModal .ob-hist-row:hover { background: #f1f5f9; }
+        /* red triangle on audited rows: click for that row's audit history */
+        .ob-audit-tri { display: inline-block; width: 0; height: 0; margin-left: 6px; vertical-align: middle; cursor: pointer;
+                        border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 11px solid #dc2626;
+                        filter: drop-shadow(0 0 1px rgba(220, 38, 38, .5)); transition: transform .12s; }
+        .ob-audit-tri:hover, .ob-audit-tri:focus { transform: scale(1.35); outline: none; }
         #obToast { position: fixed; right: 20px; bottom: 90px; z-index: 2000; display: none; }
 
         /* Open Box specifics: vertically centre cell content, compact thumbnails */
@@ -473,9 +478,11 @@
                             <a href="{{ route('openbox.godown.sales.page') }}" class="btn btn-sm btn-info text-white text-nowrap" id="openSalesRecordsPage" title="Sale OB Records">
                                 <i class="fas fa-list me-1"></i> Sale OB Records
                             </a>
+                            @if ($canAudit)
                             <button type="button" class="btn btn-sm btn-warning text-dark text-nowrap" id="openAuditModal" title="Audit a listing after the action is done">
                                 <i class="fas fa-clipboard-check me-1"></i> Audit
                             </button>
+                            @endif
                             <button type="button" class="btn btn-sm btn-dark text-nowrap" id="openAuditHistory" title="All previous audit reports">
                                 <i class="fas fa-history me-1"></i> Audit History
                             </button>
@@ -794,7 +801,7 @@
                         <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
                             <div class="modal-content">
                                 <div class="modal-header bg-dark text-white">
-                                    <h5 class="modal-title" id="auditHistoryLabel"><i class="fas fa-history me-2"></i>Audit History</h5>
+                                    <h5 class="modal-title" id="auditHistoryLabel"><i class="fas fa-history me-2"></i><span id="auditHistTitle">Audit History</span></h5>
                                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                                 </div>
                                 <div class="modal-body">
@@ -954,6 +961,9 @@
 
             // Store the loaded data globally
             let tableData = [];
+
+            // Only Ritu can audit (server enforces it too); everyone else can only read the audit history
+            const CAN_AUDIT = @json($canAudit);
 
             // Selected rows ("source:id"), kept across search/re-render
             const selectedRows = new Set();
@@ -1714,17 +1724,25 @@
                     $('#auditHistBack').addClass('d-none');
                 }
 
-                $('#openAuditHistory').on('click', function () {
+                // sku = '' -> every audit; sku = 'X' -> only that row's audits (red triangle in the AUDITOR column)
+                function openAuditHistory(sku) {
                     showAuditList();
                     $('#auditHistSearch').val('');
+                    $('#auditHistTitle').text(sku ? 'Audit History \u2014 ' + sku : 'Audit History');
                     $('#auditHistBody').html('<tr><td colspan="8" class="text-center text-muted py-4">Loading...</td></tr>');
                     auditHistModal.show();
-                    $.getJSON('{{ route('openbox.godown.audits.list') }}', function (res) {
+                    $.getJSON('{{ route('openbox.godown.audits.list') }}', sku ? { sku: sku } : {}, function (res) {
                         auditRows = res.data || [];
                         renderAuditList();
                     }).fail(function () {
                         $('#auditHistBody').html('<tr><td colspan="8" class="text-center text-danger py-4">Failed to load audit history</td></tr>');
                     });
+                }
+                $('#openAuditHistory').on('click', function () { openAuditHistory(''); });
+                $(document).on('click keydown', '.ob-audit-tri', function (e) {
+                    if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+                    e.preventDefault();
+                    openAuditHistory(String($(this).data('sku')));
                 });
                 $('#auditHistSearch').on('input', renderAuditList);
                 $('#auditHistBody').on('click', '.ob-hist-row', function () { showAuditDetail($(this).data('id')); });
@@ -2285,12 +2303,9 @@
                                 const d = c.getData();
                                 if (!d.last_auditor) return '<span class="text-muted">-</span>';
                                 const tip = 'Last audit ' + formatDateTime(d.last_audited_at) + ' (' + (d.audit_count || 1) + ' audit' + ((d.audit_count || 1) > 1 ? 's' : '') + ')';
-                                return `<span class="text-nowrap" title="${escapeHtml(tip)}">${escapeHtml(firstName(d.last_auditor))}</span>`;
+                                return `<span class="text-nowrap" title="${escapeHtml(tip)}">${escapeHtml(firstName(d.last_auditor))}`
+                                    + `<span class="ob-audit-tri" role="button" tabindex="0" title="View this row's audit history" data-sku="${escapeHtml(d.sku)}"></span></span>`;
                             }
-                        },
-                        {
-                            title: 'AUDIT', field: '_audit', width: 56, minWidth: 56, widthGrow: 0, headerSort: false,
-                            formatter: c => `<button type="button" class="btn btn-sm btn-outline-warning audit-row-btn" data-key="${escapeHtml(c.getData()._key)}" title="Audit this listing"><i class="fas fa-clipboard-check"></i></button>`
                         },
                         {
                             title: 'ACTION', field: '_act', width: 92, minWidth: 92, widthGrow: 0, headerSort: false,
@@ -2302,7 +2317,12 @@
                                         data-source="${escapeHtml(d.source)}" data-id="${escapeHtml(d.id)}" title="Delete"><i class="fas fa-trash"></i></button>`;
                             }
                         }
-                    ]
+                    ].concat(CAN_AUDIT ? [
+                        {
+                            title: 'AUDIT', field: '_audit', width: 56, minWidth: 56, widthGrow: 0, headerSort: false,
+                            formatter: c => `<button type="button" class="btn btn-sm btn-outline-warning audit-row-btn" data-key="${escapeHtml(c.getData()._key)}" title="Audit this listing"><i class="fas fa-clipboard-check"></i></button>`
+                        }
+                    ] : [])
                 });
 
                 obTable.on('tableBuilt', function () {

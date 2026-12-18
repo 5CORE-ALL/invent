@@ -12,6 +12,17 @@ class OpenboxAudit extends Model
 {
     protected $table = 'openbox_audits';
 
+    /** Only Ritu may submit audits (her inventory mailbox and her personal login, same as TaskPolicy). */
+    public const AUDITOR_EMAILS = [
+        'inventory@5core.com',
+        'ritu.kaur013@gmail.com',
+    ];
+
+    public static function canAudit($user): bool
+    {
+        return $user && in_array(strtolower(trim((string) $user->email)), self::AUDITOR_EMAILS, true);
+    }
+
     /** Checklist every audit starts with (number => question). Custom questions are numbered after these. */
     public const DEFAULT_QUESTIONS = [
         1 => 'Was the listing completed correctly?',

@@ -6129,8 +6129,8 @@ class TaskController extends Controller
                 return redirect()->route('tasks.automated')->with('error', 'You are not allowed to edit this automated task.');
             }
 
-            // Viewers may change L2 only. Other submitted fields are ignored.
-            return $this->saveAutomatedTaskL2($request, $existing, false);
+            // Viewers may change the link, image and time fields. Everything else is ignored.
+            return $this->saveAutomatedTaskL2($request, $existing, false, false);
         }
 
         $validated = $request->validate([
@@ -6266,40 +6266,88 @@ class TaskController extends Controller
             return response()->json(['message' => 'You are not allowed to edit L2 on this automated task.'], 403);
         }
 
-        return $this->saveAutomatedTaskL2($request, $existing, true);
+        return $this->saveAutomatedTaskL2($request, $existing, true, true);
     }
 
     /**
-     * Persist L2 only. Extra fields on the request are ignored so a tampered form cannot change them.
+     * Viewers may save the link, image and time fields. A direct L2 save only writes L2.
+     * Title, group, people and schedule type on the request are ignored.
      *
      * @return \Illuminate\Http\RedirectResponse|JsonResponse
      */
-    private function saveAutomatedTaskL2(Request $request, object $existing, bool $asJson)
+    private function saveAutomatedTaskL2(Request $request, object $existing, bool $asJson, bool $l2Only = false)
     {
-        $validated = $request->validate([
+        $rules = [
             'l2' => 'nullable|string|max:2048',
-        ]);
-        $l2 = trim((string) ($validated['l2'] ?? ''));
+        ];
+        if (! $l2Only) {
+            $rules = array_merge($rules, [
+                'l1' => 'nullable|string|max:2048',
+                'training_link' => 'nullable|string|max:2048',
+                'video_link' => 'nullable|string|max:2048',
+                'form_link' => 'nullable|string|max:2048',
+                'form_report_link' => 'nullable|string|max:2048',
+                'checklist_link' => 'nullable|string|max:2048',
+                'schedule_time' => 'nullable',
+                'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:10240',
+            ]);
+        }
+        $validated = $request->validate($rules);
 
-        \DB::table('automate_tasks')->where('id', $existing->id)->update([
-            'link2' => $l2,
-            'updated_at' => now(),
-        ]);
-        \DB::table('tasks')->where('automate_task_id', $existing->id)->update([
-            'link2' => $l2,
-            'updated_at' => now(),
-        ]);
+        $linkMap = $l2Only
+            ? ['link2' => 'l2']
+            : [
+                'link1' => 'l1',
+                'link2' => 'l2',
+                'link3' => 'training_link',
+                'link4' => 'video_link',
+                'link5' => 'form_link',
+                'link6' => 'form_report_link',
+                'link7' => 'checklist_link',
+            ];
+
+        $update = ['updated_at' => now()];
+        foreach ($linkMap as $column => $field) {
+            if ($request->exists($field)) {
+                $update[$column] = trim((string) ($validated[$field] ?? ''));
+            }
+        }
+        if (! $l2Only && $request->filled('schedule_time')) {
+            $update['schedule_time'] = $validated['schedule_time'];
+        }
+        if (! $l2Only && $request->hasFile('image')) {
+            $imageName = $existing->image ?? null;
+            if ($imageName && file_exists(public_path('uploads/tasks/'.$imageName))) {
+                @unlink(public_path('uploads/tasks/'.$imageName));
+            }
+            $image = $request->file('image');
+            $imageName = time().'_'.$image->getClientOriginalName();
+            $image->move(public_path('uploads/tasks'), $imageName);
+            if (Schema::hasColumn('automate_tasks', 'image')) {
+                $update['image'] = $imageName;
+            }
+        }
+
+        \DB::table('automate_tasks')->where('id', $existing->id)->update($update);
+        $taskUpdate = $update;
+        unset($taskUpdate['updated_at']);
+        if ($taskUpdate !== []) {
+            $taskUpdate['updated_at'] = now();
+            \DB::table('tasks')->where('automate_task_id', $existing->id)->update($taskUpdate);
+        }
+
+        $l2 = array_key_exists('link2', $update) ? $update['link2'] : (string) ($existing->link2 ?? '');
 
         if ($asJson || $request->expectsJson()) {
             return response()->json([
                 'success' => true,
-                'message' => 'L2 saved.',
+                'message' => 'Saved.',
                 'l2' => $l2,
                 'link2' => $l2,
             ]);
         }
 
-        return redirect()->route('tasks.automated')->with('success', 'L2 saved.');
+        return redirect()->route('tasks.automated')->with('success', 'Saved.');
     }
 
     public function updateAutomatedSop(Request $request, $id): JsonResponse
