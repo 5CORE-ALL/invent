@@ -2090,9 +2090,9 @@
                         },
                     },
                     {
-                        title: 'L30 Orders',
+                        title: 'L30 ORD',
                         field: 'l30_orders',
-                        width: 92,
+                        width: 80,
                         hozAlign: 'right',
                         vertAlign: 'middle',
                         headerSort: true,
