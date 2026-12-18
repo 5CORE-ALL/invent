@@ -2075,8 +2075,8 @@
                     {
                         title: 'Channels',
                         field: 'channel',
-                        minWidth: 120,
-                        widthGrow: 2,
+                        width: 205, // fixed, ~60% narrower than before; the other columns take the freed space
+                        minWidth: 150,
                         hozAlign: 'left',
                         vertAlign: 'middle',
                         headerSort: true,
