@@ -38,6 +38,12 @@
             min-height: 64px; margin: 0 auto; padding: 0; overflow: visible; text-overflow: clip;
         }
         #veeqo-billing-table .tabulator-col .tabulator-col-content { text-align: center; }
+        /* Own ascending / descending buttons replace Tabulator's single arrow */
+        #veeqo-billing-table .tabulator-col .tabulator-col-sorter { display:none !important; }
+        #veeqo-billing-table .vb-sort-btns { display:flex; justify-content:center; gap:2px; margin:3px auto 0; }
+        #veeqo-billing-table .vb-sort-btn { border:0; background:rgba(255,255,255,.14); color:rgba(255,255,255,.65); font-size:8px; line-height:1; width:15px; height:15px; padding:0; border-radius:3px; cursor:pointer; }
+        #veeqo-billing-table .vb-sort-btn:hover { background:rgba(255,255,255,.35); color:#fff; }
+        #veeqo-billing-table .vb-sort-btn.active { background:#fff; color:#1a56b7; }
         /* Sort arrow sits under the rotated title, white on the blue header */
         #veeqo-billing-table .tabulator-col .tabulator-col-content .tabulator-col-title-holder { display:flex; flex-direction:column; align-items:center; }
         #veeqo-billing-table .tabulator-col .tabulator-col-content .tabulator-col-sorter { position:static; display:flex; justify-content:center; align-items:center; height:14px; margin:2px auto 0; padding:0; }
@@ -133,6 +139,7 @@
                         </label>
                     </div>
 
+                    <div id="vbLoadError" class="alert alert-danger py-1 px-2 mb-2" style="display:none;font-size:.8rem;"></div>
                     <div id="veeqo-billing-table"></div>
                 </div>
             </div>
@@ -490,6 +497,63 @@
                 }
             });
 
+            /* ---- Ascending / descending buttons in every sortable header ---- */
+            function showLoadError(msg) {
+                const el = document.getElementById('vbLoadError');
+                if (!el) return;
+                el.textContent = msg;
+                el.style.display = msg ? 'block' : 'none';
+            }
+            function markSort() {
+                if (!table) return;
+                const s = (table.getSorters && table.getSorters()) || [];
+                const cur = s.length ? s[0] : null;
+                table.getColumns().forEach(function (c) {
+                    const el = c.getElement();
+                    if (!el) return;
+                    const f = c.getField();
+                    el.querySelectorAll('.vb-sort-btn').forEach(function (b) {
+                        b.classList.toggle('active', !!cur && cur.field === f && cur.dir === b.getAttribute('data-dir'));
+                    });
+                });
+            }
+            function addSortButtons() {
+                if (!table) return;
+                table.getColumns().forEach(function (c) {
+                    const def = c.getDefinition();
+                    const f = def.field;
+                    if (!f || f === '_view' || def.headerSort === false) return;
+                    const el = c.getElement();
+                    if (!el || el.querySelector('.vb-sort-btns')) return;
+                    const holder = el.querySelector('.tabulator-col-content');
+                    if (!holder) return;
+                    const box = document.createElement('div');
+                    box.className = 'vb-sort-btns';
+                    [['asc', '▲', 'Sort ascending'], ['desc', '▼', 'Sort descending']].forEach(function (d) {
+                        const b = document.createElement('button');
+                        b.type = 'button';
+                        b.className = 'vb-sort-btn';
+                        b.setAttribute('data-dir', d[0]);
+                        b.title = d[2];
+                        b.textContent = d[1];
+                        b.addEventListener('click', function (e) {
+                            e.stopPropagation();
+                            e.preventDefault();
+                            const s = table.getSorters() || [];
+                            if (s.length && s[0].field === f && s[0].dir === d[0]) {
+                                table.clearSort(); // clicking the active arrow again removes the sort
+                            } else {
+                                table.setSort(f, d[0]);
+                            }
+                            markSort();
+                        });
+                        box.appendChild(b);
+                    });
+                    holder.appendChild(box);
+                });
+                markSort();
+            }
+
             function buildTable() {
                 if (table) table.destroy();
                 table = new Tabulator('#veeqo-billing-table', {
@@ -513,7 +577,14 @@
                 });
                 table.on('tableBuilt', function () {
                     columnBox.build();
+                    addSortButtons();
                     table.redraw(true);
+                });
+                table.on('renderComplete', addSortButtons);
+                table.on('dataLoading', function () { markSort(); showLoadError(''); });
+                table.on('dataLoadError', function (err) {
+                    console.error('Veeqo billing data failed', err);
+                    showLoadError('Could not load the table' + (err && err.status ? ' (HTTP ' + err.status + ')' : '') + '. Try another sort or filter, or reload the page.');
                 });
                 if (!window.__vbResizeBound) {
                     window.__vbResizeBound = true;
