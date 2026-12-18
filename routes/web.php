@@ -1308,6 +1308,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         ->whereNumber('id')->name('customer.care.cc.messages.returns.audit.checkpoint.remove');
     Route::get('/customer-care/cc-messages-returns/audit/history', [\App\Http\Controllers\CcMessageAuditController::class, 'history'])
         ->name('customer.care.cc.messages.returns.audit.history');
+    Route::get('/customer-care/cc-messages-returns/audit/{id}/snapshot/{n}', [\App\Http\Controllers\CcMessageAuditController::class, 'snapshot'])
+        ->whereNumber('id')->whereNumber('n')->name('customer.care.cc.messages.returns.audit.snapshot');
     // Customer Care inbox — read + reply to marketplace conversations (eBay, BestBuy, Macy's, Purchasing Power).
     Route::get('/customer-care/inbox', [\App\Http\Controllers\CcInboxController::class, 'index'])
         ->name('customer.care.inbox');

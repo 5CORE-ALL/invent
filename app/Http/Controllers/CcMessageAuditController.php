@@ -10,6 +10,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /**
  * Senior audit of the customer-care executive's messages on a channel
@@ -30,6 +32,8 @@ class CcMessageAuditController extends Controller
     ];
 
     private const RESULTS = ['pass', 'fail', 'na'];
+
+    public const MAX_SNAPSHOTS = 5;
 
     /** Same seniority rule as the Scope of Improvement page. */
     private function canAudit(): bool
@@ -81,6 +85,17 @@ class CcMessageAuditController extends Controller
         }
 
         if (Schema::hasTable('cc_message_audits')) {
+            // Older installs: add the snapshots column (paths of attached screenshots).
+            try {
+                if (! Schema::hasColumn('cc_message_audits', 'snapshots')) {
+                    Schema::table('cc_message_audits', function ($table) {
+                        $table->json('snapshots')->nullable();
+                    });
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+
             return true;
         }
 
@@ -100,6 +115,7 @@ class CcMessageAuditController extends Controller
                 $table->unsignedSmallInteger('na_count')->default(0);
                 $table->unsignedTinyInteger('score')->nullable();
                 $table->text('remark')->nullable();
+                $table->json('snapshots')->nullable();
                 $table->timestamps();
             });
         } catch (\Throwable $e) {
@@ -190,8 +206,48 @@ class CcMessageAuditController extends Controller
             'na_count'         => (int) $a->na_count,
             'score'            => $a->score !== null ? (int) $a->score : null,
             'remark'           => $a->remark,
+            'snapshots'        => collect($a->snapshots ?? [])->keys()->map(
+                fn ($i) => route('customer.care.cc.messages.returns.audit.snapshot', ['id' => $a->id, 'n' => $i])
+            )->values()->all(),
             'audited_at'       => optional($a->created_at)->toIso8601String(),
         ];
+    }
+
+    /** Save pasted / dropped screenshots (data URLs, already shrunk by the browser) and return their paths. */
+    private function saveSnapshots(array $dataUrls): array
+    {
+        $paths = [];
+        foreach (array_slice($dataUrls, 0, self::MAX_SNAPSHOTS) as $url) {
+            if (! is_string($url) || ! preg_match('#^data:image/(png|jpe?g|webp);base64,(.+)$#s', $url, $m)) {
+                continue;
+            }
+            $bytes = base64_decode($m[2], true);
+            if ($bytes === false || $bytes === '' || strlen($bytes) > 4 * 1024 * 1024) {
+                continue;
+            }
+            $info = @getimagesizefromstring($bytes);
+            if (! $info || ! in_array($info[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG, IMAGETYPE_WEBP], true)) {
+                continue; // not a real image
+            }
+            $ext = [IMAGETYPE_PNG => 'png', IMAGETYPE_JPEG => 'jpg', IMAGETYPE_WEBP => 'webp'][$info[2]];
+            $path = 'cc-audit/' . now()->format('Ym') . '/' . Str::random(40) . '.' . $ext;
+            Storage::disk('local')->put($path, $bytes);
+            $paths[] = $path;
+        }
+
+        return $paths;
+    }
+
+    /** Show one attached snapshot (login required, same as the page itself). */
+    public function snapshot(int $id, int $n)
+    {
+        $audit = Schema::hasTable('cc_message_audits') ? CcMessageAudit::query()->find($id) : null;
+        $path = $audit ? (($audit->snapshots ?? [])[$n] ?? null) : null;
+        if (! $path || ! str_starts_with($path, 'cc-audit/') || str_contains($path, '..') || ! Storage::disk('local')->exists($path)) {
+            abort(404);
+        }
+
+        return response()->file(Storage::disk('local')->path($path), ['Cache-Control' => 'private, max-age=86400']);
     }
 
     /** Checkpoints, executives, permission and the latest audit of every channel (page load). */
@@ -242,6 +298,8 @@ class CcMessageAuditController extends Controller
             'checks'            => 'required|array',
             'checks.*'          => 'nullable|string|in:' . implode(',', self::RESULTS),
             'remark'            => 'nullable|string|max:3000',
+            'snapshots'         => 'nullable|array|max:' . self::MAX_SNAPSHOTS,
+            'snapshots.*'       => 'nullable|string',
         ]);
 
         $checks = [];
@@ -279,6 +337,7 @@ class CcMessageAuditController extends Controller
             'na_count'          => $na,
             'score'             => ($pass + $fail) > 0 ? (int) round($pass / ($pass + $fail) * 100) : null,
             'remark'            => $remark !== '' ? $remark : null,
+            'snapshots'         => ($snaps = $this->saveSnapshots((array) ($validated['snapshots'] ?? []))) ? $snaps : null,
         ]);
 
         return response()->json([

@@ -498,6 +498,15 @@
         .ccmr-audit-score.is-good { background: #d1fae5; color: #065f46; }
         .ccmr-audit-score.is-mid  { background: #f6e3a1; color: #7a5b00; }
         .ccmr-audit-score.is-bad  { background: #fee2e2; color: #991b1b; }
+        .ccmr-snap-drop { border: 2px dashed #c4b5fd; border-radius: 12px; background: #faf8ff; padding: 12px; text-align: center; font-size: 12.5px; color: #4c1d95; outline: none; }
+        .ccmr-snap-drop:focus, .ccmr-snap-drop.is-over { border-color: #7c3aed; background: #f3efff; }
+        .ccmr-snap-drop kbd { font-size: 11px; padding: 1px 5px; }
+        .ccmr-snap-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+        .ccmr-snap { position: relative; width: 110px; height: 80px; border-radius: 10px; overflow: hidden; border: 2px solid #ede9fe; background: #fff; }
+        .ccmr-snap img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; }
+        .ccmr-snap button { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; border: 0; border-radius: 50%; background: rgba(15,23,42,.75); color: #fff; font-size: 12px; line-height: 20px; padding: 0; cursor: pointer; }
+        .ccmr-hist-snaps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+        .ccmr-hist-snaps img { width: 64px; height: 46px; object-fit: cover; border-radius: 6px; border: 1px solid #e5e7eb; cursor: zoom-in; }
         .ccmr-audit-history-table td { vertical-align: top; }
         .ccmr-audit-cp { font-size: 11.5px; line-height: 1.45; }
         .ccmr-audit-cp .is-pass { color: #047857; font-weight: 700; }
@@ -831,6 +840,18 @@
                         </label>
                         <textarea id="ccmrAuditRemark" class="form-control ccmr-input" rows="2"
                                   placeholder="What went well, what flopped, and what they should fix next time…"></textarea>
+                    </div>
+                    <div class="ccmr-card mt-2" id="ccmrSnapCard">
+                        <label class="ccmr-lbl">
+                            📸 Snapshots <span class="text-muted fw-normal">(optional, up to 5)</span>
+                        </label>
+                        <div class="ccmr-snap-drop" id="ccmrSnapDrop" tabindex="0">
+                            Take a snip with <b>Snipping Tool</b> (<kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>), then press <kbd>Ctrl</kbd>+<kbd>V</kbd> here.
+                            You can also drop an image or
+                            <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="ccmrSnapBrowse">browse</button>.
+                            <input type="file" id="ccmrSnapFile" accept="image/*" multiple class="d-none">
+                        </div>
+                        <div class="ccmr-snap-list" id="ccmrSnapList"></div>
                     </div>
                     <div class="small text-danger mt-2 d-none" id="ccmrAuditError"></div>
                 </div>
@@ -1774,6 +1795,108 @@
             const auditHistModalEl = document.getElementById('ccmrAuditHistoryModal');
             let auditCtx = null;
 
+            // ---- Snapshots: paste a Snipping Tool capture (Ctrl+V), drop an image, or browse ----
+            const SNAP_MAX = 5;
+            const auditSnaps = []; // data URLs (JPEG, shrunk)
+            const snapListEl = document.getElementById('ccmrSnapList');
+            const snapDropEl = document.getElementById('ccmrSnapDrop');
+            const snapFileEl = document.getElementById('ccmrSnapFile');
+
+            function showImageFull(src) {
+                const o = document.createElement('div');
+                o.style.cssText = 'position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out;padding:20px';
+                o.innerHTML = '<img src="' + src + '" style="max-width:100%;max-height:100%;border-radius:8px;background:#fff">';
+                o.addEventListener('click', () => o.remove());
+                document.body.appendChild(o);
+            }
+
+            function renderSnaps() {
+                if (!snapListEl) return;
+                snapListEl.innerHTML = '';
+                auditSnaps.forEach((src, i) => {
+                    const box = document.createElement('div');
+                    box.className = 'ccmr-snap';
+                    const img = document.createElement('img');
+                    img.src = src;
+                    img.title = 'Click to enlarge';
+                    img.addEventListener('click', () => showImageFull(src));
+                    const rm = document.createElement('button');
+                    rm.type = 'button';
+                    rm.title = 'Remove';
+                    rm.textContent = '×';
+                    rm.addEventListener('click', () => { auditSnaps.splice(i, 1); renderSnaps(); });
+                    box.appendChild(img);
+                    box.appendChild(rm);
+                    snapListEl.appendChild(box);
+                });
+            }
+
+            // Shrink to max 1600px wide and a JPEG under ~300 KB so the save stays small and fast.
+            function shrinkImage(file) {
+                return new Promise((resolve, reject) => {
+                    const url = URL.createObjectURL(file);
+                    const img = new Image();
+                    img.onload = function () {
+                        let w = img.naturalWidth, h = img.naturalHeight;
+                        let scale = Math.min(1, 1600 / w);
+                        let quality = 0.85, out = '';
+                        for (let i = 0; i < 6; i++) {
+                            const c = document.createElement('canvas');
+                            c.width = Math.max(1, Math.round(w * scale));
+                            c.height = Math.max(1, Math.round(h * scale));
+                            const ctx = c.getContext('2d');
+                            ctx.fillStyle = '#fff';
+                            ctx.fillRect(0, 0, c.width, c.height);
+                            ctx.drawImage(img, 0, 0, c.width, c.height);
+                            out = c.toDataURL('image/jpeg', quality);
+                            if (out.length * 0.75 <= 300 * 1024) break;
+                            quality = Math.max(0.6, quality - 0.1);
+                            scale *= 0.8;
+                        }
+                        URL.revokeObjectURL(url);
+                        resolve(out);
+                    };
+                    img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('bad image')); };
+                    img.src = url;
+                });
+            }
+
+            function addSnapFiles(files) {
+                const imgs = Array.from(files || []).filter(f => f && /^image\//.test(f.type));
+                if (!imgs.length) return;
+                const room = SNAP_MAX - auditSnaps.length;
+                if (room <= 0) {
+                    auditErrorEl.textContent = 'You can attach up to ' + SNAP_MAX + ' snapshots.';
+                    auditErrorEl.classList.remove('d-none');
+                    return;
+                }
+                imgs.slice(0, room).reduce((p, f) => p.then(() => shrinkImage(f).then(d => { auditSnaps.push(d); renderSnaps(); })), Promise.resolve())
+                    .catch(() => { auditErrorEl.textContent = 'Could not read that image.'; auditErrorEl.classList.remove('d-none'); });
+            }
+
+            if (snapDropEl) {
+                document.getElementById('ccmrSnapBrowse').addEventListener('click', () => snapFileEl.click());
+                snapFileEl.addEventListener('change', () => { addSnapFiles(snapFileEl.files); snapFileEl.value = ''; });
+                ['dragenter', 'dragover'].forEach(ev => snapDropEl.addEventListener(ev, e => { e.preventDefault(); snapDropEl.classList.add('is-over'); }));
+                ['dragleave', 'drop'].forEach(ev => snapDropEl.addEventListener(ev, e => { e.preventDefault(); snapDropEl.classList.remove('is-over'); }));
+                snapDropEl.addEventListener('drop', e => addSnapFiles(e.dataTransfer && e.dataTransfer.files));
+            }
+            // Ctrl+V anywhere on the open audit sheet: only image clipboards are taken, plain-text paste still works.
+            document.addEventListener('paste', function (e) {
+                if (!auditModalEl || !auditModalEl.classList.contains('show') || !auditState.canAudit) return;
+                const items = (e.clipboardData && e.clipboardData.items) || [];
+                const files = [];
+                for (let i = 0; i < items.length; i++) {
+                    if (items[i].kind === 'file' && /^image\//.test(items[i].type)) {
+                        const f = items[i].getAsFile();
+                        if (f) files.push(f);
+                    }
+                }
+                if (!files.length) return;
+                e.preventDefault();
+                addSnapFiles(files);
+            });
+
             function auditScoreClass(score) {
                 return score === null || score === undefined ? '' : (score > 90 ? 'is-good' : (score >= 80 ? 'is-mid' : 'is-bad')); // >90 green, 80-90 mustard, <80 red
             }
@@ -1857,6 +1980,8 @@
                 auditExecEl.value = '';
                 auditCountEl.value = '';
                 auditRemarkEl.value = '';
+                auditSnaps.length = 0;
+                renderSnaps();
                 auditErrorEl.classList.add('d-none');
                 auditNoAccessEl.classList.toggle('d-none', auditState.canAudit);
                 auditSubmitEl.disabled = !auditState.canAudit;
@@ -1946,6 +2071,7 @@
                         messages_checked: count === '' ? null : parseInt(count, 10),
                         checks: checks,
                         remark: remark,
+                        snapshots: auditSnaps.slice(),
                     }),
                 }).then(res => {
                     auditState.latest[auditCtx.id] = res.row;
@@ -1956,10 +2082,19 @@
                     bootstrap.Modal.getOrCreateInstance(auditModalEl).hide();
                 }).catch(e => {
                     const b = (e && e.body) || {};
-                    showErr(b.message || (b.errors && JSON.stringify(b.errors)) || 'Could not save the audit.');
+                    showErr(e && e.status === 413
+                        ? 'The snapshots are too large for the server. Remove one or use smaller snips.'
+                        : (b.message || (b.errors && JSON.stringify(b.errors)) || 'Could not save the audit.'));
                 }).finally(() => { auditSubmitEl.disabled = !auditState.canAudit; });
             }
             if (auditSubmitEl) auditSubmitEl.addEventListener('click', submitAudit);
+            const auditHistBodyEl = document.getElementById('ccmrAuditHistoryBody');
+            if (auditHistBodyEl) {
+                auditHistBodyEl.addEventListener('click', function (e) {
+                    const img = e.target.closest('img[data-full]');
+                    if (img) showImageFull(img.getAttribute('data-full'));
+                });
+            }
 
             function openAuditHistory(rowData) {
                 if (!auditHistModalEl || typeof bootstrap === 'undefined' || !rowData || rowData.id == null) return;
@@ -1990,7 +2125,11 @@
                             + '<div class="fw-semibold" style="font-size:11px">' + r.pass_count + ' / ' + (r.pass_count + r.fail_count) + ' pts</div>'
                             + '<div class="text-muted" style="font-size:10px">' + r.pass_count + 'P · ' + r.fail_count + 'F · ' + r.na_count + 'NA</div></td>'
                             + '<td class="ccmr-audit-cp">' + cps + '</td>'
-                            + '<td style="white-space:pre-wrap;min-width:160px">' + (r.remark ? auditEsc(r.remark) : '<span class="text-muted">—</span>') + '</td>'
+                            + '<td style="white-space:pre-wrap;min-width:160px">' + (r.remark ? auditEsc(r.remark) : '<span class="text-muted">—</span>')
+                            + ((r.snapshots || []).length
+                                ? '<div class="ccmr-hist-snaps">' + r.snapshots.map(u => '<img src="' + auditEsc(u) + '" data-full="' + auditEsc(u) + '" alt="Snapshot" title="Click to enlarge">').join('') + '</div>'
+                                : '')
+                            + '</td>'
                             + '</tr>';
                     }).join('');
                 }).catch(() => {

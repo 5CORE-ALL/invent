@@ -26,9 +26,11 @@ class CcMessageAudit extends Model
         'na_count',
         'score',
         'remark',
+        'snapshots',
     ];
 
     protected $casts = [
         'checks' => 'array',
+        'snapshots' => 'array',
     ];
 }
