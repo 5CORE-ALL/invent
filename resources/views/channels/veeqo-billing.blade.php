@@ -162,7 +162,8 @@
             const COL_KEY = 'veeqo_billing_hidden_cols_v1';
             let table = null;
             let rawModal = null;
-            let chargeIds = [];
+            let chargeIds = @json($chargeIds ?? []);
+            let summaryFresh = false; // set after a sync so the badges skip the 1-minute cache
 
             function esc(s) {
                 return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -559,12 +560,17 @@
                     if (query !== summaryFilterKey) return; // a newer filter is already loading
                     const el = document.getElementById('vbRecdVal');
                     if (!el) return;
-                    el.textContent = moneyWhole(Number(json.ship_recd_total || 0)).replace(/<[^>]*>/g, '');
+                    const pending = Number(json.pending || 0);
+                    const approx = pending > 0 ? '~' : ''; // still calculating in the background: total is partial
+                    el.textContent = approx + moneyWhole(Number(json.ship_recd_total || 0)).replace(/<[^>]*>/g, '');
+                    if (pending > 0) {
+                        setTimeout(function () { if (query === summaryFilterKey) loadShipRecdTotal(query); }, 15000);
+                    }
                     // Diff badge = Ship 2B Recd - Ship spent
                     const diffEl = document.getElementById('vbDiffVal');
                     if (diffEl) {
                         const d = Number(json.ship_recd_total || 0) - lastShipSpent;
-                        diffEl.textContent = moneyWhole(d).replace(/<[^>]*>/g, '');
+                        diffEl.textContent = approx + moneyWhole(d).replace(/<[^>]*>/g, '');
                         const diffBadge = diffEl.closest('.vb-badge');
                         if (diffBadge) {
                             diffBadge.classList.toggle('vb-loss', d < 0);
@@ -573,7 +579,8 @@
                     }
                     const badgeEl = el.closest('.vb-badge');
                     if (badgeEl) {
-                        badgeEl.title = 'Total of the Ship 2B Recd column for every row these filters match. ' +
+                        badgeEl.title = (pending > 0 ? 'Still calculating ' + pending.toLocaleString() + ' shipments in the background, so this total is partial (~) and refreshes by itself. ' : '') +
+                            'Total of the Ship 2B Recd column for every row these filters match. ' +
                             Number(json.priced || 0).toLocaleString() + ' of ' + Number(json.rows || 0).toLocaleString() +
                             ' shipments have a price (the rest have no ACT wt). ' + Number(json.short || 0).toLocaleString() + ' are below Ship spent.';
                     }
@@ -590,7 +597,9 @@
             async function loadSummary(rebuildIfChargesChange) {
                 const query = summaryQuery();
                 summaryFilterKey = query;
-                const res = await fetch('{{ route('veeqo.billing.summary') }}?' + query, { headers: { Accept: 'application/json' } });
+                const fresh = summaryFresh ? '&fresh=1' : '';
+                summaryFresh = false;
+                const res = await fetch('{{ route('veeqo.billing.summary') }}?' + query + fresh, { headers: { Accept: 'application/json' } });
                 const json = await res.json();
                 const t = json.totals || {};
                 const received = Number(t.ship_received || 0);
@@ -665,6 +674,7 @@
                         const s = await (await fetch('{{ route('veeqo.billing.summary') }}?' + qs(params()), { headers: { Accept: 'application/json' } })).json();
                         const now = (s.sync || {}).last_incremental_at || null;
                         if (now && now !== lastSyncSeen) {
+                            summaryFresh = true;
                             refresh();
                             return;
                         }
@@ -683,6 +693,7 @@
                     });
                     const json = await res.json();
                     alert(json.message || (res.ok ? 'Sync finished.' : 'Sync failed.'));
+                    summaryFresh = true;
                     refresh();
                 } catch (e) {
                     alert('Sync failed: ' + e.message);
@@ -793,12 +804,9 @@
                 });
 
                 // Saved column visibility is loaded first so hidden columns are part of the first table build.
-                Promise.all([loadSummary(false), fetchColumnVisibility()]).then(function (res) {
-                    chargeIds = (res[0] && res[0].charge_ids) || [];
-                    buildTable();
-                }).catch(function () {
-                    buildTable();
-                });
+                // The table starts loading at once (charge columns come with the page); the badges load in parallel.
+                fetchColumnVisibility().then(buildTable).catch(buildTable);
+                loadSummary(true).catch(function (e) { console.error('Summary failed', e); });
 
                 autoSync();
                 setInterval(function () { if (!document.hidden) autoSync(); }, 5 * 60 * 1000);

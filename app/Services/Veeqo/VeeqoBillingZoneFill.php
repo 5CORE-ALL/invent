@@ -8,8 +8,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Saves each shipment's customer zone (1-9, 0 = unknown) on veeqo_billing_shipments.customer_zone,
- * so the Zone filter is a plain indexed query instead of a postal-code lookup on every request.
+ * Saves values that are worked out per shipment (customer zone, Ship 2B Recd, total weight, qty) on
+ * veeqo_billing_shipments, so filtering and sorting on them is plain SQL instead of a lookup per request.
+ *
+ * Web requests only fill for a short time ($budget seconds) and never wait for another run:
+ * the rest is done by the background job (php artisan veeqo:fill-zones), which has no time limit.
  */
 class VeeqoBillingZoneFill
 {
@@ -37,44 +40,6 @@ class VeeqoBillingZoneFill
             report($e);
 
             return $ok = false;
-        }
-    }
-
-    /**
-     * Work out and save the zone for rows that do not have one yet.
-     * Progress is saved chunk by chunk, so an interrupted run carries on where it stopped.
-     */
-    public function fill(Builder $base): void
-    {
-        if (! self::ensureColumn()) {
-            return;
-        }
-        $missing = fn () => (clone $base)->whereNull('customer_zone');
-        if ($missing()->exists()) {
-            $lock = null;
-            $got = false;
-            try {
-                $lock = Cache::lock('veeqo_billing_zone_fill', 600);
-                $lock->block(300); // another run is already filling: wait, then only the rest is left
-                $got = true;
-            } catch (\Throwable $e) {
-                // no lock support / timed out: carry on without it
-            }
-            try {
-                @set_time_limit(600);
-                $this->fillRows($missing());
-            } finally {
-                if ($got && $lock) {
-                    $lock->release();
-                }
-            }
-        }
-
-        // Recent rows with no zone yet may get their postal code from the marketplace tables a little later.
-        if (Cache::add('veeqo_billing_zone_recheck', 1, 600)) {
-            $this->fillRows(
-                (clone $base)->where('customer_zone', 0)->where('shipment_created_at', '>=', now()->subDays(3))
-            );
         }
     }
 
@@ -113,42 +78,93 @@ class VeeqoBillingZoneFill
     }
 
     /**
+     * Work out and save the zone for rows that do not have one yet.
+     * Progress is saved chunk by chunk, so an interrupted run carries on where it stopped.
+     *
+     * @param  int|null  $budget  seconds a web request may spend (null = no limit, for the background job)
+     */
+    public function fill(Builder $base, ?int $budget = null): void
+    {
+        if (! self::ensureColumn()) {
+            return;
+        }
+        $deadline = $budget === null ? null : microtime(true) + $budget;
+        $missing = fn () => (clone $base)->whereNull('customer_zone');
+        if ($missing()->exists()) {
+            $this->withLock('veeqo_billing_zone_fill', function () use ($missing, $deadline) {
+                $this->fillRows($missing(), $deadline);
+            });
+        }
+
+        // Recent rows with no zone yet may get their postal code from the marketplace tables a little later.
+        if ($budget === null && Cache::add('veeqo_billing_zone_recheck', 1, 600)) {
+            $this->fillRows(
+                (clone $base)->where('customer_zone', 0)->where('shipment_created_at', '>=', now()->subDays(3)),
+                null
+            );
+        }
+    }
+
+    /**
      * Work out and save Ship 2B Recd, Total Weight and Qty for rows that do not have them yet.
      * Diff is Ship 2B Recd minus Ship spent, so it is worked out in SQL from these.
      */
-    public function fillCalc(Builder $base): void
+    public function fillCalc(Builder $base, ?int $budget = null): void
     {
         if (! self::ensureCalcColumns()) {
             return;
         }
+        $deadline = $budget === null ? null : microtime(true) + $budget;
         $missing = fn () => (clone $base)->whereNull('calc_at');
         if ($missing()->exists()) {
-            $lock = null;
-            $got = false;
-            try {
-                $lock = Cache::lock('veeqo_billing_calc_fill', 900);
-                $lock->block(300);
-                $got = true;
-            } catch (\Throwable $e) {
-                // no lock support / timed out: carry on without it
-            }
-            try {
-                @set_time_limit(900);
-                $this->fillCalcRows($missing());
-            } finally {
-                if ($got && $lock) {
-                    $lock->release();
-                }
-            }
+            $this->withLock('veeqo_billing_calc_fill', function () use ($missing, $deadline) {
+                $this->fillCalcRows($missing(), $deadline);
+            });
         }
 
         // Recent shipments: SKUs / order lines can arrive after the label, so look again for a few days.
-        if (Cache::add('veeqo_billing_calc_recheck', 1, 600)) {
-            $this->fillCalcRows((clone $base)->where('shipment_created_at', '>=', now()->subDays(3)));
+        if ($budget === null && Cache::add('veeqo_billing_calc_recheck', 1, 600)) {
+            $this->fillCalcRows((clone $base)->where('shipment_created_at', '>=', now()->subDays(3)), null);
         }
     }
 
-    private function fillCalcRows(Builder $rows): void
+    /** How many rows in this filter still have no saved Ship 2B Recd. */
+    public function pendingCalc(Builder $base): int
+    {
+        if (! self::ensureCalcColumns()) {
+            return 0;
+        }
+
+        return (clone $base)->reorder()->whereNull('calc_at')->count();
+    }
+
+    /** Runs $work only if nobody else is already filling (never waits). */
+    private function withLock(string $name, callable $work): void
+    {
+        $lock = null;
+        try {
+            $lock = Cache::lock($name, 1800);
+            if (! $lock->get()) {
+                return; // another run is filling; the rest will be there on the next load
+            }
+        } catch (\Throwable $e) {
+            $lock = null; // cache without lock support: carry on
+        }
+        try {
+            @set_time_limit(1800);
+            $work();
+        } finally {
+            if ($lock) {
+                try {
+                    $lock->release();
+                } catch (\Throwable $e) {
+                    // already expired
+                }
+            }
+        }
+    }
+
+    private function fillCalcRows(Builder $rows, ?float $deadline): void
     {
         $columns = ['id', 'order_number', 'skus', 'total_cost'];
         if (Schema::hasColumn(self::TABLE, 'order_lines')) {
@@ -159,7 +175,7 @@ class VeeqoBillingZoneFill
             ->select($columns)
             ->toBase()
             ->orderBy('id')
-            ->chunkById(1000, function ($chunk) use ($weights) {
+            ->chunkById(1000, function ($chunk) use ($weights, $deadline) {
                 $batch = [];
                 foreach ($chunk as $row) {
                     $batch[] = [
@@ -200,10 +216,12 @@ class VeeqoBillingZoneFill
                         ]);
                     }
                 });
+
+                return ($deadline !== null && microtime(true) > $deadline) ? false : null; // false = stop for now
             }, 'id');
     }
 
-    private function fillRows(Builder $rows): void
+    private function fillRows(Builder $rows, ?float $deadline): void
     {
         $columns = ['id', 'order_number'];
         if (Schema::hasColumn(self::TABLE, 'customer_zip')) {
@@ -214,7 +232,7 @@ class VeeqoBillingZoneFill
             ->select($columns)
             ->toBase()
             ->orderBy('id')
-            ->chunkById(2000, function ($chunk) use ($zoneService) {
+            ->chunkById(2000, function ($chunk) use ($zoneService, $deadline) {
                 $batch = [];
                 foreach ($chunk as $row) {
                     $batch[] = [
@@ -233,6 +251,8 @@ class VeeqoBillingZoneFill
                 foreach ($byZone as $code => $ids) {
                     DB::table(self::TABLE)->whereIn('id', $ids)->update(['customer_zone' => $code]);
                 }
+
+                return ($deadline !== null && microtime(true) > $deadline) ? false : null; // false = stop for now
             }, 'id');
     }
 }
