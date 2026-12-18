@@ -2267,14 +2267,13 @@
                     {
                         title: 'Audit',
                         field: '_audit',
-                        width: 84,
+                        width: 58,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         headerSort: false,
                         headerTooltip: 'Senior audit of the customer care executive\'s messages on this channel',
                         formatter: function () {
-                            return '<button type="button" class="btn btn-sm btn-outline-danger ccmr-audit-btn" title="Audit this channel">'
-                                + '<i class="fa-solid fa-clipboard-check me-1" aria-hidden="true"></i>Audit</button>';
+                            return '<button type="button" class="btn btn-sm btn-primary ccmr-audit-btn fw-bold" title="Audit this channel" aria-label="Audit this channel">A</button>';
                         },
                         cellClick: function (e, cell) {
                             e.stopPropagation();
