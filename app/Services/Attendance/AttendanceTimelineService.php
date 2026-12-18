@@ -13,6 +13,9 @@ use Illuminate\Support\Collection;
 
 class AttendanceTimelineService
 {
+  /** Row name for time spent in the company web app (tab titles ending "| 5Core"). */
+  private const FIVECORE_APP = '5Core App';
+
   public static function defaultTimezone(): string
   {
     return (string) config('attendance.timeline_timezone', 'America/Los_Angeles');
@@ -1176,7 +1179,7 @@ class AttendanceTimelineService
    *
    * @return array<int, array{app: string, kind: string, hits: int, est_minutes: int, is_unproductive: bool, top_window: string|null}>
    */
-  public function employeePeriodDesktopUsage(User $employee, string $from, string $to, ?string $timezone = null, int $limit = 30): array
+  public function employeePeriodDesktopUsage(User $employee, string $from, string $to, ?string $timezone = null, int $limit = 50): array
   {
     $timezone = $timezone ?: self::defaultTimezone();
     $fromAt = Carbon::parse($from, $timezone)->startOfDay();
@@ -1206,6 +1209,7 @@ class AttendanceTimelineService
     $names = [];
     $kinds = [];
     $titleCounts = [];
+    $subCounts = [];
 
     foreach ($logs as $log) {
       $app = trim((string) ($log->app_name ?: $log->process_name ?: $this->appFromWindowTitle((string) $log->window_title)));
@@ -1215,12 +1219,21 @@ class AttendanceTimelineService
 
       $title = trim((string) $log->window_title);
       $isBrowser = $this->isBrowserProcess($app) || $this->isBrowserTitle($title);
-      $name = $isBrowser ? $this->siteFromBrowserTitle($title) : $app;
-      $key = ($isBrowser ? 'site:' : 'app:').strtolower($name);
+      if ($isBrowser) {
+        [$name, $kind] = $this->browserTarget($title);
+      } else {
+        [$name, $kind] = [$app, 'app'];
+      }
+      $key = $kind.':'.mb_strtolower($name);
+
+      if ($isBrowser && $name === self::FIVECORE_APP) {
+        $sub = $this->fiveCorePageFromTitle($title);
+        $subCounts[$key][$sub] = ($subCounts[$key][$sub] ?? 0) + 1;
+      }
 
       $counts[$key] = ($counts[$key] ?? 0) + 1;
       $names[$key] = $names[$key] ?? $name;
-      $kinds[$key] = $isBrowser ? 'site' : 'app';
+      $kinds[$key] = $kind;
 
       if ($title !== '') {
         $titleCounts[$key][$title] = ($titleCounts[$key][$title] ?? 0) + 1;
@@ -1243,10 +1256,27 @@ class AttendanceTimelineService
         'kind' => $kinds[$key],
         'hits' => $hits,
         'est_minutes' => max(1, (int) round(($hits * $interval) / 60)),
-        'is_unproductive' => $kinds[$key] === 'site'
-          ? in_array($lower, $unproductiveSites, true)
-          : in_array($lower, $unproductive, true),
+        'is_unproductive' => match ($kinds[$key]) {
+          'site' => in_array($lower, $unproductiveSites, true),
+          'page' => false,
+          default => in_array($lower, $unproductive, true),
+        },
         'top_window' => $topWindow,
+        'children' => $this->usageChildren($subCounts[$key] ?? [], $interval),
+      ];
+    }
+
+    // Keep the totals honest: whatever falls below the row limit is shown as one remainder row.
+    $tail = array_slice($counts, $limit, null, true);
+    if ($tail !== []) {
+      $tailHits = (int) array_sum($tail);
+      $rows[] = [
+        'app' => 'Everything else ('.count($tail).' more)',
+        'kind' => 'other',
+        'hits' => $tailHits,
+        'est_minutes' => max(1, (int) round(($tailHits * $interval) / 60)),
+        'is_unproductive' => false,
+        'top_window' => null,
       ];
     }
 
@@ -1264,14 +1294,95 @@ class AttendanceTimelineService
   }
 
   /**
-   * Best-effort website name from a browser tab title. Unrecognised titles fall back to the last
-   * "- Site" / "| Site" segment, and titles with no site marker are grouped as "Other pages".
+   * Row label for a browser tab: a recognised website (kind "site"), or, when the title carries no
+   * site marker, the page title itself (kind "page") so unrecognised time is broken down page by
+   * page instead of being lumped into one "Other pages" row.
+   *
+   * @return array{0: string, 1: string}  [name, kind]
    */
-  private function siteFromBrowserTitle(string $title): string
+  private function browserTarget(string $title): array
+  {
+    $site = $this->siteFromBrowserTitle($title);
+    if ($site !== null) {
+      return [$site, 'site'];
+    }
+
+    $page = trim($title);
+    $page = trim((string) preg_replace(
+      '/(\s[-–—]\s(?:Personal|Work|School|Guest|Profile \d+))?\s[-–—]\s(Google Chrome|Mozilla Firefox|Microsoft\W{0,2}\s?Edge|Brave|Opera|Vivaldi|Safari)\s*$/iu',
+      '',
+      $page
+    ));
+    $page = trim((string) preg_replace('/^\(\d+\)\s*/u', '', $page));
+    // Ids / order numbers / counters change on every visit; fold them so the same page is one row.
+    $page = trim((string) preg_replace('/\s+/u', ' ', (string) preg_replace('/\d{3,}/u', '#', $page)));
+
+    if ($page === '') {
+      return ['Untitled / new tab', 'page'];
+    }
+
+    return [mb_strlen($page) > 60 ? rtrim(mb_substr($page, 0, 57)).'…' : $page, 'page'];
+  }
+
+  /**
+   * Per-page breakup under a usage row (used for the 5Core App row), biggest first.
+   *
+   * @param  array<string, int>  $pageCounts
+   * @return array<int, array{page: string, hits: int, est_minutes: int}>
+   */
+  private function usageChildren(array $pageCounts, int $interval, int $limit = 30): array
+  {
+    if ($pageCounts === []) {
+      return [];
+    }
+
+    arsort($pageCounts);
+    $children = [];
+    foreach (array_slice($pageCounts, 0, $limit, true) as $page => $hits) {
+      $children[] = ['page' => (string) $page, 'hits' => $hits, 'est_minutes' => max(1, (int) round(($hits * $interval) / 60))];
+    }
+
+    $tail = array_slice($pageCounts, $limit, null, true);
+    if ($tail !== []) {
+      $hits = (int) array_sum($tail);
+      $children[] = ['page' => 'Other pages ('.count($tail).' more)', 'hits' => $hits, 'est_minutes' => max(1, (int) round(($hits * $interval) / 60))];
+    }
+
+    return $children;
+  }
+
+  /**
+   * Page inside the company app from a tab title such as "Task Manager | 5Core" or "5Core - Attendance".
+   * Ids are folded so a page is one row however many records were opened.
+   */
+  private function fiveCorePageFromTitle(string $title): string
+  {
+    $page = trim((string) preg_replace(
+      '/(\s[-–—]\s(?:Personal|Work|School|Guest|Profile \d+))?\s[-–—]\s(Google Chrome|Mozilla Firefox|Microsoft\W{0,2}\s?Edge|Brave|Opera|Vivaldi|Safari)\s*$/iu',
+      '',
+      trim($title)
+    ));
+    $page = trim((string) preg_replace('/^\(\d+\)\s*/u', '', $page));
+    $page = trim((string) preg_replace('/\s*[|\-–—:]\s*5Core\b.*$/iu', '', $page));
+    $page = trim((string) preg_replace('/^5Core\b\s*[|\-–—:]?\s*/iu', '', $page));
+    $page = trim((string) preg_replace('/\s+/u', ' ', (string) preg_replace('/\d{3,}/u', '#', $page)));
+
+    if ($page === '') {
+      return 'Home / other';
+    }
+
+    return mb_strlen($page) > 60 ? rtrim(mb_substr($page, 0, 57)).'…' : $page;
+  }
+
+  /**
+   * Best-effort website name from a browser tab title. Unrecognised titles fall back to the last
+   * "- Site" / "| Site" segment; null when the title has no site marker at all.
+   */
+  private function siteFromBrowserTitle(string $title): ?string
   {
     $title = trim($title);
     if ($title === '') {
-      return 'Other pages';
+      return null;
     }
 
     // Drop the browser (and profile) suffix: "... - Personal - Microsoft Edge", "... - Google Chrome".
@@ -1283,12 +1394,12 @@ class AttendanceTimelineService
     // Unread-count prefix such as "(57) ".
     $title = trim((string) preg_replace('/^\(\d+\)\s*/u', '', $title));
     if ($title === '') {
-      return 'Other pages';
+      return null;
     }
 
     // The company's own tools: tab titles end with "| 5Core" or start with "5Core ...".
     if (preg_match('/\|\s*5Core\b/iu', $title) || preg_match('/^5Core\b/iu', $title)) {
-      return '5Core (Inventory)';
+      return self::FIVECORE_APP;
     }
 
     $known = [
@@ -1344,7 +1455,7 @@ class AttendanceTimelineService
       }
     }
 
-    return 'Other pages';
+    return null;
   }
 
   /**

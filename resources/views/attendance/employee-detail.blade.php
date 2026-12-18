@@ -97,8 +97,11 @@
     .late-tri svg { display: block; }
     .act-track { position: relative; height: 22px; background: #fff; border: 1px solid #e2e8f0; border-radius: 2px; overflow: hidden; }
     .act-track-grid {
-        position: absolute; inset: 0; z-index: 0; pointer-events: none;
-        background: repeating-linear-gradient(90deg, transparent, transparent calc(16.666% - 1px), rgba(148,163,184,.14) calc(16.666% - 1px), rgba(148,163,184,.14) 16.666%);
+        position: absolute; inset: 0; z-index: 3; pointer-events: none; /* above the bars, so hours are readable on them */
+        /* Hourly lines (24 per day), with a darker line every 4 hours to match the header labels. */
+        background:
+            repeating-linear-gradient(90deg, transparent, transparent calc(16.6667% - 1px), rgba(15,23,42,.45) calc(16.6667% - 1px), rgba(15,23,42,.45) 16.6667%),
+            repeating-linear-gradient(90deg, transparent, transparent calc(4.16667% - 1px), rgba(15,23,42,.20) calc(4.16667% - 1px), rgba(15,23,42,.20) 4.16667%);
     }
     .act-seg { position: absolute; top: 0; bottom: 0; min-width: 2px; z-index: 1; }
     .act-seg.idle, .act-seg.break { z-index: 2; }
@@ -124,7 +127,10 @@
     .app-pie-legend i { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
     .app-pie-legend .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .app-pie-legend .pc { color: #64748b; font-variant-numeric: tabular-nums; }
-    .app-usage-scroll { max-height: 230px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; }
+    .app-usage-table tr.sub-row td { background: #f8fafc; color: #475569; font-size: .72rem; padding-top: .15rem; padding-bottom: .15rem; }
+    .app-usage-table tr.sub-row .sub-name { padding-left: 1.6rem; }
+    .app-usage-table tr.sub-row .sub-arrow { color: #94a3b8; margin-right: .3rem; }
+    .app-usage-scroll { max-height: 420px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; }
     .app-usage-table { width: 100%; border-collapse: collapse; font-size: .8rem; font-variant-numeric: tabular-nums; }
     .app-usage-table th { position: sticky; top: 0; background: #f8fafc; padding: .4rem .65rem; font-size: .66rem; text-transform: uppercase; letter-spacing: .04em; color: #64748b; border-bottom: 1px solid #e2e8f0; }
     .app-usage-table td { padding: .4rem .65rem; border-bottom: 1px solid #f1f5f9; color: #0f172a; }
@@ -344,7 +350,7 @@
             @endif
         </div>
         <div class="period-stat input" title="Average mouse clicks per active minute for {{ $from }} → {{ $to }}">
-            <div class="label">Avg Clicks / min</div>
+            <div class="label">Avg CLK</div>
             @if($periodInputTracked && $periodActiveMinutes > 0)
             <div class="value">{{ number_format($avgClicksPerMin, 1) }}</div>
             @else
@@ -362,7 +368,7 @@
             @endif
         </div>
         <div class="period-stat input" title="Average keystrokes per active minute for {{ $from }} → {{ $to }}">
-            <div class="label">Avg Keys / min</div>
+            <div class="label">Avg Key</div>
             @if($periodInputTracked && $periodActiveMinutes > 0)
             <div class="value">{{ number_format($avgKeysPerMin, 1) }}</div>
             @else
@@ -430,10 +436,18 @@
                                     @foreach($pieTop as $app)
                                     @php $share = $appsTotalMin > 0 ? ($app['est_minutes'] / $appsTotalMin) * 100 : 0; @endphp
                                     <tr class="{{ $app['is_unproductive'] ? 'warn' : '' }}" title="{{ $app['top_window'] ? 'Top window: '.$app['top_window'] : '' }}">
-                                        <td><i class="dot" style="background: {{ $appColor[$app['app']] ?? '#cbd5e1' }}"></i>{{ $app['app'] }}@if(($app['kind'] ?? 'site') === 'app') <span class="text-muted small">(app)</span>@endif</td>
+                                        <td><i class="dot" style="background: {{ $appColor[$app['app']] ?? '#cbd5e1' }}"></i>{{ $app['app'] }}@if(($app['kind'] ?? 'site') === 'app') <span class="text-muted small">(app)</span>@elseif(($app['kind'] ?? '') === 'page') <span class="text-muted small">(page)</span>@endif</td>
                                         <td class="text-end fw-bold">{{ $fmtHm((int) $app['est_minutes']) }}</td>
                                         <td class="text-end text-muted">{{ number_format($share, 1) }}%</td>
                                     </tr>
+                                    @foreach(($app['children'] ?? []) as $child)
+                                    @php $childShare = $appsTotalMin > 0 ? ($child['est_minutes'] / $appsTotalMin) * 100 : 0; @endphp
+                                    <tr class="sub-row">
+                                        <td class="sub-name"><span class="sub-arrow">↳</span>{{ $child['page'] }}</td>
+                                        <td class="text-end">{{ $fmtHm((int) $child['est_minutes']) }}</td>
+                                        <td class="text-end text-muted">{{ number_format($childShare, 1) }}%</td>
+                                    </tr>
+                                    @endforeach
                                     @endforeach
                                 </tbody>
                             </table>

@@ -219,10 +219,65 @@ class AttendanceTimelineBreakBarTest extends TestCase
         $this->assertFalse($byName->has('firefox'));
         $this->assertSame(8, $byName['Google Sheets']['hits']);
         $this->assertSame('site', $byName['Google Sheets']['kind']);
-        $this->assertSame(4, $byName['5Core (Inventory)']['hits']);
+        $this->assertSame(4, $byName['5Core App']['hits']);
+        $this->assertSame('Task Manager', $byName['5Core App']['children'][0]['page']);
+        $this->assertSame(4, $byName['5Core App']['children'][0]['hits']);
         $this->assertSame(4, $byName['YouTube']['hits']);
         $this->assertTrue($byName['YouTube']['is_unproductive']);
         $this->assertSame('app', $byName['EXCEL']['kind']);
+    }
+
+    public function test_unrecognised_pages_are_broken_down_by_page_title_and_total_is_kept(): void
+    {
+        $tz = 'America/Los_Angeles';
+        Carbon::setTestNow(Carbon::parse('2026-12-16 18:30:00', $tz));
+
+        $employee = User::forceCreate(['name' => 'Alex', 'email' => 'alex6@example.com', 'password' => 'x']);
+        $session = AttendanceSession::create([
+            'user_id' => $employee->id,
+            'started_at' => Carbon::parse('2026-12-16 09:00:00', $tz),
+            'ended_at' => Carbon::parse('2026-12-16 17:00:00', $tz),
+            'status' => 'completed',
+            'clock_source' => 'desktop',
+        ]);
+
+        $rows = [];
+        $n = 0;
+        $add = function (string $title, int $count) use (&$rows, &$n, $session, $employee, $tz) {
+            for ($i = 0; $i < $count; $i++) {
+                $rows[] = [
+                    'attendance_session_id' => $session->id,
+                    'user_id' => $employee->id,
+                    'recorded_at' => Carbon::parse('2026-12-16 10:00:00', $tz)->addSeconds(($n++) * 15)->format('Y-m-d H:i:s'),
+                    'is_active' => 1,
+                    'activity_state' => 'working',
+                    'idle_seconds' => 0,
+                    'source' => 'desktop',
+                    'app_name' => 'chrome',
+                    'window_title' => $title,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ];
+            }
+        };
+        $add('Dashboard - Google Chrome', 6);
+        $add('Order 123456 - Google Chrome', 3);
+        $add('Order 987654 - Google Chrome', 3); // same page once the id is folded
+        for ($i = 1; $i <= 40; $i++) {
+            $add('Report page '.chr(64 + ($i % 26) + 1).str_repeat('x', $i).' - Google Chrome', 1);
+        }
+        AttendanceActivityLog::query()->insert($rows);
+
+        $usage = collect(app(AttendanceTimelineService::class)->employeePeriodDesktopUsage($employee, '2026-12-16', '2026-12-16', $tz, 30));
+        $byName = $usage->keyBy('app');
+
+        $this->assertFalse($byName->has('Other pages'));
+        $this->assertSame('page', $byName['Dashboard']['kind']);
+        $this->assertSame(6, $byName['Dashboard']['hits']);
+        $this->assertSame(6, $byName['Order #']['hits']);
+        $this->assertGreaterThanOrEqual(30, $usage->count());
+        $this->assertSame('other', $usage->last()['kind']);
+        $this->assertSame(6 + 6 + 40, (int) $usage->sum('hits'), 'Every heartbeat stays counted via the remainder row.');
     }
 
     public function test_gap_between_sessions_is_not_painted_as_break(): void
