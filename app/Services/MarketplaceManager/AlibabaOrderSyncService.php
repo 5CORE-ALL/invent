@@ -21,9 +21,9 @@ class AlibabaOrderSyncService
 
     /**
      * Hard cutoff: never fetch/store/auto-import Alibaba orders created before this moment (America/Los_Angeles).
-     * 2026-12-13 10:30 LA = 2026-12-14 00:00 IST: only orders from 14 Dec 2026 (IST) onward are synced.
+     * 2026-12-18 10:30 LA = 2026-12-19 00:00 IST: only orders from 19 Dec 2026 (IST) onward are synced.
      */
-    public const MIN_ORDER_DATE = '2026-12-13 10:30:00';
+    public const MIN_ORDER_DATE = '2026-12-18 10:30:00';
 
     public function __construct(
         protected AlibabaApiService $aliExpressApi
