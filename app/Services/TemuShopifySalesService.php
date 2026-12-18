@@ -45,6 +45,21 @@ class TemuShopifySalesService
         ];
     }
 
+    /**
+     * /temu-tabulator order list. Same start as the closed L30 window, through
+     * the end of today Pacific, so the open day's orders are on the page.
+     * Channel-master L30 stays on complete days only.
+     */
+    public static function tabulatorOrdersWindow(): array
+    {
+        [$start] = self::channelMasterL30Window();
+
+        return [
+            $start,
+            Carbon::now(self::PST)->endOfDay(),
+        ];
+    }
+
     /** Prior 30 complete Pacific days (days 31–60 before tomorrow). */
     public static function channelMasterL60Window(): array
     {

@@ -1035,13 +1035,10 @@ class TemuController extends Controller
     public function getDailyData(Request $request)
     {
         try {
-            // Source: temu_orders table (Temu API order-wise data).
-            // Use the canonical Pacific-aligned 30 inclusive-day window (same as
-            // /all-marketplace-master L30) so /temu-tabulator "Total Revenue" matches
-            // Temu Seller Central's "30 days" base-price sales tile. The old
-            // Carbon::now()->subDays(30) window used the app tz (Asia/Kolkata) and spanned
-            // 31 inclusive days, inflating revenue above Temu's reported figure.
-            [$start, $end] = TemuShopifySalesService::channelMasterL30Window();
+            // Source: temu_orders. Closed L30 start through the end of today Pacific
+            // so today's orders show on /temu-tabulator. Channel-master L30 still
+            // uses channelMasterL30Window() (complete days only).
+            [$start, $end] = TemuShopifySalesService::tabulatorOrdersWindow();
             $result = TemuShopifySalesService::getOrdersTableRows($start, $end);
 
             Log::info('Temu daily data fetched from temu_orders', [

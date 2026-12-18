@@ -14,6 +14,18 @@ class Temu3RollingSalesChartTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_tabulator_window_includes_today_and_keeps_l30_start(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-18 14:24:00', 'America/Los_Angeles'));
+
+        [$l30Start, $l30End] = TemuShopifySalesService::channelMasterL30Window();
+        [$start, $end] = TemuShopifySalesService::tabulatorOrdersWindow();
+
+        $this->assertSame($l30Start->toDateTimeString(), $start->toDateTimeString());
+        $this->assertSame('2026-12-17 23:59:59', $l30End->toDateTimeString());
+        $this->assertSame('2026-12-18 23:59:59', $end->toDateTimeString());
+    }
+
     public function test_rolling_series_keeps_days_after_last_order(): void
     {
         $byDay = [

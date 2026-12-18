@@ -227,7 +227,7 @@
                             <span class="badge bg-success fs-6 p-2" id="total-quantity-badge" style="color: white; font-weight: bold;">Total Quantity: 0</span>
                             <span class="badge fs-6 p-2" id="api-line-sales-badge"
                                 style="background-color: #0f766e; color: white; font-weight: bold;"
-                                title="Σ Line Sales for the L30 window. API line sales = basePrice + shipAmountTotal (same as the Line Sales column).">API Line Sales: $0</span>
+                                title="Σ Line Sales for the rows on this page: the closed L30 window plus today's Pacific orders. API line sales = basePrice + shipAmountTotal (same as the Line Sales column).">API Line Sales: $0</span>
                             <span class="badge bg-info fs-6 p-2" id="temu-full-price-sales-badge"
                                 style="color: white; font-weight: bold;"
                                 title="Temu Full Price Sales = Σ Line Sales × 1.1364">Temu Full Price Sales: $0</span>
