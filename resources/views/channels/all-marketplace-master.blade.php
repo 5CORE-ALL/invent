@@ -1189,9 +1189,6 @@
                         <span class="badge bg-info fs-6 p-2 badge-chart-link" data-metric="t_orders" style="color: black; font-weight: bold; cursor:pointer;" title="T Orders = Σ (L30 Orders × Today Sales ÷ L30 Sales). Same pace as Today Sales. 0 when Today Sales is 0.">
                             <span class="summary-trend-dot none" data-metric="t_orders" title="Vs L30 daily average"></span>Orders: <span id="total-t-orders">0</span>
                         </span>
-                        <span class="badge fs-6 p-2 badge-chart-link" data-metric="t_npft_pct" style="background-color: #17a2b8; color: white; font-weight: bold; cursor:pointer;" title="T Nprft% = Σ (today gross PFT − today ad spend) ÷ Σ Today Sales, over channels whose profit is measured from today's own orders.">
-                            <span class="summary-trend-dot none" data-metric="t_npft" title="Vs L30 NPFT%"></span>Nprft%: <span id="avg-t-npft">0.0%</span>
-                        </span>
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="t_groi_pct" style="background-color: #dc3545; color: white; font-weight: bold; cursor:pointer;" title="TGroi% = Σ today gross PFT ÷ Σ today COGS, both measured from today's own orders.">
                             <span class="summary-trend-dot none" data-metric="t_groi" title="Vs L30 G ROI%"></span>Groi%: <span id="avg-t-groi">0.0%</span>
                         </span>
@@ -1200,6 +1197,9 @@
                         </span>
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="t_ads_pct" style="background-color: #d63384; color: white; font-weight: bold; cursor:pointer;" title="T Ads% = Σ (Today Sales × ad rate) ÷ Σ Today Sales. Rate = latest measured day’s Ads% where the channel has a daily ad report, else L30 Ads%.">
                             <span class="summary-trend-dot none" data-metric="t_ads" title="Vs L30 Ads%"></span>Ads%: <span id="avg-t-ads">0.0%</span>
+                        </span>
+                        <span class="badge fs-6 p-2 badge-chart-link" data-metric="t_npft_pct" style="background-color: #17a2b8; color: white; font-weight: bold; cursor:pointer;" title="T Nprft% = Σ (today gross PFT − today ad spend) ÷ Σ Today Sales, over channels whose profit is measured from today's own orders.">
+                            <span class="summary-trend-dot none" data-metric="t_npft" title="Vs L30 NPFT%"></span>Nprft%: <span id="avg-t-npft">0.0%</span>
                         </span>
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="t_views" style="background-color: #0dcaf0; color: #111; font-weight: bold; cursor:pointer;" title="T Views = Σ (Views × Today Sales ÷ L30 Sales). Same pace as Today Sales.">
                             <span class="summary-trend-dot none" data-metric="t_views" title="Vs L30 daily average"></span>Views: <span id="total-t-views">0</span>
@@ -1230,9 +1230,6 @@
                         <span class="badge fs-6 p-2 badge-chart-link d-none" data-metric="y_npft_amt" style="background-color: #0f766e; color: white; font-weight: bold; cursor:pointer;" title="Y NPFT $ = sum of (Y Sales × NPFT%) per channel. Yesterday net profit using each channel’s NPFT% on the Y Sales column.">
                             <span class="summary-trend-dot none" data-metric="y_npft_amt" title="Rolling history"></span>Y NPFT: <span id="total-y-npft">$0</span>
                         </span>
-                        <span class="badge fs-6 p-2 badge-chart-link" data-metric="y_npft_pct" style="background-color: #17a2b8; color: white; font-weight: bold; cursor:pointer;" title="yNprft% = (Σ yesterday net PFT $) ÷ (Σ yesterday sales), measured from yesterday's orders alone.">
-                            <span class="summary-trend-dot none" data-metric="y_npft_pct" title="Rolling history"></span>Nprft%: <span id="avg-y-npft">0.0%</span>
-                        </span>
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="y_groi_pct" style="background-color: #dc3545; color: white; font-weight: bold; cursor:pointer;" title="YGroi% = (Σ yesterday gross PFT $) ÷ (Σ yesterday COGS), measured from yesterday's orders alone.">
                             <span class="summary-trend-dot none" data-metric="y_groi_pct" title="Rolling history"></span>Groi%: <span id="avg-y-groi">0.0%</span>
                         </span>
@@ -1241,6 +1238,9 @@
                         </span>
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="y_ads_pct" style="background-color: #d63384; color: white; font-weight: bold; cursor:pointer;" title="Y Ads% = Σ yesterday ad spend ÷ Σ yesterday sales × 100. Spend is the real one-day campaign spend for channels with a daily ad report, else the channel’s L30 Ads%.">
                             <span class="summary-trend-dot none" data-metric="y_ads_pct" title="Vs L30 Ads%"></span>Ads%: <span id="avg-y-ads">0.0%</span>
+                        </span>
+                        <span class="badge fs-6 p-2 badge-chart-link" data-metric="y_npft_pct" style="background-color: #17a2b8; color: white; font-weight: bold; cursor:pointer;" title="yNprft% = (Σ yesterday net PFT $) ÷ (Σ yesterday sales), measured from yesterday's orders alone.">
+                            <span class="summary-trend-dot none" data-metric="y_npft_pct" title="Rolling history"></span>Nprft%: <span id="avg-y-npft">0.0%</span>
                         </span>
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="y_views" style="background-color: #0dcaf0; color: #111; font-weight: bold; cursor:pointer;" title="Y Views = sum of yesterday listing views across channels (1-day Pacific, not L30).">
                             <span class="summary-trend-dot none" data-metric="y_views" title="Vs L30 daily average"></span>Views: <span id="total-y-views">0</span>
@@ -1262,9 +1262,6 @@
                         <span class="badge bg-primary fs-6 p-2 badge-chart-link d-none" data-metric="qty" style="color: white; font-weight: bold; cursor:pointer;" title="View trend">
                             <span class="summary-trend-dot none" data-metric="qty" title="Rolling history"></span>Qty items: <span id="total-qty">0</span>
                         </span>
-                        <span class="badge bg-warning fs-6 p-2 badge-chart-link" data-metric="gprofit" style="color: black; font-weight: bold; cursor:pointer;" title="Blended Gprofit% = sum(Sales×G%) / sum(Sales) using each channel’s rolling Sales column; matches GPFT column footer">
-                            <span class="summary-trend-dot none" data-metric="gprofit" title="Rolling history"></span>GPFT: <span id="avg-gprofit">0.0%</span>
-                        </span>
                         <span class="badge bg-warning fs-6 p-2 d-none" style="color: black; font-weight: bold; border: 1px solid rgba(0,0,0,.25);" title="Gross profit $ = sum of (rolling Sales × Gprofit%) per channel; matches Gross PFT column (show column to verify)">
                             <span class="summary-trend-dot none" data-metric="gprofit" title="Rolling history"></span>GPFT: <span id="total-gross-pft">$0</span>
                         </span>
@@ -1277,6 +1274,12 @@
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="ads_pct" style="background-color: #d63384; color: white; font-weight: bold; cursor:pointer;" title="Ads % = Total Ad Spend / Total L30 Sales × 100 (blended across channels — same as the Ads % column). Reverb bump fees count as spend.">
                             <span class="summary-trend-dot none" data-metric="ads_pct" title="Rolling history"></span>Ads: <span id="ads-percent-badge">0%</span>
                         </span>
+                        <span class="badge bg-warning fs-6 p-2 badge-chart-link" data-metric="gprofit" style="color: black; font-weight: bold; cursor:pointer;" title="Blended Gprofit% = sum(Sales×G%) / sum(Sales) using each channel’s rolling Sales column; matches GPFT column footer">
+                            <span class="summary-trend-dot none" data-metric="gprofit" title="Rolling history"></span>GPFT: <span id="avg-gprofit">0.0%</span>
+                        </span>
+                        <span class="badge bg-warning fs-6 p-2 badge-chart-link" data-metric="npft" style="color: black; font-weight: bold; cursor:pointer;" title="View trend">
+                            <span class="summary-trend-dot none" data-metric="npft" title="Rolling history"></span>NPFT: <span id="avg-npft">0.0%</span>
+                        </span>
                         <span class="badge bg-info fs-6 p-2 badge-chart-link" data-metric="total_views" style="color: black; font-weight: bold; cursor:pointer;" title="View trend - Total Views (listing/Map traffic)">
                             <span class="summary-trend-dot none" data-metric="total_views" title="Rolling history"></span>Views: <span id="total-views-badge">0</span>
                         </span>
@@ -1286,9 +1289,6 @@
                         @include('partials.analytics-dil-badge', ['dilChannel' => 'allmarketplace'])
                         <span class="badge bg-warning fs-6 p-2 badge-chart-link" data-metric="pft" style="color: black; font-weight: bold; cursor:pointer;" title="Net profit $ = sum(rolling Sales×Gprofit% − Ad spend); same as Sales × (G% − Ad Spend/Sales) per channel">
                             <span class="summary-trend-dot none" data-metric="pft" title="Rolling history"></span>NPFT: <span id="total-pft">$0</span>
-                        </span>
-                        <span class="badge bg-warning fs-6 p-2 badge-chart-link" data-metric="npft" style="color: black; font-weight: bold; cursor:pointer;" title="View trend">
-                            <span class="summary-trend-dot none" data-metric="npft" title="Rolling history"></span>NPFT: <span id="avg-npft">0.0%</span>
                         </span>
                         <span class="badge bg-primary fs-6 p-2 badge-chart-link" data-metric="nroi" style="color: white; font-weight: bold; cursor:pointer;" title="View trend">
                             <span class="summary-trend-dot none" data-metric="nroi" title="Rolling history"></span>NROI: <span id="avg-nroi">0.0%</span>
@@ -1313,9 +1313,6 @@
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="p_groi_pct" style="background-color: #0d6efd; color: white; font-weight: bold; cursor:pointer;" title="P-GROI% = Σ (P-Sales × GPFT%) ÷ Σ projected COGS. Projected COGS = L30 COGS × (P-Sales ÷ L30 Sales). P-Sales = (L7 ÷ 7) × 30.">
                             <span class="summary-trend-dot none" data-metric="p_groi_pct" title="Rolling history"></span>GROI%: <span id="avg-p-groi">0.0%</span>
                         </span>
-                        <span class="badge fs-6 p-2 badge-chart-link" data-metric="p_npft" style="background-color: #0d6efd; color: white; font-weight: bold; cursor:pointer;" title="Projected NPFT% = blended GPFT% on P-Sales minus Ads% on P-Sales. P-Sales is last-7-day pace × 30; spend is current L30 ad spend.">
-                            <span class="summary-trend-dot none" data-metric="p_npft" title="Rolling history"></span>Npft%: <span id="avg-p-npft">0.0%</span>
-                        </span>
                         <span class="badge fs-6 p-2 badge-chart-link d-none" data-metric="p_npft_amt" style="background-color: #0d6efd; color: white; font-weight: bold; cursor:pointer;" title="Sum of P NPFT $ column. Projected net profit $ = P-Sales × P-Npft%. P-Sales is last-7-day pace × 30; spend is current L30 ad spend. % is P NPFT $ vs NPFT $.">
                             <span class="summary-trend-dot none" data-metric="p_npft_amt" title="Rolling history"></span>P NPFT: <span id="total-p-npft">$0</span><span id="total-p-npft-vs-npft"></span>
                         </span>
@@ -1324,6 +1321,9 @@
                         </span>
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="p_ads_pct" style="background-color: #d63384; color: white; font-weight: bold; cursor:pointer;" title="P Ads% = total ad spend ÷ Σ P-Sales × 100. Spend is current L30 ad spend. P-Sales = (L7 ÷ 7) × 30. Click for daily history.">
                             <span class="summary-trend-dot none" data-metric="p_ads_pct" title="Rolling history"></span>Ads%: <span id="avg-p-ads">0.0%</span>
+                        </span>
+                        <span class="badge fs-6 p-2 badge-chart-link" data-metric="p_npft" style="background-color: #0d6efd; color: white; font-weight: bold; cursor:pointer;" title="Projected NPFT% = blended GPFT% on P-Sales minus Ads% on P-Sales. P-Sales is last-7-day pace × 30; spend is current L30 ad spend.">
+                            <span class="summary-trend-dot none" data-metric="p_npft" title="Rolling history"></span>Npft%: <span id="avg-p-npft">0.0%</span>
                         </span>
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="p_views" style="background-color: #0d6efd; color: white; font-weight: bold; cursor:pointer;" title="P Views = Σ (Views × P-Sales ÷ L30 Sales). Same 30-day pace as P-Sales. Click for daily history.">
                             <span class="summary-trend-dot none" data-metric="p_views" title="Rolling history"></span>Views: <span id="total-p-views">0</span>
@@ -2350,7 +2350,9 @@
             return {
                 pft: parseNumber(pft || 0),
                 cogs: parseNumber(cogs || 0),
-                spend: parseNumber(row['Y Spend'] || 0),
+                // Profit spend stays on the measured one-day basis (Y Day Sales),
+                // even after the Y Spend column writes its display dollars onto the row.
+                spend: yProfitSpendFromRow(row),
                 sales: parseNumber(row['Y Day Sales'] || 0)
             };
         }
@@ -2417,6 +2419,28 @@
             const ads = parseNumber(row['Ads%'] != null ? row['Ads%'] : (row['TACOS'] || 0));
             return { spend: sales * ads / 100, sales: sales };
         }
+        // Same spend Y NPFT% / Y NROI% charge: real one-day campaign spend when measured,
+        // else Y Day Sales × the channel's L30 Ads%. Independent of the Y Spend column.
+        function yProfitSpendFromRow(row) {
+            if (!row) return 0;
+            if (row['_yProfitSpend'] != null && row['_yProfitSpend'] !== '') {
+                return parseNumber(row['_yProfitSpend'] || 0);
+            }
+            if (row['Y Ads Measured'] === true) {
+                return parseNumber(row['Y Ad Spend'] || 0);
+            }
+            const daySales = parseNumber(row['Y Day Sales'] || 0);
+            const ads = parseNumber(row['Ads%'] != null ? row['Ads%'] : (row['TACOS'] || 0));
+            return daySales * ads / 100;
+        }
+        // Y Spend $ = the numerator of Y Ads% (real one-day spend, else Y Sales × Ads%).
+        function ySpendFromRow(row) {
+            if (!row) return 0;
+            const parts = yAdsPartsFromRow(row);
+            if (parts.sales > 0) return parts.spend;
+            if (row['Y Ads Measured'] === true) return parseNumber(row['Y Ad Spend'] || 0);
+            return 0;
+        }
         function todayPartsFromRow(row) {
             const sales = parseNumber(row['Today Sales'] || 0);
             if (sales <= 0) return { sales: 0, measured: false, psales: 0, gross: 0, net: 0, cogs: 0, spend: 0, views: 0, orders: 0 };
@@ -2458,6 +2482,10 @@
                 views: todayViews,
                 orders: todayOrders
             };
+        }
+        // T Spend $ = the numerator of T Ads% (Amazon live spend when measured, else Today Sales × ad rate).
+        function tSpendFromRow(row) {
+            return todayPartsFromRow(row).spend;
         }
         // Today profit columns, all built from todayPartsFromRow() so they agree with the Today badges:
         //   T GPFT% = gross ÷ Today Sales   T NPFT% = net ÷ Today Sales
@@ -3442,10 +3470,13 @@
                             row._pin = channelKey === 'cjdropshipping' ? 0 : 1;
                             row['P-Sales'] = projectedSalesFromL7(row['L7 Sales'] || 0);
                             row['P Growth'] = pGrowthFromRow(row);
+                            if (row['_yProfitSpend'] == null) row['_yProfitSpend'] = row['Y Spend'];
                             row['Y PFT'] = yGrossPftFromRow(row);
                             row['Y NPFT'] = yNetPftFromRow(row);
                             row['Y GROI%'] = yGroiPctFromRow(row);
                             row['YNPFT%'] = yNpftPctFromRow(row);
+                            row['Y Spend'] = ySpendFromRow(row);
+                            row['T Spend'] = tSpendFromRow(row);
                             row['P GROI%'] = pGroiPctFromRow(row);
                             row['PNPFT%'] = pNpftPctFromRow(row);
                             row['PNROI%'] = pNroiPctFromRow(row);
@@ -4320,6 +4351,77 @@
                         }
                     },
                     {
+                        title: "Y Spend",
+                        field: "Y Spend",
+                        headerTooltip: "Yesterday ad spend $ — the same spend Y Ads% divides by Y Sales. Real one-day campaign spend for Amazon, eBay 1/2/3, Temu 1/2 and Shopify; other channels use Y Sales × L30 Ads%. NYS when a channel had no yesterday sales and no measured spend.",
+                        hozAlign: "center",
+                        sorter: "number",
+                        width: 100,
+                        mutator: function(value, data) {
+                            return ySpendFromRow(data);
+                        },
+                        formatter: function(cell) {
+                            const row = cell.getRow().getData();
+                            const ySales = parseNumber(row['Y Sales'] || 0);
+                            const value = parseNumber(cell.getValue() || 0);
+                            if (!ySales && !(value > 0)) {
+                                return '<span style="color:#adb5bd;font-weight:600;" title="No Yesterday Sales">NYS</span>';
+                            }
+                            if (!(value > 0)) {
+                                return '<span style="color:#adb5bd;font-weight:600;">$0</span>';
+                            }
+                            return `<span style="font-weight:600;color:#d63384;">$${Math.round(value).toLocaleString('en-US')}</span>`;
+                        },
+                        bottomCalc: function(values, data) {
+                            let sum = 0;
+                            data.forEach(function(row) { sum += ySpendFromRow(row); });
+                            return sum;
+                        },
+                        bottomCalcFormatter: function(cell) {
+                            const value = parseNumber(cell.getValue() || 0);
+                            if (!(value > 0)) return '<strong style="color:#adb5bd;">$0</strong>';
+                            return `<strong style="color:#d63384;">$${Math.round(value).toLocaleString('en-US')}</strong>`;
+                        }
+                    },
+                    {
+                        title: "Y Ads%",
+                        field: "Y Ads%",
+                        headerTooltip: "Yesterday Ads% = yesterday's real ad spend (campaign reports) ÷ yesterday sales × 100 for Amazon, eBay 1/2/3, Temu 1/2 and Shopify. Other channels have no daily ad report, so they use their L30 Ads%. NYS when a channel had no yesterday sales. Dot: green = lower than the previous day.",
+                        hozAlign: "center",
+                        sorter: "number",
+                        width: 80,
+                        mutator: function(value, data) {
+                            return yAdsPctFromRow(data);
+                        },
+                        formatter: function(cell) {
+                            const row = cell.getRow().getData();
+                            const value = cell.getValue();
+                            const channel = (row['Channel '] || '').trim();
+                            const chartIcon = ammHistoryDot(channel, 'y_ads_pct');
+                            if (value === null || value === undefined || value === '' || !isFinite(Number(value))) {
+                                return `<span style="color:#adb5bd;font-weight:600;" title="No Yesterday Sales">NYS</span>${chartIcon}`;
+                            }
+                            return `<span style="${ammMetricCellStyle('y_ads_pct', parseNumber(value))}font-weight:600;">${parseNumber(value).toFixed(1)}%</span>${chartIcon}`;
+                        },
+                        cellClick: ammOpenHistoryDot,
+                        bottomCalc: function(values, data) {
+                            let spend = 0, sales = 0;
+                            data.forEach(function(row) {
+                                const p = yAdsPartsFromRow(row);
+                                spend += p.spend;
+                                sales += p.sales;
+                            });
+                            return sales > 0 ? (spend / sales) * 100 : null;
+                        },
+                        bottomCalcFormatter: function(cell) {
+                            const value = cell.getValue();
+                            if (value === null || value === undefined || !isFinite(parseNumber(value))) {
+                                return '<strong style="color:#adb5bd;" title="No Yesterday Sales">NYS</strong>';
+                            }
+                            return `<strong style="${ammMetricCellStyle('y_ads_pct', parseNumber(value))}">${parseNumber(value).toFixed(1)}%</strong>`;
+                        }
+                    },
+                    {
                         title: "YNPFT%",
                         field: "YNPFT%",
                         headerTooltip: "Yesterday NPFT% = (yesterday gross PFT $ − yesterday ad spend) ÷ yesterday sales, all measured from yesterday alone. Falls back to the L30 NPFT% until the nightly calculation has run; NYS when a channel had no yesterday sales.",
@@ -4362,44 +4464,6 @@
                                 return '<strong style="color:#adb5bd;" title="No Yesterday Sales">NYS</strong>';
                             }
                             return `<strong>${parseNumber(value).toFixed(1)}%</strong>`;
-                        }
-                    },
-                    {
-                        title: "Y Ads%",
-                        field: "Y Ads%",
-                        headerTooltip: "Yesterday Ads% = yesterday's real ad spend (campaign reports) ÷ yesterday sales × 100 for Amazon, eBay 1/2/3, Temu 1/2 and Shopify. Other channels have no daily ad report, so they use their L30 Ads%. NYS when a channel had no yesterday sales. Dot: green = lower than the previous day.",
-                        hozAlign: "center",
-                        sorter: "number",
-                        width: 80,
-                        mutator: function(value, data) {
-                            return yAdsPctFromRow(data);
-                        },
-                        formatter: function(cell) {
-                            const row = cell.getRow().getData();
-                            const value = cell.getValue();
-                            const channel = (row['Channel '] || '').trim();
-                            const chartIcon = ammHistoryDot(channel, 'y_ads_pct');
-                            if (value === null || value === undefined || value === '' || !isFinite(Number(value))) {
-                                return `<span style="color:#adb5bd;font-weight:600;" title="No Yesterday Sales">NYS</span>${chartIcon}`;
-                            }
-                            return `<span style="${ammMetricCellStyle('y_ads_pct', parseNumber(value))}font-weight:600;">${parseNumber(value).toFixed(1)}%</span>${chartIcon}`;
-                        },
-                        cellClick: ammOpenHistoryDot,
-                        bottomCalc: function(values, data) {
-                            let spend = 0, sales = 0;
-                            data.forEach(function(row) {
-                                const p = yAdsPartsFromRow(row);
-                                spend += p.spend;
-                                sales += p.sales;
-                            });
-                            return sales > 0 ? (spend / sales) * 100 : null;
-                        },
-                        bottomCalcFormatter: function(cell) {
-                            const value = cell.getValue();
-                            if (value === null || value === undefined || !isFinite(parseNumber(value))) {
-                                return '<strong style="color:#adb5bd;" title="No Yesterday Sales">NYS</strong>';
-                            }
-                            return `<strong style="${ammMetricCellStyle('y_ads_pct', parseNumber(value))}">${parseNumber(value).toFixed(1)}%</strong>`;
                         }
                     },
                     {
@@ -4625,6 +4689,39 @@
                         bottomCalcFormatter: function(cell) {
                             const color = tViewsFooterBelowAvg ? '#dc3545' : '#166534';
                             return `<strong style="color:${color};">${Math.round(parseNumber(cell.getValue() || 0)).toLocaleString('en-US')}</strong>`;
+                        }
+                    },
+                    {
+                        title: "T Spend",
+                        field: "T Spend",
+                        headerTooltip: "Today ad spend $ — the same spend T Ads% divides by Today Sales. Amazon uses today's SP + SB spend so far when that pull is live; other channels apply the latest measured day's Ads% (eBay 1/2/3, Temu 1/2, Shopify) or their L30 Ads% to Today Sales. Blank when Today Sales is 0.",
+                        hozAlign: "center",
+                        sorter: "number",
+                        width: 100,
+                        mutator: function(value, data) {
+                            return tSpendFromRow(data);
+                        },
+                        formatter: function(cell) {
+                            const row = cell.getRow().getData();
+                            const todaySales = parseNumber(row['Today Sales'] || 0);
+                            const value = parseNumber(cell.getValue() || 0);
+                            if (!(todaySales > 0)) {
+                                return '<span style="color:#adb5bd;font-weight:600;" title="No sales yet today (Eastern)">—</span>';
+                            }
+                            if (!(value > 0)) {
+                                return '<span style="color:#adb5bd;font-weight:600;">$0</span>';
+                            }
+                            return `<span style="font-weight:600;color:#d63384;">$${Math.round(value).toLocaleString('en-US')}</span>`;
+                        },
+                        bottomCalc: function(values, data) {
+                            let sum = 0;
+                            data.forEach(function(row) { sum += tSpendFromRow(row); });
+                            return sum;
+                        },
+                        bottomCalcFormatter: function(cell) {
+                            const value = parseNumber(cell.getValue() || 0);
+                            if (!(value > 0)) return '<strong style="color:#adb5bd;">$0</strong>';
+                            return `<strong style="color:#d63384;">$${Math.round(value).toLocaleString('en-US')}</strong>`;
                         }
                     },
                     {
@@ -4927,50 +5024,6 @@
                         }
                     },
                     {
-                        title: "P GROI%",
-                        field: "P GROI%",
-                        headerTooltip: "Projected GROI% from last-7-day pace. P-Sales = (L7 ÷ 7) × 30. P GROI% = (P-Sales × GPFT%) ÷ projected COGS. Projected COGS is L30 COGS × (P-Sales ÷ L30 Sales).",
-                        hozAlign: "center",
-                        sorter: "number",
-                        width: 80,
-                        mutator: function(value, data) {
-                            return pGroiPctFromRow(data);
-                        },
-                        formatter: function(cell) {
-                            const row = cell.getRow().getData();
-                            const l7 = parseNumber(row['L7 Sales'] || 0);
-                            const value = parseNumber(cell.getValue());
-                            const channel = (row['Channel '] || '').trim();
-                            const dotColor = getMetricDotColor(channel, 'p_groi_pct');
-                            const chartIcon = `<i class="fas fa-circle metric-chart-icon ms-1" data-channel="${channel}" data-metric="p_groi_pct" style="cursor:pointer;color:${dotColor};font-size:8px;" title="View Chart"></i>`;
-                            if (!l7) {
-                                return `<span style="color:#adb5bd;font-weight:600;" title="No L7 Sales">-</span>${chartIcon}`;
-                            }
-                            return `<span style="${ammMetricCellStyle('p_groi_pct', value)}font-weight:600;">${value.toFixed(1)}%</span>${chartIcon}`;
-                        },
-                        cellClick: function(e, cell) {
-                            if (e.target.classList.contains('metric-chart-icon')) {
-                                e.stopPropagation();
-                                var cv = cell.getElement().querySelector('span'); cv = cv ? parseFloat(cv.textContent.replace(/[$,%,\s]/g, '')) : null; showMetricChart($(e.target).data('channel'), $(e.target).data('metric'), cv);
-                            }
-                        },
-                        bottomCalc: function(values, data) {
-                            let pGross = 0, pCogs = 0;
-                            data.forEach(function(row) {
-                                pGross += pGrossPftFromRow(row);
-                                pCogs += pCogsFromRow(row);
-                            });
-                            return pCogs > 0 ? (pGross / pCogs) * 100 : null;
-                        },
-                        bottomCalcFormatter: function(cell) {
-                            const value = cell.getValue();
-                            if (value === null || value === undefined || !isFinite(parseNumber(value))) {
-                                return '<strong style="color:#adb5bd;">-</strong>';
-                            }
-                            return `<strong>${parseNumber(value).toFixed(1)}%</strong>`;
-                        }
-                    },
-                    {
                         title: "PNPFT%",
                         field: "PNPFT%",
                         headerTooltip: "Projected NPFT% from last-7-day pace — same formula as the P-Npft% badge: GPFT% − (ad spend ÷ P-Sales) × 100. P-Sales = (L7 ÷ 7) × 30.",
@@ -5007,6 +5060,50 @@
                                 spend += pAdSpendFromRow(row);
                             });
                             return pSales > 0 ? ((pGross - spend) / pSales) * 100 : null;
+                        },
+                        bottomCalcFormatter: function(cell) {
+                            const value = cell.getValue();
+                            if (value === null || value === undefined || !isFinite(parseNumber(value))) {
+                                return '<strong style="color:#adb5bd;">-</strong>';
+                            }
+                            return `<strong>${parseNumber(value).toFixed(1)}%</strong>`;
+                        }
+                    },
+                    {
+                        title: "P GROI%",
+                        field: "P GROI%",
+                        headerTooltip: "Projected GROI% from last-7-day pace. P-Sales = (L7 ÷ 7) × 30. P GROI% = (P-Sales × GPFT%) ÷ projected COGS. Projected COGS is L30 COGS × (P-Sales ÷ L30 Sales).",
+                        hozAlign: "center",
+                        sorter: "number",
+                        width: 80,
+                        mutator: function(value, data) {
+                            return pGroiPctFromRow(data);
+                        },
+                        formatter: function(cell) {
+                            const row = cell.getRow().getData();
+                            const l7 = parseNumber(row['L7 Sales'] || 0);
+                            const value = parseNumber(cell.getValue());
+                            const channel = (row['Channel '] || '').trim();
+                            const dotColor = getMetricDotColor(channel, 'p_groi_pct');
+                            const chartIcon = `<i class="fas fa-circle metric-chart-icon ms-1" data-channel="${channel}" data-metric="p_groi_pct" style="cursor:pointer;color:${dotColor};font-size:8px;" title="View Chart"></i>`;
+                            if (!l7) {
+                                return `<span style="color:#adb5bd;font-weight:600;" title="No L7 Sales">-</span>${chartIcon}`;
+                            }
+                            return `<span style="${ammMetricCellStyle('p_groi_pct', value)}font-weight:600;">${value.toFixed(1)}%</span>${chartIcon}`;
+                        },
+                        cellClick: function(e, cell) {
+                            if (e.target.classList.contains('metric-chart-icon')) {
+                                e.stopPropagation();
+                                var cv = cell.getElement().querySelector('span'); cv = cv ? parseFloat(cv.textContent.replace(/[$,%,\s]/g, '')) : null; showMetricChart($(e.target).data('channel'), $(e.target).data('metric'), cv);
+                            }
+                        },
+                        bottomCalc: function(values, data) {
+                            let pGross = 0, pCogs = 0;
+                            data.forEach(function(row) {
+                                pGross += pGrossPftFromRow(row);
+                                pCogs += pCogsFromRow(row);
+                            });
+                            return pCogs > 0 ? (pGross / pCogs) * 100 : null;
                         },
                         bottomCalcFormatter: function(cell) {
                             const value = cell.getValue();
@@ -5361,39 +5458,6 @@
                         }
                     },
                     {
-                        title: "GPFT%",
-                        field: "Gprofit%",
-                        hozAlign: "center",
-                        sorter: "number",
-                        formatter: function(cell) {
-                            const value = parseNumber(cell.getValue());
-                            const channel = (cell.getRow().getData()['Channel '] || '').trim();
-                            const dotColor = getMetricDotColor(channel, 'gprofit');
-                            const chartIcon = `<i class="fas fa-circle metric-chart-icon ms-1" data-channel="${channel}" data-metric="gprofit" style="cursor:pointer;color:${dotColor};font-size:8px;" title="View Chart"></i>`;
-                            return `<span style="${ammMetricCellStyle('gprofit', value)}font-weight:600;">${value.toFixed(1)}%</span>${chartIcon}`;
-                        },
-                        cellClick: function(e, cell) {
-                            if (e.target.classList.contains('metric-chart-icon')) {
-                                e.stopPropagation();
-                                var cv = cell.getElement().querySelector('span'); cv = cv ? parseFloat(cv.textContent.replace(/[$,%,\s]/g, '')) : null; showMetricChart($(e.target).data('channel'), $(e.target).data('metric'), cv);
-                            }
-                        },
-                        bottomCalc: function(values, data) {
-                            let gpDollars = 0, totalL30 = 0;
-                            data.forEach(function(row) {
-                                const l30 = parseNumber(row['L30 Sales'] || 0);
-                                const gp = parseNumber(row['Gprofit%'] || 0);
-                                gpDollars += (gp / 100) * l30;
-                                totalL30 += l30;
-                            });
-                            return totalL30 > 0 ? (gpDollars / totalL30) * 100 : 0;
-                        },
-                        bottomCalcFormatter: function(cell) {
-                            const v = parseNumber(cell.getValue());
-                            return `<strong>${v.toFixed(1)}%</strong>`;
-                        }
-                    },
-                    {
                         title: "Gross PFT",
                         field: "_gross_pft",
                         visible: false,
@@ -5455,6 +5519,58 @@
                         }
                     },
                     {
+                        title: "GPFT%",
+                        field: "Gprofit%",
+                        hozAlign: "center",
+                        sorter: "number",
+                        formatter: function(cell) {
+                            const value = parseNumber(cell.getValue());
+                            const channel = (cell.getRow().getData()['Channel '] || '').trim();
+                            const dotColor = getMetricDotColor(channel, 'gprofit');
+                            const chartIcon = `<i class="fas fa-circle metric-chart-icon ms-1" data-channel="${channel}" data-metric="gprofit" style="cursor:pointer;color:${dotColor};font-size:8px;" title="View Chart"></i>`;
+                            return `<span style="${ammMetricCellStyle('gprofit', value)}font-weight:600;">${value.toFixed(1)}%</span>${chartIcon}`;
+                        },
+                        cellClick: function(e, cell) {
+                            if (e.target.classList.contains('metric-chart-icon')) {
+                                e.stopPropagation();
+                                var cv = cell.getElement().querySelector('span'); cv = cv ? parseFloat(cv.textContent.replace(/[$,%,\s]/g, '')) : null; showMetricChart($(e.target).data('channel'), $(e.target).data('metric'), cv);
+                            }
+                        },
+                        bottomCalc: function(values, data) {
+                            let gpDollars = 0, totalL30 = 0;
+                            data.forEach(function(row) {
+                                const l30 = parseNumber(row['L30 Sales'] || 0);
+                                const gp = parseNumber(row['Gprofit%'] || 0);
+                                gpDollars += (gp / 100) * l30;
+                                totalL30 += l30;
+                            });
+                            return totalL30 > 0 ? (gpDollars / totalL30) * 100 : 0;
+                        },
+                        bottomCalcFormatter: function(cell) {
+                            const v = parseNumber(cell.getValue());
+                            return `<strong>${v.toFixed(1)}%</strong>`;
+                        }
+                    },
+                    {
+                        title: "NPFT%",
+                        field: "N PFT",
+                        hozAlign: "center",
+                        sorter: "number",
+                        formatter: function(cell) {
+                            const value = parseNumber(cell.getValue());
+                            const channel = (cell.getRow().getData()['Channel '] || '').trim();
+                            const dotColor = getMetricDotColor(channel, 'npft');
+                            const chartIcon = `<i class="fas fa-circle metric-chart-icon ms-1" data-channel="${channel}" data-metric="npft" style="cursor:pointer;color:${dotColor};font-size:8px;" title="View Chart"></i>`;
+                            return `<span style="${ammMetricCellStyle('npft', value)}font-weight:600;">${value.toFixed(1)}%</span>${chartIcon}`;
+                        },
+                        cellClick: function(e, cell) {
+                            if (e.target.classList.contains('metric-chart-icon')) {
+                                e.stopPropagation();
+                                var cv = cell.getElement().querySelector('span'); cv = cv ? parseFloat(cv.textContent.replace(/[$,%,\s]/g, '')) : null; showMetricChart($(e.target).data('channel'), $(e.target).data('metric'), cv);
+                            }
+                        }
+                    },
+                    {
                         title: "NP$",
                         field: "NP$",
                         headerTooltip: "Net Profit Amount = L30 Sales × NPFT%",
@@ -5504,25 +5620,6 @@
                             const dotColor = getMetricDotColor(channel, 'nroi');
                             const chartIcon = `<i class="fas fa-circle metric-chart-icon ms-1" data-channel="${channel}" data-metric="nroi" style="cursor:pointer;color:${dotColor};font-size:8px;" title="View Chart"></i>`;
                             return `<span style="${ammMetricCellStyle('nroi', value)}font-weight:600;">${value.toFixed(1)}%</span>${chartIcon}`;
-                        },
-                        cellClick: function(e, cell) {
-                            if (e.target.classList.contains('metric-chart-icon')) {
-                                e.stopPropagation();
-                                var cv = cell.getElement().querySelector('span'); cv = cv ? parseFloat(cv.textContent.replace(/[$,%,\s]/g, '')) : null; showMetricChart($(e.target).data('channel'), $(e.target).data('metric'), cv);
-                            }
-                        }
-                    },
-                    {
-                        title: "NPFT%",
-                        field: "N PFT",
-                        hozAlign: "center",
-                        sorter: "number",
-                        formatter: function(cell) {
-                            const value = parseNumber(cell.getValue());
-                            const channel = (cell.getRow().getData()['Channel '] || '').trim();
-                            const dotColor = getMetricDotColor(channel, 'npft');
-                            const chartIcon = `<i class="fas fa-circle metric-chart-icon ms-1" data-channel="${channel}" data-metric="npft" style="cursor:pointer;color:${dotColor};font-size:8px;" title="View Chart"></i>`;
-                            return `<span style="${ammMetricCellStyle('npft', value)}font-weight:600;">${value.toFixed(1)}%</span>${chartIcon}`;
                         },
                         cellClick: function(e, cell) {
                             if (e.target.classList.contains('metric-chart-icon')) {
@@ -8198,10 +8295,10 @@
 
             const COLUMN_MENU_GROUPS = [
                 { id: 'basic', label: 'Basic', fields: ['logo', 'Channel ', 'type', 'executive', 'brand_authorisation', 'variation_single'] },
-                { id: 'today', label: 'Today', fields: ['Today Sales', 'T Orders', 'T CVR', 'T Views', 'T Ads%', 'T GPFT%', 'T GROI%', 'T NPFT%', 'T NROI%'] },
-                { id: 'yesterday', label: 'Yesterday', fields: ['Y Sales', 'Y Orders', 'Y CVR', 'Y Views', 'Y GROI%', 'YNPFT%', 'Y Ads%'] },
-                { id: 'l30', label: 'L30', fields: ['L30 Sales', 'L30 Orders', 'Qty', 'G Roi', 'Gprofit%', 'N ROI', 'N PFT', 'Total Views', 'CVR'] },
-                { id: 'projected', label: 'Projected', fields: ['P-Sales', 'P Growth', 'P Views', 'P CVR', 'P Ad Spend', 'P Ads%', 'P GROI%', 'PNPFT%', 'PNROI%'] },
+                { id: 'today', label: 'Today', fields: ['Today Sales', 'T Orders', 'T CVR', 'T Views', 'T Spend', 'T Ads%', 'T GPFT%', 'T GROI%', 'T NPFT%', 'T NROI%'] },
+                { id: 'yesterday', label: 'Yesterday', fields: ['Y Sales', 'Y Orders', 'Y CVR', 'Y Views', 'Y GROI%', 'Y Spend', 'Y Ads%', 'YNPFT%'] },
+                { id: 'l30', label: 'L30', fields: ['L30 Sales', 'L30 Orders', 'Qty', 'G Roi', 'Gprofit%', 'N PFT', 'N ROI', 'Total Views', 'CVR'] },
+                { id: 'projected', label: 'Projected', fields: ['P-Sales', 'P Growth', 'P Views', 'P CVR', 'P Ad Spend', 'P Ads%', 'PNPFT%', 'P GROI%', 'PNROI%'] },
                 { id: 'ads', label: 'Advertisement', fields: ['Total Ad Spend', 'Ads%'] },
                 { id: 'inv', label: 'Inv', fields: [] },
                 { id: 'others', label: 'Others', fields: [] },
@@ -8260,12 +8357,32 @@
                 columnBox.build();
             }
 
+            // Saved layouts predate this order. Put each PFT% column directly after its Ads%.
+            function placeProfitPctAfterAds() {
+                const moves = [
+                    ['YNPFT%', 'Y Ads%'],
+                    ['Gprofit%', 'Ads%'],
+                    ['N PFT', 'Gprofit%'],
+                    ['PNPFT%', 'P Ads%'],
+                ];
+                let moved = false;
+                moves.forEach(function(pair) {
+                    if (!table.getColumn(pair[0]) || !table.getColumn(pair[1])) return;
+                    const fields = table.getColumns().map(function(c) { return c.getField(); });
+                    if (fields.indexOf(pair[0]) === fields.indexOf(pair[1]) + 1) return;
+                    table.moveColumn(pair[0], pair[1], true);
+                    moved = true;
+                });
+                if (moved && columnBox && columnBox.onTableColumnMoved) columnBox.onTableColumnMoved();
+            }
+
             // Table built event — load saved column visibility + order, apply them, then build the box.
             table.on('tableBuilt', function() {
                 fetchColumnVisibility().then(function() {
                     applyColumnVisibility();
                     return columnBox.loadOrder();
                 }).then(function() {
+                    placeProfitPctAfterAds();
                     columnBox.build();
                 });
             });

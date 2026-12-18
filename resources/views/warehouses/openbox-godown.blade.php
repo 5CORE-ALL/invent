@@ -96,6 +96,12 @@
             background: #fff; border: 2px solid #2c6ed5; cursor: pointer; vertical-align: middle; margin-left: 4px;
         }
         .ob-hist-dot:hover, .ob-hist-dot:focus { background: #fde68a; outline: none; }
+        /* Toolbar badges: one size for all */
+        .ob-badge {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 108px; height: 30px; padding: 0 6px; flex: 0 0 auto;
+            font-size: .8rem; font-weight: 600; white-space: nowrap; border-radius: 6px;
+        }
         .sprice-input.sprice-saved { border-color: #198754; background-color: #f0fff4; }
     </style>
     <style>
@@ -129,33 +135,33 @@
                 <div class="card-body">
 
                     <!-- Search Box and Add Button-->
-                    <div class="row mb-3">
-                        <div class="col-md-9 d-flex align-items-center flex-wrap gap-y-2" style="row-gap:.5rem">
-                            <button type="button" class="btn btn-primary" id="openAddInventoryModal">
+                    <div class="d-flex align-items-center flex-nowrap gap-2 mb-3 ob-toolbar">
+                        <div class="d-flex align-items-center flex-nowrap gap-2 flex-grow-1" style="min-width:0">
+                            <button type="button" class="btn btn-primary text-nowrap" id="openAddInventoryModal">
                                 <i class="fas fa-plus me-1"></i> ADD INVENTORY
                             </button>
-                            <button type="button" class="btn btn-success ms-2" id="openAddSaleModal">
+                            <button type="button" class="btn btn-success text-nowrap" id="openAddSaleModal">
                                 <i class="fas fa-plus me-1"></i> Sales
                             </button>
-                            <button type="button" class="btn btn-info text-white ms-2" id="openSalesRecordsModal">
+                            <button type="button" class="btn btn-info text-white text-nowrap" id="openSalesRecordsModal">
                                 <i class="fas fa-list me-1"></i> Sale Open Box Records
                             </button>
-                            <span class="badge bg-primary ms-3 fs-6" id="totalQtyBadge" title="Sum of quantity for the rows shown (follows the search)">
+                            <span class="badge ob-badge bg-primary ms-2" id="totalQtyBadge" title="Sum of quantity for the rows shown (follows the search)">
                                 Total Qty: <span id="totalQty">0</span>
                             </span>
-                            <span class="badge bg-secondary ms-2 fs-6" title="Number of rows shown">
+                            <span class="badge ob-badge bg-secondary" title="Number of rows shown">
                                 Rows: <span id="badgeRows">0</span>
                             </span>
-                            <span class="badge bg-warning text-dark ms-2 fs-6" title="Rows ticked as listed on eBay">
+                            <span class="badge ob-badge bg-warning text-dark" title="Rows ticked as listed on eBay">
                                 eBay: <span id="badgeEbay">0</span>
                             </span>
-                            <span class="badge bg-danger ms-2 fs-6" title="Rows ticked as listed on Reverb">
+                            <span class="badge ob-badge bg-danger" title="Rows ticked as listed on Reverb">
                                 Reverb: <span id="badgeReverb">0</span>
                             </span>
-                            <span class="badge bg-success ms-2 fs-6" title="Rows ticked as listed on Vinted">
+                            <span class="badge ob-badge bg-success" title="Rows ticked as listed on Vinted">
                                 Vinted: <span id="badgeVinted">0</span>
                             </span>
-                            <span class="badge bg-dark ms-2 fs-6" title="Rows ticked as listed on Depop">
+                            <span class="badge ob-badge bg-dark" title="Rows ticked as listed on Depop">
                                 Depop: <span id="badgeDepop">0</span>
                             </span>
                         </div>
@@ -166,7 +172,7 @@
                             <div class="dataTables_length ms-3"></div>
                         </div> -->
 
-                        <div class="col-md-3 offset-md-9">
+                        <div class="flex-shrink-0" style="width:260px">
                             <div class="input-group">
                                 <span class="input-group-text"><i class="fas fa-search"></i></span>
                                 <input type="text" id="customSearch" class="form-control" placeholder="Search all columns">
