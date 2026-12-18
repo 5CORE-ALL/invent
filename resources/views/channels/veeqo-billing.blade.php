@@ -43,6 +43,9 @@
         #veeqo-billing-table .tabulator-row:nth-child(even) { background:#f8fafc; }
         #veeqo-billing-table .tabulator-row:hover { background:#e8f0fe !important; }
         #veeqo-billing-table .vb-ship-alert { color:#dc3545; margin-left:3px; font-size:11px; }
+        #vbZoneMenu .vb-zone-opt { display:flex; align-items:center; gap:.5rem; margin:0 0 .25rem; padding:.1rem .2rem; cursor:pointer; text-transform:none; font-size:.82rem; font-weight:600; letter-spacing:0; color:#334155; }
+        #vbZoneMenu .vb-zone-opt:hover { background:#f1f5f9; border-radius:4px; }
+        #vbZoneMenu input.vb-zone-cb { width:16px !important; height:16px !important; min-width:16px; padding:0; margin:0; flex:none; cursor:pointer; }
         .vb-dot { display:inline-block; width:12px; height:12px; border-radius:50%; cursor:pointer; vertical-align:middle; box-shadow:0 0 0 2px rgba(0,0,0,.06); }
         .vb-dot-red { background:#dc3545; }
         .vb-dot-green { background:#22c55e; }
@@ -103,9 +106,9 @@
                                     <a href="#" id="vbZoneClear" class="small text-danger">Clear</a>
                                 </div>
                                 @foreach (range(1, 9) as $z)
-                                    <label class="d-flex align-items-center gap-2 mb-1" style="text-transform:none;font-size:.82rem;font-weight:500;"><input type="checkbox" class="form-check-input vb-zone-cb mt-0" value="{{ $z }}"> Zone {{ $z }}</label>
+                                    <label class="vb-zone-opt"><input type="checkbox" class="vb-zone-cb" value="{{ $z }}"> Z{{ $z }}</label>
                                 @endforeach
-                                <label class="d-flex align-items-center gap-2 mb-0" style="text-transform:none;font-size:.82rem;font-weight:500;"><input type="checkbox" class="form-check-input vb-zone-cb mt-0" value="none"> No zone</label>
+                                <label class="vb-zone-opt"><input type="checkbox" class="vb-zone-cb" value="none"> No zone</label>
                             </div>
                         </div>
                         <label>Carrier <select id="vbCarrier" class="form-select form-select-sm" style="width:90px;"><option value="">All</option></select></label>

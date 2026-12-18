@@ -385,7 +385,8 @@ class VeeqoBillingController extends Controller
                     }
                     foreach ($zoneService->apply($batch) as $row) {
                         $zone = $row['zone'] ?? null;
-                        $label = ($zone === null || $zone === '') ? 'none' : (string) (int) $zone;
+                        // The zone can come back as 5, "5" or "Zone 5".
+                        $label = ($zone !== null && preg_match('/(\d+)/', (string) $zone, $m)) ? (string) (int) $m[1] : 'none';
                         if (in_array($label, $zones, true)) {
                             $ids[] = (int) $row['id'];
                         }
