@@ -741,7 +741,7 @@
                             }
                         }
                     }
-                    if (!(item.is_parent || isParentSku(item.sku)) && ($('#inv-filter').val() !== 'inv-only' || parseFloat(item.INV) > 0)) {
+                    if (!(item.is_parent || isParentSku(item.sku)) && invFilterPass(item, $('#inv-filter').val())) {
                         const parked = item.listed === 'Created' || item.listed === 'Incomplete' || !!item.page_created;
                         metrics.invTotal += parseFloat(item.INV) || 0;
 
@@ -786,6 +786,14 @@
             $('#rows-total').text('0');
         }
 
+        // INV filter: 'inv-only' keeps rows with stock, 'inv-zero' keeps rows with no stock (INV = 0 or empty), anything else keeps all.
+        function invFilterPass(item, mode) {
+            const inv = parseFloat(item.INV) || 0;
+            if (mode === 'inv-only') return inv > 0;
+            if (mode === 'inv-zero') return inv <= 0;
+            return true;
+        }
+
         function applyListingFilters() {
             if (!ebaythreeListingTable) return;
 
@@ -799,9 +807,7 @@
                 if (dataType === 'parent' && !data.is_parent) return false;
                 if (dataType === 'sku' && data.is_parent) return false;
 
-                if (invFilter === 'inv-only') {
-                    if (!data.is_parent && !(parseFloat(data.INV) > 0)) return false;
-                }
+                if (!data.is_parent && !invFilterPass(data, invFilter)) return false;
 
                 if (nrReqFilter !== 'all' && data.nr_req !== nrReqFilter) return false;
 
@@ -810,7 +816,7 @@
                 if (linkFilter === 'without-link' && hasItemLink) return false;
 
                 if (listedFilter === 'Pending') {
-                    if (data.is_parent || isParentSku(data.sku) || (invFilter === 'inv-only' && !(parseFloat(data.INV) > 0))) return false;
+                    if (data.is_parent || isParentSku(data.sku) || !invFilterPass(data, invFilter)) return false;
                     if (data.listed === 'Created' || data.listed === 'Incomplete' || data.page_created) return false;
                     if (data.listed && data.listed !== 'Pending') return false;
                 } else if (listedFilter !== 'all' && data.listed !== listedFilter) return false;
@@ -1119,6 +1125,7 @@
                     $('#listed-filter').val() === 'Pending' &&
                     $('#nr-req-filter').val() === 'all' &&
                     $('#row-data-type').val() === 'sku' &&
+                    $('#inv-filter').val() !== 'inv-zero' &&
                     ($('#inv-filter').val() === 'inv-only') === (missingLFilterActive === 'inv');
                 if (!stillMissing) {
                     missingLFilterActive = '';
