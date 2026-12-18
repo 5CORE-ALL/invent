@@ -154,12 +154,12 @@
             const skip = [];
             rows.forEach(function (r) {
                 if (r.active && r.domain === OM_DOMAIN) wanted.push(r.email);
-                else skip.push({ email: r.email, unread_state: 'skip' });
+                else skip.push({ email: r.email, unread: null, unread_state: 'skip' });
             });
             if (skip.length) omTable.updateData(skip);
 
             if (!meta.unread_configured) {
-                omTable.updateData(wanted.map(function (e) { return { email: e, unread_error: 'Not set up: add the Google service account (ORG_MAILS_SERVICE_ACCOUNT_JSON) with gmail.labels delegation' }; }));
+                omTable.updateData(wanted.map(function (e) { return { email: e, unread: null, unread_error: 'Not set up: add the Google service account (ORG_MAILS_SERVICE_ACCOUNT_JSON) with gmail.labels delegation' }; }));
                 return;
             }
 
@@ -248,6 +248,9 @@
                             }
                             if (d.unread_state === 'skip') {
                                 return '<span class="om-unread off" title="Not checked (inactive or other domain)">&ndash;</span>';
+                            }
+                            if (d.unread === null) {
+                                return '<span class="om-unread off" title="No answer from Google">&ndash;</span>';
                             }
                             return '<span class="om-unread off" title="Loading...">&hellip;</span>';
                         }
