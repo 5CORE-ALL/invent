@@ -44,6 +44,20 @@
         box-shadow: 0 0 0 3px rgba(13,148,136,.2);
         display: inline-block; vertical-align: middle; margin-right: .35rem;
     }
+    .shot-lb { position: fixed; inset: 0; z-index: 2000; background: rgba(2,6,23,.88); display: none; align-items: center; justify-content: center; }
+    .shot-lb.open { display: flex; }
+    .shot-lb-stage { max-width: calc(100vw - 180px); max-height: calc(100vh - 110px); display: flex; flex-direction: column; align-items: center; gap: .6rem; }
+    .shot-lb-stage img { max-width: 100%; max-height: calc(100vh - 150px); border-radius: 6px; background: #0f172a; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+    .shot-lb-cap { color: #e2e8f0; font-size: .85rem; text-align: center; }
+    .shot-lb-cap small { color: #94a3b8; }
+    .shot-lb-cap a { color: #7dd3fc; margin-left: .5rem; }
+    .shot-lb-btn { position: absolute; top: 50%; transform: translateY(-50%); width: 52px; height: 52px; border-radius: 50%; border: 0; background: rgba(255,255,255,.14); color: #fff; font-size: 1.8rem; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .shot-lb-btn:hover:not(:disabled) { background: rgba(255,255,255,.3); }
+    .shot-lb-btn:disabled { opacity: .25; cursor: default; }
+    .shot-lb-prev { left: 24px; }
+    .shot-lb-next { right: 24px; }
+    .shot-lb-close { position: absolute; top: 16px; right: 22px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; font-size: 1.4rem; cursor: pointer; }
+    .shot-lb-close:hover { background: rgba(255,255,255,.3); }
 </style>
 @endsection
 
@@ -125,6 +139,16 @@
         </div>
     </div>
 </div>
+
+<div class="shot-lb" id="shotLb" role="dialog" aria-modal="true" aria-label="Screenshot viewer">
+    <button type="button" class="shot-lb-close" id="shotLbClose" title="Close (Esc)">&times;</button>
+    <button type="button" class="shot-lb-btn shot-lb-prev" id="shotLbPrev" title="Previous (older) screenshot — ←">&#8249;</button>
+    <div class="shot-lb-stage">
+        <img id="shotLbImg" alt="Screenshot">
+        <div class="shot-lb-cap" id="shotLbCap"></div>
+    </div>
+    <button type="button" class="shot-lb-btn shot-lb-next" id="shotLbNext" title="Next (newer) screenshot — →">&#8250;</button>
+</div>
 @endsection
 
 @section('script')
@@ -196,6 +220,70 @@
     new IntersectionObserver((entries) => {
         if (entries.some(e => e.isIntersecting)) loadMoreShots();
     }, { rootMargin: '200px' }).observe(shotSentinel);
+    // --- Viewer: click a capture to open it large, with arrows to step through the others ---------
+    // The grid is newest first, so "previous" (left) is the older neighbour and "next" (right) the newer one.
+    const lb = document.getElementById('shotLb');
+    const lbImg = document.getElementById('shotLbImg');
+    const lbCap = document.getElementById('shotLbCap');
+    const lbPrev = document.getElementById('shotLbPrev');
+    const lbNext = document.getElementById('shotLbNext');
+    let lbIndex = -1;
+
+    const cards = () => Array.from(shotGrid.querySelectorAll('.shot-card'));
+
+    function esc(t) {
+        return String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    }
+
+    function showAt(i) {
+        const list = cards();
+        if (i < 0 || i >= list.length) return;
+        lbIndex = i;
+        const card = list[i];
+        const url = card.getAttribute('href');
+        lbImg.src = url;
+        lbCap.innerHTML = '<strong>' + esc(card.querySelector('.shot-time')?.textContent) + '</strong> · ' +
+            esc(card.querySelector('.shot-app')?.textContent) + ' · ' + esc(card.querySelector('.shot-pct')?.textContent) +
+            ' <small>(' + (i + 1) + ' of ' + list.length + (shotGrid.dataset.hasMore === '1' ? '+' : '') + ')</small>' +
+            '<a href="' + esc(url) + '" target="_blank" rel="noopener">Open original</a>';
+        lbPrev.disabled = i >= list.length - 1 && shotGrid.dataset.hasMore !== '1';
+        lbNext.disabled = i <= 0;
+        // Older captures load as you approach the end of what is on the page.
+        if (i >= list.length - 3) loadMoreShots();
+    }
+
+    async function step(delta) {
+        // delta +1 = older (previous in time), -1 = newer.
+        let target = lbIndex + delta;
+        if (target >= cards().length && shotGrid.dataset.hasMore === '1') {
+            await loadMoreShots();
+        }
+        if (target >= 0 && target < cards().length) showAt(target);
+    }
+
+    function closeViewer() {
+        lb.classList.remove('open');
+        lbImg.removeAttribute('src');
+        lbIndex = -1;
+    }
+
+    shotGrid.addEventListener('click', (e) => {
+        const card = e.target.closest('.shot-card');
+        if (!card || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+        e.preventDefault();
+        lb.classList.add('open');
+        showAt(cards().indexOf(card));
+    });
+    lbPrev.addEventListener('click', () => step(1));
+    lbNext.addEventListener('click', () => step(-1));
+    document.getElementById('shotLbClose').addEventListener('click', closeViewer);
+    lb.addEventListener('click', (e) => { if (e.target === lb) closeViewer(); });
+    document.addEventListener('keydown', (e) => {
+        if (!lb.classList.contains('open')) return;
+        if (e.key === 'Escape') closeViewer();
+        else if (e.key === 'ArrowLeft') step(1);
+        else if (e.key === 'ArrowRight') step(-1);
+    });
 })();
 </script>
 @endsection
