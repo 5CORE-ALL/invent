@@ -545,6 +545,13 @@
             // Set zoom level
             document.body.style.zoom = "75%";
 
+            // Select2 positions its dropdown from getBoundingClientRect() values, which are wrong inside a CSS-zoomed
+            // body (dropdown shows displaced / closes straight away). Cancel the page zoom inside the modals that
+            // contain a Select2 so their coordinates line up.
+            ['addInventoryModal', 'addSaleModal'].forEach(id => {
+                document.getElementById(id).style.zoom = String(1 / 0.75);
+            });
+
             // Show loader immediately
             document.getElementById('rainbow-loader').style.display = 'block';
 
@@ -752,7 +759,7 @@
                 const addInventoryModal = new bootstrap.Modal(addInventoryModalEl);
 
                 $('#inventorySku').select2({
-                    dropdownParent: $('#addInventoryModal'),
+                    dropdownParent: $('#addInventoryModal .modal-content'),
                     placeholder: 'Select SKU',
                     allowClear: true,
                     width: '100%'
@@ -823,7 +830,7 @@
                 const addSaleModal = new bootstrap.Modal(document.getElementById('addSaleModal'));
 
                 $('#saleSku').select2({
-                    dropdownParent: $('#addSaleModal'),
+                    dropdownParent: $('#addSaleModal .modal-content'),
                     placeholder: 'Select SKU',
                     allowClear: true,
                     width: '100%'
