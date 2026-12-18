@@ -13,7 +13,7 @@
         .period-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
     @media (min-width: 992px) {
-        .period-stats { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+        .period-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
     }
     @media (max-width: 575.98px) {
         .period-stat { padding: .65rem .75rem; }
@@ -72,7 +72,10 @@
     .act-cols-head .c-idle { color: #dc2626; }
     .act-cols-head .c-break { color: #ca8a04; }
     .act-cols-head .c-input { color: #7c3aed; }
-    .act-cols-head .c-axis { display: flex; justify-content: space-between; font-weight: 600; color: #94a3b8; letter-spacing: 0; }
+    .act-cols-head .c-axis { position: relative; min-height: 1.1em; font-weight: 600; color: #94a3b8; letter-spacing: 0; }
+    .act-cols-head .c-axis span { position: absolute; top: 0; transform: translateX(-50%); }
+    .act-cols-head .c-axis span.is-first { transform: none; }
+    .act-cols-head .c-axis span.is-last { transform: translateX(-100%); }
     .act-cols-head > div { white-space: nowrap; overflow: hidden; text-overflow: clip; }
     .act-cols-row { padding: .3rem 0; font-size: .76rem; font-variant-numeric: tabular-nums; border-bottom: 1px solid #f1f5f9; }
     .act-cols-row > div { white-space: nowrap; }
@@ -98,10 +101,12 @@
     .act-track { position: relative; height: 22px; background: #fff; border: 1px solid #e2e8f0; border-radius: 2px; overflow: hidden; }
     .act-track-grid {
         position: absolute; inset: 0; z-index: 3; pointer-events: none; /* above the bars, so hours are readable on them */
-        /* Hourly lines (24 per day), with a darker line every 4 hours to match the header labels. */
+        /* Hourly lines, with a darker line at every labelled step. Defaults to a 24h day (4h labels);
+           a shift window overrides --hour-pct / --step-pct inline. */
+        --hour-pct: 4.16667%; --step-pct: 16.6667%;
         background:
-            repeating-linear-gradient(90deg, transparent, transparent calc(16.6667% - 1px), rgba(15,23,42,.45) calc(16.6667% - 1px), rgba(15,23,42,.45) 16.6667%),
-            repeating-linear-gradient(90deg, transparent, transparent calc(4.16667% - 1px), rgba(15,23,42,.20) calc(4.16667% - 1px), rgba(15,23,42,.20) 4.16667%);
+            repeating-linear-gradient(90deg, transparent, transparent calc(var(--step-pct) - 1px), rgba(15,23,42,.45) calc(var(--step-pct) - 1px), rgba(15,23,42,.45) var(--step-pct)),
+            repeating-linear-gradient(90deg, transparent, transparent calc(var(--hour-pct) - 1px), rgba(15,23,42,.20) calc(var(--hour-pct) - 1px), rgba(15,23,42,.20) var(--hour-pct));
     }
     .act-seg { position: absolute; top: 0; bottom: 0; min-width: 2px; z-index: 1; }
     .act-seg.idle, .act-seg.break { z-index: 2; }
@@ -196,6 +201,9 @@
     $periodStats = $period;
     $activityDays = $activity_days['days'] ?? [];
     $activityAxis = $activity_days['axis_hours'] ?? ($day['axis_hours'] ?? []);
+    $activityAxisInfo = $activity_days['axis'] ?? null;
+    $activityAxisTicks = $activityAxisInfo['ticks'] ?? collect($activityAxis)->values()->map(fn ($label, $i) => ['label' => $label, 'pct' => round($i * 100 / max(1, count($activityAxis)), 3)])->all();
+    $activityIsShift = !empty($activityAxisInfo['is_shift']);
     $activityRangeLabel = $activity_days['range_label'] ?? \Carbon\Carbon::parse($date)->format('D, M j, Y');
     // Clicks and keystrokes for the whole period: the sum of the days below.
     $periodClicks = (int) collect($activityDays)->sum('click_count');
@@ -306,10 +314,18 @@
                             <div class="fp-item-main">
                                 <div class="fp-item-title">
                                     <span class="fp-sev {{ $reason['severity'] }}">{{ strtoupper($reason['severity']) }}</span>
-                                    {{ $reason['label'] }}
+                                    {{ $reason['verdict'] ?? $reason['label'] }}
                                     <span class="text-muted fw-normal small">· {{ implode(', ', $reason['dates']) }}</span>
                                 </div>
+                                @if(!empty($reason['facts']))
+                                <ul class="fp-item-detail mb-1 ps-3">
+                                    @foreach($reason['facts'] as $fact)<li>{{ $fact }}</li>@endforeach
+                                </ul>
+                                @else
                                 <div class="fp-item-detail">{{ $reason['detail'] }}</div>
+                                @endif
+                                @if(!empty($reason['meaning']))<div class="fp-item-detail"><strong>What it means:</strong> {{ $reason['meaning'] }}</div>@endif
+                                @if(!empty($reason['check']))<div class="fp-item-detail"><strong>What to check:</strong> {{ $reason['check'] }}</div>@endif
                             </div>
                             @if($can_review_flags)
                             <div class="fp-item-actions">
@@ -339,32 +355,12 @@
             <div class="label">Active %</div>
             <div class="value">{{ $periodStats['active_percent'] }}%</div>
         </div>
-        <div class="period-stat input" title="Mouse clicks for {{ $from }} → {{ $to }}">
-            <div class="label">Clicks</div>
-            @if($periodInputTracked)
-            <div class="value">{{ number_format($periodClicks) }}</div>
-            @elseif($periodInputHasActivity)
-            <div class="value is-empty" title="{{ $noInputTip }}">0</div>
-            @else
-            <div class="value is-empty" title="No activity recorded in this period">—</div>
-            @endif
-        </div>
         <div class="period-stat input" title="Average mouse clicks per active minute for {{ $from }} → {{ $to }}">
             <div class="label">Avg CLK</div>
             @if($periodInputTracked && $periodActiveMinutes > 0)
             <div class="value">{{ number_format($avgClicksPerMin, 1) }}</div>
             @else
             <div class="value is-empty" title="{{ $periodInputTracked ? 'No active time in this period' : 'No click data in this period' }}">—</div>
-            @endif
-        </div>
-        <div class="period-stat input" title="Keystrokes for {{ $from }} → {{ $to }}">
-            <div class="label">Keyboard</div>
-            @if($periodInputTracked)
-            <div class="value">{{ number_format($periodKeys) }}</div>
-            @elseif($periodInputHasActivity)
-            <div class="value is-empty" title="{{ $noInputTip }}">0</div>
-            @else
-            <div class="value is-empty" title="No activity recorded in this period">—</div>
             @endif
         </div>
         <div class="period-stat input" title="Average keystrokes per active minute for {{ $from }} → {{ $to }}">
@@ -380,7 +376,7 @@
     <div class="row g-2 mb-3">
         <div class="col-12">
             <div class="act-card p-3">
-                <h6 class="mb-2"><i class="ri-apps-line me-1"></i> Site-wise usage <span class="text-muted fw-normal small">· websites, plus other desktop apps</span></h6>
+                <h6 class="mb-2"><i class="ri-apps-line me-1"></i> Site-wise usage <span class="text-muted fw-normal small">· websites, plus other desktop apps · active hours only (idle and break time are not counted)</span></h6>
                 @if(count($desktop_apps) > 0)
                 @php
                     $fmtHm = function (int $minutes): string {
@@ -390,8 +386,11 @@
                     $appPalette = ['#2563eb', '#16a34a', '#f59e0b', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#ea580c', '#475569'];
                     $appsTotalMin = (int) collect($desktop_apps)->sum('est_minutes');
                     $pieTop = collect($desktop_apps)->sortByDesc('est_minutes')->values();
-                    $pieSlices = $pieTop->take(9)->map(fn ($a) => ['name' => $a['app'], 'min' => (int) $a['est_minutes']])->all();
-                    $otherMin = (int) $pieTop->slice(9)->sum('est_minutes');
+                    // Pie: the biggest 9 real rows; the "Everything else" remainder row is folded into "Others".
+                    $pieNamed = $pieTop->reject(fn ($a) => ($a['kind'] ?? '') === 'other')->values();
+                    $pieSlices = $pieNamed->take(9)->map(fn ($a) => ['name' => $a['app'], 'min' => (int) $a['est_minutes']])->all();
+                    $otherMin = (int) $pieNamed->slice(9)->sum('est_minutes')
+                        + (int) $pieTop->filter(fn ($a) => ($a['kind'] ?? '') === 'other')->sum('est_minutes');
                     if ($otherMin > 0) {
                         $pieSlices[] = ['name' => 'Others', 'min' => $otherMin];
                     }
@@ -415,7 +414,7 @@
                             <div class="app-pie" style="background: conic-gradient({{ $pieGradient }});" role="img" aria-label="Desktop app usage pie chart">
                                 <div class="app-pie-hole">
                                     <div class="app-pie-total">{{ $fmtHm($appsTotalMin) }}</div>
-                                    <div class="app-pie-sub">tracked</div>
+                                    <div class="app-pie-sub">active</div>
                                 </div>
                             </div>
                             <ul class="app-pie-legend">
@@ -443,7 +442,7 @@
                                     @foreach(($app['children'] ?? []) as $child)
                                     @php $childShare = $appsTotalMin > 0 ? ($child['est_minutes'] / $appsTotalMin) * 100 : 0; @endphp
                                     <tr class="sub-row">
-                                        <td class="sub-name"><span class="sub-arrow">↳</span>{{ $child['page'] }}</td>
+                                        <td class="sub-name"><span class="sub-arrow">↳</span>{{ $child['page'] }}@if(($child['kind'] ?? '') === 'app') <span class="text-muted small">(app)</span>@elseif(($child['kind'] ?? '') === 'page') <span class="text-muted small">(page)</span>@endif</td>
                                         <td class="text-end">{{ $fmtHm((int) $child['est_minutes']) }}</td>
                                         <td class="text-end text-muted">{{ number_format($childShare, 1) }}%</td>
                                     </tr>
@@ -492,9 +491,9 @@
                     <div class="c-break">Break</div>
                     <div class="c-input" title="Average clicks per active minute">Clk/min</div>
                     <div class="c-input" title="Average keystrokes per active minute">Key/min</div>
-                    <div class="c-axis" title="Timeline (hours)">
-                        @foreach($activityAxis as $hour)
-                        <span>{{ $hour }}</span>
+                    <div class="c-axis" title="{{ $activityIsShift ? 'Shift window only (clock-in is not allowed outside the shift)' : 'Timeline (hours)' }}">
+                        @foreach($activityAxisTicks as $tick)
+                        <span class="{{ $loop->first ? 'is-first' : '' }} {{ ($tick['pct'] ?? 0) > 96 ? 'is-last' : '' }}" style="left: {{ $tick['pct'] }}%">{{ $tick['label'] }}</span>
                         @endforeach
                     </div>
                 </div>
@@ -570,13 +569,13 @@
                         <div class="c-input {{ $avgClicksCell === '—' ? 'is-empty' : '' }}" title="{{ $inputTip ?: 'Average clicks per active minute that day' }}">{{ $avgClicksCell }}</div>
                         <div class="c-input {{ $avgKeysCell === '—' ? 'is-empty' : '' }}" title="{{ $inputTip ?: 'Average keystrokes per active minute that day' }}">{{ $avgKeysCell }}</div>
                         <div class="act-track">
-                            <div class="act-track-grid" aria-hidden="true"></div>
+                            <div class="act-track-grid" aria-hidden="true" style="--hour-pct: {{ $activityAxisInfo['hour_pct'] ?? 4.1667 }}%; --step-pct: {{ $activityAxisInfo['step_pct'] ?? 16.6667 }}%;"></div>
                             @foreach($activityDay['segments'] as $seg)
                             @php
                                 $color = $seg['color'] ?? ($seg['state'] === 'idle' ? '#ef4444' : ($seg['state'] === 'break' ? '#eab308' : '#22c55e'));
                                 $segTip = $activityDay['date_label'].' · '.ucfirst($seg['state']).' · '.$seg['start_label'].' – '.$seg['end_label'];
                                 if ($seg['state'] !== 'break' && !empty($activityDay['input_tracked']) && isset($seg['click_count'])) {
-                                    $segTip .= ' · Clicks '.number_format((int) $seg['click_count']).' · Keys '.number_format((int) $seg['key_count']);
+                                    $segTip .= ' · Clicks/min '.number_format((float) ($seg['clicks_per_min'] ?? 0), 1).' · Keys/min '.number_format((float) ($seg['keys_per_min'] ?? 0), 1);
                                 }
                             @endphp
                             <div class="act-seg {{ $seg['state'] }}"

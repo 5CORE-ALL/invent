@@ -1454,6 +1454,9 @@ function buildTrayMenu() {
                     }
                     if (isAuthFailure(err)) {
                         forceRemoteSignOut(err.response?.data?.message);
+                    } else if (err.response?.data?.message && Notification.isSupported()) {
+                        // e.g. "You can't clock in right now. Your shift is 10:00 AM – 07:00 PM (IST)…"
+                        new Notification({ title: 'Clock in not allowed', body: String(err.response.data.message) }).show();
                     }
                 }
             },

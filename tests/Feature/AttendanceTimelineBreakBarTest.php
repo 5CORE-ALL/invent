@@ -227,6 +227,46 @@ class AttendanceTimelineBreakBarTest extends TestCase
         $this->assertSame('app', $byName['EXCEL']['kind']);
     }
 
+    public function test_usage_counts_active_working_time_only(): void
+    {
+        $tz = 'America/Los_Angeles';
+        Carbon::setTestNow(Carbon::parse('2026-12-16 18:30:00', $tz));
+
+        $employee = User::forceCreate(['name' => 'Alex', 'email' => 'alex7@example.com', 'password' => 'x']);
+        $session = AttendanceSession::create([
+            'user_id' => $employee->id,
+            'started_at' => Carbon::parse('2026-12-16 09:00:00', $tz),
+            'ended_at' => Carbon::parse('2026-12-16 17:00:00', $tz),
+            'status' => 'completed',
+            'clock_source' => 'desktop',
+        ]);
+
+        $rows = [];
+        foreach ([['working', 6], ['idle', 5], ['break', 4]] as [$state, $count]) {
+            for ($i = 0; $i < $count; $i++) {
+                $rows[] = [
+                    'attendance_session_id' => $session->id,
+                    'user_id' => $employee->id,
+                    'recorded_at' => Carbon::parse('2026-12-16 10:00:00', $tz)->addSeconds(count($rows) * 15)->format('Y-m-d H:i:s'),
+                    'is_active' => $state === 'working' ? 1 : 0,
+                    'activity_state' => $state,
+                    'idle_seconds' => 0,
+                    'source' => 'desktop',
+                    'app_name' => 'chrome',
+                    'window_title' => 'Orders - Google Sheets - Google Chrome',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ];
+            }
+        }
+        AttendanceActivityLog::query()->insert($rows);
+
+        $usage = collect(app(AttendanceTimelineService::class)->employeePeriodDesktopUsage($employee, '2026-12-16', '2026-12-16', $tz));
+
+        $this->assertSame(6, (int) $usage->sum('hits'), 'Idle and break heartbeats must not be counted.');
+        $this->assertSame(6, $usage->keyBy('app')['Google Sheets']['hits']);
+    }
+
     public function test_unrecognised_pages_are_broken_down_by_page_title_and_total_is_kept(): void
     {
         $tz = 'America/Los_Angeles';
@@ -277,6 +317,8 @@ class AttendanceTimelineBreakBarTest extends TestCase
         $this->assertSame(6, $byName['Order #']['hits']);
         $this->assertGreaterThanOrEqual(30, $usage->count());
         $this->assertSame('other', $usage->last()['kind']);
+        $this->assertCount(12, $usage->last()['children'], 'The remainder row lists every item it covers.');
+        $this->assertSame($usage->last()['hits'], (int) collect($usage->last()['children'])->sum('hits'));
         $this->assertSame(6 + 6 + 40, (int) $usage->sum('hits'), 'Every heartbeat stays counted via the remainder row.');
     }
 
@@ -350,6 +392,10 @@ class AttendanceTimelineBreakBarTest extends TestCase
 
         $this->assertSame(60 * 3, array_sum(array_column($segments, 'click_count')));
         $this->assertSame(60 * 7, array_sum(array_column($segments, 'key_count')));
+        // One heartbeat a minute with 3 clicks / 7 keys each: the tooltip shows the per-minute average.
+        $first = $segments[0];
+        $this->assertEqualsWithDelta(3.0, $first['clicks_per_min'], 0.2);
+        $this->assertEqualsWithDelta(7.0, $first['keys_per_min'], 0.4);
     }
 
     public function test_late_join_is_flagged_against_the_persons_own_shift_timing(): void
@@ -397,6 +443,103 @@ class AttendanceTimelineBreakBarTest extends TestCase
         $employee->forceFill(['shift_start' => null, 'shift_end' => null])->save();
         $days = app(AttendanceTimelineService::class)->employeePeriodDayRows($employee->fresh(), '2026-12-15', '2026-12-17', $tz, '00:00');
         $this->assertNull(collect($days['days'])->keyBy('date')['2026-12-16']['late_join']);
+    }
+
+    public function test_clock_in_is_refused_outside_the_shift_with_a_message(): void
+    {
+        config(['attendance.shift_timezone' => 'Asia/Kolkata', 'attendance.shift_early_clock_in_minutes' => 30]);
+        $employee = User::forceCreate([
+            'name' => 'Alex', 'email' => 'alex@example.com', 'password' => 'x',
+            'shift_start' => '10:00', 'shift_end' => '19:00',
+        ]);
+
+        // 08:00 IST: shift opens at 09:30.
+        $msg = \App\Support\AttendanceShift::clockInBlockedMessage($employee, Carbon::parse('2026-12-16 08:00:00', 'Asia/Kolkata'));
+        $this->assertNotNull($msg);
+        $this->assertStringContainsString("can't clock in right now", $msg);
+        $this->assertStringContainsString('10:00 AM', $msg);
+        $this->assertStringContainsString('07:00 PM', $msg);
+        $this->assertStringContainsString('Clock-in opens at 09:30 AM today', $msg);
+
+        // After the shift ends: next opening is tomorrow.
+        $msg = \App\Support\AttendanceShift::clockInBlockedMessage($employee, Carbon::parse('2026-12-16 21:00:00', 'Asia/Kolkata'));
+        $this->assertStringContainsString('Clock-in opens at 09:30 AM tomorrow', $msg);
+
+        // Inside the window (including the early allowance) it is allowed.
+        foreach (['2026-12-16 09:30:00', '2026-12-16 10:00:00', '2026-12-16 18:59:00'] as $t) {
+            $this->assertNull(\App\Support\AttendanceShift::clockInBlockedMessage($employee, Carbon::parse($t, 'Asia/Kolkata')), $t);
+        }
+
+        // The same instant expressed in another timezone gives the same answer.
+        $this->assertNull(\App\Support\AttendanceShift::clockInBlockedMessage($employee, Carbon::parse('2026-12-15 20:30:00', 'America/Los_Angeles')));
+
+        // No shift set, or an exempt account: never blocked.
+        $employee->forceFill(['shift_start' => null, 'shift_end' => null])->save();
+        $this->assertNull(\App\Support\AttendanceShift::clockInBlockedMessage($employee->fresh(), Carbon::parse('2026-12-16 03:00:00', 'Asia/Kolkata')));
+        $boss = User::forceCreate([
+            'name' => 'Boss', 'email' => 'president@5core.com', 'password' => 'x',
+            'shift_start' => '10:00', 'shift_end' => '19:00',
+        ]);
+        $this->assertNull(\App\Support\AttendanceShift::clockInBlockedMessage($boss, Carbon::parse('2026-12-16 03:00:00', 'Asia/Kolkata')));
+
+        // AttendanceService throws the message so the agent can show it.
+        $employee->forceFill(['shift_start' => '10:00', 'shift_end' => '19:00'])->save();
+        Carbon::setTestNow(Carbon::parse('2026-12-16 03:00:00', 'Asia/Kolkata'));
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("can't clock in right now");
+        app(\App\Services\Attendance\AttendanceService::class)->clockIn($employee->fresh(), 'wfh', '127.0.0.1', 'UA');
+    }
+
+    public function test_activity_bar_only_covers_the_shift_window(): void
+    {
+        config(['attendance.shift_timezone' => 'Asia/Kolkata', 'attendance.shift_early_clock_in_minutes' => 30]);
+        $tz = 'Asia/Kolkata';
+        Carbon::setTestNow(Carbon::parse('2026-12-17 22:00:00', $tz));
+
+        $employee = User::forceCreate([
+            'name' => 'Alex', 'email' => 'alex@example.com', 'password' => 'x',
+            'shift_start' => '10:00', 'shift_end' => '19:00',
+        ]);
+
+        // 10:00-14:00 IST: four hours, which is 4h of a 9.5h shift window (09:00-19:00 => 10h).
+        $session = AttendanceSession::create([
+            'user_id' => $employee->id,
+            'started_at' => Carbon::parse('2026-12-16 10:00:00', $tz)->timezone('America/Los_Angeles'),
+            'ended_at' => Carbon::parse('2026-12-16 14:00:00', $tz)->timezone('America/Los_Angeles'),
+            'status' => 'completed',
+            'clock_source' => 'desktop',
+            'total_active_seconds' => 4 * 3600,
+            'total_idle_seconds' => 0,
+            'total_break_seconds' => 0,
+            'last_activity_state' => 'working',
+        ]);
+        // Stored as app-timezone (Los Angeles) wall clock, like real data.
+        $this->logsEveryMinute(
+            $session,
+            $employee,
+            Carbon::parse('2026-12-16 10:00:00', $tz)->timezone('America/Los_Angeles')->format('Y-m-d H:i:s'),
+            Carbon::parse('2026-12-16 13:59:00', $tz)->timezone('America/Los_Angeles')->format('Y-m-d H:i:s'),
+            'America/Los_Angeles'
+        );
+
+        $days = app(AttendanceTimelineService::class)->employeePeriodDayRows($employee, '2026-12-16', '2026-12-16', $tz, '00:00');
+        $row = $days['days'][0];
+
+        $this->assertTrue($row['is_shift_window']);
+        $this->assertTrue($days['axis']['is_shift']);
+        $this->assertSame(10.0, (float) $days['axis']['hours']); // 09:00 (opened early, floored to the hour) to 19:00
+        $this->assertSame('09:00', $days['axis']['ticks'][0]['label']);
+        $this->assertSame('19:00', end($days['axis']['ticks'])['label']);
+        $this->assertSame(100.0, (float) end($days['axis']['ticks'])['pct']);
+
+        $working = collect($row['segments'])->where('state', 'working');
+        $this->assertEqualsWithDelta(10.0, $working->min('start_pct'), 0.6); // 10:00 is 1h into a 10h window
+        $this->assertEqualsWithDelta(40.0, $working->sum('width_pct'), 1.5);
+        $this->assertSame('4h 0', $row['stats']['worked_label']);
+
+        // Period cards are computed over the same window.
+        $period = app(AttendanceTimelineService::class)->employeePeriodStats($employee, '2026-12-16', '2026-12-16', $tz, '00:00');
+        $this->assertSame('4h 0', $period['active_label']);
     }
 
     private function logsEveryMinute(

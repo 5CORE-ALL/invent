@@ -8,6 +8,7 @@ use App\Models\AttendanceScreenshot;
 use App\Models\AttendanceSession;
 use App\Models\User;
 use App\Support\AttendanceFraudAlerts;
+use App\Support\AttendanceShift;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -413,7 +414,7 @@ class AttendanceTimelineService
         $from = $from->copy()->max($dayStart);
         $to = $to->copy()->min($dayEnd)->min($cap);
         if ($to->gt($from)) {
-          $segments[] = $this->makeSegment($from, $to, 'break', $dayStart);
+          $segments[] = $this->makeSegment($from, $to, 'break', $dayStart, $dayEnd);
         }
       }
     }
@@ -507,7 +508,7 @@ class AttendanceTimelineService
         continue;
       }
 
-      $segments[] = $this->makeSegment($start, $end, $state, $dayStart);
+      $segments[] = $this->makeSegment($start, $end, $state, $dayStart, $dayEnd);
     }
 
     return $this->mergeAdjacent($segments);
@@ -533,15 +534,15 @@ class AttendanceTimelineService
       if ($session->status === 'paused' && $session->paused_at) {
         $pauseAt = $session->paused_at->copy()->max($start)->min($end);
         if ($pauseAt->gt($start)) {
-          $segments[] = $this->makeSegment($start, $pauseAt, 'working', $dayStart);
+          $segments[] = $this->makeSegment($start, $pauseAt, 'working', $dayStart, $dayEnd);
         }
         if ($end->gt($pauseAt)) {
-          $segments[] = $this->makeSegment($pauseAt, $end, 'break', $dayStart);
+          $segments[] = $this->makeSegment($pauseAt, $end, 'break', $dayStart, $dayEnd);
         }
         continue;
       }
 
-      $segments[] = $this->makeSegment($start, $end, 'working', $dayStart);
+      $segments[] = $this->makeSegment($start, $end, 'working', $dayStart, $dayEnd);
     }
 
     return $this->mergeAdjacent($segments);
@@ -560,7 +561,7 @@ class AttendanceTimelineService
   /**
    * @return array{state: string, start_pct: float, width_pct: float, start_label: string, end_label: string}
    */
-  private function makeSegment(Carbon $start, Carbon $end, string $state, Carbon $dayStart): array
+  private function makeSegment(Carbon $start, Carbon $end, string $state, Carbon $dayStart, ?Carbon $dayEnd = null): array
   {
     $start = $start->copy();
     $end = $end->copy();
@@ -569,7 +570,8 @@ class AttendanceTimelineService
     $offset = max(0, $start->getTimestamp() - $dayStart->getTimestamp());
     $duration = max(1, $end->getTimestamp() - $start->getTimestamp());
     // A day is 23h or 25h across a daylight-saving change; scale to the real window length.
-    $window = max(1, $dayStart->copy()->addDay()->getTimestamp() - $dayStart->getTimestamp());
+    // The bar spans the row window: a calendar day (23h/25h across DST) or, for people with a shift, the shift.
+    $window = max(1, ($dayEnd ?? $dayStart->copy()->addDay())->getTimestamp() - $dayStart->getTimestamp());
 
     return [
       'state' => $state,
@@ -727,6 +729,38 @@ class AttendanceTimelineService
   }
 
   /**
+   * Axis for a bar window: tick labels with their position, plus the CSS grid spacing (percent of
+   * the bar per hour / per labelled step). A calendar day is labelled every 4h, a shift every 1-2h.
+   *
+   * @return array{ticks: array<int, array{label: string, pct: float}>, hour_pct: float, step_pct: float, hours: float, is_shift: bool}
+   */
+  private function axisInfo(Carbon $start, Carbon $end, bool $isShift): array
+  {
+    $seconds = max(1, $end->getTimestamp() - $start->getTimestamp());
+    $hours = $seconds / 3600;
+    $step = ! $isShift ? 4 : ($hours <= 12 ? 1 : 2);
+
+    $ticks = [];
+    for ($h = 0; $h <= $hours + 0.0001; $h += $step) {
+      if (! $isShift && $h >= $hours - 0.0001) {
+        break;
+      }
+      $ticks[] = [
+        'label' => $start->copy()->addHours((int) $h)->format('H:i'),
+        'pct' => round(($h / $hours) * 100, 3),
+      ];
+    }
+
+    return [
+      'ticks' => $ticks,
+      'hour_pct' => round(100 / $hours, 4),
+      'step_pct' => round(100 * $step / $hours, 4),
+      'hours' => round($hours, 2),
+      'is_shift' => $isShift,
+    ];
+  }
+
+  /**
    * @return array<int, string>
    */
   private function axisLabels(Carbon $dayStart): array
@@ -755,6 +789,10 @@ class AttendanceTimelineService
     // top therefore equal the sum of the days below, in any viewer timezone.
     $rangeStart = $this->dayWindow($fromDate->toDateString(), $timezone, $dayReset)[0];
     $rangeEnd = $this->dayWindow($toDate->toDateString(), $timezone, $dayReset)[1];
+    if (AttendanceShift::definition($employee) !== null) {
+      $rangeStart = $rangeStart->copy()->subDay();
+      $rangeEnd = $rangeEnd->copy()->addDay();
+    }
     $allSessions = $this->sessionsInWindow([$employee->id], $rangeStart, $rangeEnd);
 
     $summaries = AttendanceDailySummary::query()
@@ -775,6 +813,11 @@ class AttendanceTimelineService
       $dateStr = $cursor->toDateString();
       $summary = $summaries->get($dateStr);
       [$winStart, $winEnd] = $this->dayWindow($dateStr, $timezone, $dayReset);
+      $shiftWin = AttendanceShift::windowForDay($employee, $winStart, $winEnd);
+      if ($shiftWin) {
+        [$winStart, $winEnd] = $shiftWin;
+        $summary = null;
+      }
 
       $sessions = $allSessions->filter(
         fn (AttendanceSession $s) => $s->started_at->lt($winEnd)
@@ -882,6 +925,12 @@ class AttendanceTimelineService
 
     $rangeStart = $this->dayWindow($fromDate->toDateString(), $timezone, $dayReset)[0];
     $rangeEnd = $this->dayWindow($toDate->toDateString(), $timezone, $dayReset)[1];
+    // A shift window can start before / run past the calendar day it belongs to.
+    $hasShift = AttendanceShift::definition($employee) !== null;
+    if ($hasShift) {
+      $rangeStart = $rangeStart->copy()->subDay();
+      $rangeEnd = $rangeEnd->copy()->addDay();
+    }
     $now = now()->timezone($timezone);
     $heartbeatInterval = max(1, (int) config('attendance.heartbeat_interval_seconds', 15));
     $useSummaries = $this->summariesUsable($timezone, $dayReset);
@@ -906,13 +955,18 @@ class AttendanceTimelineService
       ->keyBy(fn (AttendanceDailySummary $s) => $s->work_date->toDateString());
 
     $days = [];
-    $axisHours = $this->axisLabels($this->dayWindow($fromDate->toDateString(), $timezone, $dayReset)[0]);
+    [$firstStart, $firstEnd] = $this->dayWindow($fromDate->toDateString(), $timezone, $dayReset);
+    $firstShift = AttendanceShift::windowForDay($employee, $firstStart, $firstEnd);
+    $axisHours = $this->axisLabels($firstShift[0] ?? $firstStart);
+    $axis = $this->axisInfo($firstShift[0] ?? $firstStart, $firstShift[1] ?? $firstEnd, $firstShift !== null);
     $cursor = $fromDate->copy();
 
     while ($cursor->lte($toDate)) {
       $dateStr = $cursor->toDateString();
       [$dayStart, $dayEnd] = $this->dayWindow($dateStr, $timezone, $dayReset);
-      [$segStart, $segEnd] = [$dayStart, $dayEnd];
+      // People with a shift only get their shift on the bar (nobody can clock in outside it).
+      $shiftWin = AttendanceShift::windowForDay($employee, $dayStart, $dayEnd);
+      [$segStart, $segEnd] = $shiftWin ?? [$dayStart, $dayEnd];
 
       $daySessions = $sessions->filter(
         fn (AttendanceSession $s) => $s->started_at->lt($segEnd)
@@ -928,7 +982,7 @@ class AttendanceTimelineService
       $activeSession = $daySessions->first(fn (AttendanceSession $s) => $s->isActive());
       $onBreak = $activeSession
         && ($activeSession->status === 'paused' || $activeSession->last_activity_state === 'break');
-      $summary = $useSummaries ? $summaries->get($dateStr) : null;
+      $summary = $useSummaries && ! $shiftWin ? $summaries->get($dateStr) : null;
       $stats = $this->rowStats($daySessions, $summary, $activeSession, $now, $segStart, $segEnd);
       $clock = $this->dayClockTimes($daySessions, (bool) $activeSession && ! $onBreak, $timezone, $segStart, $segEnd);
       if ($onBreak) {
@@ -963,8 +1017,9 @@ class AttendanceTimelineService
         'date' => $dateStr,
         'date_label' => $cursor->format('j M'),
         'is_today' => $dateStr === $now->toDateString(),
-        'day_range_label' => $dayStart->format('d M Y, H:i').' to '.$dayEnd->format('d M Y, H:i'),
-        'axis_hours' => $this->axisLabels($dayStart),
+        'day_range_label' => $segStart->format('d M Y, H:i').' to '.$segEnd->format('d M Y, H:i'),
+        'axis_hours' => $this->axisLabels($segStart),
+        'is_shift_window' => $shiftWin !== null,
         'segments' => $segments,
         'stats' => $stats,
         'is_live' => (bool) $activeSession && ! $onBreak,
@@ -979,6 +1034,7 @@ class AttendanceTimelineService
     return [
       'days' => array_reverse($days),
       'axis_hours' => $axisHours,
+      'axis' => $axis,
       'range_label' => $fromDate->equalTo($toDate)
         ? $fromDate->format('D, M j, Y')
         : $fromDate->format('D, M j, Y').' — '.$toDate->format('D, M j, Y'),
@@ -1097,7 +1153,7 @@ class AttendanceTimelineService
     };
 
     $dayStartTs = $dayStart->getTimestamp();
-    $window = max(1, $dayStart->copy()->addDay()->getTimestamp() - $dayStartTs);
+    $window = max(1, $dayEnd->getTimestamp() - $dayStartTs);
 
     foreach ($segments as &$segment) {
       $from = (int) floor($dayStartTs + ($segment['start_pct'] / 100) * $window);
@@ -1106,6 +1162,10 @@ class AttendanceTimelineService
       $b = $lowerBound($to);
       $segment['click_count'] = $clickSums[$b] - $clickSums[$a];
       $segment['key_count'] = $keySums[$b] - $keySums[$a];
+      // Average per minute of the segment's own span (what the bar tooltip shows).
+      $minutes = max(1 / 60, ($to - $from) / 60);
+      $segment['clicks_per_min'] = round($segment['click_count'] / $minutes, 1);
+      $segment['keys_per_min'] = round($segment['key_count'] / $minutes, 1);
     }
     unset($segment);
 
@@ -1203,7 +1263,7 @@ class AttendanceTimelineService
           $inner->whereNotNull('window_title')->where('window_title', '!=', '');
         });
       })
-      ->get(['app_name', 'process_name', 'window_title']);
+      ->get(['app_name', 'process_name', 'window_title', 'activity_state', 'is_active']);
 
     $counts = [];
     $names = [];
@@ -1212,6 +1272,11 @@ class AttendanceTimelineService
     $subCounts = [];
 
     foreach ($logs as $log) {
+      // Active (working) time only: idle and break heartbeats are not counted.
+      if ($this->resolveState($log) !== 'working') {
+        continue;
+      }
+
       $app = trim((string) ($log->app_name ?: $log->process_name ?: $this->appFromWindowTitle((string) $log->window_title)));
       if ($app === '') {
         continue;
@@ -1270,6 +1335,22 @@ class AttendanceTimelineService
     $tail = array_slice($counts, $limit, null, true);
     if ($tail !== []) {
       $tailHits = (int) array_sum($tail);
+
+      // Breakup of the remainder: every item below the limit, biggest first (capped so the page stays light).
+      $tailChildren = [];
+      foreach (array_slice($tail, 0, 500, true) as $key => $hits) {
+        $tailChildren[] = [
+          'page' => $names[$key],
+          'kind' => $kinds[$key],
+          'hits' => $hits,
+          'est_minutes' => max(1, (int) round(($hits * $interval) / 60)),
+        ];
+      }
+      if (count($tail) > 500) {
+        $rest = (int) array_sum(array_slice($tail, 500, null, true));
+        $tailChildren[] = ['page' => 'Smaller items ('.(count($tail) - 500).' more)', 'kind' => 'other', 'hits' => $rest, 'est_minutes' => max(1, (int) round(($rest * $interval) / 60))];
+      }
+
       $rows[] = [
         'app' => 'Everything else ('.count($tail).' more)',
         'kind' => 'other',
@@ -1277,6 +1358,7 @@ class AttendanceTimelineService
         'est_minutes' => max(1, (int) round(($tailHits * $interval) / 60)),
         'is_unproductive' => false,
         'top_window' => null,
+        'children' => $tailChildren,
       ];
     }
 

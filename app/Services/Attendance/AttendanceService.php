@@ -67,6 +67,12 @@ class AttendanceService
             return $existing;
         }
 
+        // Nobody can start a shift outside their shift timing (set on Attendance > Shift Timings).
+        $shiftMessage = \App\Support\AttendanceShift::clockInBlockedMessage($user);
+        if ($shiftMessage !== null) {
+            throw new \RuntimeException($shiftMessage);
+        }
+
         $policy = AttendancePolicy::resolveForUser($user);
         if ($policy && ! $policy->wfh_allowed && $workLocation === 'wfh') {
             throw new \RuntimeException('Work from home is not allowed under your attendance policy.');

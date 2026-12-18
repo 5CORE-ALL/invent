@@ -211,6 +211,12 @@ return [
     | on a day when the first login is later than shift start + `joining_grace_minutes`.
     */
     'shift_timezone' => env('ATTENDANCE_SHIFT_TIMEZONE', 'Asia/Kolkata'),
+    // Clock-in is refused outside the shift (people with no shift set are not restricted).
+    'shift_enforce_clock_in' => (bool) env('ATTENDANCE_SHIFT_ENFORCE', true),
+    // Clock-in opens this many minutes before the shift starts.
+    'shift_early_clock_in_minutes' => (int) env('ATTENDANCE_SHIFT_EARLY_MINUTES', 30),
+    // These accounts may clock in at any time.
+    'shift_exempt_emails' => ['president@5core.com'],
 
     /*
     | Late joining alert (Team Monitoring): the first login of the day must be at or before this

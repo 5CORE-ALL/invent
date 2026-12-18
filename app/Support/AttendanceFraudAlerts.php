@@ -112,18 +112,119 @@ class AttendanceFraudAlerts
                 if ((self::RANK[$flag->severity] ?? 1) > (self::RANK[$level] ?? 1)) {
                     $level = (string) $flag->severity;
                 }
-                $lines[] = $flag->typeLabel().': '.$flag->description;
+                $e = self::explain($flag);
+                $block = ['⚠ '.$e['verdict'].' ['.strtoupper((string) $flag->severity).']'];
+                if ($e['facts'] !== []) {
+                    $block[] = 'Why it was flagged:';
+                    foreach ($e['facts'] as $fact) {
+                        $block[] = '  • '.$fact;
+                    }
+                }
+                if ($e['meaning'] !== '') {
+                    $block[] = 'What it means: '.$e['meaning'];
+                }
+                if ($e['check'] !== '') {
+                    $block[] = 'What to check: '.$e['check'];
+                }
+                $lines[] = implode("\n", $block);
             }
 
             $byDate[$date] = [
                 'level' => $level,
                 'tone' => $level === 'high' ? 'red' : 'yellow',
                 'count' => $flags->count(),
-                'tooltip' => implode("\n", $lines),
+                'tooltip' => implode("\n\n", $lines),
             ];
         }
 
         return $byDate;
+    }
+
+    /**
+     * Plain-language explanation of one fraud flag: what the system suspects, the numbers behind it,
+     * and what a reviewer should do. Built from the stored evidence so older flags are explained too.
+     *
+     * @return array{verdict: string, facts: array<int, string>, meaning: string, check: string}
+     */
+    public static function explain(AttendanceAiFlag $flag): array
+    {
+        $ev = (array) ($flag->evidence ?? []);
+        $fmtH = fn ($h) => rtrim(rtrim(number_format((float) $h, 1), '0'), '.').'h';
+
+        if ($flag->flag_type === 'input_simulation') {
+            $cfg = (array) config('attendance.simulation', []);
+            $minIdleShare = (float) ($cfg['min_idle_share_percent'] ?? 2);
+            $ceiling = (int) ($cfg['max_os_idle_ceiling_seconds'] ?? 65);
+            $minInputs = (float) ($cfg['min_inputs_per_hour'] ?? 30);
+            $minHours = (float) ($cfg['min_hours'] ?? 2);
+
+            $facts = [];
+            $neverPaused = isset($ev['idle_share_percent'], $ev['max_os_idle_seconds'])
+                && (float) $ev['idle_share_percent'] < $minIdleShare && (int) $ev['max_os_idle_seconds'] <= $ceiling;
+            $noInput = isset($ev['inputs_per_hour'], $ev['input_tracked_hours'])
+                && (float) $ev['input_tracked_hours'] >= $minHours && (float) $ev['inputs_per_hour'] < $minInputs;
+
+            if ($neverPaused) {
+                $facts[] = 'Never paused: the computer showed activity for '.$fmtH($ev['hours_sampled'] ?? 0)
+                    .' and was idle only '.$ev['idle_share_percent'].'% of the time. The longest stretch with no mouse/keyboard input was '
+                    .(int) $ev['max_os_idle_seconds'].' seconds (a real person pauses for more than a minute at some point).';
+            }
+            if ($noInput) {
+                $facts[] = 'Almost no real input: '.number_format((int) ($ev['keystrokes'] ?? 0)).' key presses and '
+                    .number_format((int) ($ev['mouse_clicks'] ?? 0)).' clicks in '.$fmtH($ev['input_tracked_hours']).' of "working" time = '
+                    .$ev['inputs_per_hour'].' inputs per hour (normal work is well above '.(int) $minInputs.').';
+            }
+
+            if ($neverPaused && $noInput) {
+                $verdict = 'Likely mouse jiggler / auto-clicker';
+                $meaning = 'Both signs are present: the machine never paused AND nobody was really typing or clicking, yet it was counted as active time.';
+            } elseif ($noInput) {
+                $verdict = 'Possible mouse jiggler (activity without typing or clicking)';
+                $meaning = 'The screen/mouse looked busy but there was almost no genuine typing or clicking, which is what a jiggler or keep-awake tool produces.';
+            } else {
+                $verdict = 'Possible mouse jiggler / keep-awake tool (never idle)';
+                $meaning = 'The machine was never idle, even for a minute, over a long session. A jiggler, auto-clicker or keep-awake tool does this; some people with continuous work can also look like this.';
+            }
+
+            return [
+                'verdict' => $verdict,
+                'facts' => $facts !== [] ? $facts : [(string) $flag->description],
+                'meaning' => $meaning.' This is a pattern, not proof: the app cannot see the device itself.',
+                'check' => 'Open that day\'s screenshots: a static or unchanging screen while time counts as active confirms it. Then mark the alert Reviewed or Dismiss.',
+            ];
+        }
+
+        if ($flag->flag_type === 'marathon_session') {
+            $hours = $ev['longest_unbroken_hours'] ?? $ev['heartbeat_covered_hours'] ?? null;
+
+            return [
+                'verdict' => 'Session ran for an unusually long time without a break',
+                'facts' => array_values(array_filter([
+                    $hours !== null ? 'The desktop agent reported activity for '.$fmtH($hours).' in one unbroken stretch.' : (string) $flag->description,
+                    isset($ev['break_seconds']) ? 'Total break time recorded: '.round(((int) $ev['break_seconds']) / 60).' min.' : null,
+                ])),
+                'meaning' => 'The computer may have been left running (or a jiggler used) or the person forgot to clock out, which inflates hours.',
+                'check' => 'Compare with screenshots and the idle/break bar for that day.',
+            ];
+        }
+
+        if ($flag->flag_type === 'no_screenshots') {
+            return [
+                'verdict' => 'Screen captures missing while time was counted',
+                'facts' => [isset($ev['screenshots'], $ev['expected'])
+                    ? 'Only '.(int) $ev['screenshots'].' screenshots were taken, about '.(int) $ev['expected'].' were expected.'
+                    : (string) $flag->description],
+                'meaning' => 'Screen capture may be blocked, denied in system permissions, or tampered with, so the activity cannot be verified.',
+                'check' => 'Ask the employee to re-enable screen recording for the attendance app.',
+            ];
+        }
+
+        return [
+            'verdict' => $flag->typeLabel(),
+            'facts' => [(string) $flag->description],
+            'meaning' => '',
+            'check' => '',
+        ];
     }
 
     /**
@@ -178,8 +279,14 @@ class AttendanceFraudAlerts
         $reasons = $flags->groupBy('flag_type')->map(function (Collection $group, string $type) {
             $severity = $group->sortByDesc(fn ($f) => self::RANK[$f->severity] ?? 1)->first()->severity;
 
+            $explained = self::explain($group->first());
+
             return [
                 'type' => $type,
+                'verdict' => $explained['verdict'],
+                'facts' => $explained['facts'],
+                'meaning' => $explained['meaning'],
+                'check' => $explained['check'],
                 'label' => AttendanceAiFlag::TYPES[$type] ?? $type,
                 'severity' => $severity,
                 'dates' => $group->map(fn ($f) => $f->flag_date?->format('M j'))->filter()->unique()->values()->all(),

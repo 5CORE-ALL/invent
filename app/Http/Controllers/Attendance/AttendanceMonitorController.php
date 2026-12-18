@@ -158,12 +158,19 @@ class AttendanceMonitorController extends Controller
             return [$today, $today, 'today'];
         }
 
-        if ($period === 'week') {
-            return [
-                $now->copy()->startOfWeek()->toDateString(),
-                $today,
-                'week',
-            ];
+        if ($period === 'yesterday') {
+            $day = Carbon::parse($today, $timezone)->subDay()->toDateString();
+
+            return [$day, $day, 'yesterday'];
+        }
+
+        // "This week" was replaced by rolling windows; old links with period=week open Last 7 days.
+        if ($period === 'last_7' || $period === 'week') {
+            return [Carbon::parse($today, $timezone)->subDays(6)->toDateString(), $today, 'last_7'];
+        }
+
+        if ($period === 'last_30') {
+            return [Carbon::parse($today, $timezone)->subDays(29)->toDateString(), $today, 'last_30'];
         }
 
         if ($period === 'month') {
@@ -213,7 +220,9 @@ class AttendanceMonitorController extends Controller
 
         return [
             ['value' => 'today', 'label' => 'Today'],
-            ['value' => 'week', 'label' => 'This week'],
+            ['value' => 'yesterday', 'label' => 'Yesterday'],
+            ['value' => 'last_7', 'label' => 'Last 7 days'],
+            ['value' => 'last_30', 'label' => 'Last 30 days'],
             ['value' => 'month', 'label' => 'This month'],
             ['value' => 'prev_month', 'label' => 'Previous month ('.$prevMonth->format('F Y').')'],
             ['value' => 'custom', 'label' => 'Custom range'],
