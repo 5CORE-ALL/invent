@@ -360,13 +360,13 @@ class WarehouseController extends Controller
         $validated = $request->validate([
             'sku' => 'required|string|max:255',
             'sale_value' => 'required|numeric|gt:0|max:99999999',
-            // signed stock change: negative reduces the SKU's inventory, positive adds, 0 leaves it
-            'quantity' => 'nullable|integer|between:-100000,100000',
+            // units sold: a sale always reduces the SKU's inventory by this amount
+            'quantity' => 'nullable|integer|min:1|max:100000',
             'channel' => 'nullable|in:ebay,reverb,vinted,depop',
         ]);
 
         $sku = trim($validated['sku']);
-        $qty = (int) ($validated['quantity'] ?? 0);
+        $qty = -abs((int) ($validated['quantity'] ?? 1)); // always a reduction (default 1 unit)
         $wh = OpenboxInventory::WAREHOUSE_ID;
 
         // the row this SKU lives in on the page (Open Box inventory first, then main inventory, then incoming)

@@ -690,9 +690,9 @@
                                     </div>
                                     <div class="mb-3">
                                         <label for="saleQty" class="form-label fw-bold">Qty <span class="text-danger">*</span></label>
-                                        <input type="number" id="saleQty" class="form-control" step="1" value="-1" placeholder="e.g. -1 or +2" required>
+                                        <input type="number" id="saleQty" class="form-control" step="1" min="1" value="1" placeholder="e.g. 1" required>
                                         <div class="form-text">
-                                            <strong>&minus;</strong> reduces inventory, <strong>+</strong> adds to inventory, 0 leaves it unchanged.
+                                            A sale always <strong>reduces</strong> inventory by this quantity.
                                             <span id="saleStockHint" class="ms-1 fw-semibold text-primary"></span>
                                         </div>
                                     </div>
@@ -1289,7 +1289,7 @@
                     $sel.val(null).trigger('change');
 
                     $('#saleValue').val('1'); // default sale value
-                    $('#saleQty').val('-1');  // default: one unit leaves inventory
+                    $('#saleQty').val('1');   // default: 1
                     $('#saleStockHint').text('');
                     $('#saleChannel').val('ebay'); // channel is always set so margin / profit are always saved
                     $('#saleProfitPanel').addClass('d-none').empty();
@@ -1371,8 +1371,8 @@
                         $errors.html('<div class="alert alert-danger py-2">Please select a SKU.</div>');
                         return;
                     }
-                    if (qtyRaw === '' || !Number.isInteger(qty)) {
-                        $errors.html('<div class="alert alert-danger py-2">Qty must be a whole number (use - to reduce inventory, + to add).</div>');
+                    if (qtyRaw === '' || !Number.isInteger(qty) || qty < 1) {
+                        $errors.html('<div class="alert alert-danger py-2">Qty must be a whole number of at least 1.</div>');
                         return;
                     }
                     if (!(value > 0)) {
@@ -1390,7 +1390,7 @@
                             'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
                             'Accept': 'application/json'
                         },
-                        data: { sku: sku, sale_value: value, quantity: qty, channel: $('#saleChannel').val() || 'ebay' },
+                        data: { sku: sku, sale_value: value, quantity: qty /* positive; the server always subtracts it */, channel: $('#saleChannel').val() || 'ebay' },
                         success: function () {
                             addSaleModal.hide();
                             refreshSalesBadges();
