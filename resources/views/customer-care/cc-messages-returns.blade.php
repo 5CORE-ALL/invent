@@ -158,7 +158,7 @@
             display: flex;
             flex-direction: row;
             align-items: center;
-            gap: 8px;
+            gap: 4px;
             line-height: 1.2;
             font-size: 12px;
             white-space: nowrap;
@@ -166,6 +166,9 @@
         .ccmr-history-cell .h-user {
             font-weight: 600;
             color: #212529;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
         .ccmr-history-cell .h-time {
             color: #6c757d;
@@ -2194,8 +2197,8 @@
                     {
                         title: 'CC History',
                         field: '_history',
-                        minWidth: 150,
-                        widthGrow: 1,
+                        width: 100, // was ~220px wide; fixed so the other columns take the space
+                        minWidth: 100,
                         hozAlign: 'left',
                         vertAlign: 'middle',
                         headerSort: false,
