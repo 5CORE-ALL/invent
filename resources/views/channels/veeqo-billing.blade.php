@@ -219,7 +219,7 @@
             }
 
             function col(title, field, extra) {
-                return Object.assign({ title: title, field: field, headerFilter: 'input', headerFilterLiveFilter: false, minWidth: 90 }, extra || {});
+                return Object.assign({ title: title, field: field, headerFilter: false, minWidth: 90 }, extra || {});
             }
             function moneyCol(title, field) {
                 return col(title, field, { hozAlign: 'right', formatter: moneyCell, headerFilter: false, minWidth: 90 });
