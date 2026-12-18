@@ -11,9 +11,10 @@ use Illuminate\Support\Facades\Log;
 /**
  * Sends the Amazon Multi Buy rule (Buy 2 / 3 / 4 %) to listings as purchasable_offer.quantity_discount_plan.
  *
- * Only the quantity_discount_plan of the ALL-audience offer is changed. The current offers are read from Amazon and
- * sent back with just that plan added or removed (price, sale, min, max and the B2B offer exactly as returned).
- * With $preview = true Amazon only validates the same request (mode=VALIDATION_PREVIEW) and nothing is written.
+ * Only the quantity_discount_plan of the ALL-audience offer is changed. Adding it uses a "merge" patch that carries
+ * nothing but the plan; removing it sends the current offers back without the plan (price, sale, min, max and the
+ * B2B offer exactly as Amazon returned them). With $preview = true Amazon only validates the request
+ * (mode=VALIDATION_PREVIEW) and nothing is written.
  */
 class AmazonMultiBuyService
 {
@@ -86,9 +87,16 @@ class AmazonMultiBuyService
         if ($preview) {
             $query['mode'] = 'VALIDATION_PREVIEW';
         }
-        // Always the same request for the test and the real send: the current offers as Amazon returned them, with only
-        // the plan changed. (Amazon refuses "merge" in VALIDATION_PREVIEW, so merge could not be tested first.)
-        $patchOp = ['op' => 'replace', 'path' => '/attributes/purchasable_offer', 'value' => $newOffers];
+        // Adding the plan: "merge" touches only the ALL-audience offer's plan (Amazon selectors: marketplace, currency,
+        // audience), price/sale/min/max are not resent. Removing it needs the whole offer sent back without the plan.
+        $patchOp = $plan === null
+            ? ['op' => 'replace', 'path' => '/attributes/purchasable_offer', 'value' => $newOffers]
+            : ['op' => 'merge', 'path' => '/attributes/purchasable_offer', 'value' => [[
+                'marketplace_id' => self::MARKETPLACE,
+                'currency' => 'USD',
+                'audience' => 'ALL',
+                'quantity_discount_plan' => $plan,
+            ]]];
         $patch = Http::withHeaders(['x-amz-access-token' => $token, 'content-type' => 'application/json', 'accept' => 'application/json'])
             ->timeout(30)
             ->patch($url.'?'.http_build_query($query), [
