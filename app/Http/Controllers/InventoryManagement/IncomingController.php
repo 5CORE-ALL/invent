@@ -1678,8 +1678,10 @@ class IncomingController extends Controller
             ->lockForUpdate()
             ->first() ?? new OpenboxInventory(['sku' => OpenboxInventory::makeSku($baseSku)]);
 
+        $oldQty = (int) ($row->quantity ?? 0);
+        $oldReason = $row->reason;
         $row->base_sku = $baseSku;
-        $row->quantity = (int) ($row->quantity ?? 0) + $qty;
+        $row->quantity = $oldQty + $qty;
         $row->warehouse_id = $warehouseId;
         $reason = trim((string) $reason);
         if ($reason !== '') {
@@ -1688,6 +1690,10 @@ class IncomingController extends Controller
         $row->approved_by = $by;
         $row->approved_at = $at;
         $row->save();
+
+        \App\Models\OpenboxInventoryLog::record(
+            (string) $row->sku, 'returned', $oldQty, (int) $row->quantity, $oldReason, $row->reason, 'openbox', (int) $row->id, $by
+        );
     }
 
     protected function isWarehouseExcludedForIncomingReturn(?string $name): bool

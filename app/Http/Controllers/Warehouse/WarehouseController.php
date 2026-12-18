@@ -9,6 +9,16 @@ use App\Models\Warehouse;
 use App\Models\Inventory;
 use App\Models\ProductMaster;
 use App\Models\OpenboxInventory;
+use App\Models\EbayMetric;
+use App\Models\MarketplacePercentage;
+use App\Models\OpenboxSprice;
+use App\Models\OpenboxSale;
+use App\Models\OpenboxChannelListing;
+use App\Models\OpenboxInventoryLog;
+use App\Models\ShopifySku;
+use App\Http\Controllers\Channels\ChannelMasterController;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use App\Support\SkuImageResolver;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
@@ -17,6 +27,9 @@ use Illuminate\Http\JsonResponse;
 
 class WarehouseController extends Controller
 {
+    /** Default SPRICE = eBay price x this factor. */
+    private const SPRICE_FACTOR = 0.80;
+
     /**
      * Display a listing of the resource.
      */
@@ -174,13 +187,68 @@ class WarehouseController extends Controller
         $images = SkuImageResolver::forSkus(
             $data->map(fn ($r) => OpenboxInventory::baseFromSku((string) $r->sku))
         );
-        $data->each(function ($r) use ($images) {
-            $k = strtolower(trim(OpenboxInventory::baseFromSku((string) $r->sku)));
-            $r->setAttribute('image_url', $images[$k] ?? null);
+
+        // eBay (1) price from ebay_metrics, LP / Ship from Product Master — all by the original SKU.
+        $baseSkus = $data->map(fn ($r) => OpenboxInventory::baseFromSku((string) $r->sku))
+            ->filter()->unique()->values();
+
+        $ebayPrices = EbayMetric::query()
+            ->whereIn('sku', $baseSkus->all())
+            ->get(['sku', 'ebay_price'])
+            ->mapWithKeys(fn ($m) => [ShopifySku::normalizeSkuForShopifyLookup($m->sku) => $m->ebay_price]);
+
+        $costs = [];
+        ProductMaster::query()
+            ->whereIn('sku', $baseSkus->all())
+            ->get()
+            ->each(function ($pm) use (&$costs) {
+                $values = is_array($pm->Values) ? $pm->Values : (is_string($pm->Values) ? (json_decode($pm->Values, true) ?: []) : []);
+                $values = array_change_key_case($values, CASE_LOWER);
+                $lp = isset($values['lp']) ? (float) $values['lp'] : (float) ($pm->lp ?? 0);
+                $ship = isset($values['ship']) ? (float) $values['ship'] : (float) ($pm->ship ?? 0);
+                $costs[ShopifySku::normalizeSkuForShopifyLookup($pm->sku)] = ['lp' => $lp, 'ship' => $ship];
+            });
+
+        // Saved (edited) SPRICE per row SKU; default is eBay price x 0.80.
+        $savedSprices = OpenboxSprice::query()
+            ->whereIn('sku', $data->map(fn ($r) => strtoupper(trim((string) $r->sku)))->unique()->values()->all())
+            ->pluck('sprice', 'sku');
+
+        $channelFlags = OpenboxChannelListing::query()
+            ->whereIn('sku', $data->map(fn ($r) => strtoupper(trim((string) $r->sku)))->unique()->values()->all())
+            ->get()
+            ->keyBy('sku');
+
+        $data->each(function ($r) use ($images, $ebayPrices, $costs, $savedSprices, $channelFlags) {
+            $flags = $channelFlags[strtoupper(trim((string) $r->sku))] ?? null;
+            foreach (OpenboxChannelListing::CHANNELS as $ch) {
+                $r->setAttribute('ch_' . $ch, $flags ? (bool) $flags->{$ch} : false);
+            }
+
+            $base = OpenboxInventory::baseFromSku((string) $r->sku);
+            $r->setAttribute('image_url', $images[strtolower(trim($base))] ?? null);
+
+            $norm = ShopifySku::normalizeSkuForShopifyLookup($base);
+            $ebay = $ebayPrices[$norm] ?? null;
+            $ebay = is_numeric($ebay) && (float) $ebay > 0 ? (float) $ebay : null;
+            $r->setAttribute('ebay_price', $ebay);
+
+            $saved = $savedSprices[strtoupper(trim((string) $r->sku))] ?? null;
+            $hasSaved = $saved !== null;
+            $r->setAttribute('sprice_saved', $hasSaved);
+            $r->setAttribute('sprice', $hasSaved
+                ? (float) $saved
+                : ($ebay !== null ? round($ebay * self::SPRICE_FACTOR, 2) : null));
+
+            $r->setAttribute('lp', $costs[$norm]['lp'] ?? 0);
+            $r->setAttribute('ship', $costs[$norm]['ship'] ?? 0);
         });
 
         if ($request->ajax()) {
-            return response()->json(['data' => $data]);
+            return response()->json([
+                'data' => $data,
+                'meta' => $this->ebayProfitMeta(),
+            ]);
         }
 
         $skus = ProductMaster::query()
@@ -191,6 +259,129 @@ class WarehouseController extends Controller
             ->pluck('sku');
 
         return view('warehouses.openbox-godown', compact('data', 'skus'));
+    }
+
+    /**
+     * eBay rule inputs for the profit columns (same as EbayController::saveSpriceToDatabase):
+     *   S GPFT = (S*pct - ship - lp) / S * 100        S PFT = S GPFT - ads%
+     *   S GROI = (S*pct - lp - ship) / lp * 100       S ROI = (S*pct - ship - lp - S*ads%) / lp * 100
+     */
+    private function ebayProfitMeta(): array
+    {
+        $adPercent = Cache::remember('openbox_godown_ebay_ads_percent', now()->addMinutes(10), function () {
+            try {
+                return (float) app(ChannelMasterController::class)->getEbayMasterAdsPercent();
+            } catch (\Throwable $e) {
+                Log::warning('Open Box godown: could not load eBay ads %', ['error' => $e->getMessage()]);
+                return 0.0;
+            }
+        });
+
+        return [
+            'percentage' => MarketplacePercentage::takeHomeDecimal('Ebay'),
+            'ad_percent' => $adPercent,
+            'sprice_factor' => self::SPRICE_FACTOR,
+        ];
+    }
+
+    /**
+     * Record a sale of an Open Box SKU ("+ Sales" button). Does not change stock.
+     */
+    public function storeOpenBoxSale(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'sku' => 'required|string|max:255',
+            'sale_value' => 'required|numeric|gt:0|max:99999999',
+        ]);
+
+        $sku = trim($validated['sku']);
+        $wh = OpenboxInventory::WAREHOUSE_ID;
+
+        $onPage = OpenboxInventory::where('warehouse_id', $wh)->where('sku', $sku)->exists()
+            || Inventory::where('warehouse_id', $wh)->where('sku', $sku)->exists()
+            || IncomingData::where('warehouse_id', $wh)->where('sku', $sku)->exists();
+
+        if (! $onPage) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Selected SKU is not in the Open Box godown.',
+            ], 422);
+        }
+
+        $sale = OpenboxSale::create([
+            'sku' => $sku,
+            'sale_value' => round((float) $validated['sale_value'], 2),
+            'sold_by' => Auth::user()->name ?? 'N/A',
+            'sold_at' => Carbon::now('America/New_York'),
+        ]);
+
+        return response()->json(['success' => true, 'message' => 'Sale recorded.', 'data' => $sale]);
+    }
+
+    /**
+     * Records for the "Sale Open Box Records" tabulator, newest first.
+     */
+    public function listOpenBoxSales(): JsonResponse
+    {
+        $rows = OpenboxSale::query()
+            ->orderByDesc('sold_at')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn ($s) => [
+                'id' => $s->id,
+                'sku' => $s->sku,
+                'sale_value' => $s->sale_value,
+                'sold_by' => $s->sold_by,
+                'sold_at' => $s->sold_at ? $s->sold_at->format('Y-m-d H:i:s') : null,
+            ]);
+
+        return response()->json(['data' => $rows]);
+    }
+
+    /**
+     * Tick / untick a marketplace (ebay, reverb, vinted, depop) for a row SKU.
+     */
+    public function saveOpenBoxChannel(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'sku' => 'required|string|max:255',
+            'channel' => 'required|in:' . implode(',', OpenboxChannelListing::CHANNELS),
+            'checked' => 'required|boolean',
+        ]);
+
+        $row = OpenboxChannelListing::firstOrNew(['sku' => strtoupper(trim($validated['sku']))]);
+        $row->{$validated['channel']} = (bool) $validated['checked'];
+        $row->updated_by = Auth::user()->name ?? 'N/A';
+        $row->save();
+
+        return response()->json(['success' => true]);
+    }
+
+    /**
+     * Save an edited SPRICE for a row SKU. Empty / 0 clears it (falls back to eBay price x 0.80).
+     */
+    public function saveOpenBoxSprice(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'sku' => 'required|string|max:255',
+            'sprice' => 'nullable|numeric|min:0',
+        ]);
+
+        $sku = strtoupper(trim($validated['sku']));
+        $sprice = $validated['sprice'] ?? null;
+
+        if ($sprice === null || $sprice === '' || (float) $sprice <= 0) {
+            OpenboxSprice::where('sku', $sku)->delete();
+
+            return response()->json(['success' => true, 'cleared' => true]);
+        }
+
+        OpenboxSprice::updateOrCreate(
+            ['sku' => $sku],
+            ['sprice' => round((float) $sprice, 2), 'updated_by' => Auth::user()->name ?? 'N/A']
+        );
+
+        return response()->json(['success' => true, 'cleared' => false, 'sprice' => round((float) $sprice, 2)]);
     }
 
     /**
@@ -213,11 +404,43 @@ class WarehouseController extends Controller
         $qty = (int) $validated['quantity'];
         $reason = trim((string) ($validated['reason'] ?? ''));
 
+        $oldQty = $this->getOpenBoxQuantity($row, $source);
+        $oldReason = $row->reason;
+
         $this->setOpenBoxQuantity($row, $source, $qty);
         $row->reason = $reason !== '' ? $reason : null;
         $row->save();
 
+        OpenboxInventoryLog::record(
+            (string) $row->sku, 'edited', $oldQty, $qty, $oldReason, $row->reason, $source, (int) $row->id
+        );
+
         return response()->json(['success' => true, 'message' => 'Row updated.', 'data' => $row]);
+    }
+
+    /**
+     * History shown from the dot in the USER column: every add / return / edit for a row SKU, newest first.
+     */
+    public function openBoxHistory(Request $request): JsonResponse
+    {
+        $validated = $request->validate(['sku' => 'required|string|max:255']);
+
+        $logs = OpenboxInventoryLog::query()
+            ->where('sku', strtoupper(trim($validated['sku'])))
+            ->orderByDesc('id')
+            ->limit(200)
+            ->get()
+            ->map(fn ($l) => [
+                'action' => $l->action,
+                'old_qty' => $l->old_qty,
+                'new_qty' => $l->new_qty,
+                'old_reason' => $l->old_reason,
+                'new_reason' => $l->new_reason,
+                'user' => $l->user_name,
+                'at' => Carbon::parse($l->created_at)->timezone('America/New_York')->format('Y-m-d H:i:s'),
+            ]);
+
+        return response()->json(['data' => $logs]);
     }
 
     /**
@@ -250,6 +473,8 @@ class WarehouseController extends Controller
                 if (! $row) {
                     continue;
                 }
+                $oldQty = $this->getOpenBoxQuantity($row, $item['source']);
+                $oldReason = $row->reason;
                 if ($hasQty) {
                     $this->setOpenBoxQuantity($row, $item['source'], (int) $validated['quantity']);
                 }
@@ -257,6 +482,10 @@ class WarehouseController extends Controller
                     $row->reason = $reason;
                 }
                 $row->save();
+                OpenboxInventoryLog::record(
+                    (string) $row->sku, 'bulk_edit', $oldQty, $this->getOpenBoxQuantity($row, $item['source']),
+                    $oldReason, $row->reason, $item['source'], (int) $row->id
+                );
                 $updated++;
             }
         });
@@ -278,6 +507,11 @@ class WarehouseController extends Controller
         };
 
         return ($row && (int) $row->warehouse_id === OpenboxInventory::WAREHOUSE_ID) ? $row : null;
+    }
+
+    private function getOpenBoxQuantity($row, string $source): int
+    {
+        return (int) ($source === 'inventory' ? $row->verified_stock : $row->quantity);
     }
 
     private function setOpenBoxQuantity($row, string $source, int $qty): void
@@ -317,8 +551,10 @@ class WarehouseController extends Controller
         $reason = trim((string) ($validated['reason'] ?? ''));
 
         $row = OpenboxInventory::firstOrNew(['sku' => $newSku]);
+        $oldQty = (int) ($row->quantity ?? 0);
+        $oldReason = $row->reason;
         $row->base_sku = $baseSku;
-        $row->quantity = (int) ($row->quantity ?? 0) + $qty;
+        $row->quantity = $oldQty + $qty;
         $row->warehouse_id = OpenboxInventory::WAREHOUSE_ID;
         if ($reason !== '') {
             $row->reason = $reason;
@@ -326,6 +562,10 @@ class WarehouseController extends Controller
         $row->approved_by = Auth::user()->name ?? 'N/A';
         $row->approved_at = Carbon::now('America/New_York');
         $row->save();
+
+        OpenboxInventoryLog::record(
+            $newSku, 'added', $oldQty, (int) $row->quantity, $oldReason, $row->reason, 'openbox', (int) $row->id
+        );
 
         return response()->json([
             'success' => true,

@@ -12,6 +12,7 @@
     <!-- Font Awesome -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
 
 
     <style>
@@ -90,6 +91,12 @@
             background: #fff;
         }
         #selectAllRows, .row-select { cursor: pointer; }
+        .ob-hist-dot {
+            display: inline-block; width: 11px; height: 11px; border-radius: 50%;
+            background: #fff; border: 2px solid #2c6ed5; cursor: pointer; vertical-align: middle; margin-left: 4px;
+        }
+        .ob-hist-dot:hover, .ob-hist-dot:focus { background: #fde68a; outline: none; }
+        .sprice-input.sprice-saved { border-color: #198754; background-color: #f0fff4; }
     </style>
     <style>
         /* Override DataTables styles if needed */
@@ -126,6 +133,12 @@
                         <div class="col-md-6 d-flex align-items-center">
                             <button type="button" class="btn btn-primary" id="openAddInventoryModal">
                                 <i class="fas fa-plus me-1"></i> ADD INVENTORY
+                            </button>
+                            <button type="button" class="btn btn-success ms-2" id="openAddSaleModal">
+                                <i class="fas fa-plus me-1"></i> Sales
+                            </button>
+                            <button type="button" class="btn btn-info text-white ms-2" id="openSalesRecordsModal">
+                                <i class="fas fa-list me-1"></i> Sale Open Box Records
                             </button>
                             <button type="button" class="btn btn-warning ms-2" id="openBulkEditModal" disabled>
                                 <i class="fas fa-pen me-1"></i> BULK EDIT <span class="badge bg-dark ms-1" id="selectedCount">0</span>
@@ -321,6 +334,82 @@
                         </div>
                     </div>
 
+                    <!-- Add Sale Modal -->
+                    <div class="modal fade" id="addSaleModal" tabindex="-1" aria-labelledby="addSaleModalLabel" aria-hidden="true">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <form id="addSaleForm" class="modal-content" novalidate>
+                                <div class="modal-header bg-success text-white">
+                                    <h5 class="modal-title" id="addSaleModalLabel"><i class="fas fa-plus-circle me-2"></i>Add Sale</h5>
+                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <div id="addSaleErrors"></div>
+                                    <div class="mb-3">
+                                        <label for="saleSku" class="form-label fw-bold">SKU <span class="text-danger">*</span></label>
+                                        <select id="saleSku" class="form-select" style="width:100%" required>
+                                            <option value="" selected disabled>Select SKU</option>
+                                        </select>
+                                    </div>
+                                    <div class="mb-0">
+                                        <label for="saleValue" class="form-label fw-bold">Sale Value ($) <span class="text-danger">*</span></label>
+                                        <input type="number" id="saleValue" class="form-control" min="0.01" step="0.01" placeholder="Enter sale value" required>
+                                    </div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-success" id="saveSaleBtn"><i class="fas fa-save me-1"></i> Save</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Sale Open Box Records Modal -->
+                    <div class="modal fade" id="salesRecordsModal" tabindex="-1" aria-labelledby="salesRecordsModalLabel" aria-hidden="true">
+                        <div class="modal-dialog modal-xl modal-dialog-centered">
+                            <div class="modal-content">
+                                <div class="modal-header bg-info text-white">
+                                    <h5 class="modal-title" id="salesRecordsModalLabel"><i class="fas fa-list me-2"></i>Sale Open Box Records</h5>
+                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <input type="text" id="salesSearch" class="form-control form-control-sm" style="max-width:260px" placeholder="Search SKU / user">
+                                        <div class="fw-bold">Total: <span id="salesTotal">$0.00</span> <span class="text-muted">(<span id="salesCount">0</span> sales)</span></div>
+                                    </div>
+                                    <div id="salesTable"></div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- History Modal -->
+                    <div class="modal fade" id="historyModal" tabindex="-1" aria-labelledby="historyModalLabel" aria-hidden="true">
+                        <div class="modal-dialog modal-lg modal-dialog-centered">
+                            <div class="modal-content">
+                                <div class="modal-header bg-primary text-white">
+                                    <h5 class="modal-title" id="historyModalLabel"><i class="fas fa-history me-2"></i>History — <span id="historySku"></span></h5>
+                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <div class="table-responsive" style="max-height:420px">
+                                        <table class="table table-sm align-middle mb-0">
+                                            <thead>
+                                                <tr><th>DATE</th><th>USER</th><th>ACTION</th><th>QTY</th><th>REASON</th></tr>
+                                            </thead>
+                                            <tbody id="historyBody"></tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- Bulk Edit Modal -->
                     <div class="modal fade" id="bulkEditModal" tabindex="-1" aria-labelledby="bulkEditModalLabel" aria-hidden="true">
                         <div class="modal-dialog modal-dialog-centered">
@@ -417,10 +506,20 @@
                                     <th class="text-center" style="width:40px"><input type="checkbox" class="form-check-input" id="selectAllRows" title="Select all"></th>
                                     <th class="text-center">IMAGE</th>
                                     <th>SKU</th>
+                                    <th>EBAY PRC</th>
+                                    <th>SPRICE</th>
+                                    <th>S GPFT</th>
+                                    <th>S PFT</th>
+                                    <th>S GROI</th>
+                                    <th>S ROI</th>
                                     <th>QUANTITY</th>
+                                    <th class="text-center">EBAY</th>
+                                    <th class="text-center">REVERB</th>
+                                    <th class="text-center">VINTED</th>
+                                    <th class="text-center">DEPOP</th>
                                     <th>WAREHOUSE</th>
                                     <!-- <th>REASON</th> -->
-                                    <th>CREATED BY</th>
+                                    <th>USER</th>
                                     <th>DATE</th>
                                     <th class="text-center">ACTION</th>
                                 </tr>
@@ -450,6 +549,7 @@
     <script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
     <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
 
 
     <script>
@@ -467,6 +567,53 @@
 
             // Selected rows ("source:id"), kept across search/re-render
             const selectedRows = new Set();
+
+            // "Ujjal Roy" -> "Ujjal"
+            function firstName(name) {
+                const n = String(name || '').trim();
+                return n ? n.split(/\s+/)[0] : '-';
+            }
+
+            // "Open Box Godown" / "Openbox Godown" -> "OB Godown"
+            function shortWarehouseName(name) {
+                if (!name) return '-';
+                return String(name).replace(/open\s*box/i, 'OB');
+            }
+
+            // eBay rule inputs (take-home %, channel ads %) from the server
+            let profitMeta = { percentage: 0, ad_percent: 0 };
+
+            // S GPFT / S PFT / S GROI / S ROI for a given SPRICE (same formulas as the eBay page)
+            function calcProfits(item, sprice) {
+                const s = parseFloat(sprice);
+                if (!(s > 0)) return null;
+                const pct = Number(profitMeta.percentage) || 0;
+                const ad = Number(profitMeta.ad_percent) || 0;
+                const lp = Number(item.lp) || 0;
+                const ship = Number(item.ship) || 0;
+                const net = s * pct - ship - lp;
+                const gpft = (net / s) * 100;
+                return {
+                    gpft: gpft,
+                    pft: gpft - ad,
+                    groi: lp > 0 ? (net / lp) * 100 : 0,
+                    roi: lp > 0 ? ((net - s * ad / 100) / lp) * 100 : 0
+                };
+            }
+
+            function profitCellHtml(val, name) {
+                if (val == null) return `<td class="pf-${name}">-</td>`;
+                const cls = val < 0 ? 'text-danger' : 'text-success';
+                return `<td class="pf-${name} fw-semibold ${cls}">${val.toFixed(1)}%</td>`;
+            }
+
+            function profitCellsHtml(item, sprice) {
+                const p = calcProfits(item, sprice);
+                return profitCellHtml(p ? p.gpft : null, 'gpft')
+                    + profitCellHtml(p ? p.pft : null, 'pft')
+                    + profitCellHtml(p ? p.groi : null, 'groi')
+                    + profitCellHtml(p ? p.roi : null, 'roi');
+            }
 
             function updateSelectionUI() {
                 const boxes = document.querySelectorAll('#inventory-table-body .row-select');
@@ -668,6 +815,295 @@
                         },
                         complete: function () {
                             $btn.prop('disabled', false).html('<i class="fas fa-save me-1"></i> Save');
+                        }
+                    });
+                });
+
+                // ---- + Sales (record a sale) ----
+                const addSaleModal = new bootstrap.Modal(document.getElementById('addSaleModal'));
+
+                $('#saleSku').select2({
+                    dropdownParent: $('#addSaleModal'),
+                    placeholder: 'Select SKU',
+                    allowClear: true,
+                    width: '100%'
+                });
+
+                $('#openAddSaleModal').on('click', function () {
+                    // SKUs currently on this page (distinct, sorted)
+                    const skus = Array.from(new Set(tableData.map(r => String(r.sku || '').trim()).filter(Boolean)))
+                        .sort((a, b) => a.localeCompare(b));
+
+                    const $sel = $('#saleSku').empty().append('<option value=""></option>');
+                    skus.forEach(s => $sel.append($('<option>').val(s).text(s)));
+                    $sel.val(null).trigger('change');
+
+                    $('#saleValue').val('');
+                    $('#addSaleErrors').empty();
+                    addSaleModal.show();
+                });
+
+                $('#addSaleForm').on('submit', function (e) {
+                    e.preventDefault();
+
+                    const $errors = $('#addSaleErrors').empty();
+                    const sku = $('#saleSku').val();
+                    const value = parseFloat($('#saleValue').val());
+
+                    if (!sku) {
+                        $errors.html('<div class="alert alert-danger py-2">Please select a SKU.</div>');
+                        return;
+                    }
+                    if (!(value > 0)) {
+                        $errors.html('<div class="alert alert-danger py-2">Sale value must be greater than 0.</div>');
+                        return;
+                    }
+
+                    const $btn = $('#saveSaleBtn').prop('disabled', true)
+                        .html('<i class="fas fa-spinner fa-spin me-1"></i> Saving...');
+
+                    $.ajax({
+                        url: '{{ route('openbox.godown.sales.store') }}',
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
+                            'Accept': 'application/json'
+                        },
+                        data: { sku: sku, sale_value: value },
+                        success: function () {
+                            addSaleModal.hide();
+                            if (salesTable) loadSales();
+                        },
+                        error: function (xhr) {
+                            const res = xhr.responseJSON || {};
+                            let msg = res.message || 'Failed to record sale.';
+                            if (res.errors) {
+                                msg = Object.values(res.errors).flat().join('<br>');
+                            }
+                            $errors.html('<div class="alert alert-danger py-2">' + msg + '</div>');
+                        },
+                        complete: function () {
+                            $btn.prop('disabled', false).html('<i class="fas fa-save me-1"></i> Save');
+                        }
+                    });
+                });
+
+                // ---- Sale Open Box Records (Tabulator) ----
+                const salesRecordsModal = new bootstrap.Modal(document.getElementById('salesRecordsModal'));
+                let salesTable = null;
+
+                function updateSalesTotals() {
+                    if (!salesTable) return;
+                    const rows = salesTable.getData('active');
+                    const total = rows.reduce((sum, r) => sum + (Number(r.sale_value) || 0), 0);
+                    $('#salesTotal').text('$' + total.toFixed(2));
+                    $('#salesCount').text(rows.length);
+                }
+
+                function loadSales() {
+                    $.getJSON('{{ route('openbox.godown.sales.list') }}', function (res) {
+                        salesTable.setData(res.data || []).then(updateSalesTotals);
+                    }).fail(function () {
+                        alert('Failed to load sale records.');
+                    });
+                }
+
+                function buildSalesTable() {
+                    salesTable = new Tabulator('#salesTable', {
+                        layout: 'fitColumns',
+                        height: '420px',
+                        placeholder: 'No sales recorded yet',
+                        pagination: true,
+                        paginationSize: 50,
+                        initialSort: [{ column: 'sold_at', dir: 'desc' }],
+                        columns: [
+                            { title: 'DATE', field: 'sold_at', width: 190, formatter: c => escapeHtml(formatDateTime(c.getValue())) },
+                            { title: 'USER', field: 'sold_by', formatter: c => escapeHtml(firstName(c.getValue())) },
+                            { title: 'SKU', field: 'sku', widthGrow: 2 },
+                            {
+                                title: 'SALE VALUE', field: 'sale_value', hozAlign: 'right', sorter: 'number',
+                                formatter: c => '$' + Number(c.getValue() || 0).toFixed(2)
+                            }
+                        ]
+                    });
+                    salesTable.on('dataFiltered', updateSalesTotals);
+                }
+
+                $('#openSalesRecordsModal').on('click', function () {
+                    salesRecordsModal.show();
+                });
+
+                // Build/refresh once the modal is visible so Tabulator gets a real width
+                document.getElementById('salesRecordsModal').addEventListener('shown.bs.modal', function () {
+                    if (!salesTable) {
+                        buildSalesTable();
+                        salesTable.on('tableBuilt', loadSales);
+                    } else {
+                        salesTable.redraw(true);
+                        loadSales();
+                    }
+                });
+
+                $('#salesSearch').on('input', function () {
+                    if (!salesTable) return;
+                    const q = this.value.toLowerCase().trim();
+                    salesTable.setFilter(q ? (row => String(row.sku).toLowerCase().includes(q) || String(row.sold_by || '').toLowerCase().includes(q)) : []);
+                });
+
+                // ---- Marketplace checkboxes (eBay / Reverb / Vinted / Depop) ----
+                $(document).on('change', '.channel-check', function () {
+                    const box = this;
+                    const channel = String($(box).data('channel'));
+                    const key = String($(box).data('key'));
+                    const item = tableData.find(r => `${r.source}:${r.id}` === key);
+                    if (!item) return;
+
+                    const checked = box.checked;
+                    box.disabled = true;
+
+                    $.ajax({
+                        url: '{{ route('openbox.godown.channel') }}',
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
+                            'Accept': 'application/json'
+                        },
+                        data: { sku: item.sku, channel: channel, checked: checked ? 1 : 0 },
+                        success: function () {
+                            // rows sharing this SKU share the flags
+                            tableData.forEach(r => { if (String(r.sku).toUpperCase().trim() === String(item.sku).toUpperCase().trim()) r['ch_' + channel] = checked; });
+                            $(`.channel-check[data-channel="${channel}"]`).each(function () {
+                                const other = tableData.find(r => `${r.source}:${r.id}` === String($(this).data('key')));
+                                if (other && other.sku === item.sku) this.checked = checked;
+                            });
+                        },
+                        error: function () {
+                            box.checked = !checked;
+                            alert('Failed to save.');
+                        },
+                        complete: function () {
+                            box.disabled = false;
+                        }
+                    });
+                });
+
+                // ---- History dot (USER column) ----
+                const historyModal = new bootstrap.Modal(document.getElementById('historyModal'));
+                const actionLabels = { added: 'Added', returned: 'Return', edited: 'Edited', bulk_edit: 'Bulk edit', created: 'Created' };
+
+                function openHistory(dot) {
+                    const sku = String(dot.dataset.sku || '');
+                    const item = tableData.find(r => String(r.source) === String(dot.dataset.source) && String(r.id) === String(dot.dataset.id));
+
+                    $('#historySku').text(sku);
+                    $('#historyBody').html('<tr><td colspan="5" class="text-center text-muted">Loading...</td></tr>');
+                    historyModal.show();
+
+                    $.ajax({
+                        url: '{{ route('openbox.godown.history') }}',
+                        method: 'GET',
+                        data: { sku: sku },
+                        headers: { 'Accept': 'application/json' },
+                        success: function (res) {
+                            const rows = (res.data || []).slice();
+
+                            // Rows created before logging existed: show their original entry from the row itself.
+                            if (item && !rows.some(r => r.action === 'added' || r.action === 'returned')) {
+                                rows.push({
+                                    action: 'created',
+                                    old_qty: null,
+                                    new_qty: item.verified_stock ?? item.quantity ?? null,
+                                    new_reason: item.reason || '',
+                                    user: item.approved_by || '-',
+                                    at: item.approved_at || ''
+                                });
+                            }
+
+                            if (!rows.length) {
+                                $('#historyBody').html('<tr><td colspan="5" class="text-center text-muted">No history</td></tr>');
+                                return;
+                            }
+
+                            $('#historyBody').html(rows.map(r => {
+                                const qty = r.old_qty != null && r.new_qty != null
+                                    ? `${r.old_qty} → ${r.new_qty}`
+                                    : (r.new_qty != null ? String(r.new_qty) : '-');
+                                return `<tr>
+                                    <td class="text-nowrap">${escapeHtml(formatDateTime(r.at))}</td>
+                                    <td>${escapeHtml(r.user || '-')}</td>
+                                    <td>${escapeHtml(actionLabels[r.action] || r.action)}</td>
+                                    <td>${escapeHtml(qty)}</td>
+                                    <td>${escapeHtml(r.new_reason || '-')}</td>
+                                </tr>`;
+                            }).join(''));
+                        },
+                        error: function () {
+                            $('#historyBody').html('<tr><td colspan="5" class="text-center text-danger">Failed to load history.</td></tr>');
+                        }
+                    });
+                }
+
+                $(document).on('click', '.ob-hist-dot', function () { openHistory(this); });
+                $(document).on('keydown', '.ob-hist-dot', function (e) {
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openHistory(this); }
+                });
+
+                // ---- SPRICE inline edit: live profit recalculation + save ----
+                function findRowByKey(key) {
+                    return tableData.find(r => `${r.source}:${r.id}` === key);
+                }
+
+                $(document).on('input', '.sprice-input', function () {
+                    const item = findRowByKey(String($(this).data('key')));
+                    if (!item) return;
+                    const p = calcProfits(item, this.value);
+                    const tr = this.closest('tr');
+                    [['gpft', p && p.gpft], ['pft', p && p.pft], ['groi', p && p.groi], ['roi', p && p.roi]].forEach(([name, val]) => {
+                        const td = tr.querySelector('.pf-' + name);
+                        td.className = 'pf-' + name + (val == null ? '' : ' fw-semibold ' + (val < 0 ? 'text-danger' : 'text-success'));
+                        td.textContent = val == null ? '-' : val.toFixed(1) + '%';
+                    });
+                });
+
+                $(document).on('change', '.sprice-input', function () {
+                    const input = this;
+                    const item = findRowByKey(String($(input).data('key')));
+                    if (!item) return;
+
+                    const raw = input.value.trim();
+                    input.disabled = true;
+
+                    $.ajax({
+                        url: '{{ route('openbox.godown.sprice') }}',
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
+                            'Accept': 'application/json'
+                        },
+                        data: { sku: item.sku, sprice: raw === '' ? '' : raw },
+                        success: function (res) {
+                            if (res.cleared) {
+                                // back to default: eBay price x 0.80
+                                item.sprice_saved = false;
+                                item.sprice = item.ebay_price != null
+                                    ? Math.round(item.ebay_price * (profitMeta.sprice_factor || 0.8) * 100) / 100
+                                    : null;
+                                input.value = item.sprice != null ? item.sprice.toFixed(2) : '';
+                                input.classList.remove('sprice-saved');
+                                $(input).trigger('input');
+                            } else {
+                                item.sprice_saved = true;
+                                item.sprice = res.sprice;
+                                input.classList.add('sprice-saved');
+                            }
+                        },
+                        error: function (xhr) {
+                            alert((xhr.responseJSON && xhr.responseJSON.message) || 'Failed to save SPRICE.');
+                            input.value = item.sprice != null ? Number(item.sprice).toFixed(2) : '';
+                            $(input).trigger('input');
+                        },
+                        complete: function () {
+                            input.disabled = false;
                         }
                     });
                 });
@@ -895,6 +1331,7 @@
                     },
                     success: function (response) {
                         tableData = response.data || [];
+                        if (response.meta) profitMeta = response.meta;
                         // drop selections for rows that no longer exist
                         const existing = new Set(tableData.map(r => `${r.source}:${r.id}`));
                         Array.from(selectedRows).forEach(k => { if (!existing.has(k)) selectedRows.delete(k); });
@@ -916,7 +1353,7 @@
                 tbody.innerHTML = '';
 
                 if (data.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="8" class="text-center">No records found</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="18" class="text-center">No records found</td></tr>';
                     updateSelectionUI();
                     return;
                 }
@@ -936,9 +1373,27 @@
                         </td>
                         <td class="text-center">${imgCell}</td>
                         <td>${item.sku || '-'}</td>
+                        <td>${item.ebay_price != null ? '$' + Number(item.ebay_price).toFixed(2) : '-'}</td>
+                        <td>
+                            <input type="number" step="0.01" min="0"
+                                class="form-control form-control-sm sprice-input ${item.sprice_saved ? 'sprice-saved' : ''}"
+                                data-key="${escapeHtml(rowKey)}" data-sku="${escapeHtml(item.sku)}"
+                                value="${item.sprice != null ? Number(item.sprice).toFixed(2) : ''}"
+                                placeholder="-" style="width:90px">
+                        </td>
+                        ${profitCellsHtml(item, item.sprice)}
                         <td>${item.verified_stock || item.quantity }</td>
-                        <td>${item.warehouse.name  || '-'}</td>
-                        <td>${item.approved_by || '-'}</td>
+                        ${['ebay', 'reverb', 'vinted', 'depop'].map(ch => `
+                            <td class="text-center">
+                                <input type="checkbox" class="form-check-input channel-check"
+                                    data-key="${escapeHtml(rowKey)}" data-channel="${ch}" ${item['ch_' + ch] ? 'checked' : ''}>
+                            </td>`).join('')}
+                        <td>${escapeHtml(shortWarehouseName(item.warehouse && item.warehouse.name))}</td>
+                        <td class="text-nowrap">
+                            ${escapeHtml(firstName(item.approved_by))}
+                            <span class="ob-hist-dot" role="button" tabindex="0" title="History"
+                                data-sku="${escapeHtml(item.sku)}" data-source="${escapeHtml(item.source)}" data-id="${escapeHtml(item.id)}"></span>
+                        </td>
                         <td>${formatDateTime(item.approved_at)}</td>
                         <td class="text-center">
                             <button type="button" class="btn btn-sm btn-outline-primary edit-row-btn"

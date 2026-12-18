@@ -3739,6 +3739,11 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/return-godown', [WarehouseController::class, 'returnGodown'])->name('returns.godown');
     Route::get('/openbox-godown', [WarehouseController::class, 'openBoxGodown'])->name('openbox.godown');
     Route::post('/openbox-godown/store', [WarehouseController::class, 'storeOpenBoxInventory'])->name('openbox.godown.store');
+    Route::get('/openbox-godown/history', [WarehouseController::class, 'openBoxHistory'])->name('openbox.godown.history');
+    Route::get('/openbox-godown/sales', [WarehouseController::class, 'listOpenBoxSales'])->name('openbox.godown.sales.list');
+    Route::post('/openbox-godown/sales', [WarehouseController::class, 'storeOpenBoxSale'])->name('openbox.godown.sales.store');
+    Route::post('/openbox-godown/channel', [WarehouseController::class, 'saveOpenBoxChannel'])->name('openbox.godown.channel');
+    Route::post('/openbox-godown/sprice', [WarehouseController::class, 'saveOpenBoxSprice'])->name('openbox.godown.sprice');
     Route::post('/openbox-godown/bulk-update', [WarehouseController::class, 'bulkUpdateOpenBoxRows'])->name('openbox.godown.bulk');
     Route::put('/openbox-godown/{source}/{id}', [WarehouseController::class, 'updateOpenBoxRow'])
         ->whereIn('source', ['openbox', 'inventory', 'incoming'])
