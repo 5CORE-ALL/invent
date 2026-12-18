@@ -154,6 +154,7 @@ class VeeqoBillingController extends Controller
                 'carriers' => $this->distinct('sub_carrier_id'),
                 'channels' => $this->distinct('channel_name'),
                 'statuses' => $this->distinct('tracking_status'),
+                'shipped_by' => $this->distinct('shipped_by'),
             ],
             'sync' => app(VeeqoBillingSync::class)->status() + [
                 'rows' => VeeqoBillingShipment::query()->count(),
@@ -303,7 +304,7 @@ class VeeqoBillingController extends Controller
         if ($to !== '') {
             $query->where('shipment_created_at', '<=', $to.' 23:59:59');
         }
-        foreach (['sub_carrier_id' => 'carrier', 'channel_name' => 'channel', 'tracking_status' => 'status'] as $column => $param) {
+        foreach (['sub_carrier_id' => 'carrier', 'channel_name' => 'channel', 'tracking_status' => 'status', 'shipped_by' => 'shipped_by'] as $column => $param) {
             $value = trim((string) $request->input($param, ''));
             if ($value !== '') {
                 $query->where($column, $value);

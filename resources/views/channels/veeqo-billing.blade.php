@@ -117,6 +117,7 @@
                                 <label class="vb-zone-opt"><input type="checkbox" class="vb-zone-cb" value="none"> No zone</label>
                             </div>
                         </div>
+                        <label>Shipped by <select id="vbShippedBy" class="form-select form-select-sm" style="width:120px;"><option value="">All</option></select></label>
                         <label>Carrier <select id="vbCarrier" class="form-select form-select-sm" style="width:90px;"><option value="">All</option></select></label>
                         <label>Channel <select id="vbChannel" class="form-select form-select-sm" style="width:100px;"><option value="">All</option></select></label>
                         <label>Tracking status <select id="vbStatus" class="form-select form-select-sm" style="width:105px;"><option value="">All</option></select></label>
@@ -216,6 +217,7 @@
                     to: document.getElementById('vbTo').value,
                     source: document.getElementById('vbSource').value,
                     carrier: document.getElementById('vbCarrier').value,
+                    shipped_by: document.getElementById('vbShippedBy').value,
                     channel: document.getElementById('vbChannel').value,
                     status: document.getElementById('vbStatus').value,
                     label: document.getElementById('vbLabel').value,
@@ -269,7 +271,19 @@
                             return '<span title="' + esc(v) + '">' + Number(m[3]) + ' ' + mon + '</span>';
                         },
                     }),
-                    col('Shipped<br>By', 'shipped_by', { frozen: true, minWidth: 90 }), // frozen so it stays beside the date
+                    col('Shipped<br>By', 'shipped_by', {
+                        frozen: true, minWidth: 44, // frozen so it stays beside the date
+                        formatter: function (cell) {
+                            const v = cell.getValue();
+                            if (v === null || v === undefined || String(v).trim() === '') return '';
+                            const name = String(v).trim();
+                            // Initials of the first two words: Shreya Maity -> SM, Puspendu N... -> PN
+                            let initials = name.split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('');
+                            if (/^pu(s|sh)pendu/i.test(name)) initials = 'PN';
+                            else if (/^shreya/i.test(name)) initials = 'SM';
+                            return '<span title="' + esc(name) + '">' + esc(initials) + '</span>';
+                        },
+                    }),
                     col('Order<br>#', 'order_number', {
                         frozen: true, minWidth: 64,
                         // Dot only: red = Ship 2B Recd is below Ship spent, green = covered, grey = no Ship 2B Recd price.
@@ -598,6 +612,7 @@
                 setOptions('vbCarrier', f.carriers);
                 setOptions('vbChannel', f.channels);
                 setOptions('vbStatus', f.statuses);
+                setOptions('vbShippedBy', f.shipped_by);
 
                 const s = json.sync || {};
                 let info = Number(s.rows || 0).toLocaleString() + ' shipments stored';
@@ -740,7 +755,7 @@
                 document.getElementById('vbFrom').value = iso(from);
                 document.getElementById('vbTo').value = iso(today);
 
-                ['vbFrom', 'vbTo', 'vbSource', 'vbCarrier', 'vbChannel', 'vbStatus', 'vbLabel'].forEach(id => document.getElementById(id).addEventListener('change', refresh));
+                ['vbFrom', 'vbTo', 'vbSource', 'vbShippedBy', 'vbCarrier', 'vbChannel', 'vbStatus', 'vbLabel'].forEach(id => document.getElementById(id).addEventListener('change', refresh));
                 let timer = null;
                 document.getElementById('vbSearch').addEventListener('input', function () {
                     clearTimeout(timer);
