@@ -2008,7 +2008,7 @@
                     + last.pass_count + '/' + (last.pass_count + last.fail_count) + ' pts</span>'
                     + '<span class="small text-truncate" style="max-width:150px">'
                     + auditEsc(last.executive_name || '—') + ' · by ' + auditEsc(last.auditor_name || '—')
-                    + ' · ' + auditEsc(fmtRelative(last.audited_at)) + ' ago'
+                    + ' · ' + auditEsc(fmtRelative(last.audited_at))
                     + (total > 1 ? ' · ' + total + ' audits' : '') + '</span>'
                     + '<button type="button" class="btn btn-sm btn-link p-0 ccmr-audit-hist-btn" title="Audit history"><i class="fa-solid fa-magnifying-glass"></i></button>'
                     + '</div>';
