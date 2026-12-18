@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\OrgMailUnreadService;
+use App\Support\ChatWorkspace;
 use App\Support\SuperAdminAccess;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
@@ -25,7 +26,7 @@ class OrgMailsController extends Controller
 
     public function data(Request $request)
     {
-        $columns = ['id', 'name', 'email', 'is_active'];
+        $columns = ['id', 'name', 'email', 'is_active', 'avatar'];
         foreach (['role', 'designation', 'google_id', 'deactivated_at'] as $column) {
             if (Schema::hasColumn('users', $column)) {
                 $columns[] = $column;
@@ -44,6 +45,8 @@ class OrgMailsController extends Controller
                 return [
                     'name' => trim((string) ($user->name ?? '')) !== '' ? (string) $user->name : $email,
                     'email' => $email,
+                    // Only a real uploaded picture; users without one keep their initials.
+                    'avatar' => trim((string) ($user->avatar ?? '')) !== '' ? ChatWorkspace::avatarUrl($user) : null,
                     'domain' => $domain,
                     'role' => (string) ($user->role ?? ''),
                     'designation' => (string) ($user->designation ?? ''),

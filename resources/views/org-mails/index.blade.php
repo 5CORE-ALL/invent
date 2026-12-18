@@ -66,6 +66,7 @@
             width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; flex: none;
             font-weight: 800; color: #fff; background: linear-gradient(135deg, var(--violet), var(--pink));
         }
+        #org-mails img.om-avatar { object-fit: cover; background: #e5e7eb; }
         #org-mails .om-name { font-weight: 750; }
         #org-mails .om-mail { color: var(--muted); font-size: 12.5px; }
         #org-mails .om-pill { display: inline-block; border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 700; background: #f4eefe; color: #5b21b6; }
@@ -224,7 +225,11 @@
                         title: 'Who', field: 'name', minWidth: 240, widthGrow: 3,
                         formatter: function (cell) {
                             const d = cell.getRow().getData();
-                            return '<div class="om-person"><span class="om-avatar">' + omInitials(d.name) + '</span><span><span class="om-name">'
+                            const initials = '<span class="om-avatar">' + omInitials(d.name) + '</span>';
+                            const pic = d.avatar
+                                ? '<img class="om-avatar" src="' + omEsc(d.avatar) + '" alt="" loading="lazy" onerror="this.outerHTML=this.dataset.fallback" data-fallback="' + omEsc(initials) + '">'
+                                : initials;
+                            return '<div class="om-person">' + pic + '<span><span class="om-name">'
                                 + omEsc(d.name) + '</span><br><span class="om-mail">'
                                 + omEsc(d.email) + '</span></span></div>';
                         }
