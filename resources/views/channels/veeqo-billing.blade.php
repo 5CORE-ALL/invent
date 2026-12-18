@@ -337,7 +337,6 @@
                     moneyCol('Label<br>Cost', 'label_cost'),
                     moneyCol('Surcharges', 'surcharge_total'),
                     moneyCol('Carrier<br>Fees', 'carrier_fee_total'),
-                    col('Currency', 'label_currency', { minWidth: 70 }),
                     ...charges,
                     col('Carrier', 'sub_carrier_id'),
                     col('Service', 'service_name', { minWidth: 180 }),
@@ -357,7 +356,6 @@
                     col('Delivered', 'delivered_at', { minWidth: 130 }),
                     col('Cancelled<br>At', 'cancelled_at', { minWidth: 130 }),
                     col('Returned<br>At', 'returned_to_sender_at', { minWidth: 130 }),
-                    moneyCol('Insured<br>Value', 'insured_value'),
                     col('Shipment<br>Wt', 'shipment_weight', { hozAlign: 'right', headerFilter: false }),
                     col('Allocation<br>Wt', 'allocation_weight', { hozAlign: 'right', headerFilter: false }),
                     col('Wt<br>Unit', 'weight_unit', { minWidth: 60 }),
@@ -365,28 +363,17 @@
                     col('Outbound<br>Date', 'outbound_shipment_date', { minWidth: 130 }),
                     col('Channel', 'channel_name'),
                     col('Channel<br>Type', 'channel_type'),
-                    col('Warehouse', 'warehouse_name'),
                     col('Order<br>Status', 'order_status'),
                     col('Order<br>Created', 'order_created_at', { minWidth: 130 }),
                     col('Order<br>Shipped', 'order_shipped_at', { minWidth: 130 }),
                     moneyCol('Order<br>Total', 'order_total_price'),
                     moneyCol('Order<br>Subtotal', 'order_subtotal_price'),
-                    col('Order<br>Currency', 'order_currency', { minWidth: 70 }),
                     col('Delivery<br>Method', 'delivery_method'),
                     col('Line<br>Items', 'line_item_count', { hozAlign: 'right', headerFilter: false, minWidth: 70 }),
-                    col('SKUs', 'skus', { minWidth: 160 }),
-                    col('Shipment<br>ID', 'shipment_id'),
-                    col('Allocation<br>ID', 'allocation_id'),
-                    col('Order<br>ID', 'order_id'),
-                    col('Veeqo<br>Updated', 'veeqo_updated_at', { minWidth: 130 }),
                 ].map(function (c) {
                     // Hidden columns are applied in the definition (not hide() after build) so the frozen
                     // left columns measure their header and body together.
                     if (c.field && c.field !== '_view' && (savedColumnVisibility || {})[c.field] === false) c.visible = false;
-                    // Not useful (always USD / always $0.00), so hidden on load. They can still be shown
-                    // from the Columns box until the page is reloaded.
-                    if (['label_currency', 'insured_value', 'warehouse_name', 'order_currency', 'skus',
-                        'shipment_id', 'allocation_id', 'order_id', 'veeqo_updated_at'].indexOf(c.field) !== -1) c.visible = false;
                     // Vertical headers read on one line, so the manual line breaks become spaces.
                     if (typeof c.title === 'string') c.title = c.title.replace(/<br\s*\/?>/gi, ' ');
                     // Auto-fit: each column is as wide as its data (nothing cut off); when the columns
@@ -410,12 +397,11 @@
             // Headers in the box (names as before). Fields not listed (and charge_* columns) are placed by rule below.
             const PICKER_GROUPS = [
                 ['Basic', ['shipment_created_at', 'order_number', 'label_source', 'sku', 'qty', 'act_wt', 'decl_wt', 'total_weight', 'cust_pin', 'zone',
-                    'channel_name', 'channel_type', 'warehouse_name',
-                    'order_status', 'skus', 'line_item_count', 'shipped_by', 'order_created_at', 'order_shipped_at',
+                    'channel_name', 'channel_type',
+                    'order_status', 'line_item_count', 'shipped_by', 'order_created_at', 'order_shipped_at',
                     'outbound_shipment_date', 'delivery_method']],
                 ['Money', ['ship_recd', 'total_cost', 'ship_diff', 'order_delivery_cost', 'label_cost', 'surcharge_total',
-                    'carrier_fee_total', 'label_currency', 'insured_value', 'order_total_price', 'order_subtotal_price',
-                    'order_currency']],
+                    'carrier_fee_total', 'order_total_price', 'order_subtotal_price']],
                 ['Carrier & Tracking', ['sub_carrier_id', 'service_name', 'short_service_name', 'service_carrier_name',
                     'service_type', 'carrier_name', 'carrier_slug', 'provider_type', 'carrier_id', 'tracking_number',
                     'tracking_status', 'tracking_billed', 'tracking_cancelled', 'tracking_used', 'in_transit_at',
