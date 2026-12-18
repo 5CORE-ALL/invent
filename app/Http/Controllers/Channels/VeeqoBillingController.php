@@ -9,6 +9,7 @@ use App\Services\Veeqo\OrderSkuLookup;
 use App\Services\Veeqo\VeeqoBillingCustomerZone;
 use App\Services\Veeqo\VeeqoBillingOrderWeight;
 use App\Services\Veeqo\VeeqoBillingSync;
+use App\Services\Veeqo\VeeqoBillingZoneFill;
 use App\Support\BackgroundArtisan;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -258,6 +259,15 @@ class VeeqoBillingController extends Controller
      */
     public function autoSync()
     {
+        // Save the zone of any shipment that lacks one, in the background, so the Zone filter is fast.
+        if (Cache::add('veeqo_billing_zone_fill_started', 1, 600)) {
+            try {
+                BackgroundArtisan::start('veeqo:fill-zones', 'veeqo-billing.log');
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
         $last = app(VeeqoBillingSync::class)->status()['last_incremental_at'] ?? null;
         $fresh = $last && Carbon::parse($last)->gt(now()->subMinutes(5));
         if ($fresh || ! Cache::add('veeqo_billing_auto_sync_started', 1, 300)) {
@@ -335,66 +345,19 @@ class VeeqoBillingController extends Controller
             $query->where($field, 'like', '%'.$value.'%');
         }
 
-        // Zone is worked out from the customer's pin (not a stored column), so find the matching rows first.
+        // Zone is worked out from the customer's pin. It is saved on each row (customer_zone) the first time
+        // it is needed, so filtering by zone is a plain indexed query afterwards.
         $zones = array_values(array_filter(
             array_map('trim', explode(',', (string) $request->input('zones', ''))),
             fn ($z) => $z === 'none' || (ctype_digit($z) && (int) $z >= 1 && (int) $z <= 9)
         ));
-        if ($zones !== []) {
-            $ids = $this->idsForZones(clone $query, $zones, $request);
-            $query->whereIn('id', $ids === [] ? [0] : $ids);
+        if ($zones !== [] && VeeqoBillingZoneFill::ensureColumn()) {
+            app(VeeqoBillingZoneFill::class)->fill(clone $query);
+            $codes = array_map(fn ($z) => $z === 'none' ? 0 : (int) $z, $zones);
+            $query->whereIn('customer_zone', $codes);
         }
 
         return $query;
-    }
-
-    /**
-     * ids of the rows whose customer zone (Z1-Z9, or "none" when unknown) is in $zones.
-     *
-     * @param  list<string>  $zones
-     * @return list<int>
-     */
-    private function idsForZones(Builder $base, array $zones, Request $request): array
-    {
-        sort($zones);
-        $key = 'veeqo_billing_zone_ids:'.md5(json_encode([
-            Arr::except($request->query(), ['page', 'size', 'sort', 'zones']),
-            $zones,
-        ]));
-
-        return Cache::remember($key, 120, function () use ($base, $zones) {
-            @set_time_limit(300);
-            $columns = ['id', 'order_number'];
-            if (Schema::hasColumn('veeqo_billing_shipments', 'customer_zip')) {
-                $columns[] = 'customer_zip';
-            }
-            $zoneService = app(VeeqoBillingCustomerZone::class);
-            $ids = [];
-            $base->reorder()
-                ->select($columns)
-                ->toBase()
-                ->orderBy('id')
-                ->chunkById(2500, function ($chunk) use ($zoneService, $zones, &$ids) {
-                    $batch = [];
-                    foreach ($chunk as $row) {
-                        $batch[] = [
-                            'id' => $row->id,
-                            'order_number' => $row->order_number,
-                            'customer_zip' => $row->customer_zip ?? null,
-                        ];
-                    }
-                    foreach ($zoneService->apply($batch) as $row) {
-                        $zone = $row['zone'] ?? null;
-                        // The zone can come back as 5, "5" or "Zone 5".
-                        $label = ($zone !== null && preg_match('/(\d+)/', (string) $zone, $m)) ? (string) (int) $m[1] : 'none';
-                        if (in_array($label, $zones, true)) {
-                            $ids[] = (int) $row['id'];
-                        }
-                    }
-                }, 'id');
-
-            return $ids;
-        });
     }
 
     /**
