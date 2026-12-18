@@ -65,6 +65,10 @@ class VeeqoBillingOrderWeight
             $rows[$i] = array_merge($row, $metrics);
             $spent = is_numeric($row['total_cost'] ?? null) ? (float) $row['total_cost'] : null;
             $rec = $metrics['ship_recd'];
+            // Expedited orders: the buyer's shipping payment also counts as received (T RECD = Buyer paid + Ship 2B Recd).
+            if ($rec !== null && self::isExpedited($row['delivery_method'] ?? null) && is_numeric($row['order_delivery_cost'] ?? null)) {
+                $rec = round($rec + (float) $row['order_delivery_cost'], 2);
+            }
             $rows[$i]['ship_diff'] = ($rec === null || $spent === null) ? null : round($rec - $spent, 2);
             $rows[$i]['ship_short'] = self::shipShort($rec, $spent);
         }
@@ -98,6 +102,8 @@ class VeeqoBillingOrderWeight
         $qtys = [];
         $acts = [];
         $decls = [];
+        $shipLines = [];
+        $extra = 0.0;
         $sum = 0.0;
         $hasAct = false;
         foreach ($lines as $line) {
@@ -109,6 +115,12 @@ class VeeqoBillingOrderWeight
             $w = $weights[$this->skuKey($sku)] ?? ['act' => null, 'decl' => null];
             $act = isset($w['act']) && is_numeric($w['act']) ? (float) $w['act'] : null;
             $decl = isset($w['decl']) && is_numeric($w['decl']) ? (float) $w['decl'] : null;
+            $shipLines[] = [
+                'qty' => $qty,
+                'ship' => isset($w['ship']) && is_numeric($w['ship']) && (float) $w['ship'] > 0 ? (float) $w['ship'] : null,
+            ];
+            // o-size + PR charges are added on top of the slab rate in Product Master "Ship".
+            $extra += $qty * (isset($w['sur']) && is_numeric($w['sur']) ? (float) $w['sur'] : 0.0);
             $skus[] = $sku;
             $qtys[] = $qty;
             $acts[] = $act;
@@ -134,6 +146,15 @@ class VeeqoBillingOrderWeight
             }
             $label = is_array($info) ? (string) ($info['slab_label'] ?? $key) : $key;
             $tip = 'Shipping Master '.$label.' rate for '.$this->fmtWt($total).' lb total weight';
+            if ($ship !== null && $extra > 0) {
+                $tip .= ' + o-size / PR charges $'.number_format($extra, 2);
+                $ship = round($ship + $extra, 2);
+            }
+        }
+        // One unit of one SKU: use the SKU's own Product Master Ship (slab + o-size + PR), exactly as Shipping Master shows it.
+        if (count($shipLines) === 1 && $shipLines[0]['qty'] === 1 && $shipLines[0]['ship'] !== null) {
+            $ship = round($shipLines[0]['ship'], 2);
+            $tip = 'Shipping Master Ship for '.$skus[0].' (slab rate + o-size + PR charges)';
         }
 
         return [
@@ -145,6 +166,11 @@ class VeeqoBillingOrderWeight
             'ship_recd' => $ship,
             'ship_recd_tip' => $tip,
         ];
+    }
+
+    public static function isExpedited(mixed $deliveryMethod): bool
+    {
+        return strcasecmp(trim((string) $deliveryMethod), 'Expedited') === 0;
     }
 
     public static function shipShort(?float $received, ?float $spent): bool
@@ -439,6 +465,9 @@ class VeeqoBillingOrderWeight
                 $map[$this->skuKey((string) $product->sku)] = [
                     'act' => $act,
                     'decl' => $this->numeric($values['wt_decl'] ?? null),
+                    // Product Master "Ship" = slab rate + o-size charge + PR charge.
+                    'ship' => $this->money($values['ship'] ?? null),
+                    'sur' => ($this->money($values['o_size_charge'] ?? null) ?? 0.0) + ($this->money($values['pr_charge'] ?? null) ?? 0.0),
                 ];
             }
         }
@@ -477,6 +506,16 @@ class VeeqoBillingOrderWeight
         $s = number_format($n, 2, '.', '');
 
         return rtrim(rtrim($s, '0'), '.') ?: '0';
+    }
+
+    /** A money value that may be stored as 8, "8.00" or "$8.00". */
+    private function money(mixed $value): ?float
+    {
+        if (is_string($value)) {
+            $value = trim(str_replace(['$', ' ', ','], '', $value));
+        }
+
+        return $this->numeric($value);
     }
 
     private function numeric(mixed $value): ?float

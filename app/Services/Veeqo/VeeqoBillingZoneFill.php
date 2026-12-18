@@ -18,6 +18,9 @@ class VeeqoBillingZoneFill
 {
     private const TABLE = 'veeqo_billing_shipments';
 
+    /** Bump when the Ship 2B Recd rule changes: every saved value is then worked out again. */
+    private const CALC_VERSION = 2;
+
     /** Add the customer_zone column on first use (also in a migration). */
     public static function ensureColumn(): bool
     {
@@ -63,6 +66,9 @@ class VeeqoBillingZoneFill
                 }
                 if (! Schema::hasColumn(self::TABLE, 'calc_qty')) {
                     $table->unsignedInteger('calc_qty')->nullable();
+                }
+                if (! Schema::hasColumn(self::TABLE, 'calc_ver')) {
+                    $table->unsignedTinyInteger('calc_ver')->nullable();
                 }
                 if (! Schema::hasColumn(self::TABLE, 'calc_at')) {
                     $table->timestamp('calc_at')->nullable()->index();
@@ -115,7 +121,7 @@ class VeeqoBillingZoneFill
             return;
         }
         $deadline = $budget === null ? null : microtime(true) + $budget;
-        $missing = fn () => (clone $base)->whereNull('calc_at');
+        $missing = fn () => (clone $base)->where(fn ($q) => $q->whereNull('calc_at')->orWhereNull('calc_ver')->orWhere('calc_ver', '<', self::CALC_VERSION));
         if ($missing()->exists()) {
             $this->withLock('veeqo_billing_calc_fill', function () use ($missing, $deadline) {
                 $this->fillCalcRows($missing(), $deadline);
@@ -135,7 +141,9 @@ class VeeqoBillingZoneFill
             return 0;
         }
 
-        return (clone $base)->reorder()->whereNull('calc_at')->count();
+        return (clone $base)->reorder()
+            ->where(fn ($q) => $q->whereNull('calc_at')->orWhereNull('calc_ver')->orWhere('calc_ver', '<', self::CALC_VERSION))
+            ->count();
     }
 
     /** Runs $work only if nobody else is already filling (never waits). */
@@ -213,6 +221,7 @@ class VeeqoBillingZoneFill
                             'calc_total_weight' => $r['total_weight'] ?? null,
                             'calc_qty' => $qty,
                             'calc_at' => $now,
+                            'calc_ver' => self::CALC_VERSION,
                         ]);
                     }
                 });

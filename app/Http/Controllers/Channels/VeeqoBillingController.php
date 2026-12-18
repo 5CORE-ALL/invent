@@ -35,6 +35,9 @@ class VeeqoBillingController extends Controller
         'veeqo_updated_at',
     ];
 
+    /** Received per shipment in SQL: Ship 2B Recd, plus Buyer paid when the delivery method is Expedited (T RECD). */
+    private const SQL_RECEIVED = "(calc_ship_recd + CASE WHEN LOWER(TRIM(delivery_method)) = 'expedited' THEN COALESCE(order_delivery_cost, 0) ELSE 0 END)";
+
     private const SEARCHABLE = ['order_number', 'tracking_number', 'skus', 'channel_name', 'service_name', 'sub_carrier_id', 'shipped_by'];
 
     public function index()
@@ -73,7 +76,7 @@ class VeeqoBillingController extends Controller
                         app(VeeqoBillingZoneFill::class)->fillCalc(clone $query, 10);
                         $calcFilled = true;
                     }
-                    $expr = $field === 'ship_diff' ? '(calc_ship_recd - total_cost)' : $calc[$field];
+                    $expr = $field === 'ship_diff' ? '('.self::SQL_RECEIVED.' - total_cost)' : $calc[$field];
                     $query->orderByRaw("({$expr} IS NULL) asc")->orderByRaw("{$expr} {$dir}");
                 }
 
@@ -186,8 +189,21 @@ class VeeqoBillingController extends Controller
             'last_row_at' => VeeqoBillingShipment::query()->max('updated_at'),
         ]);
 
+        // Shipments per carrier under the other filters (the Carrier filter itself is left out so every carrier stays visible).
+        $carrierCounts = $this->filtered($request->duplicate(Arr::except($request->query(), ['carrier'])))
+            ->reorder()
+            ->toBase()
+            ->selectRaw("COALESCE(NULLIF(TRIM(sub_carrier_id), ''), 'Unknown') as carrier")
+            ->selectRaw('COUNT(*) as n')
+            ->groupBy('carrier')
+            ->orderByDesc('n')
+            ->get()
+            ->map(fn ($r) => ['carrier' => (string) $r->carrier, 'count' => (int) $r->n])
+            ->all();
+
         return [
             'totals' => $totals,
+            'carrier_counts' => $carrierCounts,
             'filters' => $static['filters'],
             'sync' => app(VeeqoBillingSync::class)->status() + [
                 'rows' => $static['rows'],
@@ -225,13 +241,16 @@ class VeeqoBillingController extends Controller
                 ->selectRaw('COUNT(*) as n')
                 ->selectRaw('SUM(CASE WHEN calc_ship_recd IS NOT NULL THEN 1 ELSE 0 END) as priced')
                 ->selectRaw('COALESCE(SUM(calc_ship_recd), 0) as recd')
-                ->selectRaw('SUM(CASE WHEN calc_ship_recd IS NOT NULL AND total_cost IS NOT NULL AND calc_ship_recd < total_cost THEN 1 ELSE 0 END) as short_n')
-                ->selectRaw('COALESCE(SUM(CASE WHEN total_cost IS NOT NULL THEN calc_ship_recd - total_cost END), 0) as diff')
+                ->selectRaw('SUM(CASE WHEN calc_ship_recd IS NOT NULL AND total_cost IS NOT NULL AND '.self::SQL_RECEIVED.' < total_cost THEN 1 ELSE 0 END) as short_n')
+                ->selectRaw('COALESCE(SUM(CASE WHEN total_cost IS NOT NULL THEN '.self::SQL_RECEIVED.' - total_cost END), 0) as diff')
+                // Buyer paid on Expedited rows: counted as received on top of Ship 2B Recd (T RECD).
+                ->selectRaw("COALESCE(SUM(CASE WHEN calc_ship_recd IS NOT NULL AND LOWER(TRIM(delivery_method)) = 'expedited' THEN COALESCE(order_delivery_cost, 0) ELSE 0 END), 0) as expedited_buyer")
                 ->first();
 
             return response()->json([
                 'ship_recd_total' => round((float) ($agg->recd ?? 0), 2),
                 'ship_diff_total' => round((float) ($agg->diff ?? 0), 2),
+                'expedited_buyer' => round((float) ($agg->expedited_buyer ?? 0), 2),
                 'priced' => (int) ($agg->priced ?? 0),
                 'short' => (int) ($agg->short_n ?? 0),
                 'rows' => (int) ($agg->n ?? 0),

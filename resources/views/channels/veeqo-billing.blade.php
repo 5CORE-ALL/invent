@@ -58,6 +58,12 @@
         #vbZoneMenu .vb-zone-opt { display:flex; align-items:center; gap:.5rem; margin:0 0 .25rem; padding:.1rem .2rem; cursor:pointer; text-transform:none; font-size:.82rem; font-weight:600; letter-spacing:0; color:#334155; }
         #vbZoneMenu .vb-zone-opt:hover { background:#f1f5f9; border-radius:4px; }
         #vbZoneMenu input.vb-zone-cb { width:16px !important; height:16px !important; min-width:16px; padding:0; margin:0; flex:none; cursor:pointer; }
+        .vb-section { display:flex; align-items:center; gap:.6rem; margin:0 0 .5rem; padding:.35rem .6rem; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:10px; }
+        .vb-section-title { font-size:.68rem; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:#2c6ed5; white-space:nowrap; }
+        .vb-badge.vb-carrier { cursor:pointer; background:#fff; }
+        .vb-badge.vb-carrier:hover { border-color:#2c6ed5; }
+        .vb-badge.vb-carrier.vb-active { background:#2c6ed5; border-color:#2c6ed5; }
+        .vb-badge.vb-carrier.vb-active .vb-k, .vb-badge.vb-carrier.vb-active .vb-v { color:#fff; }
         .vb-dot { display:inline-block; width:12px; height:12px; border-radius:50%; cursor:pointer; vertical-align:middle; box-shadow:0 0 0 2px rgba(0,0,0,.06); }
         .vb-dot-red { background:#dc3545; }
         .vb-dot-green { background:#22c55e; }
@@ -94,6 +100,11 @@
                             <button type="button" class="btn btn-sm btn-primary" id="vbExport" title="Export page" aria-label="Export page"><i class="fas fa-download"></i></button>
                             <button type="button" class="btn btn-sm btn-success" id="vbSync"><i class="fas fa-sync"></i> Sync now</button>
                         </div>
+                    </div>
+
+                    <div class="vb-section">
+                        <div class="vb-section-title">Carriers</div>
+                        <div class="vb-badges" id="vbCarrierBadges"><span class="text-muted small">Loading…</span></div>
                     </div>
 
                     <div class="vb-toolbar">
@@ -333,15 +344,26 @@
                         headerTooltip: 'Shipping Master ship rate for Total Weight. Red triangle when this is less than Ship Spent.',
                     }),
                     moneyCol('Ship<br>spent', 'total_cost'),
-                    col('Diff', 'ship_diff', {
-                        hozAlign: 'right', formatter: signedMoneyCell, headerFilter: false, minWidth: 90,
-                        headerTooltip: 'Ship 2B Recd minus this shipment\'s total billed. Green means the Shipping Master rate is higher than the label cost.',
-                    }),
-                    col('Delivery<br>Method', 'delivery_method', { minWidth: 110 }),
                     col('Buyer<br>paid', 'order_delivery_cost', {
                         hozAlign: 'right', formatter: moneyCell, headerFilter: false, minWidth: 100,
                         headerTooltip: 'Shipping the buyer paid on this order.',
                     }),
+                    col('T<br>RECD', 't_recd', {
+                        hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 90,
+                        headerTooltip: 'Total received = Buyer paid + Ship 2B Recd.',
+                        formatter: function (cell) {
+                            const d = cell.getRow().getData();
+                            const has = function (v) { return v !== null && v !== undefined && v !== '' && !isNaN(Number(v)); };
+                            if (!has(d.order_delivery_cost) && !has(d.ship_recd)) return '';
+                            const total = (has(d.order_delivery_cost) ? Number(d.order_delivery_cost) : 0) + (has(d.ship_recd) ? Number(d.ship_recd) : 0);
+                            return '<span style="font-weight:700;color:#0f766e;">' + money(Math.round(total * 100) / 100) + '</span>';
+                        },
+                    }),
+                    col('Diff', 'ship_diff', {
+                        hozAlign: 'right', formatter: signedMoneyCell, headerFilter: false, minWidth: 90,
+                        headerTooltip: 'Ship 2B Recd minus Ship spent. For Expedited orders it is T RECD (Buyer paid + Ship 2B Recd) minus Ship spent. Green means more received than spent.',
+                    }),
+                    col('Delivery<br>Method', 'delivery_method', { minWidth: 110 }),
                     moneyCol('Label<br>Cost', 'label_cost'),
                     moneyCol('Surcharges', 'surcharge_total'),
                     moneyCol('Carrier<br>Fees', 'carrier_fee_total'),
@@ -407,7 +429,7 @@
                     'channel_name', 'channel_type',
                     'order_status', 'line_item_count', 'shipped_by', 'order_created_at', 'order_shipped_at',
                     'outbound_shipment_date', 'delivery_method']],
-                ['Money', ['ship_recd', 'total_cost', 'ship_diff', 'order_delivery_cost', 'label_cost', 'surcharge_total',
+                ['Money', ['ship_recd', 'total_cost', 'ship_diff', 'order_delivery_cost', 't_recd', 'label_cost', 'surcharge_total',
                     'carrier_fee_total', 'order_total_price', 'order_subtotal_price']],
                 ['Carrier & Tracking', ['sub_carrier_id', 'service_name', 'short_service_name', 'service_carrier_name',
                     'service_type', 'carrier_name', 'carrier_slug', 'provider_type', 'carrier_id', 'tracking_number',
@@ -623,10 +645,14 @@
                     if (pending > 0) {
                         setTimeout(function () { if (query === summaryFilterKey) loadShipRecdTotal(query); }, 15000);
                     }
+                    // T Recd badge = Buyer paid + Ship 2B Recd
+                    const tEl = document.getElementById('vbTRecdVal');
+                    if (tEl) tEl.textContent = approx + moneyWhole(lastBuyerPaid + Number(json.ship_recd_total || 0)).replace(/<[^>]*>/g, '');
                     // Diff badge = Ship 2B Recd - Ship spent
                     const diffEl = document.getElementById('vbDiffVal');
                     if (diffEl) {
-                        const d = Number(json.ship_recd_total || 0) - lastShipSpent;
+                        // Diff = Ship 2B Recd - Ship spent; Expedited orders also count Buyer paid (T RECD - Ship spent).
+                        const d = Number(json.ship_recd_total || 0) + Number(json.expedited_buyer || 0) - lastShipSpent;
                         diffEl.textContent = approx + moneyWhole(d).replace(/<[^>]*>/g, '');
                         const diffBadge = diffEl.closest('.vb-badge');
                         if (diffBadge) {
@@ -646,11 +672,14 @@
                     if (el) el.textContent = 'n/a';
                     const diffEl = document.getElementById('vbDiffVal');
                     if (diffEl) diffEl.textContent = 'n/a';
+                    const tEl2 = document.getElementById('vbTRecdVal');
+                    if (tEl2) tEl2.textContent = 'n/a';
                 }
             }
 
             let summaryFilterKey = '';
             let lastShipSpent = 0;
+            let lastBuyerPaid = 0;
             async function loadSummary(rebuildIfChargesChange) {
                 const query = summaryQuery();
                 summaryFilterKey = query;
@@ -662,19 +691,31 @@
                 const received = Number(t.ship_received || 0);
                 const spent = Number(t.total_cost || 0);
                 lastShipSpent = spent;
+                lastBuyerPaid = received;
                 document.getElementById('vbBadges').innerHTML =
                     badge('Shipments', Number(t.shipments || 0).toLocaleString()) +
                     badge('Orders', Number(t.orders || 0).toLocaleString()) +
                     badge('Labels', Number(t.labelled || 0).toLocaleString()) +
                     badge('Buyer paid', moneyWhole(received), 'vb-money', 'Shipping the buyer paid. Counted once per order, even when the order has more than one label.') +
                     badge('Ship 2B Recd', '<span id="vbRecdVal">…</span>', 'vb-money', 'Total of the Ship 2B Recd column for every row these filters match.') +
+                    badge('T Recd', '<span id="vbTRecdVal">…</span>', 'vb-money', 'Buyer paid + Ship 2B Recd.') +
                     badge('Ship spent', moneyWhole(spent), 'vb-money', 'Label cost plus carrier fees (total billed).') +
-                    badge('Diff', '<span id="vbDiffVal">…</span>', 'vb-money', 'Ship 2B Recd minus Ship spent.') +
+                    badge('Diff', '<span id="vbDiffVal">…</span>', 'vb-money', 'Ship 2B Recd minus Ship spent. Expedited orders use T RECD (Buyer paid + Ship 2B Recd).') +
                     badge('Label cost', moneyWhole(t.label_cost || 0), 'vb-money') +
                     badge('Surcharges', moneyWhole(t.surcharge_total || 0), 'vb-money') +
                     badge('Carrier fees', moneyWhole(t.carrier_fee_total || 0), 'vb-money');
 
                 loadShipRecdTotal(summaryFilterKey);
+
+                // Carrier section: one badge per carrier with its shipment count; click one to filter by it.
+                const picked = document.getElementById('vbCarrier').value;
+                const carriers = json.carrier_counts || [];
+                document.getElementById('vbCarrierBadges').innerHTML = carriers.length
+                    ? carriers.map(function (c) {
+                        return '<div class="vb-badge vb-carrier' + (picked === c.carrier ? ' vb-active' : '') + '" data-carrier="' + esc(c.carrier) + '" title="Click to filter by ' + esc(c.carrier) + '">' +
+                            '<div class="vb-k">' + esc(c.carrier) + '</div><div class="vb-v">' + Number(c.count).toLocaleString() + '</div></div>';
+                    }).join('')
+                    : '<span class="text-muted small">No shipments for these filters.</span>';
 
                 const f = json.filters || {};
                 setOptions('vbCarrier', f.carriers);
@@ -854,6 +895,16 @@
                     e.preventDefault();
                     document.querySelectorAll('.vb-zone-cb').forEach(function (cb) { cb.checked = false; });
                     zoneChanged();
+                });
+                document.getElementById('vbCarrierBadges').addEventListener('click', function (e) {
+                    const b = e.target.closest('.vb-carrier');
+                    if (!b) return;
+                    const sel = document.getElementById('vbCarrier');
+                    const name = b.getAttribute('data-carrier');
+                    const unknown = name === 'Unknown';
+                    if (unknown) return; // blank carriers cannot be filtered
+                    sel.value = sel.value === name ? '' : name; // click again to clear
+                    refresh();
                 });
                 document.getElementById('vbSync').addEventListener('click', function () { syncNow(this); });
                 document.getElementById('vbExport').addEventListener('click', function () {
