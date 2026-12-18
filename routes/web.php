@@ -8637,6 +8637,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/tasks/automated/store', [\App\Http\Controllers\TaskController::class, 'automatedStore'])->name('tasks.automatedStore');
     Route::get('/tasks/automated/{id}/edit', [\App\Http\Controllers\TaskController::class, 'automatedEdit'])->name('tasks.automatedEdit');
     Route::put('/tasks/automated/{id}', [\App\Http\Controllers\TaskController::class, 'automatedUpdate'])->name('tasks.automatedUpdate');
+    Route::post('/tasks/automated/{id}/l2', [\App\Http\Controllers\TaskController::class, 'updateAutomatedL2'])->name('tasks.automatedL2.update');
     Route::post('/tasks/automated/{id}/sop', [\App\Http\Controllers\TaskController::class, 'updateAutomatedSop'])->name('tasks.automatedSop.update');
     Route::get('/tasks/automated/{id}/sop-page', [\App\Http\Controllers\AutomatedTaskSopPageController::class, 'show'])->name('tasks.automatedSopPage.show');
     Route::get('/tasks/automated/{id}/sop-page/edit', [\App\Http\Controllers\AutomatedTaskSopPageController::class, 'edit'])->name('tasks.automatedSopPage.edit');

@@ -5668,6 +5668,10 @@ class TaskController extends Controller
                 $task->can_modify = AutomatedTaskAccess::canModify($user, $task, $tasksById);
                 $task->can_delete = AutomatedTaskAccess::canDelete($user, $task, $tasksById);
                 $task->can_restore = false;
+                $task->can_edit_l2 = AutomatedTaskAccess::canEditL2($user, $task, $tasksById);
+            }
+            if ($archived) {
+                $task->can_edit_l2 = false;
             }
             $task->is_sop_assignor = $task->can_modify || ($currentEmail !== '' && strtolower(trim((string) ($task->assignor ?? ''))) === $currentEmail);
             $task->can_create_sop_page = $hasSopFile && $task->can_modify;
@@ -6045,7 +6049,8 @@ class TaskController extends Controller
         }
 
         $user = Auth::user();
-        if (! $user || ! AutomatedTaskAccess::canModify($user, $taskModel)) {
+        $canEditAll = $user && AutomatedTaskAccess::canModify($user, $taskModel);
+        if (! $user || (! $canEditAll && ! AutomatedTaskAccess::canEditL2($user, $taskModel))) {
             return redirect()->route('tasks.automated')->with('error', 'You are not allowed to edit this automated task.');
         }
         
@@ -6103,11 +6108,31 @@ class TaskController extends Controller
         // Active people only, but keep whoever is already saved on this task selectable.
         $users = User::activeOrIds([$task->assignor_id, $task->assignee_id])->orderBy('name')->get();
 
-        return view('tasks.automated-edit', compact('task', 'users'));
+        return view('tasks.automated-edit', compact('task', 'users', 'canEditAll'));
     }
 
     public function automatedUpdate(Request $request, $id)
     {
+        $user = Auth::user();
+        $existing = \DB::table('automate_tasks')->where('id', $id)->first();
+        if (!$existing) {
+            return redirect()->route('tasks.automated')->with('error', 'Automated task not found.');
+        }
+
+        $canEditAll = $user && AutomatedTaskAccess::canModify($user, $existing);
+        if (! $canEditAll) {
+            if (! $user || ! AutomatedTaskAccess::canEditL2($user, $existing)) {
+                if ($request->expectsJson()) {
+                    return response()->json(['message' => 'You are not allowed to edit this automated task.'], 403);
+                }
+
+                return redirect()->route('tasks.automated')->with('error', 'You are not allowed to edit this automated task.');
+            }
+
+            // Viewers may change L2 only. Other submitted fields are ignored.
+            return $this->saveAutomatedTaskL2($request, $existing, false);
+        }
+
         $validated = $request->validate([
             'title' => 'required|string',
             'group' => 'nullable|string',
@@ -6139,15 +6164,6 @@ class TaskController extends Controller
             (string) ($validated['schedule_type'] ?? ''),
             $validated['schedule_days'] ?? ''
         );
-
-        $user = Auth::user();
-        $existing = \DB::table('automate_tasks')->where('id', $id)->first();
-        if (!$existing) {
-            return redirect()->route('tasks.automated')->with('error', 'Automated task not found.');
-        }
-        if (! $user || ! AutomatedTaskAccess::canModify($user, $existing)) {
-            return redirect()->route('tasks.automated')->with('error', 'You are not allowed to edit this automated task.');
-        }
 
         // Whoever may modify this template (its assignor or the president) can hand it to another assignor.
         $assignorEmail = $existing->assignor ?? $user->email;
@@ -6233,6 +6249,57 @@ class TaskController extends Controller
         \DB::table('tasks')->where('automate_task_id', $id)->update($tasksUpdate);
 
         return redirect()->route('tasks.automated')->with('success', 'Automated task updated! New schedule will take effect immediately.');
+    }
+
+    /**
+     * Table/API save for the L2 field. Full editors and anyone who can view the template may use it.
+     */
+    public function updateAutomatedL2(Request $request, $id): JsonResponse
+    {
+        $existing = \DB::table('automate_tasks')->where('id', $id)->first();
+        if (! $existing) {
+            return response()->json(['message' => 'Automated task not found.'], 404);
+        }
+
+        $user = Auth::user();
+        if (! $user || ! AutomatedTaskAccess::canEditL2($user, $existing)) {
+            return response()->json(['message' => 'You are not allowed to edit L2 on this automated task.'], 403);
+        }
+
+        return $this->saveAutomatedTaskL2($request, $existing, true);
+    }
+
+    /**
+     * Persist L2 only. Extra fields on the request are ignored so a tampered form cannot change them.
+     *
+     * @return \Illuminate\Http\RedirectResponse|JsonResponse
+     */
+    private function saveAutomatedTaskL2(Request $request, object $existing, bool $asJson)
+    {
+        $validated = $request->validate([
+            'l2' => 'nullable|string|max:2048',
+        ]);
+        $l2 = trim((string) ($validated['l2'] ?? ''));
+
+        \DB::table('automate_tasks')->where('id', $existing->id)->update([
+            'link2' => $l2,
+            'updated_at' => now(),
+        ]);
+        \DB::table('tasks')->where('automate_task_id', $existing->id)->update([
+            'link2' => $l2,
+            'updated_at' => now(),
+        ]);
+
+        if ($asJson || $request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'L2 saved.',
+                'l2' => $l2,
+                'link2' => $l2,
+            ]);
+        }
+
+        return redirect()->route('tasks.automated')->with('success', 'L2 saved.');
     }
 
     public function updateAutomatedSop(Request $request, $id): JsonResponse

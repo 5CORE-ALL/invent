@@ -345,6 +345,7 @@
         }
         #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[tabulator-field="sku"] .tabulator-col-title,
         #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[tabulator-field="_sel"] .tabulator-col-title,
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[tabulator-field="_audit"] .tabulator-col-title,
         #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[tabulator-field="_act"] .tabulator-col-title {
             writing-mode: horizontal-tb !important;
             text-orientation: mixed !important;
@@ -359,6 +360,7 @@
         }
         #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[tabulator-field="sku"] .tabulator-col-content,
         #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[tabulator-field="_sel"] .tabulator-col-content,
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[tabulator-field="_audit"] .tabulator-col-content,
         #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[tabulator-field="_act"] .tabulator-col-content {
             align-items: center;
             padding-bottom: 0 !important;
@@ -428,6 +430,10 @@
         .ob-aq-text { font-weight: 600; color: #1e293b; }
         .ob-aq-tools { display: flex; align-items: center; gap: 6px; }
         .ob-aq .btn-group .btn { min-width: 58px; font-weight: 600; }
+        .ob-aq .btn-outline-success { color: #16a34a; border-color: #16a34a; }
+        .ob-aq .btn-check:checked + .btn-outline-success, .ob-aq .btn-outline-success:hover { background: #16a34a; border-color: #16a34a; color: #fff; }
+        .ob-aq .btn-outline-danger { color: #dc2626; border-color: #dc2626; }
+        .ob-aq .btn-check:checked + .btn-outline-danger, .ob-aq .btn-outline-danger:hover { background: #dc2626; border-color: #dc2626; color: #fff; }
         .ob-audit-section { font-size: .72rem; letter-spacing: .06em; font-weight: 700; color: #64748b; text-transform: uppercase; margin: 14px 0 6px; }
         .ob-ans { display: inline-block; min-width: 40px; text-align: center; padding: 2px 10px; border-radius: 20px; font-size: .75rem; font-weight: 700; color: #fff; }
         .ob-ans.yes { background: #16a34a; } .ob-ans.no { background: #dc2626; }
@@ -456,7 +462,7 @@
                 <div class="card-body">
 
                     <!-- Search Box and Add Button-->
-                    <div class="d-flex align-items-center flex-nowrap gap-2 mb-2 ob-toolbar">
+                    <div class="d-flex align-items-center flex-wrap gap-2 mb-2 ob-toolbar">
                         <div class="d-flex align-items-center flex-nowrap gap-1 flex-shrink-0">
                             <button type="button" class="btn btn-sm btn-primary text-nowrap" id="openAddInventoryModal">
                                 <i class="fas fa-plus me-1"></i> ADD OB INV
@@ -477,7 +483,7 @@
                                 <i class="fas fa-trash me-1"></i> Delete Selected (<span id="deleteSelectedCount">0</span>)
                             </button>
                         </div>
-                        <div class="d-flex align-items-center flex-nowrap gap-1 ob-badges" style="flex:1 1 0; min-width:0">
+                        <div class="d-flex align-items-center flex-nowrap gap-1 ob-badges" style="flex:1 1 430px; min-width:0">
                         <span class="badge ob-badge bg-primary" id="totalQtyBadge" title="Total Qty: sum of quantity for the rows shown (follows the search)">
                             Qty: <span id="totalQty">0</span>
                         </span>
@@ -799,7 +805,7 @@
                                         </div>
                                         <div class="table-responsive">
                                             <table class="table table-sm table-hover align-middle mb-0">
-                                                <thead class="table-light">
+                                                <thead class="table-light text-nowrap">
                                                     <tr><th>#</th><th>Date</th><th>Auditor</th><th>Listing / action reference</th><th class="text-center">Yes</th><th class="text-center">No</th><th>Remarks</th><th></th></tr>
                                                 </thead>
                                                 <tbody id="auditHistBody"></tbody>
@@ -2283,10 +2289,14 @@
                             }
                         },
                         {
-                            title: 'ACTION', field: '_act', width: 126, minWidth: 126, widthGrow: 0, headerSort: false,
+                            title: 'AUDIT', field: '_audit', width: 56, minWidth: 56, widthGrow: 0, headerSort: false,
+                            formatter: c => `<button type="button" class="btn btn-sm btn-outline-warning audit-row-btn" data-key="${escapeHtml(c.getData()._key)}" title="Audit this listing"><i class="fas fa-clipboard-check"></i></button>`
+                        },
+                        {
+                            title: 'ACTION', field: '_act', width: 92, minWidth: 92, widthGrow: 0, headerSort: false,
                             formatter: c => {
                                 const d = c.getData();
-                                return `<button type="button" class="btn btn-sm btn-outline-warning audit-row-btn me-1" data-key="${escapeHtml(d._key)}" title="Audit this listing"><i class="fas fa-clipboard-check"></i></button><button type="button" class="btn btn-sm btn-outline-primary edit-row-btn"
+                                return `<button type="button" class="btn btn-sm btn-outline-primary edit-row-btn"
                                         data-source="${escapeHtml(d.source)}" data-id="${escapeHtml(d.id)}" title="Edit"><i class="fas fa-pen"></i></button>
                                     <button type="button" class="btn btn-sm btn-outline-danger delete-row-btn ms-1"
                                         data-source="${escapeHtml(d.source)}" data-id="${escapeHtml(d.id)}" title="Delete"><i class="fas fa-trash"></i></button>`;

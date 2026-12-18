@@ -6,6 +6,12 @@
 @endsection
 
 @section('content')
+    @php
+        $canEditAll = $canEditAll ?? false;
+        $lockAttr = $canEditAll ? '' : 'readonly';
+        $lockDisabled = $canEditAll ? '' : 'disabled';
+        $lockTitle = $canEditAll ? '' : 'Only L2 can be changed. Other fields stay locked.';
+    @endphp
     <!-- Start Content-->
     <div class="container-fluid">
         
@@ -21,7 +27,7 @@
                             <li class="breadcrumb-item active">Edit Automated Task</li>
                         </ol>
                     </div>
-                    <h4 class="page-title">Edit Automated Task</h4>
+                    <h4 class="page-title">{{ $canEditAll ? 'Edit Automated Task' : 'Edit L2' }}</h4>
                 </div>
             </div>
         </div>     
@@ -49,6 +55,7 @@
                             <!-- Action Buttons at Top Right -->
                             <div class="row mb-4">
                                 <div class="col-12 text-end">
+                                    @if($canEditAll)
                                     <button type="button" class="btn btn-outline-secondary me-2" id="duplicate-from-edit-btn">
                                         <i class="mdi mdi-content-copy me-1"></i> Duplicate
                                     </button>
@@ -58,11 +65,17 @@
                                             title="Create this task once for every active channel (new automated tasks). Group becomes the channel name. This task is not changed.">
                                         <i class="mdi mdi-plus me-1"></i> Channel Task
                                     </button>
+                                    @endif
                                     <button type="submit" class="btn btn-danger">
-                                        <i class="mdi mdi-check-circle me-1"></i> Update
+                                        <i class="mdi mdi-check-circle me-1"></i> {{ $canEditAll ? 'Update' : 'Save L2' }}
                                     </button>
                                 </div>
                             </div>
+                            @unless($canEditAll)
+                            <div class="alert alert-info py-2">
+                                You can update L2 on this automated task. Other fields stay locked.
+                            </div>
+                            @endunless
                             
                             <input type="hidden" name="priority" value="Normal">
                             
@@ -70,17 +83,17 @@
                                 <div class="col-md-3 mb-2">
                                     <label for="group" class="form-label fw-bold" style="font-size: 13px;">Group</label>
                                     <input type="text" class="form-control form-control-sm @error('group') is-invalid @enderror" 
-                                           id="group" name="group" placeholder="Enter Group" value="{{ old('group', $task->group) }}">
+                                           id="group" name="group" placeholder="Enter Group" value="{{ old('group', $task->group) }}" {{ $lockAttr }} title="{{ $lockTitle }}">
                                 </div>
                                 <div class="col-md-6 mb-2">
                                     <label for="title" class="form-label fw-bold" style="font-size: 13px;">Task <span class="text-danger">*</span></label>
                                     <input type="text" class="form-control form-control-sm @error('title') is-invalid @enderror" 
-                                           id="title" name="title" placeholder="Enter Task" value="{{ old('title', $task->title) }}" required>
+                                           id="title" name="title" placeholder="Enter Task" value="{{ old('title', $task->title) }}" {{ $canEditAll ? 'required' : '' }} {{ $lockAttr }} title="{{ $lockTitle }}">
                                 </div>
                                 <div class="col-md-3 mb-2">
                                     <label for="etc_minutes" class="form-label fw-bold" style="font-size: 13px;">ETC (Min) <span class="text-danger">*</span></label>
                                     <input type="number" class="form-control form-control-sm @error('etc_minutes') is-invalid @enderror" 
-                                           id="etc_minutes" name="etc_minutes" placeholder="10" value="{{ old('etc_minutes', $task->etc_minutes) }}">
+                                           id="etc_minutes" name="etc_minutes" placeholder="10" value="{{ old('etc_minutes', $task->etc_minutes) }}" {{ $lockAttr }} title="{{ $lockTitle }}">
                                 </div>
                             </div>
 
@@ -90,7 +103,7 @@
                                     {{-- Anyone who can edit this template (its assignor or the president) may reassign it. --}}
                                     @if(true)
                                         <select class="form-select form-select-sm select2 @error('assignor_id') is-invalid @enderror" 
-                                                id="assignor_id" name="assignor_id">
+                                                id="assignor_id" name="assignor_id" {{ $lockDisabled }} title="{{ $lockTitle }}">
                                             @foreach($users as $user)
                                                 <option value="{{ $user->id }}" {{ old('assignor_id', $task->assignor_id) == $user->id ? 'selected' : '' }}>
                                                     {{ $user->name }}
@@ -105,7 +118,7 @@
                                 <div class="col-md-6 mb-2">
                                     <label for="assignee_id" class="form-label fw-bold" style="font-size: 13px;">Assignee</label>
                                     <select class="form-select form-select-sm select2 @error('assignee_id') is-invalid @enderror" 
-                                            id="assignee_id" name="assignee_id">
+                                            id="assignee_id" name="assignee_id" {{ $lockDisabled }} title="{{ $lockTitle }}">
                                         <option value="">Please Select</option>
                                         @foreach($users as $user)
                                             <option value="{{ $user->id }}" {{ old('assignee_id', $task->assignee_id) == $user->id ? 'selected' : '' }}>
@@ -125,7 +138,7 @@
                                     <label for="l1" class="form-label fw-bold" style="font-size: 13px;">L1</label>
                                     <div class="input-group input-group-sm">
                                         <input type="text" class="form-control form-control-sm @error('l1') is-invalid @enderror" 
-                                               id="l1" name="l1" placeholder="L1" value="{{ $l1FieldVal }}">
+                                               id="l1" name="l1" placeholder="L1" value="{{ $l1FieldVal }}" {{ $lockAttr }} title="{{ $lockTitle }}">
                                         @if(trim((string) $l1FieldVal) !== '')
                                             <a href="{{ $l1FieldVal }}" target="_blank" rel="noopener noreferrer" class="input-group-text text-decoration-none" title="Open L1 link" aria-label="Open L1 link"><i class="mdi mdi-link-variant text-primary"></i></a>
                                         @endif
@@ -139,18 +152,18 @@
                                 <div class="col-md-2 mb-2">
                                     <label for="training_link" class="form-label fw-bold" style="font-size: 13px;">Training</label>
                                     <input type="text" class="form-control form-control-sm @error('training_link') is-invalid @enderror" 
-                                           id="training_link" name="training_link" placeholder="Training Link" value="{{ old('training_link', $task->training_link) }}">
+                                           id="training_link" name="training_link" placeholder="Training Link" value="{{ old('training_link', $task->training_link) }}" {{ $lockAttr }} title="{{ $lockTitle }}">
                                 </div>
                                 <div class="col-md-2 mb-2">
                                     <label for="video_link" class="form-label fw-bold" style="font-size: 13px;">Video</label>
                                     <input type="text" class="form-control form-control-sm @error('video_link') is-invalid @enderror" 
-                                           id="video_link" name="video_link" placeholder="Video Link" value="{{ old('video_link', $task->video_link) }}">
+                                           id="video_link" name="video_link" placeholder="Video Link" value="{{ old('video_link', $task->video_link) }}" {{ $lockAttr }} title="{{ $lockTitle }}">
                                 </div>
                                 <div class="col-md-2 mb-2">
                                     <label for="form_link" class="form-label fw-bold" style="font-size: 13px;">Form</label>
                                     <div class="input-group input-group-sm">
                                         <input type="text" class="form-control form-control-sm @error('form_link') is-invalid @enderror" 
-                                               id="form_link" name="form_link" placeholder="Form Link" value="{{ $formLinkFieldVal }}">
+                                               id="form_link" name="form_link" placeholder="Form Link" value="{{ $formLinkFieldVal }}" {{ $lockAttr }} title="{{ $lockTitle }}">
                                         @if(trim((string) $formLinkFieldVal) !== '')
                                             <a href="{{ $formLinkFieldVal }}" target="_blank" rel="noopener noreferrer" class="input-group-text text-decoration-none" title="Open form link" aria-label="Open form link"><i class="mdi mdi-link-variant text-success"></i></a>
                                         @endif
@@ -159,7 +172,7 @@
                                 <div class="col-md-2 mb-2">
                                     <label for="form_report_link" class="form-label fw-bold" style="font-size: 13px;">Form Report</label>
                                     <input type="text" class="form-control form-control-sm @error('form_report_link') is-invalid @enderror" 
-                                           id="form_report_link" name="form_report_link" placeholder="Report Link" value="{{ old('form_report_link', $task->form_report_link) }}">
+                                           id="form_report_link" name="form_report_link" placeholder="Report Link" value="{{ old('form_report_link', $task->form_report_link) }}" {{ $lockAttr }} title="{{ $lockTitle }}">
                                 </div>
                             </div>
 
@@ -167,16 +180,16 @@
                                 <div class="col-md-4 mb-2">
                                     <label for="checklist_link" class="form-label fw-bold" style="font-size: 13px;">Checklist</label>
                                     <input type="text" class="form-control form-control-sm @error('checklist_link') is-invalid @enderror" 
-                                           id="checklist_link" name="checklist_link" placeholder="Checklist Link" value="{{ old('checklist_link', $task->checklist_link) }}">
+                                           id="checklist_link" name="checklist_link" placeholder="Checklist Link" value="{{ old('checklist_link', $task->checklist_link) }}" {{ $lockAttr }} title="{{ $lockTitle }}">
                                 </div>
                                 <div class="col-md-4 mb-2">
                                     <label for="image" class="form-label fw-bold" style="font-size: 13px;">Image</label>
                                     <input type="file" class="form-control form-control-sm @error('image') is-invalid @enderror" 
-                                           id="image" name="image" accept="image/*">
+                                           id="image" name="image" accept="image/*" {{ $lockDisabled }} title="{{ $lockTitle }}">
                                 </div>
                                 <div class="col-md-4 mb-2">
                                     <label for="schedule_time" class="form-label fw-bold" style="font-size: 13px;">Time <span class="text-danger">*</span></label>
-                                    <input type="time" class="form-control form-control-sm" id="schedule_time" name="schedule_time" value="{{ old('schedule_time', $task->schedule_time ?? '12:00') }}" required>
+                                    <input type="time" class="form-control form-control-sm" id="schedule_time" name="schedule_time" value="{{ old('schedule_time', $task->schedule_time ?? '12:00') }}" {{ $canEditAll ? 'required' : '' }} {{ $lockAttr }} title="{{ $lockTitle }}">
                                 </div>
                             </div>
 
@@ -276,7 +289,7 @@
         $(document).ready(function() {
             // Channel Task: create new automated tasks (one per active channel) from the values on this
             // form, via the create endpoint. The existing task is not updated.
-            var $editForm = $('#channel-task-from-edit-btn').closest('form');
+            var $editForm = $('form[action="{{ route('tasks.automatedUpdate', $task->id) }}"]');
             function resetChannelSubmitState() {
                 $editForm.find('input[name="_method"]').prop('disabled', false);
                 $editForm.find('input[name="create_for_all_channels"]').remove();
@@ -296,6 +309,10 @@
             });
             // Coming back via the browser Back button should not keep the channel state.
             $(window).on('pageshow', resetChannelSubmitState);
+
+            @unless($canEditAll)
+            $('.schedule-btn, .day-btn, .date-btn').prop('disabled', true).css('pointer-events', 'none');
+            @endunless
 
             // Initialize Select2
             $('#assignor_id').select2({

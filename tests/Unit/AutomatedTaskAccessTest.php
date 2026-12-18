@@ -64,6 +64,22 @@ class AutomatedTaskAccessTest extends TestCase
         $this->assertTrue(TaskPolicy::userCanViewAutomatedTask($user, $assigned));
         $this->assertFalse(TaskPolicy::userCanModifyAutomatedTask($user, $assigned));
         $this->assertFalse(TaskPolicy::userCanDeleteAutomatedTask($user, $assigned));
+        $this->assertTrue(AutomatedTaskAccess::canEditL2($user, $assigned));
+    }
+
+    public function test_viewer_can_edit_l2_but_outsider_cannot(): void
+    {
+        $assignee = $this->user('a@5core.com', 'User A');
+        $outsider = $this->user('z@5core.com', 'User Z');
+        $assignor = $this->user('b@5core.com', 'User B');
+        $task = $this->template(9, 'b@5core.com', 'a@5core.com');
+
+        $this->assertTrue(AutomatedTaskAccess::canEditL2($assignee, $task));
+        $this->assertFalse(AutomatedTaskAccess::canModify($assignee, $task));
+        $this->assertTrue(AutomatedTaskAccess::canEditL2($assignor, $task));
+        $this->assertTrue(AutomatedTaskAccess::canModify($assignor, $task));
+        $this->assertFalse(AutomatedTaskAccess::canView($outsider, $task));
+        $this->assertFalse(AutomatedTaskAccess::canEditL2($outsider, $task));
     }
 
     public function test_name_stored_assignor_still_owns_the_template(): void

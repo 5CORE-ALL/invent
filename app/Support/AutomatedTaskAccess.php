@@ -88,6 +88,17 @@ class AutomatedTaskAccess
     }
 
     /**
+     * L2 is the second image/link column. Anyone who can see the template may edit it.
+     * Full-form editors keep that right through canModify.
+     *
+     * @param  array<int, object>|null  $byId
+     */
+    public static function canEditL2(User $user, object $task, ?array $byId = null): bool
+    {
+        return self::canModify($user, $task, $byId) || self::canView($user, $task, $byId);
+    }
+
+    /**
      * @param  array<int, object>|null  $byId
      */
     public static function canDelete(User $user, object $task, ?array $byId = null): bool

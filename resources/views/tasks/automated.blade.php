@@ -1782,6 +1782,36 @@
     </div>
 </div>
 
+<!-- L2 edit modal: anyone who can see the automated task may update this field -->
+<div class="modal fade" id="l2EditModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); color: white;">
+                <h5 class="modal-title mb-0"><i class="mdi mdi-pencil me-2"></i>Edit L2</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="l2-edit-task-id" value="">
+                <div class="mb-2">
+                    <div class="small text-muted">Automated Task</div>
+                    <div class="fw-semibold" id="l2-edit-task-title">—</div>
+                </div>
+                <div id="l2-edit-error" class="alert alert-danger d-none"></div>
+                <div class="mb-0">
+                    <label class="form-label fw-semibold" for="l2-edit-value">L2</label>
+                    <input type="text" class="form-control" id="l2-edit-value" maxlength="2048" placeholder="L2 link">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="l2-edit-save-btn">
+                    <i class="mdi mdi-content-save-outline me-1"></i>Save L2
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Subtasks Modal — manage and add subtasks under an automated parent task -->
 <div class="modal fade" id="subtasksModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg">
@@ -2263,6 +2293,21 @@
             }
 
             /** Named link column: custom icon for http(s) (full URL in title); "-" if empty or not a URL. */
+            function formatL2Slot(rowData, archived) {
+                var linkHtml = formatNamedLinkSlot(rowData, function(d) { return d.link2 || d.l2; });
+                if (archived || !automatedRowAllows(rowData, 'can_edit_l2')) {
+                    return linkHtml;
+                }
+                var escAttr = function(t) {
+                    return String(t || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+                };
+                var l2 = String(rowData.link2 || rowData.l2 || '').trim();
+                return '<span class="d-inline-flex align-items-center justify-content-center gap-1">' +
+                    linkHtml +
+                    '<button type="button" class="btn btn-link p-0 border-0 shadow-none at-l2-edit" data-id="' + escAttr(rowData.id) + '" data-title="' + escAttr(rowData.title || '') + '" data-l2="' + escAttr(l2) + '" title="Edit L2" aria-label="Edit L2" style="line-height:1;">' +
+                    '<i class="mdi mdi-pencil" style="font-size:14px;color:#0d6efd;"></i></button></span>';
+            }
+
             function formatNamedLinkSlot(rowData, getRawFn) {
                 var v = String(getRawFn(rowData) || '').trim();
                 if (!v) return '<span style="color:#adb5bd;">-</span>';
@@ -2653,7 +2698,20 @@
                         cols.push(def);
                     };
                     linkCol("L1", "link1", function(d) { return d.link1 || d.l1; }, 38);
-                    linkCol("L2", "link2", function(d) { return d.link2 || d.l2; }, 38);
+                    cols.push({
+                        title: "L2",
+                        field: "link2",
+                        width: 52,
+                        minWidth: 44,
+                        widthGrow: 0,
+                        cssClass: "tasks-col-link-icon",
+                        headerClass: "tasks-col-link-icon",
+                        hozAlign: "center",
+                        headerTooltip: "L2 — editable by everyone who can see this task",
+                        formatter: function(cell) {
+                            return formatL2Slot(cell.getRow().getData(), archived);
+                        }
+                    });
                     
                     // SOP - Custom icon (header + cell use the same SOP graphic)
                     cols.push({
@@ -3079,6 +3137,9 @@
                                     '<i class="mdi mdi-content-copy"></i></button>';
                                 html += '<button class="action-btn-icon action-btn-subtasks manage-subtasks" data-id="' + id + '" title="Manage subtasks" style="background: #4facfe; color: white; border: none; padding: 8px 10px; border-radius: 6px; cursor: pointer; margin: 0 2px;">' +
                                     '<i class="mdi mdi-subdirectory-arrow-right"></i></button>';
+                            } else if (automatedRowAllows(data, 'can_edit_l2')) {
+                                html += '<button class="action-btn-icon action-btn-edit edit-automated-task" data-id="' + id + '" title="Edit L2" style="background: #0dcaf0; color: white; border: none; padding: 8px 10px; border-radius: 6px; cursor: pointer; margin: 0 2px;">' +
+                                    '<i class="mdi mdi-pencil"></i></button>';
                             }
                             if (automatedRowAllows(data, 'can_delete')) {
                                 html += '<button class="action-btn-icon action-btn-delete delete-automated-task" data-id="' + id + '" title="Archive (or archive all selected)" style="background: #fd7e14; color: white; border: none; padding: 8px 10px; border-radius: 6px; cursor: pointer; margin: 0 2px;">' +
@@ -4426,6 +4487,61 @@
                 }
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('sopUploadModal')).show();
             }
+
+            function openL2EditModal(taskId, taskTitle, existingL2) {
+                $('#l2-edit-task-id').val(taskId || '');
+                $('#l2-edit-task-title').text(taskTitle || ('Task #' + taskId));
+                $('#l2-edit-error').addClass('d-none').text('');
+                $('#l2-edit-value').val(String(existingL2 || '').trim());
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('l2EditModal')).show();
+            }
+
+            $(document).on('click', '.at-l2-edit', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var $btn = $(this);
+                openL2EditModal($btn.attr('data-id'), $btn.attr('data-title'), $btn.attr('data-l2'));
+            });
+
+            $('#l2-edit-save-btn').on('click', async function() {
+                var taskId = $('#l2-edit-task-id').val();
+                if (!taskId) return;
+                var l2 = String($('#l2-edit-value').val() || '').trim();
+                var $btn = $(this).prop('disabled', true);
+                $('#l2-edit-error').addClass('d-none').text('');
+                try {
+                    var res = await fetch("{{ url('/tasks/automated') }}/" + taskId + "/l2", {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': checklistCsrf,
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        credentials: 'same-origin',
+                        body: JSON.stringify({ l2: l2 })
+                    });
+                    var data = await res.json().catch(function() { return {}; });
+                    if (!res.ok) {
+                        $('#l2-edit-error').removeClass('d-none').text(data.message || 'Failed to save L2');
+                        $btn.prop('disabled', false);
+                        return;
+                    }
+                    var saved = data.link2 || data.l2 || l2;
+                    [table, archivedTable].forEach(function(tbl) {
+                        if (!tbl) return;
+                        var row = tbl.getRow(parseInt(taskId, 10));
+                        if (row) {
+                            row.update({ link2: saved, l2: saved });
+                        }
+                    });
+                    bootstrap.Modal.getInstance(document.getElementById('l2EditModal'))?.hide();
+                } catch (err) {
+                    $('#l2-edit-error').removeClass('d-none').text('Failed to save L2');
+                } finally {
+                    $btn.prop('disabled', false);
+                }
+            });
 
             $(document).on('click', '.at-sop-open', function(e) {
                 e.preventDefault();
