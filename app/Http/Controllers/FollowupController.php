@@ -5,29 +5,114 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Support\ChatWorkspace;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class FollowupController extends Controller
 {
+    /** label shown in the dropdown, in this order */
+    public const FREQUENCIES = [
+        'hourly' => 'Hourly',
+        'daily' => 'Daily',
+        'bi-weekly' => 'Bi-weekly',
+        'weekly' => 'Weekly',
+        'fortnightly' => 'Fortnightly',
+        'monthly' => 'Monthly',
+    ];
+
     public function index(): View
     {
-        return view('followup.index');
+        return view('followup.index', ['frequencies' => self::FREQUENCIES]);
     }
 
-    /** One row per active user: avatar and username. */
+    /** One row per active user: avatar and username, plus how long this viewer has minimized it. */
     public function data(): JsonResponse
     {
+        $minimized = [];
+        if (Schema::hasTable('followup_minimized')) {
+            $minimized = DB::table('followup_minimized')
+                ->where('user_id', Auth::id())
+                ->where('hidden_until', '>', now())
+                ->get(['member_id', 'frequency', 'hidden_until'])
+                ->keyBy('member_id');
+        }
+
         $rows = User::query()
             ->active()
             ->orderBy('name')
             ->get(['id', 'name', 'avatar'])
-            ->map(fn (User $u) => [
-                'id' => $u->id,
-                'avatar' => ChatWorkspace::avatarUrl($u),
-                'username' => (string) $u->name,
-            ])
+            ->map(function (User $u) use ($minimized) {
+                $m = $minimized[$u->id] ?? null;
+
+                return [
+                    'id' => $u->id,
+                    'avatar' => ChatWorkspace::avatarUrl($u),
+                    'username' => (string) $u->name,
+                    'minimized_frequency' => $m->frequency ?? null,
+                    'minimized_until' => $m ? \Carbon\Carbon::parse($m->hidden_until)->toIso8601String() : null,
+                ];
+            })
             ->values();
 
         return response()->json(['data' => $rows]);
+    }
+
+    /** Hide a row for the chosen period. */
+    public function minimize(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'member_id' => 'required|integer|exists:users,id',
+            'frequency' => 'required|string|in:'.implode(',', array_keys(self::FREQUENCIES)),
+        ]);
+
+        if (! Schema::hasTable('followup_minimized')) {
+            return response()->json(['success' => false, 'message' => 'Run php artisan migrate first (followup_minimized table is missing).'], 500);
+        }
+
+        $until = $this->untilFor($data['frequency']);
+        $now = now();
+        DB::table('followup_minimized')->updateOrInsert(
+            ['user_id' => Auth::id(), 'member_id' => (int) $data['member_id']],
+            ['frequency' => $data['frequency'], 'hidden_until' => $until, 'updated_at' => $now, 'created_at' => $now]
+        );
+
+        return response()->json([
+            'success' => true,
+            'member_id' => (int) $data['member_id'],
+            'minimized_frequency' => $data['frequency'],
+            'minimized_until' => $until->toIso8601String(),
+        ]);
+    }
+
+    /** Show a row again before its period ends. */
+    public function restore(Request $request): JsonResponse
+    {
+        $data = $request->validate(['member_id' => 'required|integer']);
+
+        if (Schema::hasTable('followup_minimized')) {
+            DB::table('followup_minimized')
+                ->where('user_id', Auth::id())
+                ->where('member_id', (int) $data['member_id'])
+                ->delete();
+        }
+
+        return response()->json(['success' => true, 'member_id' => (int) $data['member_id']]);
+    }
+
+    private function untilFor(string $frequency): \Carbon\Carbon
+    {
+        $now = now();
+
+        return match ($frequency) {
+            'hourly' => $now->copy()->addHour(),
+            'daily' => $now->copy()->addDay(),
+            'bi-weekly' => $now->copy()->addHours(84), // twice a week: every 3.5 days
+            'weekly' => $now->copy()->addWeek(),
+            'fortnightly' => $now->copy()->addWeeks(2),
+            'monthly' => $now->copy()->addMonth(),
+        };
     }
 }

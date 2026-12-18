@@ -18,6 +18,26 @@
             background: #4f46e5; color: #fff; font-weight: 700; font-size: 13px;
             display: inline-flex; align-items: center; justify-content: center;
         }
+        #followupTable .tabulator-row.fu-row-minimized { opacity: .55; background: #f8fafc; }
+        .fu-min-btn {
+            border: 0; background: transparent; padding: 0 .6rem; line-height: 1.4;
+            font-size: 1.4rem; font-weight: 700; color: #334155; border-radius: 6px; cursor: pointer;
+        }
+        .fu-min-btn:hover { background: rgba(15, 23, 42, .08); }
+        .fu-min-tag { font-size: .65rem; display: block; color: #64748b; font-weight: 600; text-transform: capitalize; }
+        #fuMinMenu {
+            position: fixed; z-index: 2000; min-width: 170px; display: none;
+            background: #fff; border: 1px solid #e2e8f0; border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(15, 23, 42, .18); padding: .3rem;
+        }
+        #fuMinMenu .fu-min-head { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #64748b; padding: .3rem .6rem; }
+        #fuMinMenu button {
+            display: block; width: 100%; text-align: left; border: 0; background: transparent;
+            padding: .35rem .6rem; border-radius: 6px; font-size: .85rem; color: #0f172a;
+        }
+        #fuMinMenu button:hover { background: #eef2ff; }
+        #fuMinMenu button.is-current { font-weight: 700; color: #4338ca; }
+        #fuMinMenu .fu-min-restore { color: #15803d; border-top: 1px solid #e2e8f0; margin-top: .2rem; border-radius: 0 0 6px 6px; }
         .task-magnify-icon {
             width: 22px; height: 22px; object-fit: contain;
             display: inline-block; vertical-align: middle; pointer-events: none;
@@ -29,7 +49,12 @@
     <div class="container-fluid">
         <div class="d-flex align-items-center justify-content-between my-3">
             <h4 class="mb-0">Followup</h4>
-            <input type="search" id="followupSearch" class="form-control form-control-sm" style="max-width:260px" placeholder="Search username">
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" id="fuShowMinimized" class="btn btn-sm btn-outline-secondary" disabled title="Show the rows you minimized">
+                    <i class="ri-eye-line me-1"></i><span id="fuShowMinimizedLabel">Show minimized</span> <span id="fuMinimizedCount" class="badge bg-secondary">0</span>
+                </button>
+                <input type="search" id="followupSearch" class="form-control form-control-sm" style="max-width:260px" placeholder="Search username">
+            </div>
         </div>
         <div class="card">
             <div class="card-body p-2">
@@ -37,6 +62,8 @@
             </div>
         </div>
     </div>
+
+    <div id="fuMinMenu" role="menu" aria-label="Minimize for"></div>
 
     {{-- Same modals the Summ column opens on /tasks/summary --}}
     @include('partials.user-dashboard')
@@ -52,6 +79,31 @@
         (function () {
             var magnifyUrl = @json(asset('assets/images/task-magnify-icon.png'));
 
+            var FREQS = @json($frequencies);
+            var minimizeUrl = @json(route('followup.minimize'));
+            var restoreUrl = @json(route('followup.restore'));
+            var csrf = document.querySelector('meta[name="csrf-token"]').content;
+            var showMinimized = false;
+            var searchText = '';
+
+            function isMinimized(d) {
+                return !!d.minimized_until && new Date(d.minimized_until).getTime() > Date.now();
+            }
+
+            function post(url, body) {
+                return fetch(url, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+                    body: JSON.stringify(body)
+                }).then(function (r) {
+                    return r.json().then(function (j) {
+                        if (!r.ok || j.success === false) { throw new Error(j.message || ('Request failed (HTTP ' + r.status + ')')); }
+                        return j;
+                    });
+                });
+            }
+
             function initials(name) {
                 return String(name || '?').trim().split(/\s+/).slice(0, 2).map(function (p) { return p.charAt(0); }).join('').toUpperCase() || '?';
             }
@@ -62,6 +114,9 @@
                 layout: 'fitColumns',
                 height: 'calc(100vh - 260px)',
                 placeholder: 'No users',
+                rowFormatter: function (row) {
+                    row.getElement().classList.toggle('fu-row-minimized', isMinimized(row.getData()));
+                },
                 columns: [
                     {
                         title: 'Avatar', field: 'avatar', width: 90, hozAlign: 'center', headerSort: false,
@@ -98,12 +153,110 @@
                             });
                             return btn;
                         }
+                    },
+                    {
+                        title: '&ndash;', field: 'minimized_until', width: 100, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
+                        headerTooltip: 'Minimize - hide this row for an hour, a day, a week and so on',
+                        formatter: function (cell) {
+                            var d = cell.getData();
+                            var wrap = document.createElement('div');
+                            var btn = document.createElement('button');
+                            btn.type = 'button';
+                            btn.className = 'fu-min-btn';
+                            btn.innerHTML = '&ndash;';
+                            btn.title = isMinimized(d) ? 'Minimized (' + (FREQS[d.minimized_frequency] || d.minimized_frequency) + ') - click to change' : 'Minimize ' + d.username;
+                            btn.setAttribute('aria-label', 'Minimize ' + d.username);
+                            btn.addEventListener('click', function (e) {
+                                e.stopPropagation();
+                                openMenu(btn, cell.getRow());
+                            });
+                            wrap.appendChild(btn);
+                            if (isMinimized(d)) {
+                                var tag = document.createElement('span');
+                                tag.className = 'fu-min-tag';
+                                tag.textContent = FREQS[d.minimized_frequency] || d.minimized_frequency;
+                                wrap.appendChild(tag);
+                            }
+                            return wrap;
+                        }
                     }
                 ]
             });
 
+            // ---- hide / show minimized rows --------------------------------
+            function applyFilter() {
+                table.setFilter(function (d) {
+                    if (searchText && d.username.toLowerCase().indexOf(searchText) === -1) { return false; }
+                    return showMinimized || !isMinimized(d);
+                });
+                updateMinimizedButton();
+            }
+
+            function updateMinimizedButton() {
+                var n = table.getData().filter(isMinimized).length;
+                var btn = document.getElementById('fuShowMinimized');
+                document.getElementById('fuMinimizedCount').textContent = n;
+                document.getElementById('fuShowMinimizedLabel').textContent = showMinimized ? 'Hide minimized' : 'Show minimized';
+                btn.disabled = n === 0 && !showMinimized;
+                btn.classList.toggle('btn-secondary', showMinimized);
+                btn.classList.toggle('btn-outline-secondary', !showMinimized);
+            }
+
+            // ---- dropdown ---------------------------------------------------
+            var menu = document.getElementById('fuMinMenu');
+            var menuRow = null;
+
+            function closeMenu() { menu.style.display = 'none'; menuRow = null; }
+
+            function openMenu(anchor, row) {
+                var d = row.getData();
+                menuRow = row;
+                var html = '<div class="fu-min-head">Minimize ' + String(d.username).replace(/</g, '&lt;') + '</div>';
+                Object.keys(FREQS).forEach(function (key) {
+                    html += '<button type="button" role="menuitem" data-freq="' + key + '"' + (d.minimized_frequency === key && isMinimized(d) ? ' class="is-current"' : '') + '>' + FREQS[key] + '</button>';
+                });
+                if (isMinimized(d)) {
+                    html += '<button type="button" role="menuitem" class="fu-min-restore" data-restore="1">Show now</button>';
+                }
+                menu.innerHTML = html;
+                menu.style.display = 'block';
+                var r = anchor.getBoundingClientRect();
+                var left = Math.min(r.left, window.innerWidth - menu.offsetWidth - 8);
+                var top = r.bottom + 4;
+                if (top + menu.offsetHeight > window.innerHeight - 8) { top = Math.max(8, r.top - menu.offsetHeight - 4); }
+                menu.style.left = Math.max(8, left) + 'px';
+                menu.style.top = top + 'px';
+            }
+
+            menu.addEventListener('click', function (e) {
+                var b = e.target.closest('button');
+                if (!b || !menuRow) { return; }
+                var row = menuRow;
+                var id = row.getData().id;
+                closeMenu();
+                var req = b.getAttribute('data-restore')
+                    ? post(restoreUrl, { member_id: id }).then(function () { return { minimized_frequency: null, minimized_until: null }; })
+                    : post(minimizeUrl, { member_id: id, frequency: b.getAttribute('data-freq') });
+                req.then(function (res) {
+                    row.update({ minimized_frequency: res.minimized_frequency, minimized_until: res.minimized_until });
+                    row.reformat();
+                    table.refreshFilter();
+                    updateMinimizedButton();
+                }).catch(function (err) { alert(err.message || 'Could not save.'); });
+            });
+            document.addEventListener('click', function (e) { if (!menu.contains(e.target)) { closeMenu(); } });
+            window.addEventListener('resize', closeMenu);
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeMenu(); } });
+
+            table.on('tableBuilt', applyFilter);
+            table.on('dataLoaded', applyFilter);
             document.getElementById('followupSearch').addEventListener('input', function () {
-                table.setFilter('username', 'like', this.value.trim());
+                searchText = this.value.trim().toLowerCase();
+                applyFilter();
+            });
+            document.getElementById('fuShowMinimized').addEventListener('click', function () {
+                showMinimized = !showMinimized;
+                applyFilter();
             });
         })();
     </script>
