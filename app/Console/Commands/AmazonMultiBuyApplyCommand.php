@@ -39,7 +39,7 @@ class AmazonMultiBuyApplyCommand extends Command
         if ($sku !== '') {
             // A single SKU can be previewed with the saved percentages even while the rule is still off.
             if ($this->option('preview') && $plan === null) {
-                $plan = AmazonMultiBuyRule::plan(array_merge($rule, ['enabled' => true]));
+                $plan = AmazonMultiBuyRule::plan($rule + ['enabled' => true]);
             }
             $r = $service->applyToSku($sku, $plan, (bool) $this->option('preview'));
             $this->line(($r['ok'] ? 'OK: ' : 'FAILED: ').$r['status'].' - '.$r['message']);
