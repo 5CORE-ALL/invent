@@ -2004,8 +2004,6 @@
                 }
                 return '<div class="d-flex align-items-center gap-2" title="Latest audit — click the magnifier for the full history">'
                     + auditScoreHtml(last.score)
-                    + '<span class="small fw-semibold" title="Points: Pass = 1, Fail = 0, N/A not counted">'
-                    + last.pass_count + '/' + (last.pass_count + last.fail_count) + ' pts</span>'
                     + '<span class="small text-truncate" style="max-width:150px">'
                     + auditEsc(last.executive_name || '—') + ' · by ' + auditEsc(last.auditor_name || '—')
                     + ' · ' + auditEsc(fmtRelative(last.audited_at))
