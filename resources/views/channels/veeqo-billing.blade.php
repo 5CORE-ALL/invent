@@ -269,6 +269,7 @@
                             return '<span title="' + esc(v) + '">' + Number(m[3]) + ' ' + mon + '</span>';
                         },
                     }),
+                    col('Shipped<br>By', 'shipped_by', { frozen: true, minWidth: 90 }), // frozen so it stays beside the date
                     col('Order<br>#', 'order_number', {
                         frozen: true, minWidth: 64,
                         // Dot only: red = Ship 2B Recd is below Ship spent, green = covered, grey = no Ship 2B Recd price.
@@ -346,7 +347,6 @@
                     col('Allocation<br>Wt', 'allocation_weight', { hozAlign: 'right', headerFilter: false }),
                     col('Wt<br>Unit', 'weight_unit', { minWidth: 60 }),
                     boolCol('Return<br>Label', 'has_return_label'),
-                    col('Shipped<br>By', 'shipped_by'),
                     col('Outbound<br>Date', 'outbound_shipment_date', { minWidth: 130 }),
                     col('Channel', 'channel_name'),
                     col('Channel<br>Type', 'channel_type'),
