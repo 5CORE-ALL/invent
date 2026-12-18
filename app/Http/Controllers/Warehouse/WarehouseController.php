@@ -390,11 +390,14 @@ class WarehouseController extends Controller
 
         // channel margin + profit snapshot (only when the migration adding the columns has run)
         $extra = [];
+        if (Schema::hasColumn('openbox_sales', 'quantity')) {
+            $extra['quantity'] = $qty;
+        }
         if (! empty($validated['channel']) && Schema::hasColumn('openbox_sales', 'channel')) {
             $cfg = $this->saleChannelConfigs()[$validated['channel']];
             $costs = $this->saleCostsForSku($sku);
             $calc = $this->saleChannelProfit((float) $validated['sale_value'], $costs['lp'], $costs['ship'], $cfg);
-            $extra = [
+            $extra += [
                 'channel' => $validated['channel'],
                 'margin_pct' => round($cfg['margin'] * 100, 2),
                 'lp' => $costs['lp'],
@@ -452,6 +455,7 @@ class WarehouseController extends Controller
                 'sku' => $s->sku,
                 'sale_value' => $s->sale_value,
                 'channel' => $s->channel ?? null,
+                'quantity' => $s->quantity ?? null,
                 'margin_pct' => $s->margin_pct ?? null,
                 'profit' => $s->profit ?? null,
                 'gpft' => $s->gpft ?? null,

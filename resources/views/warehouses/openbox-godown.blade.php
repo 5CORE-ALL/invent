@@ -97,12 +97,23 @@
         }
         .ob-hist-dot:hover, .ob-hist-dot:focus { background: #fde68a; outline: none; }
         /* Toolbar badges: one size for all */
-        .ob-badge {
-            display: inline-flex; align-items: center; justify-content: center;
-            width: 140px; height: 32px; padding: 0 8px; flex: 0 0 auto;
-            font-size: .85rem; font-weight: 600; white-space: nowrap; border-radius: 6px;
+        /* one-row toolbar: the badges share the free space equally (all the same size) */
+        .ob-badges .ob-badge {
+            display: block !important; box-sizing: border-box;
+            flex: 1 1 0; min-width: 0; max-width: 118px;
+            height: 30px !important; line-height: 30px !important; padding: 0 8px !important;
+            font-size: .74rem; font-weight: 600; text-align: center; vertical-align: middle;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 6px;
         }
-        .sprice-input.sprice-saved { border-color: #198754; background-color: #f0fff4; }
+        .ob-badges .ob-badge span { line-height: inherit; vertical-align: baseline; }
+        /* SPRICE input: no outline/border, plain text look (a thin underline only while typing) */
+        #ob-grid-wrap .sprice-input,
+        #ob-grid-wrap .sprice-input:focus {
+            border: 0 !important; outline: 0 !important; box-shadow: none !important; background: transparent !important;
+            text-align: center; font-weight: 500;
+        }
+        #ob-grid-wrap .sprice-input:focus { border-bottom: 1px solid #2c6ed5 !important; border-radius: 0; }
+        #ob-grid-wrap .sprice-input.sprice-saved { color: #198754; }
 
         /* ---- Add Sale: channel profit panel ---- */
         .ob-profit-panel { border: 1px solid #dbe4f5; background: #f6f9ff; border-radius: 12px; padding: 12px 14px; }
@@ -405,14 +416,14 @@
         #ob-grid-wrap .tabulator .tabulator-row .tabulator-cell.ob-c { justify-content: center; }
         #ob-grid-wrap .tabulator .tabulator-row .tabulator-cell.ob-l { justify-content: flex-start; }
         #ob-grid-wrap .sku-thumb { width: 30px; height: 30px; }
-        #ob-grid-wrap .sprice-input { height: 26px; padding: 0 6px; font-size: 12px; }
+        #ob-grid-wrap .sprice-input { height: 26px; padding: 0 6px; font-size: 12px; width: 100%; }
     </style>
 @endsection
 
 @section('content')
     @include('layouts.shared/page-title', [
-        'page_title' => 'Openbox Warehouse',
-        'sub_title' => 'Openbox Warehouse',
+        'page_title' => 'OB Warehouse',
+        'sub_title' => 'OB Warehouse',
     ])
 
     <div class="row ob-page">
@@ -422,45 +433,23 @@
 
                     <!-- Search Box and Add Button-->
                     <div class="d-flex align-items-center flex-nowrap gap-2 mb-2 ob-toolbar">
-                        <div class="d-flex align-items-center flex-nowrap gap-2 flex-grow-1" style="min-width:0">
-                            <button type="button" class="btn btn-primary text-nowrap" id="openAddInventoryModal">
-                                <i class="fas fa-plus me-1"></i> ADD OPEN BOX INV
+                        <div class="d-flex align-items-center flex-nowrap gap-1 flex-shrink-0">
+                            <button type="button" class="btn btn-sm btn-primary text-nowrap" id="openAddInventoryModal">
+                                <i class="fas fa-plus me-1"></i> ADD OB INV
                             </button>
-                            <button type="button" class="btn btn-success text-nowrap" id="openAddSaleModal">
+                            <button type="button" class="btn btn-sm btn-success text-nowrap" id="openAddSaleModal">
                                 <i class="fas fa-plus me-1"></i> Sales
                             </button>
-                            <button type="button" class="btn btn-info text-white text-nowrap" id="openSalesRecordsModal">
-                                <i class="fas fa-list me-1"></i> Sale Open Box Records
+                            <button type="button" class="btn btn-sm btn-info text-white text-nowrap" id="openSalesRecordsModal" title="Sale OB Records">
+                                <i class="fas fa-list me-1"></i> Sale OB Records
                             </button>
-                            <button type="button" class="btn btn-danger text-nowrap d-none" id="deleteSelectedBtn" title="Delete all ticked rows">
+                            <button type="button" class="btn btn-sm btn-danger text-nowrap d-none" id="deleteSelectedBtn" title="Delete all ticked rows">
                                 <i class="fas fa-trash me-1"></i> Delete Selected (<span id="deleteSelectedCount">0</span>)
                             </button>
                         </div>
-                        <!-- <div class="col-md-6 d-flex align-items-center">
-                            <button type="button" class="btn btn-primary" id="openAddWarehouseModal" data-bs-toggle="modal" data-bs-target="#addWarehouseModal">
-                                <i class="fas fa-plus me-1"></i> CREATE INCOMING
-                            </button>
-                            <div class="dataTables_length ms-3"></div>
-                        </div> -->
-
-                        <select id="invFilter" class="form-select form-select-sm flex-shrink-0" style="width:120px" title="Filter by inventory (quantity)">
-                            <option value="all">All Inv</option>
-                            <option value="gt0">Inv &gt; 0</option>
-                            <option value="eq0">Inv = 0</option>
-                        </select>
-                        <div class="flex-shrink-0" style="width:260px">
-                            <div class="input-group">
-                                <span class="input-group-text"><i class="fas fa-search"></i></span>
-                                <input type="text" id="customSearch" class="form-control" placeholder="Search all columns">
-                                <button class="btn btn-outline-secondary" type="button" id="clearSearch">Clear</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Stat badges: own row, equal size, wrap on narrow screens -->
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-3 ob-badges">
-                        <span class="badge ob-badge bg-primary" id="totalQtyBadge" title="Sum of quantity for the rows shown (follows the search)">
-                            Total Qty: <span id="totalQty">0</span>
+                        <div class="d-flex align-items-center flex-nowrap gap-1 ob-badges" style="flex:1 1 0; min-width:0">
+                        <span class="badge ob-badge bg-primary" id="totalQtyBadge" title="Total Qty: sum of quantity for the rows shown (follows the search)">
+                            Qty: <span id="totalQty">0</span>
                         </span>
                         <span class="badge ob-badge bg-secondary" title="Number of rows shown">
                             Rows: <span id="badgeRows">0</span>
@@ -477,13 +466,34 @@
                         <span class="badge ob-badge bg-dark" title="Rows ticked as listed on Depop">
                             Depop: <span id="badgeDepop">0</span>
                         </span>
-                        <span class="badge ob-badge bg-info text-dark" title="Sales by quantity: number of sales recorded (one per sale)">
-                            Sales Qty: <span id="badgeSalesQty">0</span>
+                        <span class="badge ob-badge bg-info text-dark" title="Sales Qty: number of sales recorded (one per sale)">
+                            Sold: <span id="badgeSalesQty">0</span>
                         </span>
-                        <span class="badge ob-badge" style="background:#6f42c1" title="Sales by value: total of all recorded sale values">
+                        <span class="badge ob-badge" style="background:#6f42c1" title="Sales value: total of all recorded sale values">
                             Sales: <span id="badgeSalesValue">$0.00</span>
                         </span>
+                        </div>
+                        <!-- <div class="col-md-6 d-flex align-items-center">
+                            <button type="button" class="btn btn-primary" id="openAddWarehouseModal" data-bs-toggle="modal" data-bs-target="#addWarehouseModal">
+                                <i class="fas fa-plus me-1"></i> CREATE INCOMING
+                            </button>
+                            <div class="dataTables_length ms-3"></div>
+                        </div> -->
+
+                        <select id="invFilter" class="form-select form-select-sm flex-shrink-0" style="width:96px" title="Filter by inventory (quantity)">
+                            <option value="all">All Inv</option>
+                            <option value="gt0">Inv &gt; 0</option>
+                            <option value="eq0">Inv = 0</option>
+                        </select>
+                        <div class="flex-shrink-0" style="width:200px">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text"><i class="fas fa-search"></i></span>
+                                <input type="text" id="customSearch" class="form-control" placeholder="Search all columns">
+                                <button class="btn btn-outline-secondary" type="button" id="clearSearch">Clear</button>
+                            </div>
+                        </div>
                     </div>
+
 
 
                     <!-- <div class="col-md-6 text-end">
@@ -622,7 +632,7 @@
                                 <div class="modal-header">
                                     <span class="ob-modal-icon"><i class="fas fa-boxes-stacked"></i></span>
                                     <div class="me-auto">
-                                        <h5 class="modal-title" id="addInventoryModalLabel">Add Open Box Inv</h5>
+                                        <h5 class="modal-title" id="addInventoryModalLabel">Add OB Inv</h5>
                                         <div class="ob-modal-sub">Add or reduce one or many SKUs at once. Use <strong>+</strong> qty to add and <strong>&minus;</strong> qty to reduce. Saved as <strong>"SKU OPENBOX"</strong>.</div>
                                     </div>
                                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -669,10 +679,9 @@
                                         </select>
                                     </div>
                                     <div class="mb-3">
-                                        <label for="saleChannel" class="form-label fw-bold">Channel</label>
+                                        <label for="saleChannel" class="form-label fw-bold">Channel <span class="text-danger">*</span></label>
                                         <select id="saleChannel" class="form-select">
-                                            <option value="">Select channel</option>
-                                            <option value="ebay">eBay</option>
+                                            <option value="ebay" selected>eBay</option>
                                             <option value="reverb">Reverb</option>
                                             <option value="vinted">Vinted</option>
                                             <option value="depop">Depop</option>
@@ -707,7 +716,7 @@
                         <div class="modal-dialog modal-xl modal-dialog-centered">
                             <div class="modal-content">
                                 <div class="modal-header bg-info text-white">
-                                    <h5 class="modal-title" id="salesRecordsModalLabel"><i class="fas fa-list me-2"></i>Sale Open Box Records</h5>
+                                    <h5 class="modal-title" id="salesRecordsModalLabel"><i class="fas fa-list me-2"></i>Sale OB Records</h5>
                                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                                 </div>
                                 <div class="modal-body">
@@ -820,7 +829,7 @@
                         <div class="wave"></div>
                         <div class="wave"></div>
                         <div class="wave"></div>
-                        <div class="loading-text">Loading Openbox Warehouse Data...</div>
+                        <div class="loading-text">Loading OB Warehouse Data...</div>
                     </div>
                 </div>
             </div>
@@ -866,8 +875,13 @@
             // Sales badges: one sale record = 1 unit sold, value = sum of the recorded sale values
             function setSalesBadges(count, value) {
                 document.getElementById('badgeSalesQty').textContent = Number(count || 0).toLocaleString();
-                document.getElementById('badgeSalesValue').textContent = '$' + Number(value || 0)
-                    .toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                const v = Number(value || 0);
+                // big totals are shortened ($123.4K) so the badge stays small; the full amount is in the tooltip
+                document.getElementById('badgeSalesValue').textContent = v >= 100000
+                    ? '$' + v.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 })
+                    : '$' + v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                document.getElementById('badgeSalesValue').parentElement.title = 'Sales value: total of all recorded sale values ($'
+                    + v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ')';
             }
 
             function refreshSalesBadges() {
@@ -1277,7 +1291,7 @@
                     $('#saleValue').val('1'); // default sale value
                     $('#saleQty').val('-1');  // default: one unit leaves inventory
                     $('#saleStockHint').text('');
-                    $('#saleChannel').val('');
+                    $('#saleChannel').val('ebay'); // channel is always set so margin / profit are always saved
                     $('#saleProfitPanel').addClass('d-none').empty();
                     $('#addSaleErrors').empty();
                     addSaleModal.show();
@@ -1376,7 +1390,7 @@
                             'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
                             'Accept': 'application/json'
                         },
-                        data: { sku: sku, sale_value: value, quantity: qty, channel: $('#saleChannel').val() || '' },
+                        data: { sku: sku, sale_value: value, quantity: qty, channel: $('#saleChannel').val() || 'ebay' },
                         success: function () {
                             addSaleModal.hide();
                             refreshSalesBadges();
@@ -1426,19 +1440,31 @@
                         paginationSize: 50,
                         initialSort: [{ column: 'sold_at', dir: 'desc' }],
                         columns: [
-                            { title: 'DATE', field: 'sold_at', width: 190, formatter: c => escapeHtml(formatDateTime(c.getValue())) },
-                            { title: 'USER', field: 'sold_by', formatter: c => escapeHtml(firstName(c.getValue())) },
-                            { title: 'SKU', field: 'sku', widthGrow: 2 },
+                            { title: 'DATE', field: 'sold_at', width: 150, formatter: c => escapeHtml(formatDateTime(c.getValue())) },
+                            { title: 'USER', field: 'sold_by', width: 90, formatter: c => escapeHtml(firstName(c.getValue())) },
+                            { title: 'SKU', field: 'sku', minWidth: 160, widthGrow: 2 },
                             {
                                 title: 'CHANNEL', field: 'channel', width: 100,
                                 formatter: c => { const v = c.getValue(); return v ? escapeHtml(({ ebay: 'eBay', reverb: 'Reverb', vinted: 'Vinted', depop: 'Depop' })[v] || v) : '-'; }
                             },
                             {
-                                title: 'SALE VALUE', field: 'sale_value', hozAlign: 'right', sorter: 'number',
+                                title: 'QTY', field: 'quantity', hozAlign: 'right', sorter: 'number', width: 70,
+                                formatter: c => {
+                                    const v = c.getValue();
+                                    if (v == null) return '-';
+                                    return `<span class="${v < 0 ? 'text-danger' : (v > 0 ? 'text-success' : '')} fw-semibold">${v > 0 ? '+' : ''}${v}</span>`;
+                                }
+                            },
+                            {
+                                title: 'MARGIN', field: 'margin_pct', hozAlign: 'right', sorter: 'number', width: 88,
+                                formatter: c => c.getValue() == null ? '-' : Number(c.getValue()).toFixed(1) + '%'
+                            },
+                            {
+                                title: 'SALE VALUE', field: 'sale_value', hozAlign: 'right', sorter: 'number', width: 112,
                                 formatter: c => '$' + Number(c.getValue() || 0).toFixed(2)
                             },
                             {
-                                title: 'PROFIT', field: 'profit', hozAlign: 'right', sorter: 'number',
+                                title: 'PROFIT', field: 'profit', hozAlign: 'right', sorter: 'number', width: 96,
                                 formatter: c => {
                                     const v = c.getValue();
                                     if (v == null) return '-';
@@ -1446,7 +1472,7 @@
                                 }
                             },
                             ...[['GPFT', 'gpft'], ['GROI', 'groi']].map(([title, f]) => ({
-                                title: title, field: f, hozAlign: 'right', sorter: 'number', width: 90,
+                                title: title, field: f, hozAlign: 'right', sorter: 'number', width: 84,
                                 formatter: c => {
                                     const v = c.getValue();
                                     return v == null ? '-' : `<span class="${v < 0 ? 'text-danger' : 'text-success'} fw-semibold">${Number(v).toFixed(1)}%</span>`;
