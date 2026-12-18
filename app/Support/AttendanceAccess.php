@@ -137,12 +137,22 @@ class AttendanceAccess
         return $user && in_array(strtolower(trim((string) $user->email)), self::CAMERA_VIEWER_EMAILS, true);
     }
 
-    /** Shift Timings page (who must join when): President and Shobha's software5@5core.com. */
+    /**
+     * Shift Timings page (who must join when): president@5core.com and HR only. HR is read from the
+     * users table: designation "HR" (e.g. hr@5core.com).
+     */
     public static function canManageShifts(?User $user = null): bool
     {
         $user ??= auth()->user();
+        if (! $user) {
+            return false;
+        }
 
-        return $user && in_array(strtolower(trim((string) $user->email)), ['president@5core.com', 'software5@5core.com'], true);
+        if (strtolower(trim((string) $user->email)) === 'president@5core.com') {
+            return true;
+        }
+
+        return ($user->is_active ?? true) && strtolower(trim((string) $user->designation)) === 'hr';
     }
 
     /**
