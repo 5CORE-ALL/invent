@@ -140,6 +140,9 @@
                             <button type="button" class="btn btn-info text-white ms-2" id="openSalesRecordsModal">
                                 <i class="fas fa-list me-1"></i> Sale Open Box Records
                             </button>
+                            <span class="badge bg-primary ms-3 fs-6" id="totalQtyBadge" title="Sum of quantity for the rows shown (follows the search)">
+                                Total Qty: <span id="totalQty">0</span>
+                            </span>
                         </div>
                         <!-- <div class="col-md-6 d-flex align-items-center">
                             <button type="button" class="btn btn-primary" id="openAddWarehouseModal" data-bs-toggle="modal" data-bs-target="#addWarehouseModal">
@@ -1294,6 +1297,10 @@
                 
                 const tbody = document.getElementById('inventory-table-body');
                 tbody.innerHTML = '';
+
+                // Sum of quantity for the rows being shown (respects the search filter)
+                const totalQty = data.reduce((sum, r) => sum + (Number(r.verified_stock ?? r.quantity) || 0), 0);
+                document.getElementById('totalQty').textContent = totalQty.toLocaleString();
 
                 if (data.length === 0) {
                     tbody.innerHTML = '<tr><td colspan="18" class="text-center">No records found</td></tr>';
