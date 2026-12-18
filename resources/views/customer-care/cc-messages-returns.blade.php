@@ -1576,7 +1576,8 @@
 
                 const userEl = document.createElement('span');
                 userEl.className = 'h-user';
-                userEl.textContent = latest.user_name || '—';
+                userEl.textContent = String(latest.user_name || '').trim().split(/\s+/)[0] || '—'; // first name only
+                if (latest.user_name) userEl.title = latest.user_name;
                 wrap.appendChild(userEl);
 
                 const timeEl = document.createElement('span');
