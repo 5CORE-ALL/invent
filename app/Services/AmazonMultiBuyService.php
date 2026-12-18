@@ -74,7 +74,7 @@ class AmazonMultiBuyService
             return $this->result(false, 'error', 'Product type not found for this SKU.');
         }
 
-        [$newOffers, $changed] = self::withPlan($offers, $plan);
+        [$newOffers, $changed] = self::withPlan(self::writableOffers($offers), $plan);
         if ($newOffers === null) {
             return $this->result(false, 'error', 'The listing has no "everyone" (ALL audience) offer to attach the discount to.');
         }
@@ -204,6 +204,27 @@ class AmazonMultiBuyService
         }
 
         return [$found ? $out : null, $changed];
+    }
+
+    /**
+     * Amazon's read response carries fields its update refuses (start_at, map_price, key...). Keep only what the
+     * regular price push sends: price, sale, min, max, audience, currency, marketplace and the quantity plan.
+     *
+     * @param  list<array<string, mixed>>  $offers
+     * @return list<array<string, mixed>>
+     */
+    public static function writableOffers(array $offers): array
+    {
+        $keep = ['marketplace_id', 'currency', 'audience', 'our_price', 'discounted_price',
+            'minimum_seller_allowed_price', 'maximum_seller_allowed_price', 'quantity_discount_plan'];
+        $out = [];
+        foreach ($offers as $offer) {
+            if (is_array($offer)) {
+                $out[] = array_intersect_key($offer, array_flip($keep));
+            }
+        }
+
+        return $out;
     }
 
     /** Comparable form of a plan: [[lower_bound, percent value], ...] (null when empty). */
