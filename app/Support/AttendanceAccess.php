@@ -138,8 +138,8 @@ class AttendanceAccess
     }
 
     /**
-     * Shift Timings page (who must join when): president@5core.com and HR only. HR is read from the
-     * users table: designation "HR" (e.g. hr@5core.com).
+     * Shift Timings page (who must join when): president@5core.com, software5@5core.com and HR. HR is
+     * read from the users table: designation "HR" (e.g. hr@5core.com).
      */
     public static function canManageShifts(?User $user = null): bool
     {
@@ -148,7 +148,7 @@ class AttendanceAccess
             return false;
         }
 
-        if (strtolower(trim((string) $user->email)) === 'president@5core.com') {
+        if (in_array(strtolower(trim((string) $user->email)), ['president@5core.com', 'software5@5core.com'], true)) {
             return true;
         }
 
