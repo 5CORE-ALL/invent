@@ -4,6 +4,7 @@ namespace App\Services\Attendance;
 
 use App\Models\AttendanceActivityLog;
 use App\Models\AttendanceDailySummary;
+use App\Models\AttendanceScreenshot;
 use App\Models\AttendanceSession;
 use App\Models\User;
 use App\Support\AttendanceFraudAlerts;
@@ -125,6 +126,10 @@ class AttendanceTimelineService
         ->groupBy('user_id');
     }
 
+    $shotsByUser = $sessionIds === []
+      ? collect()
+      : $this->screenshotTimesForSessions($sessionIds, $segStart, $segEnd)->groupBy('user_id');
+
     // Daily summaries are keyed by the app-timezone calendar date of the session start, so they
     // only line up with the window in that timezone with a midnight reset.
     $summaries = $this->summariesUsable($timezone, $dayReset)
@@ -143,6 +148,7 @@ class AttendanceTimelineService
     foreach ($employees as $employee) {
       $userSessions = $sessionsByUser->get($employee->id, collect());
       $userLogs = $logsByUser->get($employee->id, collect());
+      $userShots = $shotsByUser->get($employee->id, collect());
       $activeSession = $userSessions->first(fn (AttendanceSession $s) => $s->isActive());
       $summary = $summaries->get($employee->id);
 
@@ -170,6 +176,7 @@ class AttendanceTimelineService
         $activeSession,
         $now,
         $heartbeatInterval,
+        $userShots,
       );
 
       $rows[] = [
@@ -254,6 +261,9 @@ class AttendanceTimelineService
 
   /**
    * Visible timeline: session blocks (working/break) plus idle overlays from heartbeats.
+   * Breaks pause the session, so heartbeats and screenshots stop and those stretches
+   * would otherwise show as empty gaps. Overlay them in yellow from pause times,
+   * heartbeat holes, and screenshot holes.
    *
    * @param  Collection<int, AttendanceSession>  $userSessions
    * @param  Collection<int, AttendanceActivityLog>  $userLogs
@@ -267,33 +277,173 @@ class AttendanceTimelineService
     ?AttendanceSession $activeSession,
     Carbon $now,
     int $heartbeatInterval,
+    ?Collection $userShots = null,
   ): array {
+    $userShots ??= collect();
     $base = $this->segmentsFromSessions($userSessions, $dayStart, $dayEnd, $now);
+    $segments = $base;
 
-    if ($userLogs->isEmpty()) {
-      return $base;
+    if ($userLogs->isNotEmpty()) {
+      $fromLogs = $this->segmentsFromLogsBucketed(
+        $userLogs,
+        $dayStart,
+        $dayEnd,
+        $activeSession,
+        $now,
+        60,
+      );
+
+      $logWidth = array_sum(array_column($fromLogs, 'width_pct'));
+      if ($logWidth >= 2.0) {
+        $segments = $fromLogs;
+      } else {
+        $overlays = array_values(array_filter(
+          $fromLogs,
+          fn (array $segment) => in_array($segment['state'], ['idle', 'break'], true),
+        ));
+        $segments = array_merge($base, $this->mergeAdjacent($overlays));
+      }
     }
 
-    $fromLogs = $this->segmentsFromLogsBucketed(
+    $breaks = $this->breakOverlaySegments(
+      $userSessions,
       $userLogs,
+      $userShots,
       $dayStart,
       $dayEnd,
-      $activeSession,
       $now,
-      60,
+      $heartbeatInterval,
     );
 
-    $logWidth = array_sum(array_column($fromLogs, 'width_pct'));
-    if ($logWidth >= 2.0) {
-      return $fromLogs;
+    if ($breaks === []) {
+      return $segments;
     }
 
-    $overlays = array_values(array_filter(
-      $fromLogs,
-      fn (array $segment) => in_array($segment['state'], ['idle', 'break'], true),
-    ));
+    $combined = array_merge($segments, $breaks);
+    usort($combined, fn (array $a, array $b) => $a['start_pct'] <=> $b['start_pct']);
 
-    return array_merge($base, $this->mergeAdjacent($overlays));
+    return $this->mergeAdjacent($combined);
+  }
+
+  /**
+   * Break windows inside each session: an open pause, a pause left on clock-out,
+   * heartbeat gaps, and screenshot gaps while the session recorded break time.
+   *
+   * @param  Collection<int, AttendanceSession>  $sessions
+   * @param  Collection<int, AttendanceActivityLog>  $logs
+   * @param  Collection<int, AttendanceScreenshot>  $shots
+   * @return array<int, array<string, mixed>>
+   */
+  private function breakOverlaySegments(
+    Collection $sessions,
+    Collection $logs,
+    Collection $shots,
+    Carbon $dayStart,
+    Carbon $dayEnd,
+    Carbon $now,
+    int $heartbeatInterval,
+  ): array {
+    $gapSeconds = max(120, $heartbeatInterval * 8);
+    $shotGapSeconds = max(300, ((int) config('attendance.screenshot_interval_seconds', 120)) * 2 + 30);
+    $cap = $now->lt($dayEnd) ? $now : $dayEnd;
+    $logsBySession = $logs->groupBy('attendance_session_id');
+    $shotsBySession = $shots->groupBy('attendance_session_id');
+    $segments = [];
+
+    foreach ($sessions as $session) {
+      $sessionStart = $session->started_at->copy()->max($dayStart);
+      $sessionEnd = ($session->ended_at ?? ($session->isActive() ? $cap : $session->started_at))
+        ->copy()
+        ->min($dayEnd)
+        ->min($cap);
+
+      if ($sessionEnd->lte($sessionStart)) {
+        continue;
+      }
+
+      $intervals = [];
+
+      if ($session->paused_at && ($session->status === 'paused' || ($session->ended_at && $session->paused_at->lt($session->ended_at)))) {
+        $from = $session->paused_at->copy()->max($sessionStart);
+        if ($sessionEnd->gt($from)) {
+          $intervals[] = [$from, $sessionEnd->copy()];
+        }
+      }
+
+      $sessionLogs = ($logsBySession->get($session->id) ?? collect())
+        ->filter(fn (AttendanceActivityLog $log) => $log->recorded_at->gte($sessionStart) && $log->recorded_at->lte($sessionEnd))
+        ->sortBy(fn (AttendanceActivityLog $log) => $log->recorded_at->getTimestamp())
+        ->values();
+
+      $hadBreak = (int) ($session->total_break_seconds ?? 0) > 0
+        || (bool) $session->paused_at
+        || $sessionLogs->contains(fn (AttendanceActivityLog $log) => $this->resolveState($log) === 'break');
+
+      if ($hadBreak && $sessionLogs->count() >= 2) {
+        $prev = $sessionLogs->first()->recorded_at->copy();
+        foreach ($sessionLogs->slice(1) as $log) {
+          $at = $log->recorded_at->copy();
+          if ($prev->diffInSeconds($at) >= $gapSeconds) {
+            $intervals[] = [$prev->copy(), $at->copy()];
+          }
+          $prev = $at;
+        }
+      }
+
+      $sessionShots = ($shotsBySession->get($session->id) ?? collect())
+        ->filter(fn (AttendanceScreenshot $shot) => $shot->captured_at->gte($sessionStart) && $shot->captured_at->lte($sessionEnd))
+        ->sortBy(fn (AttendanceScreenshot $shot) => $shot->captured_at->getTimestamp())
+        ->values();
+
+      if ($hadBreak && $sessionShots->count() >= 2) {
+        $prev = $sessionShots->first()->captured_at->copy();
+        foreach ($sessionShots->slice(1) as $shot) {
+          $at = $shot->captured_at->copy();
+          if ($prev->diffInSeconds($at) >= $shotGapSeconds) {
+            $intervals[] = [$prev->copy(), $at->copy()];
+          }
+          $prev = $at;
+        }
+      }
+
+      foreach ($this->mergeTimeIntervals($intervals) as [$from, $to]) {
+        $from = $from->copy()->max($dayStart);
+        $to = $to->copy()->min($dayEnd)->min($cap);
+        if ($to->gt($from)) {
+          $segments[] = $this->makeSegment($from, $to, 'break', $dayStart);
+        }
+      }
+    }
+
+    return $this->mergeAdjacent($segments);
+  }
+
+  /**
+   * @param  array<int, array{0: Carbon, 1: Carbon}>  $intervals
+   * @return array<int, array{0: Carbon, 1: Carbon}>
+   */
+  private function mergeTimeIntervals(array $intervals): array
+  {
+    if ($intervals === []) {
+      return [];
+    }
+
+    usort($intervals, fn (array $a, array $b) => $a[0]->getTimestamp() <=> $b[0]->getTimestamp());
+    $merged = [[$intervals[0][0]->copy(), $intervals[0][1]->copy()]];
+
+    for ($i = 1; $i < count($intervals); $i++) {
+      $prev = &$merged[count($merged) - 1];
+      $cur = $intervals[$i];
+      if ($cur[0]->lte($prev[1]->copy()->addSeconds(60))) {
+        if ($cur[1]->gt($prev[1])) {
+          $prev[1] = $cur[1]->copy();
+        }
+      } else {
+        $merged[] = [$cur[0]->copy(), $cur[1]->copy()];
+      }
+    }
+
+    return $merged;
   }
 
   /**
@@ -377,8 +527,18 @@ class AttendanceTimelineService
         continue;
       }
 
-      $state = $session->status === 'paused' ? 'break' : 'working';
-      $segments[] = $this->makeSegment($start, $end, $state, $dayStart);
+      if ($session->status === 'paused' && $session->paused_at) {
+        $pauseAt = $session->paused_at->copy()->max($start)->min($end);
+        if ($pauseAt->gt($start)) {
+          $segments[] = $this->makeSegment($start, $pauseAt, 'working', $dayStart);
+        }
+        if ($end->gt($pauseAt)) {
+          $segments[] = $this->makeSegment($pauseAt, $end, 'break', $dayStart);
+        }
+        continue;
+      }
+
+      $segments[] = $this->makeSegment($start, $end, 'working', $dayStart);
     }
 
     return $this->mergeAdjacent($segments);
@@ -445,11 +605,12 @@ class AttendanceTimelineService
       $gap = $cur['start_pct'] - ($prev['start_pct'] + $prev['width_pct']);
 
       if ($prev['state'] === $cur['state'] && $gap <= 0.15) {
-        if ($gap > 0) {
-          $prev['width_pct'] = round($prev['width_pct'] + $gap, 3);
+        $prevEnd = $prev['start_pct'] + $prev['width_pct'];
+        $curEnd = $cur['start_pct'] + $cur['width_pct'];
+        $prev['width_pct'] = round(max($prevEnd, $curEnd) - $prev['start_pct'], 3);
+        if ($curEnd >= $prevEnd) {
+          $prev['end_label'] = $cur['end_label'];
         }
-        $prev['width_pct'] = round($prev['width_pct'] + $cur['width_pct'], 3);
-        $prev['end_label'] = $cur['end_label'];
       } else {
         $merged[] = $cur;
       }
@@ -733,6 +894,7 @@ class AttendanceTimelineService
         ->where('recorded_at', '<', $logTo)
         ->orderBy('recorded_at')
         ->get();
+    $shots = $this->screenshotTimesForSessions($sessionIds, $rangeStart, $rangeEnd);
 
     $summaries = AttendanceDailySummary::query()
       ->where('user_id', $employee->id)
@@ -756,6 +918,9 @@ class AttendanceTimelineService
       $dayLogs = $logs->filter(
         fn (AttendanceActivityLog $log) => $log->recorded_at->gte($segStart) && $log->recorded_at->lt($segEnd)
       )->values();
+      $dayShots = $shots->filter(
+        fn (AttendanceScreenshot $shot) => $shot->captured_at->gte($segStart) && $shot->captured_at->lt($segEnd)
+      )->values();
 
       $activeSession = $daySessions->first(fn (AttendanceSession $s) => $s->isActive());
       $onBreak = $activeSession
@@ -774,6 +939,7 @@ class AttendanceTimelineService
         $activeSession,
         $now,
         $heartbeatInterval,
+        $dayShots,
       );
 
       // Keyboard / mouse activity the desktop agent reported for this day. "Tracked" separates a real 0
@@ -790,7 +956,7 @@ class AttendanceTimelineService
         'input_tracked' => $dayInputTracked || $dayClicks > 0 || $dayKeys > 0,
         'input_has_activity' => $dayLogs->isNotEmpty(),
         'date' => $dateStr,
-        'date_label' => $cursor->format('D, M j, Y'),
+        'date_label' => $cursor->format('j M'),
         'is_today' => $dateStr === $now->toDateString(),
         'day_range_label' => $dayStart->format('d M Y, H:i').' to '.$dayEnd->format('d M Y, H:i'),
         'axis_hours' => $this->axisLabels($dayStart),
@@ -870,6 +1036,185 @@ class AttendanceTimelineService
     $toAt = Carbon::parse($to, $timezone)->endOfDay();
 
     return $this->aggregateDesktopApps($employee->id, $fromAt, $toAt, 20);
+  }
+
+  /**
+   * Usage broken down by website instead of by browser. The desktop agent reports only the active
+   * window title (no URL), so the site is worked out from the tab title ("Orders - Google Sheets -
+   * Google Chrome" -> Google Sheets, "Task Manager | 5Core" -> 5Core). Time spent in browsers is
+   * split across sites; other desktop programs (Excel, File Explorer...) stay as their own rows.
+   *
+   * @return array<int, array{app: string, kind: string, hits: int, est_minutes: int, is_unproductive: bool, top_window: string|null}>
+   */
+  public function employeePeriodDesktopUsage(User $employee, string $from, string $to, ?string $timezone = null, int $limit = 30): array
+  {
+    $timezone = $timezone ?: self::defaultTimezone();
+    $fromAt = Carbon::parse($from, $timezone)->startOfDay();
+    $toAt = Carbon::parse($to, $timezone)->endOfDay();
+    [$fromBound, $toBound] = $this->appTimezoneBounds($fromAt, $toAt);
+
+    $interval = max(1, (int) config('attendance.heartbeat_interval_seconds', 15));
+    $unproductive = array_map('strtolower', config('attendance.unproductive_apps', []));
+    $unproductiveSites = ['youtube', 'netflix', 'facebook', 'instagram', 'twitter', 'x', 'tiktok', 'reddit', 'twitch', 'prime video', 'spotify', 'steam', 'discord'];
+
+    $logs = AttendanceActivityLog::query()
+      ->where('user_id', $employee->id)
+      ->where('source', 'desktop')
+      ->whereBetween('recorded_at', [$fromBound, $toBound])
+      ->where(function ($q) {
+        $q->where(function ($inner) {
+          $inner->whereNotNull('app_name')->where('app_name', '!=', '');
+        })->orWhere(function ($inner) {
+          $inner->whereNotNull('process_name')->where('process_name', '!=', '');
+        })->orWhere(function ($inner) {
+          $inner->whereNotNull('window_title')->where('window_title', '!=', '');
+        });
+      })
+      ->get(['app_name', 'process_name', 'window_title']);
+
+    $counts = [];
+    $names = [];
+    $kinds = [];
+    $titleCounts = [];
+
+    foreach ($logs as $log) {
+      $app = trim((string) ($log->app_name ?: $log->process_name ?: $this->appFromWindowTitle((string) $log->window_title)));
+      if ($app === '') {
+        continue;
+      }
+
+      $title = trim((string) $log->window_title);
+      $isBrowser = $this->isBrowserProcess($app) || $this->isBrowserTitle($title);
+      $name = $isBrowser ? $this->siteFromBrowserTitle($title) : $app;
+      $key = ($isBrowser ? 'site:' : 'app:').strtolower($name);
+
+      $counts[$key] = ($counts[$key] ?? 0) + 1;
+      $names[$key] = $names[$key] ?? $name;
+      $kinds[$key] = $isBrowser ? 'site' : 'app';
+
+      if ($title !== '') {
+        $titleCounts[$key][$title] = ($titleCounts[$key][$title] ?? 0) + 1;
+      }
+    }
+
+    arsort($counts);
+
+    $rows = [];
+    foreach (array_slice($counts, 0, $limit, true) as $key => $hits) {
+      $topWindow = null;
+      if (! empty($titleCounts[$key])) {
+        arsort($titleCounts[$key]);
+        $topWindow = (string) array_key_first($titleCounts[$key]);
+      }
+
+      $lower = strtolower($names[$key]);
+      $rows[] = [
+        'app' => $names[$key],
+        'kind' => $kinds[$key],
+        'hits' => $hits,
+        'est_minutes' => max(1, (int) round(($hits * $interval) / 60)),
+        'is_unproductive' => $kinds[$key] === 'site'
+          ? in_array($lower, $unproductiveSites, true)
+          : in_array($lower, $unproductive, true),
+        'top_window' => $topWindow,
+      ];
+    }
+
+    return $rows;
+  }
+
+  private function isBrowserProcess(string $app): bool
+  {
+    return (bool) preg_match('/^(chrome|google chrome|firefox|msedge|edge|brave|opera|vivaldi|safari|arc|iexplore|chromium)(\.exe)?$/i', trim($app));
+  }
+
+  private function isBrowserTitle(string $title): bool
+  {
+    return (bool) preg_match('/\s[-–—]\s(Google Chrome|Mozilla Firefox|Microsoft\W{0,2}\s?Edge|Brave|Opera|Vivaldi|Safari)\s*$/iu', $title);
+  }
+
+  /**
+   * Best-effort website name from a browser tab title. Unrecognised titles fall back to the last
+   * "- Site" / "| Site" segment, and titles with no site marker are grouped as "Other pages".
+   */
+  private function siteFromBrowserTitle(string $title): string
+  {
+    $title = trim($title);
+    if ($title === '') {
+      return 'Other pages';
+    }
+
+    // Drop the browser (and profile) suffix: "... - Personal - Microsoft Edge", "... - Google Chrome".
+    $title = preg_replace(
+      '/(\s[-–—]\s(?:Personal|Work|School|Guest|Profile \d+))?\s[-–—]\s(Google Chrome|Mozilla Firefox|Microsoft\W{0,2}\s?Edge|Brave|Opera|Vivaldi|Safari)\s*$/iu',
+      '',
+      $title
+    );
+    // Unread-count prefix such as "(57) ".
+    $title = trim((string) preg_replace('/^\(\d+\)\s*/u', '', $title));
+    if ($title === '') {
+      return 'Other pages';
+    }
+
+    // The company's own tools: tab titles end with "| 5Core" or start with "5Core ...".
+    if (preg_match('/\|\s*5Core\b/iu', $title) || preg_match('/^5Core\b/iu', $title)) {
+      return '5Core (Inventory)';
+    }
+
+    $known = [
+      '/\bGmail\b/i' => 'Gmail',
+      '/\bGoogle Sheets\b/i' => 'Google Sheets',
+      '/\bGoogle Docs\b/i' => 'Google Docs',
+      '/\bGoogle Slides\b/i' => 'Google Slides',
+      '/\bGoogle Drive\b/i' => 'Google Drive',
+      '/\bGoogle Calendar\b/i' => 'Google Calendar',
+      '/\bGoogle Chat\b/i' => 'Google Chat',
+      '/^Meet\b|\bGoogle Meet\b/i' => 'Google Meet',
+      '/\bAds Manager\b|\bMeta Business\b|\bMeta Ads\b/i' => 'Meta Ads Manager',
+      '/\bCanva\b/i' => 'Canva',
+      '/\bTemu\b/i' => 'Temu',
+      '/\bAmazon\b|\bSeller Central\b/i' => 'Amazon',
+      '/\beBay\b/i' => 'eBay',
+      '/\bWalmart\b/i' => 'Walmart',
+      '/\bShopify\b/i' => 'Shopify',
+      '/\bNewegg\b/i' => 'Newegg',
+      '/\bTopDawg\b/i' => 'TopDawg',
+      '/\bWayfair\b/i' => 'Wayfair',
+      '/\bEtsy\b/i' => 'Etsy',
+      '/\bAliexpress\b|\bAlibaba\b/i' => 'Alibaba',
+      '/\bChatGPT\b|\bOpenAI\b/i' => 'ChatGPT',
+      '/\bClaude\b/i' => 'Claude',
+      '/\bWhatsApp\b/i' => 'WhatsApp',
+      '/\bYouTube\b/i' => 'YouTube',
+      '/\bFacebook\b/i' => 'Facebook',
+      '/\bInstagram\b/i' => 'Instagram',
+      '/\bLinkedIn\b/i' => 'LinkedIn',
+      '/\bSlack\b/i' => 'Slack',
+      '/\bZoom\b/i' => 'Zoom',
+      '/\bNotion\b/i' => 'Notion',
+      '/\bGitHub\b/i' => 'GitHub',
+      '/\bNetflix\b/i' => 'Netflix',
+      '/\bReddit\b/i' => 'Reddit',
+      '/\bTikTok\b/i' => 'TikTok',
+    ];
+    foreach ($known as $pattern => $site) {
+      if (preg_match($pattern, $title)) {
+        return $site;
+      }
+    }
+
+    // Generic "Page title - Site" / "Page title | Site": the last segment is normally the site.
+    $parts = preg_split('/\s+[-–—|]\s+/u', $title);
+    if (is_array($parts) && count($parts) >= 2) {
+      $site = trim((string) end($parts));
+      // Image/file titles ("... - 2000 x 2000px") are not websites.
+      $looksLikeFile = (bool) preg_match('/^\d+\s*[x×]\s*\d+(\s*px)?$/iu', $site);
+      if ($site !== '' && ! $looksLikeFile && mb_strlen($site) <= 40) {
+        return $site;
+      }
+    }
+
+    return 'Other pages';
   }
 
   /**
@@ -1109,6 +1454,26 @@ class AttendanceTimelineService
     }
 
     return $count;
+  }
+
+  /**
+   * @param  array<int, int>  $sessionIds
+   * @return Collection<int, AttendanceScreenshot>
+   */
+  private function screenshotTimesForSessions(array $sessionIds, Carbon $fromAt, Carbon $toAt): Collection
+  {
+    if ($sessionIds === []) {
+      return collect();
+    }
+
+    [$fromBound, $toBound] = $this->appTimezoneBounds($fromAt, $toAt);
+
+    return AttendanceScreenshot::query()
+      ->whereIn('attendance_session_id', $sessionIds)
+      ->where('captured_at', '>=', $fromBound)
+      ->where('captured_at', '<', $toBound)
+      ->orderBy('captured_at')
+      ->get(['id', 'attendance_session_id', 'user_id', 'captured_at']);
   }
 
   private function appTimezoneBounds(Carbon $fromAt, Carbon $toAt): array

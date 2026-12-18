@@ -84,7 +84,7 @@ class AttendanceMonitorController extends Controller
         $period = $this->timelineService->employeePeriodStats($user, $from, $to, $timezone, $dayReset);
         $day = $this->timelineService->employeeDayDetail($user, $date, $timezone, $dayReset);
         $activityDays = $this->timelineService->employeePeriodDayRows($user, $from, $to, $timezone, $dayReset);
-        $desktopApps = $this->timelineService->employeePeriodDesktopApps($user, $from, $to, $timezone);
+        $desktopApps = $this->timelineService->employeePeriodDesktopUsage($user, $from, $to, $timezone);
 
         $policy = AttendancePolicy::resolveForUser($user);
 

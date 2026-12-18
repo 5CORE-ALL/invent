@@ -208,7 +208,8 @@
         position: absolute; inset: 0; pointer-events: none;
         background: repeating-linear-gradient(90deg, transparent, transparent calc(16.666% - 1px), rgba(148,163,184,.14) calc(16.666% - 1px), rgba(148,163,184,.14) 16.666%);
     }
-    .tl-modal-seg { position: absolute; top: 0; bottom: 0; min-width: 2px; }
+    .tl-modal-seg { position: absolute; top: 0; bottom: 0; min-width: 2px; z-index: 1; }
+    .tl-modal-seg.idle, .tl-modal-seg.break { z-index: 2; }
     .tl-modal-empty { padding: 2rem; text-align: center; color: #94a3b8; }
     .es-span { font-size: .78rem; color: #475569; white-space: nowrap; }
     .es-span-updated { font-size: .68rem; color: #94a3b8; }
@@ -1355,7 +1356,7 @@
             const segs = (day.segments || []).map(seg => {
                 const color = seg.color || (seg.state === 'idle' ? '#ef4444' : (seg.state === 'break' ? '#eab308' : '#22c55e'));
                 const width = Math.max(Number(seg.width_pct) || 0, 0.12);
-                return '<div class="tl-modal-seg" style="left:' + (seg.start_pct || 0) + '%;width:' + width + '%;background-color:' + color + '" title="' +
+                return '<div class="tl-modal-seg ' + escapeAttr(seg.state || '') + '" style="left:' + (seg.start_pct || 0) + '%;width:' + width + '%;background-color:' + color + '" title="' +
                     escapeAttr((day.date_label || '') + ' · ' + (seg.state || '') + ' · ' + (seg.start_label || '') + ' – ' + (seg.end_label || '')) + '"></div>';
             }).join('');
             return '<div class="tl-modal-day">' +

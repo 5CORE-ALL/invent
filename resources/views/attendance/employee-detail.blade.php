@@ -55,9 +55,33 @@
     .act-summary .idle strong, .act-summary .idle span { color: #dc2626; }
     .act-summary .break strong, .act-summary .break span { color: #ca8a04; }
     .act-summary .total strong, .act-summary .total span { color: #0f172a; }
-    @media (max-width: 768px) {
-        .act-row-head { flex-direction: column; align-items: flex-start; }
+    /* Header + aligned columns: line 1 = the numbers, line 2 = the bar. */
+    .act-table-scroll { overflow-x: auto; }
+    .act-table { min-width: 900px; }
+    .act-cols {
+        display: grid;
+        grid-template-columns: minmax(90px, 1.1fr) repeat(9, minmax(64px, 1fr));
+        gap: .5rem; align-items: center;
     }
+    .act-cols-head {
+        padding: .45rem 0; margin-bottom: .15rem;
+        border-bottom: 2px solid #e2e8f0;
+        font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #64748b;
+    }
+    .act-cols-head .c-active { color: #16a34a; }
+    .act-cols-head .c-idle { color: #dc2626; }
+    .act-cols-head .c-break { color: #ca8a04; }
+    .act-cols-head .c-input { color: #7c3aed; }
+    .act-cols-row { margin-bottom: .3rem; font-size: .82rem; font-variant-numeric: tabular-nums; }
+    .act-cols-row .c-date { font-weight: 700; color: #0f172a; white-space: nowrap; }
+    .act-cols-row .c-date .act-today { font-size: .62rem; font-weight: 600; color: #2563eb; margin-left: .3rem; }
+    .act-cols-row .c-time { font-weight: 600; color: #0f172a; }
+    .act-cols-row .c-time.is-live { color: #16a34a; }
+    .act-cols-row .c-time.is-empty, .act-cols-row .c-input.is-empty { color: #94a3b8; font-weight: 500; }
+    .act-cols-row .c-active { color: #16a34a; font-weight: 700; }
+    .act-cols-row .c-idle { color: #dc2626; font-weight: 700; }
+    .act-cols-row .c-break { color: #ca8a04; font-weight: 700; }
+    .act-cols-row .c-input { color: #7c3aed; font-weight: 700; }
     .act-axis-times { display: flex; justify-content: space-between; font-size: .62rem; color: #94a3b8; margin-bottom: 1px; line-height: 1; }
     .act-track-row { display: flex; align-items: center; gap: .4rem; }
     .act-track-row .act-track { flex: 1; min-width: 0; }
@@ -81,6 +105,29 @@
     .act-app-chip.warn { background: #fff7ed; border-color: #fdba74; color: #9a3412; }
     .act-app-chip.warn strong { color: #c2410c; }
     .act-app-meta { font-size: .68rem; color: #94a3b8; margin-top: .15rem; }
+    .app-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; }
+    @media (max-width: 768px) { .app-split { grid-template-columns: minmax(0, 1fr); } }
+    .app-part-title { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #64748b; margin-bottom: .6rem; }
+    .app-pie-wrap { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
+    .app-pie { width: 190px; height: 190px; border-radius: 50%; position: relative; flex-shrink: 0; }
+    .app-pie-hole {
+        position: absolute; inset: 28%; border-radius: 50%; background: #fff;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    }
+    .app-pie-total { font-size: .95rem; font-weight: 700; color: #0f172a; line-height: 1.1; }
+    .app-pie-sub { font-size: .62rem; color: #94a3b8; text-transform: uppercase; letter-spacing: .04em; }
+    .app-pie-legend { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: .3rem; }
+    .app-pie-legend li { display: flex; align-items: center; gap: .45rem; font-size: .76rem; color: #334155; }
+    .app-pie-legend i { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+    .app-pie-legend .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .app-pie-legend .pc { color: #64748b; font-variant-numeric: tabular-nums; }
+    .app-usage-scroll { max-height: 230px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; }
+    .app-usage-table { width: 100%; border-collapse: collapse; font-size: .8rem; font-variant-numeric: tabular-nums; }
+    .app-usage-table th { position: sticky; top: 0; background: #f8fafc; padding: .4rem .65rem; font-size: .66rem; text-transform: uppercase; letter-spacing: .04em; color: #64748b; border-bottom: 1px solid #e2e8f0; }
+    .app-usage-table td { padding: .4rem .65rem; border-bottom: 1px solid #f1f5f9; color: #0f172a; }
+    .app-usage-table tr:last-child td { border-bottom: 0; }
+    .app-usage-table tr.warn td { color: #9a3412; background: #fff7ed; }
+    .app-usage-table .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: .5rem; vertical-align: middle; }
     .shot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .75rem; }
     .shot-card {
         border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;
@@ -147,6 +194,10 @@
     $periodInputTracked = collect($activityDays)->contains(fn ($d) => !empty($d['input_tracked']));
     $periodInputHasActivity = collect($activityDays)->contains(fn ($d) => !empty($d['input_has_activity']));
     $noInputTip = 'Agent sent no click/keyboard data (update the desktop agent and allow Accessibility / Input Monitoring)';
+    // Average per active minute across the selected period only.
+    $periodActiveMinutes = max(0, (int) ($periodStats['active_seconds'] ?? 0)) / 60;
+    $avgClicksPerMin = $periodActiveMinutes > 0 ? $periodClicks / $periodActiveMinutes : 0;
+    $avgKeysPerMin = $periodActiveMinutes > 0 ? $periodKeys / $periodActiveMinutes : 0;
 @endphp
 <div class="container-fluid" id="employeeActivity"
      data-csrf="{{ csrf_token() }}">
@@ -275,14 +326,6 @@
             <div class="label">Total Idle</div>
             <div class="value">{{ $periodStats['idle_label'] }} <span class="small fw-normal text-muted" title="Number of separate idle episodes">· {{ number_format((int) ($periodStats['idle_count'] ?? 0)) }}x</span></div>
         </div>
-        <div class="period-stat break">
-            <div class="label">Total Break</div>
-            <div class="value">{{ $periodStats['break_label'] }}</div>
-        </div>
-        <div class="period-stat total">
-            <div class="label">Total Time</div>
-            <div class="value">{{ $periodStats['total_label'] }}</div>
-        </div>
         <div class="period-stat pct">
             <div class="label">Active %</div>
             <div class="value">{{ $periodStats['active_percent'] }}%</div>
@@ -297,6 +340,14 @@
             <div class="value is-empty" title="No activity recorded in this period">—</div>
             @endif
         </div>
+        <div class="period-stat input" title="Average mouse clicks per active minute for {{ $from }} → {{ $to }}">
+            <div class="label">Avg Clicks / min</div>
+            @if($periodInputTracked && $periodActiveMinutes > 0)
+            <div class="value">{{ number_format($avgClicksPerMin, 1) }}</div>
+            @else
+            <div class="value is-empty" title="{{ $periodInputTracked ? 'No active time in this period' : 'No click data in this period' }}">—</div>
+            @endif
+        </div>
         <div class="period-stat input" title="Keystrokes for {{ $from }} → {{ $to }}">
             <div class="label">Keyboard</div>
             @if($periodInputTracked)
@@ -307,21 +358,84 @@
             <div class="value is-empty" title="No activity recorded in this period">—</div>
             @endif
         </div>
+        <div class="period-stat input" title="Average keystrokes per active minute for {{ $from }} → {{ $to }}">
+            <div class="label">Avg Keys / min</div>
+            @if($periodInputTracked && $periodActiveMinutes > 0)
+            <div class="value">{{ number_format($avgKeysPerMin, 1) }}</div>
+            @else
+            <div class="value is-empty" title="{{ $periodInputTracked ? 'No active time in this period' : 'No keyboard data in this period' }}">—</div>
+            @endif
+        </div>
     </div>
 
     <div class="row g-2 mb-3">
         <div class="col-12">
             <div class="act-card p-3">
-                <h6 class="mb-2"><i class="ri-apps-line me-1"></i> Desktop apps</h6>
+                <h6 class="mb-2"><i class="ri-apps-line me-1"></i> Site-wise usage <span class="text-muted fw-normal small">· websites, plus other desktop apps</span></h6>
                 @if(count($desktop_apps) > 0)
-                <div class="act-apps">
-                    @foreach($desktop_apps as $app)
-                    <span class="act-app-chip {{ $app['is_unproductive'] ? 'warn' : '' }}" title="{{ $app['top_window'] ? 'Top window: '.$app['top_window'] : '' }}">
-                        <strong>{{ $app['app'] }}</strong>
-                        · {{ $app['est_minutes'] }}m
-                        · {{ $app['hits'] }} samples
-                    </span>
-                    @endforeach
+                @php
+                    $fmtHm = function (int $minutes): string {
+                        $minutes = max(0, $minutes);
+                        return intdiv($minutes, 60).'h '.($minutes % 60).'m';
+                    };
+                    $appPalette = ['#2563eb', '#16a34a', '#f59e0b', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#ea580c', '#475569'];
+                    $appsTotalMin = (int) collect($desktop_apps)->sum('est_minutes');
+                    $pieTop = collect($desktop_apps)->sortByDesc('est_minutes')->values();
+                    $pieSlices = $pieTop->take(9)->map(fn ($a) => ['name' => $a['app'], 'min' => (int) $a['est_minutes']])->all();
+                    $otherMin = (int) $pieTop->slice(9)->sum('est_minutes');
+                    if ($otherMin > 0) {
+                        $pieSlices[] = ['name' => 'Others', 'min' => $otherMin];
+                    }
+                    $stops = [];
+                    $acc = 0.0;
+                    foreach ($pieSlices as $i => &$slice) {
+                        $slice['color'] = $appPalette[$i % count($appPalette)];
+                        $slice['pct'] = $appsTotalMin > 0 ? ($slice['min'] / $appsTotalMin) * 100 : 0;
+                        $from = $acc;
+                        $acc += $slice['pct'];
+                        $stops[] = $slice['color'].' '.round($from, 3).'% '.round($acc, 3).'%';
+                    }
+                    unset($slice);
+                    $pieGradient = implode(', ', $stops);
+                    $appColor = collect($pieSlices)->pluck('color', 'name')->all();
+                @endphp
+                <div class="app-split">
+                    <div class="app-part app-part-pie">
+                        <div class="app-part-title">1. Share of time</div>
+                        <div class="app-pie-wrap">
+                            <div class="app-pie" style="background: conic-gradient({{ $pieGradient }});" role="img" aria-label="Desktop app usage pie chart">
+                                <div class="app-pie-hole">
+                                    <div class="app-pie-total">{{ $fmtHm($appsTotalMin) }}</div>
+                                    <div class="app-pie-sub">tracked</div>
+                                </div>
+                            </div>
+                            <ul class="app-pie-legend">
+                                @foreach($pieSlices as $slice)
+                                <li><i style="background: {{ $slice['color'] }}"></i><span class="nm">{{ $slice['name'] }}</span><span class="pc">{{ number_format($slice['pct'], 1) }}%</span></li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="app-part app-part-list">
+                        <div class="app-part-title">2. Usage per site</div>
+                        <div class="app-usage-scroll">
+                            <table class="app-usage-table">
+                                <thead>
+                                    <tr><th>Site</th><th class="text-end">Time</th><th class="text-end">Share</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach($pieTop as $app)
+                                    @php $share = $appsTotalMin > 0 ? ($app['est_minutes'] / $appsTotalMin) * 100 : 0; @endphp
+                                    <tr class="{{ $app['is_unproductive'] ? 'warn' : '' }}" title="{{ $app['top_window'] ? 'Top window: '.$app['top_window'] : '' }}">
+                                        <td><i class="dot" style="background: {{ $appColor[$app['app']] ?? '#cbd5e1' }}"></i>{{ $app['app'] }}@if(($app['kind'] ?? 'site') === 'app') <span class="text-muted small">(app)</span>@endif</td>
+                                        <td class="text-end fw-bold">{{ $fmtHm((int) $app['est_minutes']) }}</td>
+                                        <td class="text-end text-muted">{{ number_format($share, 1) }}%</td>
+                                    </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
                 </div>
                 @else
                 <p class="text-muted small mb-0">No desktop app activity in this period. Data is collected by the desktop agent while clocked in.</p>
@@ -350,6 +464,21 @@
                     · {{ $day_reset }} to next day
                 </div>
 
+                <div class="act-table-scroll">
+                <div class="act-table">
+                <div class="act-cols act-cols-head">
+                    <div>Date</div>
+                    <div>Login</div>
+                    <div>Logout</div>
+                    <div class="c-active">Active</div>
+                    <div class="c-idle">Idle</div>
+                    <div class="c-break">Break</div>
+                    <div class="c-input">Clicks</div>
+                    <div class="c-input">Avg Clicks/min</div>
+                    <div class="c-input">Keys</div>
+                    <div class="c-input">Avg Keys/min</div>
+                </div>
+
                 <div class="act-axis-times mb-1">
                     @foreach($activityAxis as $hour)
                     <span>{{ $hour }}</span>
@@ -357,34 +486,44 @@
                 </div>
 
                 @forelse($activityDays as $activityDay)
-                @php $dayStats = $activityDay['stats']; @endphp
+                @php
+                    $dayStats = $activityDay['stats'];
+                    $loginLabel = $activityDay['login_label'] ?? '—';
+                    $logoutLabel = $activityDay['logout_label'] ?? '—';
+                    $dayActiveMin = max(0, (int) ($dayStats['worked_seconds'] ?? 0)) / 60;
+                    $avgClicksCell = '—';
+                    $avgKeysCell = '—';
+                    if (!empty($activityDay['input_tracked'])) {
+                        $clicksCell = number_format((int) ($activityDay['click_count'] ?? 0));
+                        $keysCell = number_format((int) ($activityDay['key_count'] ?? 0));
+                        if ($dayActiveMin > 0) {
+                            $avgClicksCell = number_format(((int) ($activityDay['click_count'] ?? 0)) / $dayActiveMin, 1);
+                            $avgKeysCell = number_format(((int) ($activityDay['key_count'] ?? 0)) / $dayActiveMin, 1);
+                        }
+                        $inputEmpty = false;
+                        $inputTip = '';
+                    } elseif (!empty($activityDay['input_has_activity'])) {
+                        $clicksCell = '0'; $keysCell = '0'; $inputEmpty = true; $inputTip = $noInputTip;
+                    } else {
+                        $clicksCell = '—'; $keysCell = '—'; $inputEmpty = true; $inputTip = 'No activity recorded that day';
+                    }
+                @endphp
                 <div class="act-day">
-                    <div class="act-row-head">
-                        <div class="act-day-date">
+                    <div class="act-cols act-cols-row">
+                        <div class="c-date">
                             @if($activityDay['is_live'])<span class="act-live-dot"></span>@endif
                             {{ $activityDay['date_label'] }}
                             @if(!empty($activityDay['is_today']))<span class="act-today">Today</span>@endif
-                            <span class="act-clock">
-                                <span><span class="lbl">In</span><span class="val {{ ($activityDay['login_label'] ?? '—') === '—' ? 'is-empty' : '' }}">{{ $activityDay['login_label'] ?? '—' }}</span></span>
-                                <span><span class="lbl">Out</span><span class="val {{ ($activityDay['logout_label'] ?? '') === 'Live' ? 'is-live' : (($activityDay['logout_label'] ?? '—') === '—' ? 'is-empty' : '') }}">{{ $activityDay['logout_label'] ?? '—' }}</span></span>
-                            </span>
                         </div>
-                        <div class="act-summary">
-                            <span class="item worked"><strong>{{ $dayStats['worked_label'] }}</strong> <span>Active</span></span>
-                            <span class="item idle"><strong>{{ $dayStats['idle_label'] }}</strong> <span>Idle</span></span>
-                            <span class="item break"><strong>{{ $dayStats['break_label'] }}</strong> <span>Break</span></span>
-                            <span class="item total"><strong>{{ $dayStats['total_label'] }}</strong> <span>Total</span></span>
-                            @if(!empty($activityDay['input_tracked']))
-                            <span class="item input" title="Mouse clicks that day"><strong>{{ number_format((int) ($activityDay['click_count'] ?? 0)) }}</strong> <span>Clicks</span></span>
-                            <span class="item input" title="Keystrokes that day"><strong>{{ number_format((int) ($activityDay['key_count'] ?? 0)) }}</strong> <span>Keys</span></span>
-                            @elseif(!empty($activityDay['input_has_activity']))
-                            <span class="item input is-empty" title="{{ $noInputTip }}"><strong>0</strong> <span>Clicks</span></span>
-                            <span class="item input is-empty" title="{{ $noInputTip }}"><strong>0</strong> <span>Keys</span></span>
-                            @else
-                            <span class="item input is-empty" title="No activity recorded that day"><strong>—</strong> <span>Clicks</span></span>
-                            <span class="item input is-empty" title="No activity recorded that day"><strong>—</strong> <span>Keys</span></span>
-                            @endif
-                        </div>
+                        <div class="c-time {{ $loginLabel === '—' ? 'is-empty' : '' }}">{{ $loginLabel }}</div>
+                        <div class="c-time {{ $logoutLabel === 'Live' ? 'is-live' : ($logoutLabel === '—' ? 'is-empty' : '') }}">{{ $logoutLabel }}</div>
+                        <div class="c-active">{{ $dayStats['worked_label'] }}</div>
+                        <div class="c-idle">{{ $dayStats['idle_label'] }}</div>
+                        <div class="c-break">{{ $dayStats['break_label'] }}</div>
+                        <div class="c-input {{ $inputEmpty ? 'is-empty' : '' }}" title="{{ $inputTip ?: 'Mouse clicks that day' }}">{{ $clicksCell }}</div>
+                        <div class="c-input {{ $avgClicksCell === '—' ? 'is-empty' : '' }}" title="{{ $inputTip ?: 'Average clicks per active minute that day' }}">{{ $avgClicksCell }}</div>
+                        <div class="c-input {{ $inputEmpty ? 'is-empty' : '' }}" title="{{ $inputTip ?: 'Keystrokes that day' }}">{{ $keysCell }}</div>
+                        <div class="c-input {{ $avgKeysCell === '—' ? 'is-empty' : '' }}" title="{{ $inputTip ?: 'Average keystrokes per active minute that day' }}">{{ $avgKeysCell }}</div>
                     </div>
                     @php
                         $dayAlert = (\App\Support\AttendanceAccess::canSeeFraudAlerts() ? ($day_alerts[$activityDay['date']] ?? null) : null);
@@ -424,6 +563,8 @@
                 @empty
                 <p class="text-muted small mb-0">No activity days in this period.</p>
                 @endforelse
+                </div>
+                </div>
             </div>
         </div>
     </div>

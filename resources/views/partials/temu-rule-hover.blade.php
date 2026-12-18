@@ -854,7 +854,9 @@
         function temuRuleExplainSprice(d) {
             const steps = [];
             const notes = [];
-            const dilOn = typeof window.spriceActiveRule === 'function' && window.spriceActiveRule() === 'dil';
+            const ruleMode = typeof window.spriceActiveRule === 'function' ? window.spriceActiveRule() : 'std';
+            const dilOn = ruleMode === 'dil';
+            const noRule = ruleMode === 'none';
             const final = Number({{ $sbp }}ShownSprice(d)) || 0;
             const std = parseFloat(d.STANDARD_PRICE) || 0;
             const lmp = {{ $sbp }}RowLmp(d);
@@ -863,7 +865,7 @@
             const amz = {{ $sbp }}AmzPrice(d);
             const sku = d['(Child) sku'] || d.sku || '';
             const rowTitle = 'S PRC ' + temuRuleMoney(final);
-            const rowSub = sku + ' · ' + (dilOn ? 'Sprc Dil rule' : 'Std prc vs dil rule');
+            const rowSub = sku + ' · ' + (noRule ? 'Sprc Dil and Std prc vs dil are OFF' : (dilOn ? 'Sprc Dil rule' : 'Std prc vs dil rule'));
 
             if (SB_IS_TOPDAWG && d.SPRICE_CLEARED) {
                 steps.push(temuRuleStep('skip', 'Pricing paused', 'Select this SKU and choose Prc Mode → Resume rules, or save a new price.'));
@@ -886,6 +888,11 @@
                 steps.push(temuRuleStep('ok', 'Manual Increase',
                     'Saved from Newegg Price without applying Amazon, Std or LMP limits. Clear or replace S PRC to resume rule pricing.'));
                 return { title: rowTitle, sub: sku + ' · Manual Increase', steps, notes, finalNote: '' };
+            }
+            if (noRule) {
+                steps.push(temuRuleStep('skip', 'Sprc Dil and Std prc vs dil (both OFF)',
+                    'Both switches are OFF, so no rule prices this SKU. S PRC stays the saved value ' + temuRuleMoney(final) + '.'));
+                return { title: rowTitle, sub: rowSub, steps: steps, notes: notes, finalNote: '' };
             }
 
             let base = 0;
