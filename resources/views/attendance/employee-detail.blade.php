@@ -56,11 +56,11 @@
     .act-summary .total strong, .act-summary .total span { color: #0f172a; }
     /* One compact line per day: narrow number columns, the bar takes the remaining width. */
     .act-table-scroll { overflow-x: auto; }
-    .act-table { min-width: 910px; }
+    .act-table { min-width: 966px; }
     .act-cols {
         display: grid;
         /* alert+date | login | logout | active | idle | break | clk/min | key/min | bar */
-        grid-template-columns: 110px 70px 70px 46px 38px 46px 58px 58px minmax(280px, 1fr);
+        grid-template-columns: 110px 70px 70px 46px 38px 46px 58px 58px 56px minmax(280px, 1fr);
         gap: .3rem; align-items: center;
     }
     .act-cols-head {
@@ -90,6 +90,11 @@
     .act-cols-row .c-idle { color: #dc2626; font-weight: 700; }
     .act-cols-row .c-break { color: #ca8a04; font-weight: 700; }
     .act-cols-row .c-input { color: #7c3aed; font-weight: 700; }
+    .act-cols-head .c-shots { color: #0369a1; }
+    .act-cols-row .c-shots { font-weight: 700; color: #0369a1; }
+    .act-cols-row .c-shots a { color: inherit; text-decoration: none; }
+    .act-cols-row .c-shots a:hover { text-decoration: underline; }
+    .act-cols-row .c-shots.is-empty { color: #94a3b8; font-weight: 500; }
     .day-alert-count { min-width: 16px; height: 16px; padding: 0 .25rem; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: .66rem; font-weight: 700; line-height: 1; color: #fff; background: #dc2626; }
     .day-alert-count.yellow { background: #ca8a04; }
     .day-alert-tri { display: inline-flex; align-items: center; gap: .2rem; line-height: 1; text-decoration: none; filter: drop-shadow(0 1px 1px rgba(127, 29, 29, .25)); }
@@ -108,6 +113,7 @@
             repeating-linear-gradient(90deg, transparent, transparent calc(var(--step-pct) - 1px), rgba(15,23,42,.45) calc(var(--step-pct) - 1px), rgba(15,23,42,.45) var(--step-pct)),
             repeating-linear-gradient(90deg, transparent, transparent calc(var(--hour-pct) - 1px), rgba(15,23,42,.20) calc(var(--hour-pct) - 1px), rgba(15,23,42,.20) var(--hour-pct));
     }
+    .low-input-tri { position: absolute; top: 50%; z-index: 4; transform: translate(-50%, -50%); line-height: 0; cursor: help; filter: drop-shadow(0 1px 1px rgba(124, 45, 18, .4)); }
     .act-seg { position: absolute; top: 0; bottom: 0; min-width: 2px; z-index: 1; }
     .act-seg.idle, .act-seg.break { z-index: 2; }
     .act-apps { display: flex; flex-wrap: wrap; gap: .4rem; }
@@ -357,7 +363,7 @@
         </div>
         <div class="period-stat input" title="Average mouse clicks per active minute for {{ $from }} → {{ $to }}">
             <div class="label">Avg CLK</div>
-            @if($periodInputTracked && $periodActiveMinutes > 0)
+            @if($periodActiveMinutes > 0)
             <div class="value">{{ number_format($avgClicksPerMin, 1) }}</div>
             @else
             <div class="value is-empty" title="{{ $periodInputTracked ? 'No active time in this period' : 'No click data in this period' }}">—</div>
@@ -365,7 +371,7 @@
         </div>
         <div class="period-stat input" title="Average keystrokes per active minute for {{ $from }} → {{ $to }}">
             <div class="label">Avg Key</div>
-            @if($periodInputTracked && $periodActiveMinutes > 0)
+            @if($periodActiveMinutes > 0)
             <div class="value">{{ number_format($avgKeysPerMin, 1) }}</div>
             @else
             <div class="value is-empty" title="{{ $periodInputTracked ? 'No active time in this period' : 'No keyboard data in this period' }}">—</div>
@@ -491,6 +497,7 @@
                     <div class="c-break">Break</div>
                     <div class="c-input" title="Average clicks per active minute">Clk/min</div>
                     <div class="c-input" title="Average keystrokes per active minute">Key/min</div>
+                    <div class="c-shots" title="Screenshots captured that day (click to open)">Shots</div>
                     <div class="c-axis" title="{{ $activityIsShift ? 'Shift window only (clock-in is not allowed outside the shift)' : 'Timeline (hours)' }}">
                         @foreach($activityAxisTicks as $tick)
                         <span class="{{ $loop->first ? 'is-first' : '' }} {{ ($tick['pct'] ?? 0) > 96 ? 'is-last' : '' }}" style="left: {{ $tick['pct'] }}%">{{ $tick['label'] }}</span>
@@ -515,8 +522,10 @@
                         }
                         $inputEmpty = false;
                         $inputTip = '';
-                    } elseif (!empty($activityDay['input_has_activity'])) {
-                        $clicksCell = '0'; $keysCell = '0'; $inputEmpty = true; $inputTip = $noInputTip;
+                    } elseif (!empty($activityDay['input_has_activity']) || $dayActiveMin > 0) {
+                        // Agent reported no click/key counts: shown as 0, not as "no data".
+                        $clicksCell = '0'; $keysCell = '0'; $avgClicksCell = '0.0'; $avgKeysCell = '0.0';
+                        $inputEmpty = false; $inputTip = '';
                     } else {
                         $clicksCell = '—'; $keysCell = '—'; $inputEmpty = true; $inputTip = 'No activity recorded that day';
                     }
@@ -568,6 +577,17 @@
                         <div class="c-break">{{ $dayStats['break_label'] }}</div>
                         <div class="c-input {{ $avgClicksCell === '—' ? 'is-empty' : '' }}" title="{{ $inputTip ?: 'Average clicks per active minute that day' }}">{{ $avgClicksCell }}</div>
                         <div class="c-input {{ $avgKeysCell === '—' ? 'is-empty' : '' }}" title="{{ $inputTip ?: 'Average keystrokes per active minute that day' }}">{{ $avgKeysCell }}</div>
+                        @php
+                            $shotCount = (int) ($activityDay['screenshot_count'] ?? 0);
+                            $shotUrl = url('/attendance/employee/'.$employee->id.'/captures').'?'.http_build_query(['date' => $activityDay['date'], 'timezone' => $timezone, 'day_reset' => $day_reset]);
+                        @endphp
+                        <div class="c-shots {{ $shotCount === 0 ? 'is-empty' : '' }}">
+                            @if($shotCount > 0)
+                            <a href="{{ $shotUrl }}" target="_blank" rel="noopener" title="Open {{ $shotCount }} screenshots for {{ $activityDay['date_label'] }}"><i class="ri-camera-line"></i> {{ number_format($shotCount) }}</a>
+                            @else
+                            <span title="No screenshots captured">0</span>
+                            @endif
+                        </div>
                         <div class="act-track">
                             <div class="act-track-grid" aria-hidden="true" style="--hour-pct: {{ $activityAxisInfo['hour_pct'] ?? 4.1667 }}%; --step-pct: {{ $activityAxisInfo['step_pct'] ?? 16.6667 }}%;"></div>
                             @foreach($activityDay['segments'] as $seg)
@@ -578,13 +598,26 @@
                                     if (!empty($seg['input_known'])) {
                                         $segTip .= ' · Clicks/min '.number_format((float) ($seg['clicks_per_min'] ?? 0), 1).' · Keys/min '.number_format((float) ($seg['keys_per_min'] ?? 0), 1);
                                     } else {
-                                        $segTip .= ' · Clicks/min & Keys/min: no data (the desktop agent did not report keyboard/mouse counts for this time)';
+                                        $segTip .= ' · Clicks/min 0.0 · Keys/min 0.0';
+                                    }
+                                    if (!empty($seg['low_input'])) {
+                                        $lowTip = 'Low input: only '.number_format((int) $seg['click_count']).' clicks and '.number_format((int) $seg['key_count']).' keys in '.(int) ($seg['span_minutes'] ?? 0).' min of working time ('.$seg['start_label'].' – '.$seg['end_label'].')';
+                                        $segTip .= ' · ⚠ '.$lowTip;
                                     }
                                 }
                             @endphp
                             <div class="act-seg {{ $seg['state'] }}"
                                  style="left:{{ $seg['start_pct'] }}%;width:{{ max($seg['width_pct'], 0.12) }}%;background-color:{{ $color }}"
                                  title="{{ $segTip }}"></div>
+                            @if(!empty($seg['low_input']))
+                            <span class="low-input-tri" style="left:{{ $seg['start_pct'] + $seg['width_pct'] / 2 }}%" title="{{ $lowTip }}">
+                                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M12 2.2 23.2 21.6H0.8z" fill="#f97316" stroke="#c2410c" stroke-width="1.4" stroke-linejoin="round"/>
+                                    <rect x="11" y="8.6" width="2" height="6.4" rx="1" fill="#fff"/>
+                                    <circle cx="12" cy="17.9" r="1.2" fill="#fff"/>
+                                </svg>
+                            </span>
+                            @endif
                             @endforeach
                         </div>
                     </div>

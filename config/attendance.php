@@ -238,6 +238,14 @@ return [
     | Heuristics used by the daily misuse analysis to detect faked activity.
     | A session needs at least `min_hours` of heartbeats before it can be judged.
     */
+    // Orange triangle on a green (working) bar stretch with almost no typing or clicking.
+    'low_input_alert' => [
+        'max_clicks' => (int) env('ATTENDANCE_LOW_INPUT_MAX_CLICKS', 5),
+        'max_keys' => (int) env('ATTENDANCE_LOW_INPUT_MAX_KEYS', 5),
+        // Ignore short stretches: a few minutes of reading or a call is normal.
+        'min_minutes' => (float) env('ATTENDANCE_LOW_INPUT_MIN_MINUTES', 10),
+    ],
+
     'simulation' => [
         'min_hours' => (float) env('ATTENDANCE_SIM_MIN_HOURS', 2),
         // Share of heartbeats that were idle below which a long session looks implausible for a human.

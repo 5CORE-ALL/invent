@@ -1012,6 +1012,7 @@ class AttendanceTimelineService
       $days[] = [
         'click_count' => $dayClicks,
         'key_count' => $dayKeys,
+        'screenshot_count' => $dayShots->count(),
         'input_tracked' => $dayInputTracked || $dayClicks > 0 || $dayKeys > 0,
         'input_has_activity' => $dayLogs->isNotEmpty(),
         'date' => $dateStr,
@@ -1171,6 +1172,10 @@ class AttendanceTimelineService
 
     $dayStartTs = $dayStart->getTimestamp();
     $window = max(1, $dayEnd->getTimestamp() - $dayStartTs);
+    $lowInput = (array) config('attendance.low_input_alert', []);
+    $lowInputMaxClicks = (int) ($lowInput['max_clicks'] ?? 5);
+    $lowInputMaxKeys = (int) ($lowInput['max_keys'] ?? 5);
+    $lowInputMinutes = (float) ($lowInput['min_minutes'] ?? 10);
 
     foreach ($segments as &$segment) {
       $from = (int) floor($dayStartTs + ($segment['start_pct'] / 100) * $window);
@@ -1184,6 +1189,14 @@ class AttendanceTimelineService
       $minutes = max(1 / 60, ($to - $from) / 60);
       $segment['clicks_per_min'] = round($segment['click_count'] / $minutes, 1);
       $segment['keys_per_min'] = round($segment['key_count'] / $minutes, 1);
+      // Working time with (almost) no real typing or clicking: flagged with an orange triangle on the bar.
+      // Only judged where the agent actually reported input, so old agents are never accused.
+      $segment['low_input'] = ($segment['state'] ?? '') === 'working'
+        && $segment['input_known']
+        && $minutes >= $lowInputMinutes
+        && $segment['click_count'] <= $lowInputMaxClicks
+        && $segment['key_count'] <= $lowInputMaxKeys;
+      $segment['span_minutes'] = (int) round($minutes);
     }
     unset($segment);
 

@@ -427,6 +427,38 @@ class AttendanceTimelineBreakBarTest extends TestCase
         }
     }
 
+    public function test_working_stretch_with_almost_no_input_gets_a_low_input_flag(): void
+    {
+        $tz = 'America/Los_Angeles';
+        Carbon::setTestNow(Carbon::parse('2026-12-16 18:30:00', $tz));
+
+        $employee = User::forceCreate(['name' => 'Alex', 'email' => 'alex@example.com', 'password' => 'x']);
+        $session = AttendanceSession::create([
+            'user_id' => $employee->id,
+            'started_at' => Carbon::parse('2026-12-16 09:00:00', $tz),
+            'ended_at' => Carbon::parse('2026-12-16 10:00:00', $tz),
+            'status' => 'completed',
+            'clock_source' => 'desktop',
+            'total_active_seconds' => 3600,
+            'total_idle_seconds' => 0,
+            'total_break_seconds' => 0,
+            'last_activity_state' => 'working',
+        ]);
+        $this->logsEveryMinute($session, $employee, '2026-12-16 09:00:00', '2026-12-16 09:59:00', $tz);
+        // 3 clicks and 2 keys in a whole hour of "working" time.
+        AttendanceActivityLog::query()->orderBy('id')->limit(3)->get()->each(fn ($l) => $l->update(['mouse_click_count' => 1]));
+        AttendanceActivityLog::query()->orderBy('id')->limit(2)->get()->each(fn ($l) => $l->update(['keystroke_count' => 1]));
+
+        $days = app(AttendanceTimelineService::class)->employeePeriodDayRows($employee, '2026-12-16', '2026-12-16', $tz, '00:00');
+        $flagged = collect($days['days'][0]['segments'])->where('state', 'working')->where('low_input', true);
+        $this->assertNotEmpty($flagged);
+
+        // Normal typing: no flag.
+        AttendanceActivityLog::query()->update(['mouse_click_count' => 3, 'keystroke_count' => 7]);
+        $days = app(AttendanceTimelineService::class)->employeePeriodDayRows($employee, '2026-12-16', '2026-12-16', $tz, '00:00');
+        $this->assertEmpty(collect($days['days'][0]['segments'])->where('low_input', true));
+    }
+
     public function test_late_join_is_flagged_against_the_persons_own_shift_timing(): void
     {
         config(['attendance.shift_timezone' => 'Asia/Kolkata']);
