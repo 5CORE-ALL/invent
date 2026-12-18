@@ -3738,6 +3738,12 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/main-godown', [WarehouseController::class, 'mainGodown'])->name('main.godown');
     Route::get('/return-godown', [WarehouseController::class, 'returnGodown'])->name('returns.godown');
     Route::get('/openbox-godown', [WarehouseController::class, 'openBoxGodown'])->name('openbox.godown');
+    Route::post('/openbox-godown/store', [WarehouseController::class, 'storeOpenBoxInventory'])->name('openbox.godown.store');
+    Route::post('/openbox-godown/bulk-update', [WarehouseController::class, 'bulkUpdateOpenBoxRows'])->name('openbox.godown.bulk');
+    Route::put('/openbox-godown/{source}/{id}', [WarehouseController::class, 'updateOpenBoxRow'])
+        ->whereIn('source', ['openbox', 'inventory', 'incoming'])
+        ->whereNumber('id')
+        ->name('openbox.godown.update');
     Route::get('/showroom-godown', [WarehouseController::class, 'showroomGodown'])->name('showroom.godown');
     Route::get('/useditem-godown', [WarehouseController::class, 'usedItemGodown'])->name('useditem.godown');
     Route::get('/trash-godown', [WarehouseController::class, 'trashGodown'])->name('trash.godown');

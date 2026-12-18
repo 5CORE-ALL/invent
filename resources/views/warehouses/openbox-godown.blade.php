@@ -81,6 +81,17 @@
         }
     </style>
     <style>
+        .sku-thumb {
+            width: 44px;
+            height: 44px;
+            object-fit: cover;
+            border-radius: 4px;
+            border: 1px solid #dee2e6;
+            background: #fff;
+        }
+        #selectAllRows, .row-select { cursor: pointer; }
+    </style>
+    <style>
         /* Override DataTables styles if needed */
         #inventoryTable thead th {
             background-color: #2c6ed5 !important;
@@ -112,6 +123,14 @@
 
                     <!-- Search Box and Add Button-->
                     <div class="row mb-3">
+                        <div class="col-md-6 d-flex align-items-center">
+                            <button type="button" class="btn btn-primary" id="openAddInventoryModal">
+                                <i class="fas fa-plus me-1"></i> ADD INVENTORY
+                            </button>
+                            <button type="button" class="btn btn-warning ms-2" id="openBulkEditModal" disabled>
+                                <i class="fas fa-pen me-1"></i> BULK EDIT <span class="badge bg-dark ms-1" id="selectedCount">0</span>
+                            </button>
+                        </div>
                         <!-- <div class="col-md-6 d-flex align-items-center">
                             <button type="button" class="btn btn-primary" id="openAddWarehouseModal" data-bs-toggle="modal" data-bs-target="#addWarehouseModal">
                                 <i class="fas fa-plus me-1"></i> CREATE INCOMING
@@ -258,6 +277,116 @@
                     </div> -->
 
 
+                    <!-- Add Inventory Modal -->
+                    <div class="modal fade" id="addInventoryModal" tabindex="-1" aria-labelledby="addInventoryModalLabel" aria-hidden="true">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <form id="addInventoryForm" class="modal-content" novalidate>
+                                <div class="modal-header bg-primary text-white">
+                                    <h5 class="modal-title" id="addInventoryModalLabel">
+                                        <i class="fas fa-plus-circle me-2"></i>Add Inventory
+                                    </h5>
+                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <div id="addInventoryErrors"></div>
+
+                                    <div class="mb-3">
+                                        <label for="inventorySku" class="form-label fw-bold">SKU <span class="text-danger">*</span></label>
+                                        <select id="inventorySku" name="sku" class="form-select" style="width:100%" required>
+                                            <option value="" selected disabled>Select SKU</option>
+                                            @foreach ($skus as $sku)
+                                                <option value="{{ $sku }}">{{ $sku }}</option>
+                                            @endforeach
+                                        </select>
+                                        <div class="form-text">Saved as a new SKU: <strong id="openboxSkuPreview">—</strong></div>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label for="inventoryQty" class="form-label fw-bold">Quantity <span class="text-danger">*</span></label>
+                                        <input type="number" id="inventoryQty" name="quantity" class="form-control" min="1" step="1" placeholder="Enter quantity" required>
+                                    </div>
+
+                                    <div class="mb-0">
+                                        <label for="inventoryReason" class="form-label fw-bold">Reason</label>
+                                        <input type="text" id="inventoryReason" name="reason" class="form-control" maxlength="1000" placeholder="Optional">
+                                    </div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-success" id="saveInventoryBtn">
+                                        <i class="fas fa-save me-1"></i> Save
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Bulk Edit Modal -->
+                    <div class="modal fade" id="bulkEditModal" tabindex="-1" aria-labelledby="bulkEditModalLabel" aria-hidden="true">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <form id="bulkEditForm" class="modal-content" novalidate>
+                                <div class="modal-header bg-primary text-white">
+                                    <h5 class="modal-title" id="bulkEditModalLabel"><i class="fas fa-pen me-2"></i>Bulk Edit (<span id="bulkEditCount">0</span> rows)</h5>
+                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <div id="bulkEditErrors"></div>
+                                    <p class="text-muted small">Only the fields you fill in are applied to every selected row.</p>
+                                    <div class="mb-3">
+                                        <label for="bulkQty" class="form-label fw-bold">Set Quantity</label>
+                                        <input type="number" id="bulkQty" class="form-control" min="0" step="1" placeholder="Leave empty to keep current">
+                                    </div>
+                                    <div class="mb-0">
+                                        <label for="bulkReason" class="form-label fw-bold">Set Reason</label>
+                                        <input type="text" id="bulkReason" class="form-control" maxlength="1000" placeholder="Leave empty to keep current">
+                                    </div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-success" id="saveBulkEditBtn">
+                                        <i class="fas fa-save me-1"></i> Apply
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Edit Row Modal -->
+                    <div class="modal fade" id="editRowModal" tabindex="-1" aria-labelledby="editRowModalLabel" aria-hidden="true">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <form id="editRowForm" class="modal-content" novalidate>
+                                <div class="modal-header bg-primary text-white">
+                                    <h5 class="modal-title" id="editRowModalLabel"><i class="fas fa-pen me-2"></i>Edit Inventory</h5>
+                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <div id="editRowErrors"></div>
+                                    <input type="hidden" id="editRowSource">
+                                    <input type="hidden" id="editRowId">
+
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold">SKU</label>
+                                        <input type="text" id="editRowSku" class="form-control" readonly>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="editRowQty" class="form-label fw-bold">Quantity <span class="text-danger">*</span></label>
+                                        <input type="number" id="editRowQty" class="form-control" min="0" step="1" required>
+                                    </div>
+                                    <div class="mb-0">
+                                        <label for="editRowReason" class="form-label fw-bold">Reason</label>
+                                        <input type="text" id="editRowReason" class="form-control" maxlength="1000" placeholder="Optional">
+                                    </div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-success" id="saveEditRowBtn">
+                                        <i class="fas fa-save me-1"></i> Update
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
                     <!-- Progress Modal -->
                     <div id="progressModal" class="modal fade" tabindex="-1">
                         <div class="modal-dialog modal-lg">
@@ -285,12 +414,15 @@
                         <table id="inventoryTable" class="table dt-responsive nowrap w-100">
                             <thead>
                                 <tr>
+                                    <th class="text-center" style="width:40px"><input type="checkbox" class="form-check-input" id="selectAllRows" title="Select all"></th>
+                                    <th class="text-center">IMAGE</th>
                                     <th>SKU</th>
                                     <th>QUANTITY</th>
                                     <th>WAREHOUSE</th>
                                     <!-- <th>REASON</th> -->
                                     <th>CREATED BY</th>
                                     <th>DATE</th>
+                                    <th class="text-center">ACTION</th>
                                 </tr>
                             </thead>
                             <tbody id="inventory-table-body">
@@ -332,6 +464,21 @@
 
             // Store the loaded data globally
             let tableData = [];
+
+            // Selected rows ("source:id"), kept across search/re-render
+            const selectedRows = new Set();
+
+            function updateSelectionUI() {
+                const boxes = document.querySelectorAll('#inventory-table-body .row-select');
+                const checked = Array.from(boxes).filter(b => b.checked).length;
+                const all = document.getElementById('selectAllRows');
+                if (all) {
+                    all.checked = boxes.length > 0 && checked === boxes.length;
+                    all.indeterminate = checked > 0 && checked < boxes.length;
+                }
+                document.getElementById('selectedCount').textContent = selectedRows.size;
+                document.getElementById('openBulkEditModal').disabled = selectedRows.size === 0;
+            }
 
             function setupProgressModal() {
                 const progressModal = new bootstrap.Modal(document.getElementById('progressModal'));
@@ -453,6 +600,221 @@
 
             $(document).ready(function () {
 
+                // ---- Add Inventory modal ----
+                const addInventoryModalEl = document.getElementById('addInventoryModal');
+                const addInventoryModal = new bootstrap.Modal(addInventoryModalEl);
+
+                $('#inventorySku').select2({
+                    dropdownParent: $('#addInventoryModal'),
+                    placeholder: 'Select SKU',
+                    allowClear: true,
+                    width: '100%'
+                });
+
+                $('#inventorySku').on('change', function () {
+                    const v = $(this).val();
+                    $('#openboxSkuPreview').text(v ? v + ' OPENBOX' : '—');
+                });
+
+                $('#openAddInventoryModal').on('click', function () {
+                    $('#addInventoryForm')[0].reset();
+                    $('#inventorySku').val(null).trigger('change');
+                    $('#addInventoryErrors').empty();
+                    addInventoryModal.show();
+                });
+
+                $('#addInventoryForm').on('submit', function (e) {
+                    e.preventDefault();
+
+                    const $errors = $('#addInventoryErrors').empty();
+                    const sku = $('#inventorySku').val();
+                    const qty = parseInt($('#inventoryQty').val(), 10);
+
+                    if (!sku) {
+                        $errors.html('<div class="alert alert-danger py-2">Please select a SKU.</div>');
+                        return;
+                    }
+                    if (!qty || qty < 1) {
+                        $errors.html('<div class="alert alert-danger py-2">Quantity must be at least 1.</div>');
+                        return;
+                    }
+
+                    const $btn = $('#saveInventoryBtn').prop('disabled', true)
+                        .html('<i class="fas fa-spinner fa-spin me-1"></i> Saving...');
+
+                    $.ajax({
+                        url: '{{ route('openbox.godown.store') }}',
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
+                            'Accept': 'application/json'
+                        },
+                        data: {
+                            sku: sku,
+                            quantity: qty,
+                            reason: $('#inventoryReason').val()
+                        },
+                        success: function () {
+                            addInventoryModal.hide();
+                            loadData();
+                        },
+                        error: function (xhr) {
+                            const res = xhr.responseJSON || {};
+                            let msg = res.message || 'Failed to add inventory.';
+                            if (res.errors) {
+                                msg = Object.values(res.errors).flat().join('<br>');
+                            }
+                            $errors.html('<div class="alert alert-danger py-2">' + msg + '</div>');
+                        },
+                        complete: function () {
+                            $btn.prop('disabled', false).html('<i class="fas fa-save me-1"></i> Save');
+                        }
+                    });
+                });
+
+                // ---- Selection (checkboxes) + bulk edit ----
+                $(document).on('change', '.row-select', function () {
+                    const key = String($(this).data('key'));
+                    this.checked ? selectedRows.add(key) : selectedRows.delete(key);
+                    updateSelectionUI();
+                });
+
+                // Header checkbox selects / clears every row currently shown (respects search filter)
+                $('#selectAllRows').on('change', function () {
+                    const on = this.checked;
+                    document.querySelectorAll('#inventory-table-body .row-select').forEach(b => {
+                        b.checked = on;
+                        const key = String(b.dataset.key);
+                        on ? selectedRows.add(key) : selectedRows.delete(key);
+                    });
+                    updateSelectionUI();
+                });
+
+                const bulkEditModal = new bootstrap.Modal(document.getElementById('bulkEditModal'));
+
+                $('#openBulkEditModal').on('click', function () {
+                    $('#bulkEditForm')[0].reset();
+                    $('#bulkEditErrors').empty();
+                    $('#bulkEditCount').text(selectedRows.size);
+                    bulkEditModal.show();
+                });
+
+                $('#bulkEditForm').on('submit', function (e) {
+                    e.preventDefault();
+
+                    const $errors = $('#bulkEditErrors').empty();
+                    const qtyRaw = $('#bulkQty').val().trim();
+                    const reason = $('#bulkReason').val().trim();
+
+                    if (qtyRaw === '' && reason === '') {
+                        $errors.html('<div class="alert alert-danger py-2">Enter a quantity and/or a reason.</div>');
+                        return;
+                    }
+                    if (qtyRaw !== '' && (isNaN(parseInt(qtyRaw, 10)) || parseInt(qtyRaw, 10) < 0)) {
+                        $errors.html('<div class="alert alert-danger py-2">Quantity must be 0 or more.</div>');
+                        return;
+                    }
+
+                    const items = Array.from(selectedRows).map(k => {
+                        const [source, id] = k.split(':');
+                        return { source: source, id: parseInt(id, 10) };
+                    });
+
+                    const $btn = $('#saveBulkEditBtn').prop('disabled', true)
+                        .html('<i class="fas fa-spinner fa-spin me-1"></i> Applying...');
+
+                    $.ajax({
+                        url: '{{ route('openbox.godown.bulk') }}',
+                        method: 'POST',
+                        contentType: 'application/json',
+                        headers: {
+                            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
+                            'Accept': 'application/json'
+                        },
+                        data: JSON.stringify({
+                            items: items,
+                            quantity: qtyRaw === '' ? null : parseInt(qtyRaw, 10),
+                            reason: reason === '' ? null : reason
+                        }),
+                        success: function () {
+                            bulkEditModal.hide();
+                            selectedRows.clear();
+                            loadData();
+                        },
+                        error: function (xhr) {
+                            const res = xhr.responseJSON || {};
+                            let msg = res.message || 'Bulk update failed.';
+                            if (res.errors) {
+                                msg = Object.values(res.errors).flat().join('<br>');
+                            }
+                            $errors.html('<div class="alert alert-danger py-2">' + msg + '</div>');
+                        },
+                        complete: function () {
+                            $btn.prop('disabled', false).html('<i class="fas fa-save me-1"></i> Apply');
+                        }
+                    });
+                });
+
+                // ---- Edit row modal ----
+                const editRowModal = new bootstrap.Modal(document.getElementById('editRowModal'));
+
+                $(document).on('click', '.edit-row-btn', function () {
+                    const source = String($(this).data('source'));
+                    const id = String($(this).data('id'));
+                    const item = tableData.find(r => String(r.source) === source && String(r.id) === id);
+                    if (!item) return;
+
+                    $('#editRowSource').val(source);
+                    $('#editRowId').val(id);
+                    $('#editRowSku').val(item.sku || '');
+                    $('#editRowQty').val(item.verified_stock ?? item.quantity ?? 0);
+                    $('#editRowReason').val(item.reason || '');
+                    $('#editRowErrors').empty();
+                    editRowModal.show();
+                });
+
+                $('#editRowForm').on('submit', function (e) {
+                    e.preventDefault();
+
+                    const $errors = $('#editRowErrors').empty();
+                    const qty = parseInt($('#editRowQty').val(), 10);
+                    if (isNaN(qty) || qty < 0) {
+                        $errors.html('<div class="alert alert-danger py-2">Quantity must be 0 or more.</div>');
+                        return;
+                    }
+
+                    const $btn = $('#saveEditRowBtn').prop('disabled', true)
+                        .html('<i class="fas fa-spinner fa-spin me-1"></i> Updating...');
+
+                    $.ajax({
+                        url: '/openbox-godown/' + encodeURIComponent($('#editRowSource').val()) + '/' + encodeURIComponent($('#editRowId').val()),
+                        method: 'PUT',
+                        headers: {
+                            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
+                            'Accept': 'application/json'
+                        },
+                        data: {
+                            quantity: qty,
+                            reason: $('#editRowReason').val()
+                        },
+                        success: function () {
+                            editRowModal.hide();
+                            loadData();
+                        },
+                        error: function (xhr) {
+                            const res = xhr.responseJSON || {};
+                            let msg = res.message || 'Failed to update row.';
+                            if (res.errors) {
+                                msg = Object.values(res.errors).flat().join('<br>');
+                            }
+                            $errors.html('<div class="alert alert-danger py-2">' + msg + '</div>');
+                        },
+                        complete: function () {
+                            $btn.prop('disabled', false).html('<i class="fas fa-save me-1"></i> Update');
+                        }
+                    });
+                });
+
                 $('#incomingForm').on('submit', function (e) {
                     e.preventDefault();
 
@@ -533,6 +895,9 @@
                     },
                     success: function (response) {
                         tableData = response.data || [];
+                        // drop selections for rows that no longer exist
+                        const existing = new Set(tableData.map(r => `${r.source}:${r.id}`));
+                        Array.from(selectedRows).forEach(k => { if (!existing.has(k)) selectedRows.delete(k); });
                         renderTable(tableData);
                         setupSearch();
                         $('#rainbow-loader').hide();
@@ -551,23 +916,41 @@
                 tbody.innerHTML = '';
 
                 if (data.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="5" class="text-center">No records found</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="8" class="text-center">No records found</td></tr>';
+                    updateSelectionUI();
                     return;
                 }
 
                 data.forEach(item => {
                     const row = document.createElement('tr');
 
+                    const rowKey = `${item.source}:${item.id}`;
+                    const imgUrl = String(item.image_url || '').trim();
+                    const imgCell = imgUrl
+                        ? `<img class="sku-thumb" src="${escapeHtml(imgUrl)}" alt="" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';"><span class="text-muted small" style="display:none">—</span>`
+                        : '<span class="text-muted small">—</span>';
+
                     row.innerHTML = `
+                        <td class="text-center">
+                            <input type="checkbox" class="form-check-input row-select" data-key="${escapeHtml(rowKey)}" ${selectedRows.has(rowKey) ? 'checked' : ''}>
+                        </td>
+                        <td class="text-center">${imgCell}</td>
                         <td>${item.sku || '-'}</td>
                         <td>${item.verified_stock || item.quantity }</td>
                         <td>${item.warehouse.name  || '-'}</td>
                         <td>${item.approved_by || '-'}</td>
-                        <td>${item.approved_at || '-'}</td>
+                        <td>${formatDateTime(item.approved_at)}</td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-sm btn-outline-primary edit-row-btn"
+                                data-source="${escapeHtml(item.source)}" data-id="${escapeHtml(item.id)}" title="Edit">
+                                <i class="fas fa-pen"></i>
+                            </button>
+                        </td>
                     `;
 
                     tbody.appendChild(row);
                 });
+                updateSelectionUI();
             }
 
 
@@ -919,6 +1302,16 @@
                     .replace(/>/g, '&gt;')
                     .replace(/"/g, '&quot;')
                     .replace(/'/g, '&#39;');
+            }
+
+            // "2025-09-02 05:07:00" -> "2 Sep 25 05:07:00" (parsed from the string, no timezone shift)
+            function formatDateTime(value) {
+                if (!value) return '-';
+                const m = String(value).match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}(?::\d{2})?))?/);
+                if (!m) return escapeHtml(value);
+                const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                const date = `${parseInt(m[3], 10)} ${months[parseInt(m[2], 10) - 1]} ${m[1].slice(-2)}`;
+                return m[4] ? `${date} ${m[4]}` : date;
             }
 
             function formatNumber(num, decimals) {

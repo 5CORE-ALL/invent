@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Task;
 use App\Models\User;
+use App\Support\AttendanceAccess;
 use App\Support\BotTasks;
 use App\Support\SuperAdminAccess;
 use App\Support\TaskBusinessTime;
@@ -128,10 +129,24 @@ class TaskPolicy
         return $email !== '' && in_array($email, self::PRESIDENT_EMAILS, true);
     }
 
-    /** May delete tasks assigned by someone else: the president, and Ritu (delete only, no edit). */
+    /**
+     * Directors: org level Director (same definition as attendance / Task Summary), by org level,
+     * role, or a designation containing the word "director". Delete only, no edit rights.
+     */
+    public static function userIsDirector(?User $user): bool
+    {
+        return $user !== null && AttendanceAccess::isDirector($user);
+    }
+
+    /**
+     * May delete tasks assigned by someone else: the president, every Director, and Ritu
+     * (delete only, no edit).
+     */
     public static function userCanDeleteAnyTask(?User $user): bool
     {
-        return self::userIsPresident($user) || self::userIsDeleteAnyTaskUser($user);
+        return self::userIsPresident($user)
+            || self::userIsDirector($user)
+            || self::userIsDeleteAnyTaskUser($user);
     }
 
     public static function userCanEditAnyTask(?User $user): bool

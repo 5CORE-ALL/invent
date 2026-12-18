@@ -205,6 +205,38 @@ class TaskPolicyDeletePermissionTest extends TestCase
         $this->assertTrue(TaskPolicy::userCanEditTask($president, $this->task('someone@5core.com')));
     }
 
+    public function test_directors_can_delete_anyones_task_but_not_edit_it(): void
+    {
+        TaskPolicy::resetFullAccessEmailCache();
+
+        $someoneElses = $this->task('hritiksha@5core.com', false, 'shebha@5core.com');
+        $corrective = $this->task('hritiksha@5core.com', true, 'shebha@5core.com');
+        $missed = $this->task('hritiksha@5core.com', false, 'shebha@5core.com');
+        $missed->status = 'Missed';
+        $missed->is_missed = 1;
+
+        $director = $this->user('some.director@5core.com', 'Some Director');
+        $director->org_level = 'director';
+        $byDesignation = $this->user('desig.director@5core.com', 'Desig');
+        $byDesignation->designation = 'Director of Operations';
+        $manager = $this->user('some.mgr@5core.com', 'Some Mgr');
+        $manager->org_level = 'mgr';
+
+        foreach ([$director, $byDesignation] as $user) {
+            $this->assertTrue(TaskPolicy::userIsDirector($user));
+            $this->assertTrue(TaskPolicy::userCanDeleteAnyTask($user));
+            $this->assertTrue(TaskPolicy::userCanDeleteTask($user, $someoneElses));
+            $this->assertTrue(TaskPolicy::userCanDeleteTask($user, $corrective));
+            $this->assertTrue(TaskPolicy::userCanDeleteTask($user, $missed));
+            $this->assertFalse(TaskPolicy::userCanEditAnyTask($user));
+            $this->assertFalse(TaskPolicy::userCanEditTask($user, $someoneElses));
+            $this->assertFalse(TaskPolicy::userCanChangeTaskAssignor($user));
+        }
+
+        $this->assertFalse(TaskPolicy::userIsDirector($manager));
+        $this->assertFalse(TaskPolicy::userCanDeleteTask($manager, $someoneElses));
+    }
+
     public function test_missed_tasks_follow_the_same_delete_rules_as_other_tasks(): void
     {
         TaskPolicy::resetFullAccessEmailCache();

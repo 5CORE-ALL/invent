@@ -592,6 +592,9 @@
                 + '<div><div class="sal-tile-label">Overdue tasks</div>'
                 + '<div class="sal-tile-main">' + (od === 1 ? '1 task' : od + ' tasks') + '</div>'
                 + '<div class="sal-tile-sub">' + odMsg + '</div>'
+                + (p.overdue_days_avg !== null && p.overdue_days_avg !== undefined
+                    ? '<div class="sal-tile-sub" style="margin-top:2px;font-weight:700;" title="Average number of days your overdue tasks are past due (same as the Avg Overdue badge on Tasks)">Avg Overdue: ' + esc(Number(p.overdue_days_avg).toFixed(1)) + ' days</div>'
+                    : '')
                 + (p.overdue_avg !== null && p.overdue_avg !== undefined
                     ? '<div class="sal-tile-sub" style="margin-top:2px;font-weight:700;" title="Your own average overdue tasks per day over the last 30 days">Average (L30): ' + esc(p.overdue_avg) + ' tasks per day</div>'
                     : '')

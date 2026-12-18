@@ -14,6 +14,7 @@ use App\Http\Controllers\ShopifyApiInventoryController;
 use Illuminate\Support\Facades\Log;
 use App\Http\Controllers\ApiController;
 use App\Models\IncomingData;
+use App\Models\OpenboxInventory;
 use App\Models\IncomingOrder;
 use App\Models\IncomingReason;
 use App\Models\AmazonDatasheet;
@@ -609,7 +610,11 @@ class IncomingController extends Controller
         $storedVoicePath = null;
 
         try {
-            Warehouse::forceOnRequest($request);
+            // Everything is forced to the main warehouse, except incoming returns sent to Open Box.
+            $requestedWarehouseId = (int) $request->input('warehouse_id');
+            if (! ($inventoryType === 'incoming_return' && Warehouse::isOpenBoxId($requestedWarehouseId))) {
+                Warehouse::forceOnRequest($request);
+            }
             // Validate input (date is always server-side now; images optional)
             $validated = $request->validate([
                 'sku' => 'required|string|max:255',
@@ -646,6 +651,14 @@ class IncomingController extends Controller
 
             $warehouseName = trim((string) Warehouse::where('id', $validated['warehouse_id'])->value('name'));
             $pushToShopify = $this->isMainGodownWarehouse($warehouseName);
+
+            // Returns moved to Open Box are stored under a new SKU: "<SKU> OPENBOX".
+            $baseSku = $sku;
+            $isOpenBox = $inventoryType === 'incoming_return' && Warehouse::isOpenBoxName($warehouseName);
+            if ($isOpenBox) {
+                $baseSku = OpenboxInventory::baseFromSku($sku);
+                $sku = OpenboxInventory::makeSku($baseSku);
+            }
 
             Log::info("Incoming request received", [
                 'sku' => $sku,
@@ -1041,7 +1054,7 @@ class IncomingController extends Controller
             }
 
             $productMaster = ProductMaster::query()
-                ->whereRaw('LOWER(TRIM(sku)) = ?', [strtolower($sku)])
+                ->whereRaw('LOWER(TRIM(sku)) = ?', [strtolower($baseSku)])
                 ->first();
 
             /** -----------------------------------------------------------------
@@ -1152,6 +1165,10 @@ class IncomingController extends Controller
                             $this->syncIncomingReturnChannelRow((int) $keep->id, $validated['return_channel'] ?? null);
                         }
 
+                        if ($isOpenBox) {
+                            $this->addToOpenboxInventory($baseSku, $qty, (int) $validated['warehouse_id'], $validated['reason'], $approvedBy, $nowOhio);
+                        }
+
                         DB::commit();
 
                         Log::info('Incoming return merged into existing row', [
@@ -1226,6 +1243,10 @@ class IncomingController extends Controller
 
                 if ($inventoryType === 'incoming_return' && Schema::hasTable('incoming_return_channels')) {
                     $this->syncIncomingReturnChannelRow($newInventoryId, $validated['return_channel'] ?? null);
+                }
+
+                if ($isOpenBox) {
+                    $this->addToOpenboxInventory($baseSku, $qty, (int) $validated['warehouse_id'], $validated['reason'], $approvedBy, $nowOhio);
                 }
 
                 DB::commit();
@@ -1646,6 +1667,29 @@ class IncomingController extends Controller
         return ['returns godown', 'used item godown'];
     }
 
+    /**
+     * Add stock to the Open Box warehouse inventory under the "<SKU> OPENBOX" SKU.
+     * Same table the Open Box Godown page reads (`openbox_inventories`).
+     */
+    protected function addToOpenboxInventory(string $baseSku, int $qty, int $warehouseId, ?string $reason, string $by, $at): void
+    {
+        $row = OpenboxInventory::query()
+            ->where('sku', OpenboxInventory::makeSku($baseSku))
+            ->lockForUpdate()
+            ->first() ?? new OpenboxInventory(['sku' => OpenboxInventory::makeSku($baseSku)]);
+
+        $row->base_sku = $baseSku;
+        $row->quantity = (int) ($row->quantity ?? 0) + $qty;
+        $row->warehouse_id = $warehouseId;
+        $reason = trim((string) $reason);
+        if ($reason !== '') {
+            $row->reason = mb_substr($reason, 0, 255);
+        }
+        $row->approved_by = $by;
+        $row->approved_at = $at;
+        $row->save();
+    }
+
     protected function isWarehouseExcludedForIncomingReturn(?string $name): bool
     {
         $n = strtolower(trim((string) $name));
@@ -1815,7 +1859,7 @@ class IncomingController extends Controller
 
     public function incomingReturnIndex()
     {
-        $warehouses = Warehouse::inventoryOptions();
+        $warehouses = Warehouse::incomingReturnOptions();
         $filterWarehouses = Warehouse::select('id', 'name')->orderBy('name')->get();
 
         $channels = ChannelMaster::where('status', 'Active')

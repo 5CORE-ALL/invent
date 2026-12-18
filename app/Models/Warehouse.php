@@ -61,6 +61,40 @@ class Warehouse extends Model
         return static::query()->select('id', 'name')->whereKey($main->id)->get();
     }
 
+    /** "Open Box", "Open Box Godown", "OpenBox" (case/space-insensitive). */
+    public static function isOpenBoxName(?string $name): bool
+    {
+        $c = str_replace(' ', '', strtolower(trim((string) $name)));
+
+        return $c === 'openbox' || $c === 'openboxgodown';
+    }
+
+    public static function isOpenBoxId(?int $id): bool
+    {
+        if (! $id) {
+            return false;
+        }
+
+        return static::isOpenBoxName(static::query()->whereKey($id)->value('name'));
+    }
+
+    /**
+     * Warehouses offered for incoming returns: the main warehouse plus Open Box.
+     *
+     * @return Collection<int, self>
+     */
+    public static function incomingReturnOptions(): Collection
+    {
+        $main = static::main();
+        if ($main === null) {
+            return static::query()->select('id', 'name')->orderBy('name')->get();
+        }
+
+        return static::query()->select('id', 'name')->orderBy('name')->get()
+            ->filter(fn ($w) => (int) $w->id === (int) $main->id || static::isOpenBoxName($w->name))
+            ->values();
+    }
+
     public static function forceOnRequest(Request $request, string $field = 'warehouse_id'): void
     {
         $id = static::mainId();

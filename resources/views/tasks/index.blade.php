@@ -2272,6 +2272,7 @@
         .stats-row.mobile-stats-strip .stat-card-red .stat-value,
         .stats-row.mobile-stats-strip .stat-card-red-missed .stat-value { color: #dc3545 !important; }
         .stats-row.mobile-stats-strip .stat-card-yellow .stat-value     { color: #d9902a !important; }
+        .stats-row.mobile-stats-strip .stat-card-orange .stat-value     { color: #e8590c !important; }
         .stats-row.mobile-stats-strip .stat-card-teal .stat-value       { color: #0f9d75 !important; }
         .stats-row.mobile-stats-strip .stat-card-cyan .stat-value       { color: #0891b2 !important; }
         .stats-row.mobile-stats-strip .stat-card-perf-score .stat-value { color: #7c3aed !important; }
@@ -2447,6 +2448,19 @@
                     <div class="stat-content text-center">
                         <div class="stat-label">OVERDUE</div>
                         <div class="stat-value">{{ $stats['overdue'] }}</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Avg Overdue: average days past due across the overdue tasks in view -->
+            <div class="col">
+                <div class="stat-card stat-card-orange" id="stat-avg-overdue-card" data-metric="avg_overdue" data-value="0" title="Average days overdue across the overdue tasks currently listed">
+                    <div class="stat-icon">
+                        <i class="mdi mdi-calendar-alert"></i>
+                    </div>
+                    <div class="stat-content text-center">
+                        <div class="stat-label">AVG OVERDUE</div>
+                        <div class="stat-value">-</div>
                     </div>
                 </div>
             </div>
@@ -4325,6 +4339,16 @@
                 return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
             }
 
+            // Whole days from ymd `a` to ymd `b` (b - a), DST-safe.
+            function diffDaysYmd(a, b) {
+                var pa = String(a).split('-').map(Number);
+                var pb = String(b).split('-').map(Number);
+                if (pa.length < 3 || pb.length < 3 || pa.concat(pb).some(isNaN)) {
+                    return 0;
+                }
+                return Math.round((Date.UTC(pb[0], pb[1] - 1, pb[2]) - Date.UTC(pa[0], pa[1] - 1, pa[2])) / 86400000);
+            }
+
             // Round type badge shown before the task title (table + mobile cards):
             // ATE = created by an Auto Task Event rule; D / W / M = daily / weekly / monthly automated task.
             function taskTypeBadgeHtml(rowData) {
@@ -4562,6 +4586,14 @@
                 if (!dates.length) return null;
                 dates.sort();
                 return dates[0];
+            }
+
+            // Days a task has been overdue: 1 on the first day it turns red, +1 each day after.
+            function overdueDaysForRow(rowData) {
+                if (!isOverdueByBusinessTid(rowData)) return 0;
+                var redOn = turnsRedOnYmd(rowData);
+                if (!redOn || !taskOverdueToday) return 1;
+                return Math.max(1, diffDaysYmd(redOn, taskOverdueToday) + 1);
             }
 
             // Yellow triangle for the 24 hours before the date turns red.
@@ -5982,6 +6014,15 @@
                 stats.overdue = filteredData.filter(function(t) {
                     return isOverdueByBusinessTid(t);
                 }).length;
+
+                // Avg Overdue: mean days overdue across the overdue rows (same rows as OVERDUE).
+                var overdueDaysTotal = 0;
+                filteredData.forEach(function(t) {
+                    overdueDaysTotal += overdueDaysForRow(t);
+                });
+                stats.avg_overdue = stats.overdue > 0
+                    ? Math.round((overdueDaysTotal / stats.overdue) * 10) / 10
+                    : null;
                 
                 // TAT calculation: Average days from start_date to completion_date for Done tasks completed in last 30 days
                 var thirtyDaysAgo = new Date();
@@ -6067,6 +6108,10 @@
                         case 'OVERDUE':
                             valueEl.text(stats.overdue);
                             $(this).attr('data-value', stats.overdue);
+                            break;
+                        case 'AVG OVERDUE':
+                            valueEl.text(stats.avg_overdue !== null ? stats.avg_overdue.toFixed(1) + 'd' : '-');
+                            $(this).attr('data-value', stats.avg_overdue !== null ? stats.avg_overdue.toFixed(1) : 0);
                             break;
                         case 'DONE':
                             valueEl.text(stats.done);

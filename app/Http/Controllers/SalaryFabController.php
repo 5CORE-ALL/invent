@@ -209,6 +209,7 @@ class SalaryFabController extends Controller
             'dar_band' => 'low',
             'overdue' => 0,
             'overdue_avg' => null,
+            'overdue_days_avg' => null,
             'missed_l30' => 0,
             'missed_p30' => 0,
             'tat' => null,
@@ -296,6 +297,12 @@ class SalaryFabController extends Controller
 
         try {
             $out['overdue'] = UserOverdueNudge::countForUser($user);
+        } catch (\Throwable $e) {
+        }
+
+        // Avg Overdue: average days past due across this user's overdue tasks (same as the /tasks badge).
+        try {
+            $out['overdue_days_avg'] = UserOverdueNudge::averageDaysForUser($user);
         } catch (\Throwable $e) {
         }
 
