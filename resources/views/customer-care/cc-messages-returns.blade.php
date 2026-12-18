@@ -493,7 +493,7 @@
         .ccmr-seg button.on[data-v="na"]   { background: #8b5cf6; border-color: #8b5cf6; color: #fff; }
         .ccmr-audit-score { display: inline-block; min-width: 42px; text-align: center; font-weight: 800; font-size: 12px; border-radius: 999px; padding: 1px 8px; }
         .ccmr-audit-score.is-good { background: #d1fae5; color: #065f46; }
-        .ccmr-audit-score.is-mid  { background: #fef3c7; color: #92400e; }
+        .ccmr-audit-score.is-mid  { background: #f6e3a1; color: #7a5b00; }
         .ccmr-audit-score.is-bad  { background: #fee2e2; color: #991b1b; }
         .ccmr-audit-history-table td { vertical-align: top; }
         .ccmr-audit-cp { font-size: 11.5px; line-height: 1.45; }
@@ -1772,7 +1772,7 @@
             let auditCtx = null;
 
             function auditScoreClass(score) {
-                return score === null || score === undefined ? '' : (score >= 80 ? 'is-good' : (score >= 50 ? 'is-mid' : 'is-bad'));
+                return score === null || score === undefined ? '' : (score > 90 ? 'is-good' : (score >= 80 ? 'is-mid' : 'is-bad')); // >90 green, 80-90 mustard, <80 red
             }
             function auditScoreHtml(score) {
                 if (score === null || score === undefined) return '<span class="text-muted">—</span>';
