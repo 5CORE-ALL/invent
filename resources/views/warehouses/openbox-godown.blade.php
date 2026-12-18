@@ -99,10 +99,19 @@
         /* Toolbar badges: one size for all */
         .ob-badge {
             display: inline-flex; align-items: center; justify-content: center;
-            width: 124px; height: 30px; padding: 0 6px; flex: 0 0 auto;
-            font-size: .8rem; font-weight: 600; white-space: nowrap; border-radius: 6px;
+            width: 140px; height: 32px; padding: 0 8px; flex: 0 0 auto;
+            font-size: .85rem; font-weight: 600; white-space: nowrap; border-radius: 6px;
         }
         .sprice-input.sprice-saved { border-color: #198754; background-color: #f0fff4; }
+
+        /* ---- Add Sale: channel profit panel ---- */
+        .ob-profit-panel { border: 1px solid #dbe4f5; background: #f6f9ff; border-radius: 12px; padding: 12px 14px; }
+        .ob-profit-panel .ob-pp-head { font-size: .78rem; color: #64748b; margin-bottom: 8px; }
+        .ob-profit-panel .ob-pp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
+        .ob-profit-panel .ob-pp-tile { background: #fff; border: 1px solid #e3e8f4; border-radius: 10px; padding: 8px 10px; text-align: center; }
+        .ob-profit-panel .ob-pp-label { font-size: .68rem; letter-spacing: .04em; color: #64748b; font-weight: 700; }
+        .ob-profit-panel .ob-pp-val { font-size: 1rem; font-weight: 700; }
+        .ob-profit-panel .ob-pp-warn { font-size: .75rem; color: #b45309; margin-top: 8px; }
 
         /* ---- Add Inventory (multi-SKU) modal ---- */
         .ob-modal .modal-content { border: 0; border-radius: 18px; box-shadow: 0 24px 60px rgba(30, 41, 90, .28); }
@@ -164,21 +173,239 @@
         @media (max-width: 767px) { .ob-line { grid-template-columns: 26px 1fr 34px; } .ob-line > .ob-col-qty, .ob-line > .ob-col-reason { grid-column: 2 / 3; } }
     </style>
     <style>
-        /* Override DataTables styles if needed */
-        #inventoryTable thead th {
-            background-color: #2c6ed5 !important;
-            color: white !important;
+        /* ---- Open Box grid (Tabulator): same look as /amazon-ads/all ---- */
+        .ob-page,
+        .ob-page .col-12,
+        .ob-page .card,
+        .ob-page .card-body {
+            min-width: 0;
         }
-
-        /* Ensure DataTables sorting icons are visible */
-        #inventoryTable thead th.sorting:after,
-        #inventoryTable thead th.sorting_asc:after,
-        #inventoryTable thead th.sorting_desc:after {
-            color: white !important;
-            opacity: 0.8 !important;
+        .ob-page .card,
+        .ob-page .card-body {
+            max-width: 100%;
         }
+        /* clip does not create a scrollport, so sticky headers still pin to the page */
+        .ob-page .card { overflow-x: clip; }
+        .ob-page .card-body { overflow-x: visible; }
+        #ob-grid-wrap {
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
+            overflow: visible;
+            padding-bottom: 56px;
+        }
+        #ob-grid-wrap .tabulator {
+            border: 1px solid #dee2e6; border-radius: 0 0 8px 8px; font-size: 13px;
+            width: 100% !important;
+            max-width: 100%;
+            min-width: 0;
+            overflow: visible !important;
+        }
+        #ob-grid-wrap .tabulator .tabulator-header,
+        #ob-grid-wrap .tabulator .tabulator-tableholder,
+        #ob-grid-wrap .tabulator .tabulator-footer {
+            max-width: 100%;
+            min-width: 0;
+        }
+        #ob-grid-wrap .tabulator .tabulator-tableholder {
+            overflow-x: auto !important;
+            overflow-y: visible !important;
+            -webkit-overflow-scrolling: touch;
+        }
+        #ob-grid-wrap .tabulator .tabulator-header {
+            position: sticky !important;
+            top: var(--tz-topbar-height, 70px) !important;
+            z-index: 24 !important;
+            background: #dbeafe; border-bottom: 1px solid #dee2e6;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+        }
+        /* Frozen checkbox + campaign name — same pin as eBay 3 (solid fill so scrolled cells don't show through) */
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-frozen {
+            background-color: #dbeafe !important;
+            z-index: 12 !important;
+        }
+        #ob-grid-wrap .tabulator-row .tabulator-frozen {
+            background-color: #fff !important;
+            z-index: 11 !important;
+        }
+        #ob-grid-wrap .tabulator-row.tabulator-selectable:hover .tabulator-frozen {
+            background-color: #bbb !important;
+        }
+        #ob-grid-wrap .tabulator-row.tabulator-selected .tabulator-frozen {
+            background-color: #9ABCEA !important;
+        }
+        #ob-grid-wrap .tabulator-row.tabulator-selected:hover .tabulator-frozen {
+            background-color: #769BCC !important;
+        }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col.tabulator-sortable {
+            cursor: pointer;
+        }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col .tabulator-col-sorter {
+            display: flex !important;
+            align-items: center;
+            visibility: visible !important;
+            width: auto !important;
+            height: auto !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: visible !important;
+            opacity: 0.4;
+        }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col .tabulator-col-sorter .tabulator-arrow {
+            display: inline-block !important;
+            visibility: visible !important;
+            width: 0 !important;
+            height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: visible !important;
+            border-left: 4px solid transparent !important;
+            border-right: 4px solid transparent !important;
+            border-bottom: 5px solid #64748b !important;
+            border-top: 0 !important;
+        }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col.tabulator-sortable[aria-sort="desc"] .tabulator-col-sorter .tabulator-arrow {
+            border-bottom: 0 !important;
+            border-top: 5px solid #334155 !important;
+        }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col.tabulator-sortable[aria-sort="asc"] .tabulator-col-sorter .tabulator-arrow {
+            border-top: 0 !important;
+            border-bottom: 5px solid #334155 !important;
+        }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col.tabulator-sortable:hover .tabulator-col-sorter,
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[aria-sort="asc"] .tabulator-col-sorter,
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[aria-sort="desc"] .tabulator-col-sorter {
+            opacity: 1;
+        }
+        /* Vertical column titles. Campaign name, checkbox, and task stay horizontal. */
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col {
+            height: 118px !important;
+            min-height: 118px;
+            vertical-align: bottom;
+            overflow: visible;
+        }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col .tabulator-col-content {
+            height: 118px !important;
+            min-height: 118px;
+            padding: 0 0 14px !important;
+            display: flex !important;
+            align-items: flex-end;
+            justify-content: center;
+            box-sizing: border-box;
+        }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-content-holder,
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col .tabulator-col-title-holder {
+            writing-mode: horizontal-tb !important;
+            text-orientation: mixed !important;
+            transform: none !important;
+            white-space: nowrap !important;
+            width: 100%;
+        }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title {
+            writing-mode: vertical-rl;
+            text-orientation: mixed;
+            transform: rotate(180deg);
+            white-space: nowrap !important;
+            height: 100px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1.15;
+            padding: 4px 0;
+            text-align: center;
+            overflow: visible;
+            text-overflow: clip;
+        }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col.tabulator-sortable .tabulator-col-title {
+            padding-right: 0 !important;
+        }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col .tabulator-col-sorter {
+            position: absolute !important;
+            top: auto !important;
+            bottom: 2px !important;
+            left: 50% !important;
+            right: auto !important;
+            width: auto !important;
+            height: auto !important;
+            transform: translateX(-50%);
+            justify-content: center;
+        }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[tabulator-field="sku"] .tabulator-col-title,
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[tabulator-field="_sel"] .tabulator-col-title,
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[tabulator-field="_act"] .tabulator-col-title {
+            writing-mode: horizontal-tb !important;
+            text-orientation: mixed !important;
+            transform: none !important;
+            height: auto !important;
+            min-height: 0 !important;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            white-space: nowrap !important;
+            padding: 5px 3px;
+        }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[tabulator-field="sku"] .tabulator-col-content,
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[tabulator-field="_sel"] .tabulator-col-content,
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[tabulator-field="_act"] .tabulator-col-content {
+            align-items: center;
+            padding-bottom: 0 !important;
+        }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[tabulator-field="sku"] .tabulator-col-sorter {
+            top: 0 !important;
+            bottom: 0 !important;
+            left: auto !important;
+            right: 4px !important;
+            transform: none !important;
+        }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[tabulator-field="sku"].tabulator-sortable .tabulator-col-title {
+            padding-right: 14px !important;
+        }
+        #ob-grid-wrap .tabulator .tabulator-row { min-height: 32px; }
+        #ob-grid-wrap .tabulator .tabulator-row .tabulator-cell { padding: 3px 8px !important; }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col .tabulator-col-content-holder { padding-left: 8px !important; padding-right: 8px !important; }
+        /* Pagination footer */
+        #ob-grid-wrap .tabulator .tabulator-footer {
+            background: #f8fafc !important; border-top: 1px solid #e2e8f0 !important; padding: 10px 16px !important;
+            overflow-x: auto;
+        }
+        #ob-grid-wrap .tabulator .tabulator-footer .tabulator-paginator {
+            display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap;
+        }
+        #ob-grid-wrap .tabulator .tabulator-footer .tabulator-paginator .tabulator-page {
+            font-size: 14px !important; font-weight: 500 !important; min-width: 36px !important; height: 36px !important;
+            line-height: 36px !important; padding: 0 10px !important; border-radius: 8px !important;
+            border: 1px solid #e2e8f0 !important; background: #fff !important; color: #475569 !important;
+            cursor: pointer; transition: all 0.15s ease !important; text-align: center !important;
+        }
+        #ob-grid-wrap .tabulator .tabulator-footer .tabulator-paginator .tabulator-page:hover { background: #f1f5f9 !important; border-color: #cbd5e1 !important; color: #1e293b !important; }
+        #ob-grid-wrap .tabulator .tabulator-footer .tabulator-paginator .tabulator-page.active {
+            background: #4361ee !important; border-color: #4361ee !important; color: #fff !important; font-weight: 600 !important;
+            box-shadow: 0 2px 6px rgba(67,97,238,0.3) !important;
+        }
+        #ob-grid-wrap .tabulator .tabulator-footer .tabulator-paginator .tabulator-page[disabled] { opacity: 0.4 !important; cursor: not-allowed !important; }
+        #ob-grid-wrap .tabulator .tabulator-footer .tabulator-page-counter { margin: 0 0.5rem; font-size: 12px; color: #334155; }
+        /* Base Tabulator look the Amazon Ads page gets from assets/css/styles.css (teal header, bordered bold cells, white rows) */
+        #ob-grid-wrap .tabulator { font-size: 13px; }
+        #ob-grid-wrap .tabulator .tabulator-header,
+        #ob-grid-wrap .tabulator .tabulator-tableholder { background-color: #fff; }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col {
+            background: #00d5d5 !important; border-right: 1px solid #ffffff; color: #000 !important; font-weight: bold; padding: 8px; min-width: 80px;
+        }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[tabulator-field="_sel"] { min-width: 40px; }
+        #ob-grid-wrap .tabulator .tabulator-cell {
+            border-right: 1px solid #dee2e6; border-bottom: 1px solid #dee2e6; color: black; font-weight: 600;
+        }
+        #ob-grid-wrap .tabulator-row { background-color: #ffffff !important; }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col.tabulator-sortable .tabulator-col-title { padding-right: 0 !important; }
 
-
+        /* Open Box specifics: vertically centre cell content, compact thumbnails */
+        #ob-grid-wrap .tabulator .tabulator-row .tabulator-cell { display: inline-flex; align-items: center; }
+        #ob-grid-wrap .tabulator .tabulator-row .tabulator-cell.ob-c { justify-content: center; }
+        #ob-grid-wrap .tabulator .tabulator-row .tabulator-cell.ob-l { justify-content: flex-start; }
+        #ob-grid-wrap .sku-thumb { width: 30px; height: 30px; }
+        #ob-grid-wrap .sprice-input { height: 26px; padding: 0 6px; font-size: 12px; }
     </style>
 @endsection
 
@@ -188,13 +415,13 @@
         'sub_title' => 'Openbox Warehouse',
     ])
 
-    <div class="row">
+    <div class="row ob-page">
         <div class="col-12">
             <div class="card">
                 <div class="card-body">
 
                     <!-- Search Box and Add Button-->
-                    <div class="d-flex align-items-center flex-nowrap gap-2 mb-3 ob-toolbar">
+                    <div class="d-flex align-items-center flex-nowrap gap-2 mb-2 ob-toolbar">
                         <div class="d-flex align-items-center flex-nowrap gap-2 flex-grow-1" style="min-width:0">
                             <button type="button" class="btn btn-primary text-nowrap" id="openAddInventoryModal">
                                 <i class="fas fa-plus me-1"></i> ADD OPEN BOX INV
@@ -208,30 +435,6 @@
                             <button type="button" class="btn btn-danger text-nowrap d-none" id="deleteSelectedBtn" title="Delete all ticked rows">
                                 <i class="fas fa-trash me-1"></i> Delete Selected (<span id="deleteSelectedCount">0</span>)
                             </button>
-                            <span class="badge ob-badge bg-primary ms-2" id="totalQtyBadge" title="Sum of quantity for the rows shown (follows the search)">
-                                Total Qty: <span id="totalQty">0</span>
-                            </span>
-                            <span class="badge ob-badge bg-secondary" title="Number of rows shown">
-                                Rows: <span id="badgeRows">0</span>
-                            </span>
-                            <span class="badge ob-badge bg-warning text-dark" title="Rows ticked as listed on eBay">
-                                eBay: <span id="badgeEbay">0</span>
-                            </span>
-                            <span class="badge ob-badge bg-danger" title="Rows ticked as listed on Reverb">
-                                Reverb: <span id="badgeReverb">0</span>
-                            </span>
-                            <span class="badge ob-badge bg-success" title="Rows ticked as listed on Vinted">
-                                Vinted: <span id="badgeVinted">0</span>
-                            </span>
-                            <span class="badge ob-badge bg-dark" title="Rows ticked as listed on Depop">
-                                Depop: <span id="badgeDepop">0</span>
-                            </span>
-                            <span class="badge ob-badge bg-info text-dark" title="Sales by quantity: number of sales recorded (one per sale)">
-                                Sales Qty: <span id="badgeSalesQty">0</span>
-                            </span>
-                            <span class="badge ob-badge bg-success" title="Sales by value: total of all recorded sale values">
-                                Sales $: <span id="badgeSalesValue">0</span>
-                            </span>
                         </div>
                         <!-- <div class="col-md-6 d-flex align-items-center">
                             <button type="button" class="btn btn-primary" id="openAddWarehouseModal" data-bs-toggle="modal" data-bs-target="#addWarehouseModal">
@@ -252,6 +455,34 @@
                                 <button class="btn btn-outline-secondary" type="button" id="clearSearch">Clear</button>
                             </div>
                         </div>
+                    </div>
+
+                    <!-- Stat badges: own row, equal size, wrap on narrow screens -->
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-3 ob-badges">
+                        <span class="badge ob-badge bg-primary" id="totalQtyBadge" title="Sum of quantity for the rows shown (follows the search)">
+                            Total Qty: <span id="totalQty">0</span>
+                        </span>
+                        <span class="badge ob-badge bg-secondary" title="Number of rows shown">
+                            Rows: <span id="badgeRows">0</span>
+                        </span>
+                        <span class="badge ob-badge bg-warning text-dark" title="Rows ticked as listed on eBay">
+                            eBay: <span id="badgeEbay">0</span>
+                        </span>
+                        <span class="badge ob-badge bg-danger" title="Rows ticked as listed on Reverb">
+                            Reverb: <span id="badgeReverb">0</span>
+                        </span>
+                        <span class="badge ob-badge bg-success" title="Rows ticked as listed on Vinted">
+                            Vinted: <span id="badgeVinted">0</span>
+                        </span>
+                        <span class="badge ob-badge bg-dark" title="Rows ticked as listed on Depop">
+                            Depop: <span id="badgeDepop">0</span>
+                        </span>
+                        <span class="badge ob-badge bg-info text-dark" title="Sales by quantity: number of sales recorded (one per sale)">
+                            Sales Qty: <span id="badgeSalesQty">0</span>
+                        </span>
+                        <span class="badge ob-badge" style="background:#6f42c1" title="Sales by value: total of all recorded sale values">
+                            Sales: <span id="badgeSalesValue">$0.00</span>
+                        </span>
                     </div>
 
 
@@ -437,10 +668,31 @@
                                             <option value="" selected disabled>Select SKU</option>
                                         </select>
                                     </div>
+                                    <div class="mb-3">
+                                        <label for="saleChannel" class="form-label fw-bold">Channel</label>
+                                        <select id="saleChannel" class="form-select">
+                                            <option value="">Select channel</option>
+                                            <option value="ebay">eBay</option>
+                                            <option value="reverb">Reverb</option>
+                                            <option value="vinted">Vinted</option>
+                                            <option value="depop">Depop</option>
+                                        </select>
+                                        <div class="form-text">The channel's margin is applied automatically to work out the profit.</div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="saleQty" class="form-label fw-bold">Qty <span class="text-danger">*</span></label>
+                                        <input type="number" id="saleQty" class="form-control" step="1" value="-1" placeholder="e.g. -1 or +2" required>
+                                        <div class="form-text">
+                                            <strong>&minus;</strong> reduces inventory, <strong>+</strong> adds to inventory, 0 leaves it unchanged.
+                                            <span id="saleStockHint" class="ms-1 fw-semibold text-primary"></span>
+                                        </div>
+                                    </div>
                                     <div class="mb-0">
                                         <label for="saleValue" class="form-label fw-bold">Sale Value ($) <span class="text-danger">*</span></label>
                                         <input type="number" id="saleValue" class="form-control" min="0.01" step="0.01" value="1" placeholder="Enter sale value" required>
                                     </div>
+
+                                    <div id="saleProfitPanel" class="ob-profit-panel d-none mt-3"></div>
                                 </div>
                                 <div class="modal-footer">
                                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -556,37 +808,11 @@
                         </div>
                     </div>
 
-                    <!-- DataTable -->
-                    <div class="table-responsive">
-                        <table id="inventoryTable" class="table dt-responsive nowrap w-100">
-                            <thead>
-                                <tr>
-                                    <th class="text-center" style="width:40px"><input type="checkbox" class="form-check-input" id="selectAllRows" title="Select all"></th>
-                                    <th class="text-center">IMAGE</th>
-                                    <th>SKU</th>
-                                    <th>EBAY PRC</th>
-                                    <th>SPRICE</th>
-                                    <th>S GPFT</th>
-                                    <th>S PFT</th>
-                                    <th>S GROI</th>
-                                    <th>S ROI</th>
-                                    <th>QUANTITY</th>
-                                    <th class="text-center">EBAY</th>
-                                    <th class="text-center">REVERB</th>
-                                    <th class="text-center">VINTED</th>
-                                    <th class="text-center">DEPOP</th>
-                                    <th>WAREHOUSE</th>
-                                    <!-- <th>REASON</th> -->
-                                    <th>USER</th>
-                                    <th>DATE</th>
-                                    <th class="text-center">ACTION</th>
-                                </tr>
-                            </thead>
-                            <tbody id="inventory-table-body">
-                                <!-- Rows will be dynamically inserted here -->
-                            </tbody>
-                        </table>
+                    <!-- Tabulator grid -->
+                    <div id="ob-grid-wrap">
+                        <div id="inventoryTabulator"></div>
                     </div>
+
                     <!-- Rainbow Wave Loader -->
                     <div id="rainbow-loader" class="rainbow-loader">
                         <div class="wave"></div>
@@ -698,26 +924,19 @@
             }
 
             function profitCellHtml(val, name) {
-                if (val == null) return `<td class="pf-${name}">-</td>`;
+                if (val == null) return `<span class="pf-${name}">-</span>`;
                 const cls = val < 0 ? 'text-danger' : 'text-success';
-                return `<td class="pf-${name} fw-semibold ${cls}">${val.toFixed(1)}%</td>`;
-            }
-
-            function profitCellsHtml(item, sprice) {
-                const p = calcProfits(item, sprice);
-                return profitCellHtml(p ? p.gpft : null, 'gpft')
-                    + profitCellHtml(p ? p.pft : null, 'pft')
-                    + profitCellHtml(p ? p.groi : null, 'groi')
-                    + profitCellHtml(p ? p.roi : null, 'roi');
+                return `<span class="pf-${name} fw-semibold ${cls}">${val.toFixed(1)}%</span>`;
             }
 
             function updateSelectionUI() {
-                const boxes = document.querySelectorAll('#inventory-table-body .row-select');
-                const checked = Array.from(boxes).filter(b => b.checked).length;
+                // header checkbox reflects every row currently shown (all pages), not just the rendered ones
+                const checked = (shownData || []).filter(r => selectedRows.has(r._key)).length;
+                const total = (shownData || []).length;
                 const all = document.getElementById('selectAllRows');
                 if (all) {
-                    all.checked = boxes.length > 0 && checked === boxes.length;
-                    all.indeterminate = checked > 0 && checked < boxes.length;
+                    all.checked = total > 0 && checked === total;
+                    all.indeterminate = checked > 0 && checked < total;
                 }
                 // "Delete Selected (n)" shows while any row is ticked (selection survives search / filter changes)
                 const delBtn = document.getElementById('deleteSelectedBtn');
@@ -836,6 +1055,7 @@
             }
 
             function initializeTable() {
+                buildMainTable();
                 loadData(); // binds the search box once, on first load
                 setupAddWarehouseModal();
                 setupProgressModal();
@@ -850,6 +1070,7 @@
                 const addInventoryModalEl = document.getElementById('addInventoryModal');
                 const addInventoryModal = new bootstrap.Modal(addInventoryModalEl);
                 const allSkus = @json($skus);
+                const knownSkus = new Set(allSkus.map(x => String(x).toLowerCase()));
                 const skuOptionsHtml = '<option value=""></option>'
                     + allSkus.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
                 const $obLines = $('#obLines');
@@ -891,10 +1112,22 @@
                         </div>`);
                     $obLines.append($line);
 
+                    // tags: a SKU that is not in the list can be typed and added as a brand-new SKU
                     $line.find('.ob-line-sku').select2({
                         dropdownParent: $('#addInventoryModal .modal-content'),
-                        placeholder: 'Search & select SKU',
-                        width: '100%'
+                        placeholder: 'Search & select SKU, or type a new one',
+                        width: '100%',
+                        tags: true,
+                        createTag: function (params) {
+                            const term = $.trim(params.term || '').replace(/\s+/g, ' ');
+                            if (term === '' || knownSkus.has(term.toLowerCase())) return null;
+                            return { id: term.toUpperCase(), text: term.toUpperCase(), isNew: true };
+                        },
+                        templateResult: function (item) {
+                            if (item.loading || !item.isNew) return item.text;
+                            return $('<span><i class="fas fa-plus-circle text-success me-1"></i>Add new SKU: <strong></strong></span>')
+                                .find('strong').text(item.text).end();
+                        }
                     });
 
                     renumberLines();
@@ -917,9 +1150,11 @@
                     const v = $line.find('.ob-line-sku').val();
                     const qty = parseInt($line.find('.ob-line-qty').val(), 10) || 0;
                     const name = v ? escapeHtml(v) + ' OPENBOX' : '&mdash;';
+                    const isNewSku = v && !knownSkus.has(String(v).toLowerCase());
                     const $p = $line.find('.ob-line-preview');
                     if (qty < 0) $p.html('<span class="text-danger">Reduces</span> <strong class="text-danger">' + name + '</strong> by ' + Math.abs(qty));
-                    else $p.html('New SKU: <strong>' + name + '</strong>');
+                    else $p.html('New SKU: <strong>' + name + '</strong>'
+                        + (isNewSku ? ' <span class="badge bg-success ms-1">new SKU</span> <span class="text-muted">not in Product Master</span>' : ''));
                 }
                 $obLines.on('change', '.ob-line-sku', function () {
                     const $line = $(this).closest('.ob-line');
@@ -1040,8 +1275,73 @@
                     $sel.val(null).trigger('change');
 
                     $('#saleValue').val('1'); // default sale value
+                    $('#saleQty').val('-1');  // default: one unit leaves inventory
+                    $('#saleStockHint').text('');
+                    $('#saleChannel').val('');
+                    $('#saleProfitPanel').addClass('d-none').empty();
                     $('#addSaleErrors').empty();
                     addSaleModal.show();
+                });
+
+                // Channel profit for one sale (same rules as the server): profit = price x margin - ship - LP,
+                // GPFT = profit / price, GROI = profit / LP. eBay also shows PFT / ROI after the ads %.
+                function saleProfit(item, ch, price) {
+                    const cfg = (profitMeta.channels || {})[ch];
+                    if (!cfg || !(price > 0)) return null;
+                    const lp = Number(item && item.lp) || 0;
+                    const ship = cfg.use_ship ? Math.max(0, Number(item && item.ship) || 0) : 0;
+                    const profit = price * cfg.margin - ship - lp;
+                    const gpft = profit / price * 100;
+                    const ads = Number(cfg.ads) || 0;
+                    return {
+                        cfg: cfg, lp: lp, ship: ship, profit: profit, gpft: gpft,
+                        groi: lp > 0 ? profit / lp * 100 : null,
+                        pft: ads > 0 ? gpft - ads : null,
+                        roi: ads > 0 && lp > 0 ? (profit - price * ads / 100) / lp * 100 : null
+                    };
+                }
+
+                function refreshSaleProfit() {
+                    const $panel = $('#saleProfitPanel');
+                    const sku = String($('#saleSku').val() || '');
+                    const ch = String($('#saleChannel').val() || '');
+                    const price = parseFloat($('#saleValue').val());
+                    if (!ch) { $panel.addClass('d-none').empty(); return; }
+
+                    const item = tableData.find(r => String(r.sku || '').trim() === sku);
+                    const p = (sku && item) ? saleProfit(item, ch, price) : null;
+                    if (!p) {
+                        $panel.removeClass('d-none').html('<div class="ob-pp-head">Select a SKU and enter a sale value to see the profit.</div>');
+                        return;
+                    }
+
+                    const money = v => (v < 0 ? '-$' : '$') + Math.abs(v).toFixed(2);
+                    const pct = v => v == null ? '-' : v.toFixed(1) + '%';
+                    const tone = v => v == null ? '' : (v < 0 ? 'text-danger' : 'text-success');
+                    const tile = (label, val, cls) => `<div class="ob-pp-tile"><div class="ob-pp-label">${label}</div><div class="ob-pp-val ${cls || ''}">${val}</div></div>`;
+
+                    let html = `<div class="ob-pp-head">${escapeHtml(p.cfg.label)} &middot; margin <strong>${(p.cfg.margin * 100).toFixed(1)}%</strong> (take-home)`
+                        + ` &middot; LP ${money(p.lp)}${p.cfg.use_ship ? ' &middot; Ship ' + money(p.ship) : ''}</div><div class="ob-pp-grid">`
+                        + tile('PROFIT', money(p.profit), tone(p.profit))
+                        + tile('GPFT', pct(p.gpft), tone(p.gpft))
+                        + tile('GROI', pct(p.groi), tone(p.groi));
+                    if (p.pft != null) html += tile('PFT', pct(p.pft), tone(p.pft)) + tile('ROI', pct(p.roi), tone(p.roi));
+                    html += '</div>';
+                    if (!(p.lp > 0)) html += '<div class="ob-pp-warn">LP is missing for this SKU, so GROI cannot be calculated.</div>';
+                    $panel.removeClass('d-none').html(html);
+                }
+
+                $('#saleChannel').on('change', refreshSaleProfit);
+                $('#saleValue').on('input', refreshSaleProfit);
+
+                $('#saleSku').on('change', function () {
+                    refreshSaleProfit();
+                    const sku = String($(this).val() || '');
+                    if (!sku) { $('#saleStockHint').text(''); return; }
+                    const stock = tableData
+                        .filter(r => String(r.sku || '').trim() === sku)
+                        .reduce((sum, r) => sum + (Number(r.verified_stock ?? r.quantity) || 0), 0);
+                    $('#saleStockHint').text('In stock: ' + stock);
                 });
 
                 $('#addSaleForm').on('submit', function (e) {
@@ -1050,9 +1350,15 @@
                     const $errors = $('#addSaleErrors').empty();
                     const sku = $('#saleSku').val();
                     const value = parseFloat($('#saleValue').val());
+                    const qtyRaw = String($('#saleQty').val()).trim();
+                    const qty = Number(qtyRaw);
 
                     if (!sku) {
                         $errors.html('<div class="alert alert-danger py-2">Please select a SKU.</div>');
+                        return;
+                    }
+                    if (qtyRaw === '' || !Number.isInteger(qty)) {
+                        $errors.html('<div class="alert alert-danger py-2">Qty must be a whole number (use - to reduce inventory, + to add).</div>');
                         return;
                     }
                     if (!(value > 0)) {
@@ -1070,11 +1376,12 @@
                             'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
                             'Accept': 'application/json'
                         },
-                        data: { sku: sku, sale_value: value },
+                        data: { sku: sku, sale_value: value, quantity: qty, channel: $('#saleChannel').val() || '' },
                         success: function () {
                             addSaleModal.hide();
                             refreshSalesBadges();
                             if (salesTable) loadSales();
+                            loadData(); // inventory quantity may have changed
                         },
                         error: function (xhr) {
                             const res = xhr.responseJSON || {};
@@ -1123,9 +1430,28 @@
                             { title: 'USER', field: 'sold_by', formatter: c => escapeHtml(firstName(c.getValue())) },
                             { title: 'SKU', field: 'sku', widthGrow: 2 },
                             {
+                                title: 'CHANNEL', field: 'channel', width: 100,
+                                formatter: c => { const v = c.getValue(); return v ? escapeHtml(({ ebay: 'eBay', reverb: 'Reverb', vinted: 'Vinted', depop: 'Depop' })[v] || v) : '-'; }
+                            },
+                            {
                                 title: 'SALE VALUE', field: 'sale_value', hozAlign: 'right', sorter: 'number',
                                 formatter: c => '$' + Number(c.getValue() || 0).toFixed(2)
-                            }
+                            },
+                            {
+                                title: 'PROFIT', field: 'profit', hozAlign: 'right', sorter: 'number',
+                                formatter: c => {
+                                    const v = c.getValue();
+                                    if (v == null) return '-';
+                                    return `<span class="${v < 0 ? 'text-danger' : 'text-success'} fw-semibold">${v < 0 ? '-$' : '$'}${Math.abs(v).toFixed(2)}</span>`;
+                                }
+                            },
+                            ...[['GPFT', 'gpft'], ['GROI', 'groi']].map(([title, f]) => ({
+                                title: title, field: f, hozAlign: 'right', sorter: 'number', width: 90,
+                                formatter: c => {
+                                    const v = c.getValue();
+                                    return v == null ? '-' : `<span class="${v < 0 ? 'text-danger' : 'text-success'} fw-semibold">${Number(v).toFixed(1)}%</span>`;
+                                }
+                            }))
                         ]
                     });
                     salesTable.on('dataFiltered', updateSalesTotals);
@@ -1192,7 +1518,7 @@
 
                 // ---- History dot (USER column) ----
                 const historyModal = new bootstrap.Modal(document.getElementById('historyModal'));
-                const actionLabels = { added: 'Added', reduced: 'Reduced', returned: 'Return', edited: 'Edited', bulk_edit: 'Bulk edit', created: 'Created', deleted: 'Deleted' };
+                const actionLabels = { added: 'Added', reduced: 'Reduced', sale: 'Sale', returned: 'Return', edited: 'Edited', bulk_edit: 'Bulk edit', created: 'Created', deleted: 'Deleted' };
 
                 function openHistory(dot) {
                     const sku = String(dot.dataset.sku || '');
@@ -1260,11 +1586,12 @@
                     const item = findRowByKey(String($(this).data('key')));
                     if (!item) return;
                     const p = calcProfits(item, this.value);
-                    const tr = this.closest('tr');
+                    const tr = this.closest('.tabulator-row');
                     [['gpft', p && p.gpft], ['pft', p && p.pft], ['groi', p && p.groi], ['roi', p && p.roi]].forEach(([name, val]) => {
-                        const td = tr.querySelector('.pf-' + name);
-                        td.className = 'pf-' + name + (val == null ? '' : ' fw-semibold ' + (val < 0 ? 'text-danger' : 'text-success'));
-                        td.textContent = val == null ? '-' : val.toFixed(1) + '%';
+                        const el = tr && tr.querySelector('.pf-' + name);
+                        if (!el) return;
+                        el.className = 'pf-' + name + (val == null ? '' : ' fw-semibold ' + (val < 0 ? 'text-danger' : 'text-success'));
+                        el.textContent = val == null ? '-' : val.toFixed(1) + '%';
                     });
                 });
 
@@ -1319,12 +1646,11 @@
                 });
 
                 // Header checkbox selects / clears every row currently shown (respects search filter)
-                $('#selectAllRows').on('change', function () {
+                $(document).on('change', '#selectAllRows', function () {
                     const on = this.checked;
-                    document.querySelectorAll('#inventory-table-body .row-select').forEach(b => {
-                        b.checked = on;
-                        const key = String(b.dataset.key);
-                        on ? selectedRows.add(key) : selectedRows.delete(key);
+                    (shownData || []).forEach(r => { on ? selectedRows.add(r._key) : selectedRows.delete(r._key); });
+                    document.querySelectorAll('#inventoryTabulator .row-select').forEach(b => {
+                        b.checked = selectedRows.has(String(b.dataset.key));
                     });
                     updateSelectionUI();
                 });
@@ -1564,6 +1890,7 @@
                     },
                     success: function (response) {
                         tableData = response.data || [];
+                        tableData.forEach(r => { r._key = `${r.source}:${r.id}`; });
                         if (response.meta) {
                             profitMeta = response.meta;
                             setSalesBadges(response.meta.sales_qty, response.meta.sales_value);
@@ -1582,76 +1909,151 @@
             }
 
             
-            function renderTable(data) {
-                console.log(data,'data');
-                
-                const tbody = document.getElementById('inventory-table-body');
-                tbody.innerHTML = '';
+            // ---- Main grid (Tabulator) ----
+            let obTable = null;
+            let obBuilt = false;
+            let obPending = null;
 
+            const obQty = d => Number(d.verified_stock ?? d.quantity) || 0;
+            const obNum = v => (v == null || v === '' || isNaN(Number(v))) ? null : Number(v);
+
+            // sorter that compares a value derived from each row's data (nulls sort first)
+            function obSorter(fn) {
+                return function (a, b, aRow, bRow) {
+                    let x = fn(aRow.getData()), y = fn(bRow.getData());
+                    if (typeof x === 'string' || typeof y === 'string') {
+                        x = String(x ?? '').toLowerCase(); y = String(y ?? '').toLowerCase();
+                    } else {
+                        x = x == null ? -Infinity : x; y = y == null ? -Infinity : y;
+                    }
+                    return x === y ? 0 : (x > y ? 1 : -1);
+                };
+            }
+
+            function obProfitCol(title, key) {
+                return {
+                    title: title, field: 'pf_' + key, headerSort: true,
+                    sorter: obSorter(d => { const p = calcProfits(d, d.sprice); return p ? p[key] : null; }),
+                    formatter: c => { const d = c.getData(); const p = calcProfits(d, d.sprice); return profitCellHtml(p ? p[key] : null, key); }
+                };
+            }
+
+            function buildMainTable() {
+                if (obTable) return;
+
+                const channelCol = (title, ch) => ({
+                    title: title, field: 'ch_' + ch,
+                    sorter: obSorter(d => d['ch_' + ch] ? 1 : 0),
+                    formatter: c => {
+                        const d = c.getData();
+                        return `<input type="checkbox" class="form-check-input channel-check" data-key="${escapeHtml(d._key)}" data-channel="${ch}" ${d['ch_' + ch] ? 'checked' : ''}>`;
+                    }
+                });
+
+                obTable = new Tabulator('#inventoryTabulator', {
+                    data: [],
+                    index: '_key',
+                    // same grid behaviour as /amazon-ads/all: auto-fit columns, page scroll with a sticky header,
+                    // frozen checkbox/image/SKU, sort by clicking the arrow icon
+                    layout: 'fitData',
+                    layoutColumnsOnNewData: true,
+                    height: false,
+                    placeholder: 'No records found',
+                    pagination: true,
+                    paginationSize: 100,
+                    paginationSizeSelector: [25, 50, 100, 250, 500, 1000],
+                    paginationCounter: 'rows',
+                    paginationButtonCount: 10,
+                    headerSortClickElement: 'icon',
+                    columnDefaults: { hozAlign: 'center', headerHozAlign: 'center', cssClass: 'ob-c', minWidth: 44 },
+                    columns: [
+                        {
+                            title: '', field: '_sel', width: 40, minWidth: 40, headerSort: false, frozen: true,
+                            titleFormatter: () => '<input type="checkbox" class="form-check-input" id="selectAllRows" title="Select all">',
+                            formatter: c => {
+                                const k = c.getData()._key;
+                                return `<input type="checkbox" class="form-check-input row-select" data-key="${escapeHtml(k)}" ${selectedRows.has(k) ? 'checked' : ''}>`;
+                            }
+                        },
+                        {
+                            title: 'IMAGE', field: 'image_url', headerSort: false, frozen: true,
+                            formatter: c => {
+                                const imgUrl = String(c.getValue() || '').trim();
+                                return imgUrl
+                                    ? `<img class="sku-thumb" src="${escapeHtml(imgUrl)}" alt="" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';"><span class="text-muted small" style="display:none">—</span>`
+                                    : '<span class="text-muted small">—</span>';
+                            }
+                        },
+                        { title: 'SKU', field: 'sku', minWidth: 120, frozen: true, hozAlign: 'left', cssClass: 'ob-l', sorter: obSorter(d => String(d.sku || '')), formatter: c => escapeHtml(c.getValue() || '-') },
+                        {
+                            title: 'EBAY PRC', field: 'ebay_price', sorter: obSorter(d => obNum(d.ebay_price)),
+                            formatter: c => c.getValue() != null ? '$' + Number(c.getValue()).toFixed(2) : '-'
+                        },
+                        {
+                            title: 'SPRICE', field: 'sprice', sorter: obSorter(d => obNum(d.sprice)),
+                            formatter: c => {
+                                const d = c.getData();
+                                return `<input type="number" step="0.01" min="0"
+                                    class="form-control form-control-sm sprice-input ${d.sprice_saved ? 'sprice-saved' : ''}"
+                                    data-key="${escapeHtml(d._key)}" data-sku="${escapeHtml(d.sku)}"
+                                    value="${d.sprice != null ? Number(d.sprice).toFixed(2) : ''}" placeholder="-" style="width:90px">`;
+                            }
+                        },
+                        obProfitCol('S GPFT', 'gpft'),
+                        obProfitCol('S PFT', 'pft'),
+                        obProfitCol('S GROI', 'groi'),
+                        obProfitCol('S ROI', 'roi'),
+                        { title: 'QUANTITY', field: 'quantity', sorter: obSorter(obQty), formatter: c => String(obQty(c.getData())) },
+                        channelCol('EBAY', 'ebay'),
+                        channelCol('REVERB', 'reverb'),
+                        channelCol('VINTED', 'vinted'),
+                        channelCol('DEPOP', 'depop'),
+                        {
+                            title: 'WAREHOUSE', field: 'warehouse',
+                            sorter: obSorter(d => shortWarehouseName(d.warehouse && d.warehouse.name)),
+                            formatter: c => escapeHtml(shortWarehouseName((c.getData().warehouse || {}).name))
+                        },
+                        {
+                            title: 'USER', field: 'approved_by', sorter: obSorter(d => firstName(d.approved_by)),
+                            formatter: c => {
+                                const d = c.getData();
+                                return `<span class="text-nowrap">${escapeHtml(firstName(d.approved_by))}
+                                    <span class="ob-hist-dot" role="button" tabindex="0" title="History"
+                                        data-sku="${escapeHtml(d.sku)}" data-source="${escapeHtml(d.source)}" data-id="${escapeHtml(d.id)}"></span></span>`;
+                            }
+                        },
+                        {
+                            title: 'DATE', field: 'approved_at', sorter: obSorter(d => String(d.approved_at || '')),
+                            formatter: c => formatDateTime(c.getValue())
+                        },
+                        {
+                            title: 'ACTION', field: '_act', width: 92, minWidth: 92, headerSort: false,
+                            formatter: c => {
+                                const d = c.getData();
+                                return `<button type="button" class="btn btn-sm btn-outline-primary edit-row-btn"
+                                        data-source="${escapeHtml(d.source)}" data-id="${escapeHtml(d.id)}" title="Edit"><i class="fas fa-pen"></i></button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger delete-row-btn ms-1"
+                                        data-source="${escapeHtml(d.source)}" data-id="${escapeHtml(d.id)}" title="Delete"><i class="fas fa-trash"></i></button>`;
+                            }
+                        }
+                    ]
+                });
+
+                obTable.on('tableBuilt', function () {
+                    obBuilt = true;
+                    if (obPending) { obTable.setData(obPending); obPending = null; }
+                });
+                obTable.on('renderComplete', updateSelectionUI);
+            }
+
+            function renderTable(data) {
                 shownData = data;
                 updateBadges();
 
-                if (data.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="18" class="text-center">No records found</td></tr>';
-                    updateSelectionUI();
-                    return;
-                }
-
-                data.forEach(item => {
-                    const row = document.createElement('tr');
-
-                    const rowKey = `${item.source}:${item.id}`;
-                    const imgUrl = String(item.image_url || '').trim();
-                    const imgCell = imgUrl
-                        ? `<img class="sku-thumb" src="${escapeHtml(imgUrl)}" alt="" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';"><span class="text-muted small" style="display:none">—</span>`
-                        : '<span class="text-muted small">—</span>';
-
-                    row.innerHTML = `
-                        <td class="text-center">
-                            <input type="checkbox" class="form-check-input row-select" data-key="${escapeHtml(rowKey)}" ${selectedRows.has(rowKey) ? 'checked' : ''}>
-                        </td>
-                        <td class="text-center">${imgCell}</td>
-                        <td>${item.sku || '-'}</td>
-                        <td>${item.ebay_price != null ? '$' + Number(item.ebay_price).toFixed(2) : '-'}</td>
-                        <td>
-                            <input type="number" step="0.01" min="0"
-                                class="form-control form-control-sm sprice-input ${item.sprice_saved ? 'sprice-saved' : ''}"
-                                data-key="${escapeHtml(rowKey)}" data-sku="${escapeHtml(item.sku)}"
-                                value="${item.sprice != null ? Number(item.sprice).toFixed(2) : ''}"
-                                placeholder="-" style="width:90px">
-                        </td>
-                        ${profitCellsHtml(item, item.sprice)}
-                        <td>${item.verified_stock ?? item.quantity ?? 0}</td>
-                        ${['ebay', 'reverb', 'vinted', 'depop'].map(ch => `
-                            <td class="text-center">
-                                <input type="checkbox" class="form-check-input channel-check"
-                                    data-key="${escapeHtml(rowKey)}" data-channel="${ch}" ${item['ch_' + ch] ? 'checked' : ''}>
-                            </td>`).join('')}
-                        <td>${escapeHtml(shortWarehouseName(item.warehouse && item.warehouse.name))}</td>
-                        <td class="text-nowrap">
-                            ${escapeHtml(firstName(item.approved_by))}
-                            <span class="ob-hist-dot" role="button" tabindex="0" title="History"
-                                data-sku="${escapeHtml(item.sku)}" data-source="${escapeHtml(item.source)}" data-id="${escapeHtml(item.id)}"></span>
-                        </td>
-                        <td>${formatDateTime(item.approved_at)}</td>
-                        <td class="text-center">
-                            <button type="button" class="btn btn-sm btn-outline-primary edit-row-btn"
-                                data-source="${escapeHtml(item.source)}" data-id="${escapeHtml(item.id)}" title="Edit">
-                                <i class="fas fa-pen"></i>
-                            </button>
-                            <button type="button" class="btn btn-sm btn-outline-danger delete-row-btn ms-1"
-                                data-source="${escapeHtml(item.source)}" data-id="${escapeHtml(item.id)}" title="Delete">
-                                <i class="fas fa-trash"></i>
-                            </button>
-                        </td>
-                    `;
-
-                    tbody.appendChild(row);
-                });
-                updateSelectionUI();
+                if (!obBuilt) { obPending = data; updateSelectionUI(); return; }
+                // replaceData keeps the current page / sort / scroll position across refreshes and filter changes
+                obTable.replaceData(data).then(updateSelectionUI);
             }
-
-
 
             function setupSearch() {
                 const searchInput = document.getElementById('customSearch');

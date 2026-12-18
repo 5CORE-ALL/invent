@@ -9,10 +9,18 @@ class OpenboxSale extends Model
 {
     protected $table = 'openbox_sales';
 
-    protected $fillable = ['sku', 'sale_value', 'sold_by', 'sold_at'];
+    protected $fillable = [
+        'sku', 'channel', 'sale_value', 'margin_pct', 'lp', 'ship', 'profit', 'gpft', 'groi', 'sold_by', 'sold_at',
+    ];
 
     protected $casts = [
         'sale_value' => 'float',
+        'margin_pct' => 'float',
+        'lp' => 'float',
+        'ship' => 'float',
+        'profit' => 'float',
+        'gpft' => 'float',
+        'groi' => 'float',
         'sold_at' => 'datetime',
     ];
 }

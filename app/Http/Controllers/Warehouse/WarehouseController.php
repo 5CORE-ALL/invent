@@ -19,6 +19,7 @@ use App\Models\ShopifySku;
 use App\Http\Controllers\Channels\ChannelMasterController;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use App\Support\SkuImageResolver;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
@@ -289,6 +290,7 @@ class WarehouseController extends Controller
             'percentage' => MarketplacePercentage::takeHomeDecimal('Ebay'),
             'ad_percent' => $adPercent,
             'sprice_factor' => self::SPRICE_FACTOR,
+            'channels' => $this->saleChannelConfigs($adPercent),
             // Sales badges: every recorded sale counts as 1 unit
             'sales_qty' => OpenboxSale::query()->count(),
             'sales_value' => round((float) OpenboxSale::query()->sum('sale_value'), 2),
@@ -296,37 +298,144 @@ class WarehouseController extends Controller
     }
 
     /**
-     * Record a sale of an Open Box SKU ("+ Sales" button). Does not change stock.
+     * Channels offered in the "+ Sales" modal, with the take-home margin the app already uses for each:
+     *   eBay   marketplace_percentages "Ebay"   (ship counted, ads % for PFT / ROI)  - EbayController rule
+     *   Reverb marketplace_percentages "Reverb" (ship counted)                        - ReverbController rule
+     *   Vinted marketplace_percentages "Vinted" (default 95%, no ship)                - Vinted analytics rule
+     *   Depop  marketplace_percentages "Depop"  (default 87%, no ship)                - Depop rule
+     * 'margin' is a 0-1 take-home factor.
+     */
+    private function saleChannelConfigs(?float $ebayAds = null): array
+    {
+        if ($ebayAds === null) {
+            $ebayAds = (float) Cache::get('openbox_godown_ebay_ads_percent', 0.0);
+        }
+
+        return [
+            'ebay' => ['label' => 'eBay', 'margin' => MarketplacePercentage::takeHomeDecimal('Ebay'), 'use_ship' => true, 'ads' => $ebayAds],
+            'reverb' => ['label' => 'Reverb', 'margin' => MarketplacePercentage::takeHomeOrNull('Reverb') ?? 0.85, 'use_ship' => true, 'ads' => 0.0],
+            'vinted' => ['label' => 'Vinted', 'margin' => MarketplacePercentage::takeHomeOrNull('Vinted') ?? 0.95, 'use_ship' => false, 'ads' => 0.0],
+            'depop' => ['label' => 'Depop', 'margin' => MarketplacePercentage::takeHomeOrNull('Depop') ?? 0.87, 'use_ship' => false, 'ads' => 0.0],
+        ];
+    }
+
+    /** Profit of one sale at $price on a channel: (price x margin - ship - LP), GPFT % of price, GROI % of LP. */
+    private function saleChannelProfit(float $price, float $lp, float $ship, array $cfg): array
+    {
+        $shipUsed = $cfg['use_ship'] ? max(0.0, $ship) : 0.0;
+        $profit = $price * $cfg['margin'] - $shipUsed - $lp;
+
+        return [
+            'ship' => $shipUsed,
+            'profit' => round($profit, 2),
+            'gpft' => $price > 0 ? round($profit / $price * 100, 2) : null,
+            'groi' => $lp > 0 ? round($profit / $lp * 100, 2) : null,
+        ];
+    }
+
+    /** LP / Ship from Product Master for a row SKU (an "X OPENBOX" SKU uses the original SKU's costs). */
+    private function saleCostsForSku(string $sku): array
+    {
+        $base = OpenboxInventory::baseFromSku($sku);
+        $pm = ProductMaster::query()->where('sku', $base)->first();
+        if (! $pm) {
+            return ['lp' => 0.0, 'ship' => 0.0];
+        }
+
+        $values = is_array($pm->Values) ? $pm->Values : (is_string($pm->Values) ? (json_decode($pm->Values, true) ?: []) : []);
+        $values = array_change_key_case($values, CASE_LOWER);
+
+        return [
+            'lp' => isset($values['lp']) ? (float) $values['lp'] : (float) ($pm->lp ?? 0),
+            'ship' => isset($values['ship']) ? (float) $values['ship'] : (float) ($pm->ship ?? 0),
+        ];
+    }
+
+    /**
+     * Record a sale of an Open Box SKU ("+ Sales" button); a signed Qty adds to / reduces the SKU's inventory.
+     * With a channel, the channel margin and the resulting profit / GPFT / GROI are stored with the sale.
      */
     public function storeOpenBoxSale(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'sku' => 'required|string|max:255',
             'sale_value' => 'required|numeric|gt:0|max:99999999',
+            // signed stock change: negative reduces the SKU's inventory, positive adds, 0 leaves it
+            'quantity' => 'nullable|integer|between:-100000,100000',
+            'channel' => 'nullable|in:ebay,reverb,vinted,depop',
         ]);
 
         $sku = trim($validated['sku']);
+        $qty = (int) ($validated['quantity'] ?? 0);
         $wh = OpenboxInventory::WAREHOUSE_ID;
 
-        $onPage = OpenboxInventory::where('warehouse_id', $wh)->where('sku', $sku)->exists()
-            || Inventory::where('warehouse_id', $wh)->where('sku', $sku)->exists()
-            || IncomingData::where('warehouse_id', $wh)->where('sku', $sku)->exists();
+        // the row this SKU lives in on the page (Open Box inventory first, then main inventory, then incoming)
+        $source = null;
+        $row = null;
+        foreach (['openbox' => OpenboxInventory::class, 'inventory' => Inventory::class, 'incoming' => IncomingData::class] as $src => $model) {
+            $found = $model::where('warehouse_id', $wh)->where('sku', $sku)->first();
+            if ($found) {
+                $source = $src;
+                $row = $found;
+                break;
+            }
+        }
 
-        if (! $onPage) {
+        if (! $row) {
             return response()->json([
                 'success' => false,
                 'message' => 'Selected SKU is not in the Open Box godown.',
             ], 422);
         }
 
-        $sale = OpenboxSale::create([
-            'sku' => $sku,
-            'sale_value' => round((float) $validated['sale_value'], 2),
-            'sold_by' => Auth::user()->name ?? 'N/A',
-            'sold_at' => Carbon::now('America/New_York'),
-        ]);
+        // channel margin + profit snapshot (only when the migration adding the columns has run)
+        $extra = [];
+        if (! empty($validated['channel']) && Schema::hasColumn('openbox_sales', 'channel')) {
+            $cfg = $this->saleChannelConfigs()[$validated['channel']];
+            $costs = $this->saleCostsForSku($sku);
+            $calc = $this->saleChannelProfit((float) $validated['sale_value'], $costs['lp'], $costs['ship'], $cfg);
+            $extra = [
+                'channel' => $validated['channel'],
+                'margin_pct' => round($cfg['margin'] * 100, 2),
+                'lp' => $costs['lp'],
+                'ship' => $calc['ship'],
+                'profit' => $calc['profit'],
+                'gpft' => $calc['gpft'],
+                'groi' => $calc['groi'],
+            ];
+        }
 
-        return response()->json(['success' => true, 'message' => 'Sale recorded.', 'data' => $sale]);
+        $sale = null;
+        try {
+            DB::transaction(function () use ($qty, $row, $source, $sku, $validated, $extra, &$sale) {
+                if ($qty !== 0) {
+                    $oldQty = $this->getOpenBoxQuantity($row, $source);
+                    if ($oldQty + $qty < 0) {
+                        throw new \DomainException("Cannot reduce {$sku} by " . abs($qty) . ": only {$oldQty} in stock.");
+                    }
+                    $this->setOpenBoxQuantity($row, $source, $oldQty + $qty);
+                    $row->save();
+
+                    OpenboxInventoryLog::record(
+                        (string) $row->sku, $qty < 0 ? 'sale' : 'added', $oldQty, $oldQty + $qty,
+                        $row->reason, $row->reason, $source, (int) $row->id
+                    );
+                }
+
+                $sale = OpenboxSale::create($extra + [
+                    'sku' => $sku,
+                    'sale_value' => round((float) $validated['sale_value'], 2),
+                    'sold_by' => Auth::user()->name ?? 'N/A',
+                    'sold_at' => Carbon::now('America/New_York'),
+                ]);
+            });
+        } catch (\DomainException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage() . ' Sale not recorded.'], 422);
+        }
+
+        $note = $qty < 0 ? ' Inventory reduced by ' . abs($qty) . '.' : ($qty > 0 ? " Inventory increased by {$qty}." : '');
+
+        return response()->json(['success' => true, 'message' => 'Sale recorded.' . $note, 'data' => $sale]);
     }
 
     /**
@@ -342,6 +451,11 @@ class WarehouseController extends Controller
                 'id' => $s->id,
                 'sku' => $s->sku,
                 'sale_value' => $s->sale_value,
+                'channel' => $s->channel ?? null,
+                'margin_pct' => $s->margin_pct ?? null,
+                'profit' => $s->profit ?? null,
+                'gpft' => $s->gpft ?? null,
+                'groi' => $s->groi ?? null,
                 'sold_by' => $s->sold_by,
                 'sold_at' => $s->sold_at ? $s->sold_at->format('Y-m-d H:i:s') : null,
             ]);
@@ -584,13 +698,9 @@ class WarehouseController extends Controller
             'reason' => 'nullable|string|max:1000',
         ]);
 
-        $baseSku = OpenboxInventory::baseFromSku($validated['sku']);
-
-        if (! ProductMaster::query()->where('sku', $baseSku)->exists()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Selected SKU was not found in Product Master.',
-            ], 422);
+        [$baseSku] = $this->resolveOpenBoxBaseSku($validated['sku']);
+        if ($baseSku === '') {
+            return response()->json(['success' => false, 'message' => 'Enter a SKU.'], 422);
         }
 
         $qty = (int) $validated['quantity'];
@@ -620,19 +730,22 @@ class WarehouseController extends Controller
             'items.*.reason' => 'nullable|string|max:1000',
         ]);
 
-        $items = collect($validated['items'])->map(fn ($i) => [
-            'base' => OpenboxInventory::baseFromSku($i['sku']),
-            'qty' => (int) $i['quantity'],
-            'reason' => trim((string) ($i['reason'] ?? '')),
-        ]);
+        $newSkus = [];
+        $items = collect($validated['items'])->map(function ($i) use (&$newSkus) {
+            [$base, $inMaster] = $this->resolveOpenBoxBaseSku($i['sku']);
+            if ($base !== '' && ! $inMaster) {
+                $newSkus[$base] = true;
+            }
 
-        $known = ProductMaster::query()->whereIn('sku', $items->pluck('base')->unique()->values()->all())->pluck('sku')->all();
-        $missing = $items->pluck('base')->unique()->diff($known)->values();
-        if ($missing->isNotEmpty()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Not found in Product Master: ' . $missing->implode(', ') . '. Nothing was saved.',
-            ], 422);
+            return [
+                'base' => $base,
+                'qty' => (int) $i['quantity'],
+                'reason' => trim((string) ($i['reason'] ?? '')),
+            ];
+        });
+
+        if ($items->contains(fn ($i) => $i['base'] === '')) {
+            return response()->json(['success' => false, 'message' => 'Enter a SKU for every row. Nothing was saved.'], 422);
         }
 
         $units = 0;
@@ -649,10 +762,30 @@ class WarehouseController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => "Saved {$items->count()} row(s), net " . ($units > 0 ? '+' : '') . "{$units} unit(s).",
+            'message' => "Saved {$items->count()} row(s), net " . ($units > 0 ? '+' : '') . "{$units} unit(s)."
+                . ($newSkus ? ' New SKU(s) added: ' . implode(', ', array_keys($newSkus)) . '.' : ''),
+            'new_skus' => array_keys($newSkus),
             'count' => $items->count(),
             'units' => $units,
         ]);
+    }
+
+    /**
+     * Clean a typed / selected SKU into its base SKU (no OPENBOX suffix, single spaces).
+     * A SKU that exists in Product Master (case-insensitive) is returned in its Product Master spelling;
+     * anything else is accepted as a brand-new SKU. Returns [base sku, exists in Product Master].
+     */
+    private function resolveOpenBoxBaseSku(string $typed): array
+    {
+        $base = trim(preg_replace('/\s+/u', ' ', OpenboxInventory::baseFromSku($typed)));
+        if ($base === '') {
+            return ['', false];
+        }
+
+        $pmSku = ProductMaster::query()->where('sku', $base)->value('sku');
+
+        // a SKU that is not in Product Master is stored upper-case so "et 10 xyz" and "ET 10 XYZ" are the same SKU
+        return $pmSku ? [(string) $pmSku, true] : [mb_strtoupper($base), false];
     }
 
     /**
