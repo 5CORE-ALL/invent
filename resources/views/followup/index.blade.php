@@ -19,6 +19,14 @@
             display: inline-flex; align-items: center; justify-content: center;
         }
         #followupTable .tabulator-row.fu-row-minimized { opacity: .55; background: #f8fafc; }
+        #followupTable .tabulator-cell:has(.fu-remarks) { white-space: nowrap; }
+        .fu-remarks { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #0f172a; }
+        .fu-remarks-empty { color: #94a3b8; font-style: italic; }
+        .fu-pen-btn {
+            border: 0; background: transparent; color: #4f46e5; font-size: 1.1rem;
+            padding: .15rem .45rem; border-radius: 6px; cursor: pointer;
+        }
+        .fu-pen-btn:hover { background: #eef2ff; }
         .fu-min-btn {
             border: 0; background: transparent; padding: 0 .6rem; line-height: 1.4;
             font-size: 1.4rem; font-weight: 700; color: #334155; border-radius: 6px; cursor: pointer;
@@ -64,6 +72,28 @@
     </div>
 
     <div id="fuMinMenu" role="menu" aria-label="Minimize for"></div>
+
+    <div class="modal fade" id="fuRemarksModal" tabindex="-1" aria-labelledby="fuRemarksTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="fuRemarksTitle">Remarks &middot; <span id="fuRemarksName"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <textarea id="fuRemarksInput" class="form-control" rows="4" maxlength="180" placeholder="Write a remark (max 180 characters)"></textarea>
+                    <div class="d-flex justify-content-between mt-1">
+                        <small id="fuRemarksError" class="text-danger d-none"></small>
+                        <small id="fuRemarksCount" class="text-muted ms-auto">0 / 180</small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="fuRemarksSave">Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     {{-- Same modals the Summ column opens on /tasks/summary --}}
     @include('partials.user-dashboard')
@@ -155,6 +185,36 @@
                         }
                     },
                     {
+                        title: 'Remarks', field: 'remarks', minWidth: 220, widthGrow: 3, headerSort: false,
+                        formatter: function (cell) {
+                            var v = String(cell.getValue() || '');
+                            var span = document.createElement('span');
+                            span.className = v ? 'fu-remarks' : 'fu-remarks fu-remarks-empty';
+                            span.textContent = v || 'No remarks';
+                            span.title = v;
+                            return span;
+                        }
+                    },
+                    {
+                        title: '', field: 'remarks_edit', width: 70, hozAlign: 'center', headerSort: false,
+                        headerTooltip: 'Edit remarks',
+                        titleFormatter: function () { return '<i class="ri-pencil-line" aria-hidden="true"></i>'; },
+                        formatter: function (cell) {
+                            var row = cell.getRow();
+                            var btn = document.createElement('button');
+                            btn.type = 'button';
+                            btn.className = 'fu-pen-btn';
+                            btn.title = 'Edit remarks for ' + row.getData().username;
+                            btn.setAttribute('aria-label', 'Edit remarks for ' + row.getData().username);
+                            btn.innerHTML = '<i class="ri-pencil-line" aria-hidden="true"></i>';
+                            btn.addEventListener('click', function (e) {
+                                e.stopPropagation();
+                                openRemarks(row);
+                            });
+                            return btn;
+                        }
+                    },
+                    {
                         title: '&ndash;', field: 'minimized_until', width: 100, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
                         headerTooltip: 'Minimize - hide this row for an hour, a day, a week and so on',
                         formatter: function (cell) {
@@ -181,6 +241,49 @@
                         }
                     }
                 ]
+            });
+
+            // ---- remarks modal (max 180 characters) ------------------------
+            var remarksUrl = @json(route('followup.remarks'));
+            var remarksModalEl = document.getElementById('fuRemarksModal');
+            var remarksInput = document.getElementById('fuRemarksInput');
+            var remarksCount = document.getElementById('fuRemarksCount');
+            var remarksError = document.getElementById('fuRemarksError');
+            var remarksSave = document.getElementById('fuRemarksSave');
+            var remarksRow = null;
+
+            function updateRemarksCount() {
+                remarksCount.textContent = remarksInput.value.length + ' / 180';
+            }
+            remarksInput.addEventListener('input', updateRemarksCount);
+
+            function openRemarks(row) {
+                var d = row.getData();
+                remarksRow = row;
+                document.getElementById('fuRemarksName').textContent = d.username;
+                remarksInput.value = d.remarks || '';
+                remarksError.classList.add('d-none');
+                updateRemarksCount();
+                bootstrap.Modal.getOrCreateInstance(remarksModalEl).show();
+            }
+
+            remarksModalEl.addEventListener('shown.bs.modal', function () { remarksInput.focus(); });
+
+            remarksSave.addEventListener('click', function () {
+                if (!remarksRow) { return; }
+                var row = remarksRow;
+                remarksSave.disabled = true;
+                remarksError.classList.add('d-none');
+                post(remarksUrl, { member_id: row.getData().id, remarks: remarksInput.value.trim() })
+                    .then(function (res) {
+                        row.update({ remarks: res.remarks });
+                        bootstrap.Modal.getOrCreateInstance(remarksModalEl).hide();
+                    })
+                    .catch(function (err) {
+                        remarksError.textContent = err.message || 'Could not save.';
+                        remarksError.classList.remove('d-none');
+                    })
+                    .finally(function () { remarksSave.disabled = false; });
             });
 
             // ---- hide / show minimized rows --------------------------------

@@ -3553,6 +3553,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
 
     Route::get('/followup', [\App\Http\Controllers\FollowupController::class, 'index'])->name('followup.index');
     Route::get('/followup/data', [\App\Http\Controllers\FollowupController::class, 'data'])->name('followup.data');
+    Route::post('/followup/remarks', [\App\Http\Controllers\FollowupController::class, 'saveRemarks'])->name('followup.remarks');
     Route::post('/followup/minimize', [\App\Http\Controllers\FollowupController::class, 'minimize'])->name('followup.minimize');
     Route::post('/followup/restore', [\App\Http\Controllers\FollowupController::class, 'restore'])->name('followup.restore');
     Route::get('/customer-care/followups', [CustomerFollowupController::class, 'index'])->name('customer.care.followups');

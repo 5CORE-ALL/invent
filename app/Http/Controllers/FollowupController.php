@@ -40,17 +40,22 @@ class FollowupController extends Controller
                 ->keyBy('member_id');
         }
 
+        $remarks = Schema::hasTable('followup_remarks')
+            ? DB::table('followup_remarks')->pluck('remarks', 'member_id')
+            : collect();
+
         $rows = User::query()
             ->active()
             ->orderBy('name')
             ->get(['id', 'name', 'avatar'])
-            ->map(function (User $u) use ($minimized) {
+            ->map(function (User $u) use ($minimized, $remarks) {
                 $m = $minimized[$u->id] ?? null;
 
                 return [
                     'id' => $u->id,
                     'avatar' => ChatWorkspace::avatarUrl($u),
                     'username' => (string) $u->name,
+                    'remarks' => (string) ($remarks[$u->id] ?? ''),
                     'minimized_frequency' => $m->frequency ?? null,
                     'minimized_until' => $m ? \Carbon\Carbon::parse($m->hidden_until)->toIso8601String() : null,
                 ];
@@ -85,6 +90,33 @@ class FollowupController extends Controller
             'minimized_frequency' => $data['frequency'],
             'minimized_until' => $until->toIso8601String(),
         ]);
+    }
+
+    /** Save (or clear) the remark of one team member, max 180 characters. */
+    public function saveRemarks(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'member_id' => 'required|integer|exists:users,id',
+            'remarks' => 'nullable|string|max:180',
+        ]);
+
+        if (! Schema::hasTable('followup_remarks')) {
+            return response()->json(['success' => false, 'message' => 'Run php artisan migrate first (followup_remarks table is missing).'], 500);
+        }
+
+        $text = trim((string) ($data['remarks'] ?? ''));
+        $memberId = (int) $data['member_id'];
+        if ($text === '') {
+            DB::table('followup_remarks')->where('member_id', $memberId)->delete();
+        } else {
+            $now = now();
+            DB::table('followup_remarks')->updateOrInsert(
+                ['member_id' => $memberId],
+                ['remarks' => $text, 'updated_by' => Auth::id(), 'updated_at' => $now, 'created_at' => $now]
+            );
+        }
+
+        return response()->json(['success' => true, 'member_id' => $memberId, 'remarks' => $text]);
     }
 
     /** Show a row again before its period ends. */
