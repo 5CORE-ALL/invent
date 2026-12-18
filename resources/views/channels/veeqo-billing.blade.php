@@ -95,6 +95,19 @@
                                 <option value="GoShippo">GoShippo</option>
                             </select>
                         </label>
+                        <div class="dropdown" id="vbZoneWrap">
+                            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" id="vbZoneBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" style="height:28px;font-size:.78rem;padding:.1rem .5rem;">Zone: All</button>
+                            <div class="dropdown-menu p-2" id="vbZoneMenu" style="min-width:150px;">
+                                <div class="d-flex justify-content-between mb-1">
+                                    <a href="#" id="vbZoneAll" class="small">All</a>
+                                    <a href="#" id="vbZoneClear" class="small text-danger">Clear</a>
+                                </div>
+                                @foreach (range(1, 9) as $z)
+                                    <label class="d-flex align-items-center gap-2 mb-1" style="text-transform:none;font-size:.82rem;font-weight:500;"><input type="checkbox" class="form-check-input vb-zone-cb mt-0" value="{{ $z }}"> Zone {{ $z }}</label>
+                                @endforeach
+                                <label class="d-flex align-items-center gap-2 mb-0" style="text-transform:none;font-size:.82rem;font-weight:500;"><input type="checkbox" class="form-check-input vb-zone-cb mt-0" value="none"> No zone</label>
+                            </div>
+                        </div>
                         <label>Carrier <select id="vbCarrier" class="form-select form-select-sm" style="width:90px;"><option value="">All</option></select></label>
                         <label>Channel <select id="vbChannel" class="form-select form-select-sm" style="width:100px;"><option value="">All</option></select></label>
                         <label>Tracking status <select id="vbStatus" class="form-select form-select-sm" style="width:105px;"><option value="">All</option></select></label>
@@ -198,6 +211,7 @@
                     status: document.getElementById('vbStatus').value,
                     label: document.getElementById('vbLabel').value,
                     search: document.getElementById('vbSearch').value.trim(),
+                    zones: Array.prototype.map.call(document.querySelectorAll('.vb-zone-cb:checked'), function (cb) { return cb.value; }).join(','),
                 };
             }
             function qs(obj) {
@@ -722,6 +736,30 @@
                 document.getElementById('vbSearch').addEventListener('input', function () {
                     clearTimeout(timer);
                     timer = setTimeout(refresh, 350);
+                });
+                // Zone multi-select (a slow lookup, so changes are applied after a short pause)
+                let zoneTimer = null;
+                function zoneChanged() {
+                    const picked = Array.prototype.map.call(document.querySelectorAll('.vb-zone-cb:checked'), function (cb) {
+                        return cb.value === 'none' ? 'No zone' : 'Z' + cb.value;
+                    });
+                    const btn = document.getElementById('vbZoneBtn');
+                    btn.textContent = picked.length ? 'Zone: ' + (picked.length > 3 ? picked.length + ' selected' : picked.join(', ')) : 'Zone: All';
+                    btn.classList.toggle('btn-primary', picked.length > 0);
+                    btn.classList.toggle('btn-outline-secondary', picked.length === 0);
+                    clearTimeout(zoneTimer);
+                    zoneTimer = setTimeout(refresh, 400);
+                }
+                document.querySelectorAll('.vb-zone-cb').forEach(function (cb) { cb.addEventListener('change', zoneChanged); });
+                document.getElementById('vbZoneAll').addEventListener('click', function (e) {
+                    e.preventDefault();
+                    document.querySelectorAll('.vb-zone-cb').forEach(function (cb) { cb.checked = cb.value !== 'none'; });
+                    zoneChanged();
+                });
+                document.getElementById('vbZoneClear').addEventListener('click', function (e) {
+                    e.preventDefault();
+                    document.querySelectorAll('.vb-zone-cb').forEach(function (cb) { cb.checked = false; });
+                    zoneChanged();
                 });
                 document.getElementById('vbSync').addEventListener('click', function () { syncNow(this); });
                 document.getElementById('vbExport').addEventListener('click', function () {

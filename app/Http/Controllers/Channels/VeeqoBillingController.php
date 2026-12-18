@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Arr;
 
 class VeeqoBillingController extends Controller
 {
@@ -334,7 +335,65 @@ class VeeqoBillingController extends Controller
             $query->where($field, 'like', '%'.$value.'%');
         }
 
+        // Zone is worked out from the customer's pin (not a stored column), so find the matching rows first.
+        $zones = array_values(array_filter(
+            array_map('trim', explode(',', (string) $request->input('zones', ''))),
+            fn ($z) => $z === 'none' || (ctype_digit($z) && (int) $z >= 1 && (int) $z <= 9)
+        ));
+        if ($zones !== []) {
+            $ids = $this->idsForZones(clone $query, $zones, $request);
+            $query->whereIn('id', $ids === [] ? [0] : $ids);
+        }
+
         return $query;
+    }
+
+    /**
+     * ids of the rows whose customer zone (Z1-Z9, or "none" when unknown) is in $zones.
+     *
+     * @param  list<string>  $zones
+     * @return list<int>
+     */
+    private function idsForZones(Builder $base, array $zones, Request $request): array
+    {
+        sort($zones);
+        $key = 'veeqo_billing_zone_ids:'.md5(json_encode([
+            Arr::except($request->query(), ['page', 'size', 'sort', 'zones']),
+            $zones,
+        ]));
+
+        return Cache::remember($key, 120, function () use ($base, $zones) {
+            @set_time_limit(300);
+            $columns = ['id', 'order_number'];
+            if (Schema::hasColumn('veeqo_billing_shipments', 'customer_zip')) {
+                $columns[] = 'customer_zip';
+            }
+            $zoneService = app(VeeqoBillingCustomerZone::class);
+            $ids = [];
+            $base->reorder()
+                ->select($columns)
+                ->toBase()
+                ->orderBy('id')
+                ->chunkById(2500, function ($chunk) use ($zoneService, $zones, &$ids) {
+                    $batch = [];
+                    foreach ($chunk as $row) {
+                        $batch[] = [
+                            'id' => $row->id,
+                            'order_number' => $row->order_number,
+                            'customer_zip' => $row->customer_zip ?? null,
+                        ];
+                    }
+                    foreach ($zoneService->apply($batch) as $row) {
+                        $zone = $row['zone'] ?? null;
+                        $label = ($zone === null || $zone === '') ? 'none' : (string) (int) $zone;
+                        if (in_array($label, $zones, true)) {
+                            $ids[] = (int) $row['id'];
+                        }
+                    }
+                }, 'id');
+
+            return $ids;
+        });
     }
 
     /**
