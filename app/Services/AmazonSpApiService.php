@@ -878,6 +878,12 @@ class AmazonSpApiService
                 // Always send Sale: a live Sale when it is below Your Price, otherwise
                 // an ended Sale so Amazon drops the leftover (empty list = 90226, delete path = InvalidInput).
                 $offerValue['discounted_price'] = self::discountedPriceAttribute($price, $salePrice);
+                // Multi Buy (Amazon Analytics): this push replaces the whole offer, so keep the Buy 2/3/4 % plan on it
+                // while the rule is On. Rule Off adds nothing, as before.
+                $multiBuyPlan = \App\Support\AmazonMultiBuyRule::plan();
+                if ($multiBuyPlan !== null) {
+                    $offerValue['quantity_discount_plan'] = $multiBuyPlan;
+                }
                 // Business Price → separate B2B audience offer (Listings API has no "business_price" field)
                 // Business offer: existing single B2B price, or (opt-in) List Price crossed out + simple % Business discount.
                 $b2bOfferValue = self::buildB2bOffer((float) $price, (float) $businessPrice, self::b2bDiscountPercent());

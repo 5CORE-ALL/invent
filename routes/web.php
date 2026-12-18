@@ -215,6 +215,7 @@ use App\Http\Controllers\MarketPlace\ChannelPromoPricingController;
 use App\Http\Controllers\MarketPlace\MarketplacePercentageController;
 use App\Http\Controllers\MarketPlace\MasterDilRuleController;
 use App\Http\Controllers\MarketPlace\AmazonBasketPromoController;
+use App\Http\Controllers\MarketPlace\AmazonMultiBuyController;
 use App\Http\Controllers\MarketPlace\OverallAmazonController;
 use App\Http\Controllers\MarketPlace\OverallAmazonFbaController;
 use App\Http\Controllers\MarketPlace\PlsController;
@@ -5511,6 +5512,10 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/amazon-pricing-cvr', action: [OverallAmazonController::class, 'amazonPricingCVR'])->name('amazon.pricing.cvr');
     Route::get('/amazon-tabulator-view', action: [OverallAmazonController::class, 'amazonTabulatorView'])->name('amazon.tabulator.view');
     Route::get('/amazon-analytics/basket-promos', [AmazonBasketPromoController::class, 'index'])->name('amazon.analytics.basket.promos');
+    Route::get('/amazon-analytics/multi-buy', [AmazonMultiBuyController::class, 'rule'])->name('amazon.analytics.multi.buy');
+    Route::post('/amazon-analytics/multi-buy', [AmazonMultiBuyController::class, 'save'])->name('amazon.analytics.multi.buy.save');
+    Route::post('/amazon-analytics/multi-buy/remove', [AmazonMultiBuyController::class, 'remove'])->name('amazon.analytics.multi.buy.remove');
+    Route::post('/amazon-analytics/multi-buy/test-sku', [AmazonMultiBuyController::class, 'testSku'])->name('amazon.analytics.multi.buy.test.sku');
     Route::get('/amazon-analytics/basket-promos/check-sku', [AmazonBasketPromoController::class, 'checkSku'])->name('amazon.analytics.basket.promos.check.sku');
     Route::get('/amazon-analytics/basket-promos/{promotionId}/skus', [AmazonBasketPromoController::class, 'skus'])->name('amazon.analytics.basket.promos.skus');
 
