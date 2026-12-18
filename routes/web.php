@@ -3551,6 +3551,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/customer-care/other-issues/import-csv', [\App\Http\Controllers\CustomerCare\OtherIssuesController::class, 'importCsv'])
         ->name('customer.care.other.issues.import');
 
+    Route::get('/followup', [\App\Http\Controllers\FollowupController::class, 'index'])->name('followup.index');
+    Route::get('/followup/data', [\App\Http\Controllers\FollowupController::class, 'data'])->name('followup.data');
     Route::get('/customer-care/followups', [CustomerFollowupController::class, 'index'])->name('customer.care.followups');
     Route::get('/customer-care/followups/data', [CustomerFollowupController::class, 'data'])->name('customer.care.followups.data');
     Route::get('/customer-care/followups/skus', [CustomerFollowupController::class, 'searchProductSkus'])->name('customer.care.followups.skus');
