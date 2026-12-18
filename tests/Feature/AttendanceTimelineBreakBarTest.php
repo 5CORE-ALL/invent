@@ -459,6 +459,53 @@ class AttendanceTimelineBreakBarTest extends TestCase
         $this->assertEmpty(collect($days['days'][0]['segments'])->where('low_input', true));
     }
 
+    public function test_summary_late_count_uses_each_persons_shift_and_a_60_minute_limit(): void
+    {
+        config(['attendance.shift_timezone' => 'Asia/Kolkata', 'attendance.late_count_after_minutes' => 60]);
+        $ist = 'Asia/Kolkata';
+        $now = Carbon::parse('2026-12-18 20:00:00', $ist);
+        Carbon::setTestNow($now);
+
+        $employee = User::forceCreate([
+            'name' => 'Alex', 'email' => 'alex@example.com', 'password' => 'x',
+            'shift_start' => '10:00', 'shift_end' => '19:00',
+        ]);
+        $noShift = User::forceCreate(['name' => 'Sam', 'email' => 'sam@example.com', 'password' => 'x']);
+
+        $login = function (string $at) use ($employee, $ist) {
+            $start = Carbon::parse($at, $ist);
+            AttendanceSession::create([
+                'user_id' => $employee->id,
+                'started_at' => $start->copy()->timezone('America/Los_Angeles'),
+                'ended_at' => $start->copy()->addHours(2)->timezone('America/Los_Angeles'),
+                'status' => 'completed', 'clock_source' => 'desktop',
+                'total_active_seconds' => 7200, 'total_idle_seconds' => 0, 'total_break_seconds' => 0,
+                'last_activity_state' => 'working',
+            ]);
+        };
+        $login('2026-12-12 12:00:00'); // Saturday: weekend, skipped
+        $login('2026-12-14 10:30:00'); // Mon 30 min late: fine
+        $login('2026-12-15 11:30:00'); // Tue 90 min late: LATE
+        $login('2026-12-16 11:00:00'); // Wed exactly 60: not late
+        // Thu 17th: no login at all = absent, not late
+        $login('2026-12-18 11:01:00'); // Fri 61 min: LATE
+
+        $result = app(\App\Services\Attendance\AttendanceSummaryService::class)->lateCounts(
+            collect([$employee, $noShift]),
+            Carbon::parse('2026-12-12', $ist)->startOfDay(),
+            Carbon::parse('2026-12-18', $ist)->endOfDay(),
+            $now,
+        );
+
+        $this->assertSame(2, $result[$employee->id]['count']);
+        $this->assertTrue($result[$employee->id]['has_shift']);
+        $this->assertStringContainsString('15 Dec', $result[$employee->id]['tooltip']);
+        $this->assertStringContainsString('18 Dec', $result[$employee->id]['tooltip']);
+        $this->assertStringNotContainsString('16 Dec', $result[$employee->id]['tooltip']);
+        $this->assertSame(0, $result[$noShift->id]['count']);
+        $this->assertFalse($result[$noShift->id]['has_shift']);
+    }
+
     public function test_late_join_is_flagged_against_the_persons_own_shift_timing(): void
     {
         config(['attendance.shift_timezone' => 'Asia/Kolkata']);

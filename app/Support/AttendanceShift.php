@@ -81,6 +81,33 @@ class AttendanceShift
     }
 
     /**
+     * Shift instances whose start falls inside [from, to], oldest first.
+     *
+     * @return array<int, array{0: Carbon, 1: Carbon}>
+     */
+    public static function instancesBetween(User $user, Carbon $from, Carbon $to): array
+    {
+        $def = self::definition($user);
+        if (! $def) {
+            return [];
+        }
+
+        $tz = self::timezone();
+        $day = $from->copy()->timezone($tz)->startOfDay()->subDay();
+        $last = $to->copy()->timezone($tz)->startOfDay()->addDay();
+        $list = [];
+        while ($day->lte($last)) {
+            $start = $day->copy()->setTime($def['h'], $def['m']);
+            if ($start->gte($from) && $start->lte($to)) {
+                $list[] = [$start, $start->copy()->addMinutes($def['minutes'])];
+            }
+            $day->addDay();
+        }
+
+        return $list;
+    }
+
+    /**
      * The shift window shown on a day row: the shift that starts inside the row's day window,
      * opened `early` minutes ahead. Null when no shift is set.
      *

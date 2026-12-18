@@ -291,6 +291,8 @@
     .es-join-late { display: inline-block; max-width: 100%; white-space: normal; line-height: 1.3; margin-top: .1rem; padding: 0 .45rem; border-radius: 999px; background: #dc2626; color: #fff; font-size: .68rem; font-weight: 700; }
     .es-join-ok { display: inline-block; margin-top: .1rem; color: #15803d; font-size: .68rem; font-weight: 700; }
     .es-join-muted { color: #94a3b8; font-size: .72rem; }
+    .es-table .es-late-col { width: 60px; min-width: 60px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .es-table .es-late-col.has-late { color: #c2410c; }
     .es-table .es-alert-col { width: 90px; min-width: 90px; max-width: 90px; overflow: hidden; }
     .es-alert-cell { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: .25rem .4rem; max-width: 100%; }
     .es-alert-badge { display: inline-block; max-width: 100%; padding: .1rem .55rem; border-radius: 999px; background: #dc2626; color: #fff; font-size: .68rem; font-weight: 700; line-height: 1.35; white-space: normal; text-align: center; }
@@ -519,6 +521,7 @@
                             <tr>
                                 <th class="es-avatar-col" style="width:5%">Image</th>
                                 <th class="es-sort is-asc" data-sort="name" data-type="text" style="width:13%" aria-sort="ascending">Employee</th>
+                                <th class="es-sort es-late-col" data-sort="lateCount" data-type="num" style="width:60px" title="Late logins in the period: first login more than 60 min after the person's own shift start (Shift Timings). Absent days are not counted; weekends are skipped.">Late</th>
                                 @if($canSeeAlerts)
                                 <th class="es-sort es-alert-col" data-sort="alertScore" data-type="num" style="width:90px" title="Red triangle: open fraud-check alerts in the last 30 days">Alert</th>
                                 @endif
@@ -568,6 +571,7 @@
                                 data-live="{{ (int) ($row['live_sort'] ?? 3) }}"
                                 data-live-status="{{ $row['live_status'] ?? 'absent' }}"
                                 data-last-image="{{ (int) ($row['last_image_sort'] ?? 0) }}"
+                                data-late-count="{{ !empty($row['has_shift']) ? (int) ($row['late_count'] ?? 0) : -1 }}"
                                 data-alert-score="{{ (int) ($row['fraud_alert']['count'] ?? 0) }}"
                                 data-has-alert="{{ !empty($row['fraud_alert']) ? '1' : '0' }}">
                                 <td class="es-avatar-col">
@@ -577,6 +581,11 @@
                                 <td>
                                     <div class="es-name">{{ $row['name'] }}</div>
                                 </td>
+                                @if(!empty($row['has_shift']))
+                                <td class="es-late-col {{ ((int) ($row['late_count'] ?? 0)) > 0 ? 'has-late' : '' }}" title="{{ $row['late_tooltip'] ?? '' }}">{{ (int) ($row['late_count'] ?? 0) }}</td>
+                                @else
+                                <td class="es-late-col text-muted" title="No shift timing set (Attendance > Shift Timings)">—</td>
+                                @endif
                                 @if($canSeeAlerts)
                                 <td class="es-alert-col">
                                     <div class="es-alert-cell">
@@ -717,7 +726,7 @@
                             @endforeach
                             @if(count($rows) === 0)
                             <tr class="es-empty-row">
-                                <td colspan="{{ $canSeeAlerts ? 21 : 20 }}" class="text-center text-muted py-4">No employees match the current filters.</td>
+                                <td colspan="{{ $canSeeAlerts ? 22 : 21 }}" class="text-center text-muted py-4">No employees match the current filters.</td>
                             </tr>
                             @endif
                         </tbody>
@@ -1094,6 +1103,12 @@
     const canSeeAlerts = @json(\App\Support\AttendanceAccess::canSeeFraudAlerts());
 
     // Alert column: the fraud-check red triangle only (late joining is shown in the Joining column).
+    function lateCell(row) {
+        if (!row.has_shift) return '<td class="es-late-col text-muted" title="No shift timing set (Attendance > Shift Timings)">—</td>';
+        const n = Number(row.late_count) || 0;
+        return '<td class="es-late-col' + (n > 0 ? ' has-late' : '') + '" title="' + escapeAttr(row.late_tooltip || '') + '">' + n + '</td>';
+    }
+
     function alertCell(row) {
         if (!canSeeAlerts) return '';
         return '<td class="es-alert-col"><div class="es-alert-cell">' + fraudTriangle(row) + '</div></td>';
@@ -1257,15 +1272,16 @@
         if (!body) return;
         const selectedId = String(executiveSelect?.value || 0);
         if (!rows.length) {
-            body.innerHTML = '<tr class="es-empty-row"><td colspan="' + (canSeeAlerts ? 21 : 20) + '" class="text-center text-muted py-4">No employees match the current filters.</td></tr>';
+            body.innerHTML = '<tr class="es-empty-row"><td colspan="' + (canSeeAlerts ? 22 : 21) + '" class="text-center text-muted py-4">No employees match the current filters.</td></tr>';
             return;
         }
         body.innerHTML = rows.map(row => `
-            <tr class="es-selectable${selectedId !== '0' && String(row.user_id) === selectedId ? ' es-selected' : ''}${row.join_late ? ' es-late-row' : ''}" data-user-id="${row.user_id || ''}" data-late="${row.join_late ? '1' : '0'}" data-join="${row.join_late ? (row.join_late_minutes || 0) : -1}" data-name="${(row.name || '').toLowerCase()}" data-display-name="${escapeAttr(row.name || '')}" data-email="${(row.email || '').toLowerCase()}" data-has-worked="${row.has_worked ? '1' : '0'}" data-span="${row.activity_start_minutes ?? -1}" data-worked="${row.worked_seconds || 0}" data-meeting="${row.meeting_seconds || 0}" data-manual="${row.manual_seconds || 0}" data-input-pct="${row.input_tracked ? (row.input_pct || 0) : (row.input_has_activity ? 0 : -1)}" data-clicks="${row.input_tracked ? (row.click_count || 0) : (row.input_has_activity ? 0 : -1)}" data-keys="${row.input_tracked ? (row.key_count || 0) : (row.input_has_activity ? 0 : -1)}" data-clicks-l30="${row.input_tracked_l30 ? (row.click_count_l30 || 0) : (row.input_has_activity_l30 ? 0 : -1)}" data-keys-l30="${row.input_tracked_l30 ? (row.key_count_l30 || 0) : (row.input_has_activity_l30 ? 0 : -1)}" data-idle="${row.idle_seconds || 0}" data-idle-count="${row.idle_count || 0}" data-wt-current="${row.wt_current_seconds || 0}" data-including="${row.work_time_seconds ?? row.including_idle_seconds ?? 0}" data-live="${row.live_sort ?? 3}" data-live-status="${escapeAttr(row.live_status || 'absent')}" data-last-image="${row.last_image_sort || 0}" data-alert-score="${row.fraud_alert ? (Number(row.fraud_alert.count) || 0) : 0}" data-has-alert="${row.fraud_alert ? '1' : '0'}">
+            <tr class="es-selectable${selectedId !== '0' && String(row.user_id) === selectedId ? ' es-selected' : ''}${row.join_late ? ' es-late-row' : ''}" data-user-id="${row.user_id || ''}" data-late="${row.join_late ? '1' : '0'}" data-join="${row.join_late ? (row.join_late_minutes || 0) : -1}" data-name="${(row.name || '').toLowerCase()}" data-display-name="${escapeAttr(row.name || '')}" data-email="${(row.email || '').toLowerCase()}" data-has-worked="${row.has_worked ? '1' : '0'}" data-span="${row.activity_start_minutes ?? -1}" data-worked="${row.worked_seconds || 0}" data-meeting="${row.meeting_seconds || 0}" data-manual="${row.manual_seconds || 0}" data-input-pct="${row.input_tracked ? (row.input_pct || 0) : (row.input_has_activity ? 0 : -1)}" data-clicks="${row.input_tracked ? (row.click_count || 0) : (row.input_has_activity ? 0 : -1)}" data-keys="${row.input_tracked ? (row.key_count || 0) : (row.input_has_activity ? 0 : -1)}" data-clicks-l30="${row.input_tracked_l30 ? (row.click_count_l30 || 0) : (row.input_has_activity_l30 ? 0 : -1)}" data-keys-l30="${row.input_tracked_l30 ? (row.key_count_l30 || 0) : (row.input_has_activity_l30 ? 0 : -1)}" data-idle="${row.idle_seconds || 0}" data-idle-count="${row.idle_count || 0}" data-wt-current="${row.wt_current_seconds || 0}" data-including="${row.work_time_seconds ?? row.including_idle_seconds ?? 0}" data-live="${row.live_sort ?? 3}" data-live-status="${escapeAttr(row.live_status || 'absent')}" data-last-image="${row.last_image_sort || 0}" data-late-count="${row.has_shift ? (row.late_count || 0) : -1}" data-alert-score="${row.fraud_alert ? (Number(row.fraud_alert.count) || 0) : 0}" data-has-alert="${row.fraud_alert ? '1' : '0'}">
                 <td class="es-avatar-col">${avatarCell(row)}</td>
                 <td>
                     <div class="es-name">${row.name}</div>
                 </td>
+                ${lateCell(row)}
                 ${alertCell(row)}
                 <td class="es-tm-col">${tmCell(row)}</td>
                 <td class="es-ts-col">${tsCell(row)}</td>

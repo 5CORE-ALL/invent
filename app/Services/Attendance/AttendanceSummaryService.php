@@ -8,6 +8,7 @@ use App\Models\AttendanceScreenshot;
 use App\Models\AttendanceSession;
 use App\Models\User;
 use App\Support\AttendanceFraudAlerts;
+use App\Support\AttendanceShift;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -87,6 +88,7 @@ class AttendanceSummaryService
 
         $fraudAlerts = AttendanceFraudAlerts::forUsers($userIds);
         $joining = $this->joiningInfo($userIds, $to);
+        $lateByUser = $this->lateCounts($employees, $fromAt, $toAt, $now);
 
         // Keyboard / click totals for the same period as the table. `tracked_beats` counts heartbeats
         // where the agent's input hook was verified working, so "0" can be told apart from "not tracked".
@@ -239,6 +241,9 @@ class AttendanceSummaryService
                 'idle_seconds' => $idle,
                 'idle_clock' => $this->formatClock($idle),
                 'idle_count' => (int) ($stats['idle_count'] ?? 0),
+                'late_count' => (int) ($lateByUser[$employee->id]['count'] ?? 0),
+                'late_tooltip' => (string) ($lateByUser[$employee->id]['tooltip'] ?? ''),
+                'has_shift' => (bool) ($lateByUser[$employee->id]['has_shift'] ?? false),
                 'wt_current_seconds' => $wtCurrent,
                 'wt_current_clock' => $this->formatClock($wtCurrent),
                 'work_time_seconds' => $workTime,
@@ -266,6 +271,78 @@ class AttendanceSummaryService
             'not_logged' => $notLogged,
             'total_employees' => count($rows),
         ];
+    }
+
+    /**
+     * Number of late logins in the period, per person, against their own shift (users.shift_start).
+     *
+     * A shift counts as late when the first login for it happens more than `attendance.late_count_after_minutes`
+     * (60) after the shift start. Days with no login at all are absences, not lates. Weekends are skipped
+     * (same rule as the joining check); people with no shift set have no count.
+     *
+     * @param  Collection<int, User>  $employees
+     * @return array<int, array{count: int, tooltip: string, has_shift: bool}>
+     */
+    public function lateCounts(Collection $employees, Carbon $fromAt, Carbon $toAt, Carbon $now): array
+    {
+        $after = max(0, (int) config('attendance.late_count_after_minutes', 60));
+        $early = AttendanceShift::earlyMinutes();
+        $skipWeekends = (bool) config('attendance.joining_skip_weekends', true);
+        $shiftTz = AttendanceShift::timezone();
+        $appTz = (string) config('app.timezone', 'UTC');
+
+        $shiftUsers = $employees->filter(fn (User $u) => AttendanceShift::definition($u) !== null);
+        $out = [];
+        foreach ($employees as $employee) {
+            $out[(int) $employee->id] = ['count' => 0, 'tooltip' => '', 'has_shift' => AttendanceShift::definition($employee) !== null];
+        }
+        if ($shiftUsers->isEmpty()) {
+            return $out;
+        }
+
+        // Logins just outside the period can belong to a shift inside it (early / overnight), so look a day either side.
+        $sessions = AttendanceSession::query()
+            ->whereIn('user_id', $shiftUsers->pluck('id')->all())
+            ->where('started_at', '>=', $fromAt->copy()->subDays(2)->timezone($appTz)->format('Y-m-d H:i:s'))
+            ->where('started_at', '<=', $toAt->copy()->addDays(2)->timezone($appTz)->format('Y-m-d H:i:s'))
+            ->orderBy('started_at')
+            ->get(['id', 'user_id', 'started_at'])
+            ->groupBy('user_id');
+
+        foreach ($shiftUsers as $employee) {
+            $mine = $sessions->get($employee->id, collect());
+            $lines = [];
+            $count = 0;
+
+            foreach (AttendanceShift::instancesBetween($employee, $fromAt, $toAt) as [$start, $end]) {
+                if ($start->gt($now)) {
+                    continue;
+                }
+                if ($skipWeekends && $start->copy()->timezone($shiftTz)->isWeekend()) {
+                    continue;
+                }
+
+                $opens = $start->copy()->subMinutes($early);
+                $first = $mine->first(fn (AttendanceSession $s) => $s->started_at->gte($opens) && $s->started_at->lte($end));
+                if (! $first) {
+                    continue; // absent, not late
+                }
+
+                $lateMinutes = intdiv(max(0, $first->started_at->getTimestamp() - $start->getTimestamp()), 60);
+                if ($lateMinutes > $after) {
+                    $count++;
+                    $lines[] = $start->copy()->timezone($fromAt->getTimezone())->format('j M').': logged in '
+                        .$first->started_at->copy()->timezone($shiftTz)->format('h:i A').' ('.$this->formatLateMinutes($lateMinutes).' late)';
+                }
+            }
+
+            $out[(int) $employee->id]['count'] = $count;
+            $out[(int) $employee->id]['tooltip'] = $count > 0
+                ? "Late = first login more than {$after} min after shift start ({$employee->shift_start}, ".AttendanceShift::timezone().")\n".implode("\n", $lines)
+                : "No late logins (late = first login more than {$after} min after shift start {$employee->shift_start}, ".AttendanceShift::timezone().')';
+        }
+
+        return $out;
     }
 
     /**

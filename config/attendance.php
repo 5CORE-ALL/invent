@@ -211,6 +211,8 @@ return [
     | on a day when the first login is later than shift start + `joining_grace_minutes`.
     */
     'shift_timezone' => env('ATTENDANCE_SHIFT_TIMEZONE', 'Asia/Kolkata'),
+    // Summary "Late" column: a login counts as late when it is more than this many minutes after the shift start.
+    'late_count_after_minutes' => (int) env('ATTENDANCE_LATE_COUNT_AFTER_MINUTES', 60),
     // Clock-in is refused outside the shift (people with no shift set are not restricted).
     'shift_enforce_clock_in' => (bool) env('ATTENDANCE_SHIFT_ENFORCE', true),
     // Clock-in opens this many minutes before the shift starts.
