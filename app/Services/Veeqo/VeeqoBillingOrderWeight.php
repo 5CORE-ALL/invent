@@ -65,6 +65,10 @@ class VeeqoBillingOrderWeight
             $rows[$i] = array_merge($row, $metrics);
             $spent = is_numeric($row['total_cost'] ?? null) ? (float) $row['total_cost'] : null;
             $rec = $metrics['ship_recd'];
+            // Expedited orders: the buyer's shipping payment also counts as received (T RECD = Buyer paid + Ship 2B Recd).
+            if ($rec !== null && self::isExpedited($row['delivery_method'] ?? null) && is_numeric($row['order_delivery_cost'] ?? null)) {
+                $rec = round($rec + (float) $row['order_delivery_cost'], 2);
+            }
             $rows[$i]['ship_diff'] = ($rec === null || $spent === null) ? null : round($rec - $spent, 2);
             $rows[$i]['ship_short'] = self::shipShort($rec, $spent);
         }
@@ -162,6 +166,11 @@ class VeeqoBillingOrderWeight
             'ship_recd' => $ship,
             'ship_recd_tip' => $tip,
         ];
+    }
+
+    public static function isExpedited(mixed $deliveryMethod): bool
+    {
+        return strcasecmp(trim((string) $deliveryMethod), 'Expedited') === 0;
     }
 
     public static function shipShort(?float $received, ?float $spent): bool

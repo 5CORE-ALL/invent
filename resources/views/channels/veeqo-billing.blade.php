@@ -350,7 +350,7 @@
                     }),
                     col('Diff', 'ship_diff', {
                         hozAlign: 'right', formatter: signedMoneyCell, headerFilter: false, minWidth: 90,
-                        headerTooltip: 'Ship 2B Recd minus this shipment\'s total billed. Green means the Shipping Master rate is higher than the label cost.',
+                        headerTooltip: 'Ship 2B Recd minus Ship spent. For Expedited orders it is T RECD (Buyer paid + Ship 2B Recd) minus Ship spent. Green means more received than spent.',
                     }),
                     col('Delivery<br>Method', 'delivery_method', { minWidth: 110 }),
                     moneyCol('Label<br>Cost', 'label_cost'),
@@ -637,7 +637,8 @@
                     // Diff badge = Ship 2B Recd - Ship spent
                     const diffEl = document.getElementById('vbDiffVal');
                     if (diffEl) {
-                        const d = Number(json.ship_recd_total || 0) - lastShipSpent;
+                        // Diff = Ship 2B Recd - Ship spent; Expedited orders also count Buyer paid (T RECD - Ship spent).
+                        const d = Number(json.ship_recd_total || 0) + Number(json.expedited_buyer || 0) - lastShipSpent;
                         diffEl.textContent = approx + moneyWhole(d).replace(/<[^>]*>/g, '');
                         const diffBadge = diffEl.closest('.vb-badge');
                         if (diffBadge) {
@@ -680,7 +681,7 @@
                     badge('Buyer paid', moneyWhole(received), 'vb-money', 'Shipping the buyer paid. Counted once per order, even when the order has more than one label.') +
                     badge('Ship 2B Recd', '<span id="vbRecdVal">…</span>', 'vb-money', 'Total of the Ship 2B Recd column for every row these filters match.') +
                     badge('Ship spent', moneyWhole(spent), 'vb-money', 'Label cost plus carrier fees (total billed).') +
-                    badge('Diff', '<span id="vbDiffVal">…</span>', 'vb-money', 'Ship 2B Recd minus Ship spent.') +
+                    badge('Diff', '<span id="vbDiffVal">…</span>', 'vb-money', 'Ship 2B Recd minus Ship spent. Expedited orders use T RECD (Buyer paid + Ship 2B Recd).') +
                     badge('Label cost', moneyWhole(t.label_cost || 0), 'vb-money') +
                     badge('Surcharges', moneyWhole(t.surcharge_total || 0), 'vb-money') +
                     badge('Carrier fees', moneyWhole(t.carrier_fee_total || 0), 'vb-money');
