@@ -57,11 +57,22 @@ class VeeqoBillingController extends Controller
         $size = $size > 0 ? min($size, 5000) : 100;
         $query = $this->filtered($request);
 
+        $calcFilled = false;
         foreach ((array) $request->input('sort', []) as $sort) {
             $field = (string) ($sort['field'] ?? '');
             $dir = strtolower((string) ($sort['dir'] ?? 'asc')) === 'desc' ? 'desc' : 'asc';
-            if ($field === 'ship_diff') {
-                $query->orderByRaw('(COALESCE(order_delivery_cost, 0) - COALESCE(total_cost, 0)) '.$dir);
+            // Ship 2B Recd, Total Weight, Qty and Diff are worked out from Shipping Master; they are saved on
+            // each row (calc_*) the first time they are sorted on, then sorted in SQL. Empty values go last.
+            $calc = ['ship_recd' => 'calc_ship_recd', 'total_weight' => 'calc_total_weight', 'qty' => 'calc_qty'];
+            if ($field === 'ship_diff' || isset($calc[$field])) {
+                if (VeeqoBillingZoneFill::ensureCalcColumns()) {
+                    if (! $calcFilled) {
+                        app(VeeqoBillingZoneFill::class)->fillCalc(clone $query);
+                        $calcFilled = true;
+                    }
+                    $expr = $field === 'ship_diff' ? '(calc_ship_recd - total_cost)' : $calc[$field];
+                    $query->orderByRaw("({$expr} IS NULL) asc")->orderByRaw("{$expr} {$dir}");
+                }
 
                 continue;
             }

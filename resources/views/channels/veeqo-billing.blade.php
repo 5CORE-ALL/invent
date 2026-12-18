@@ -306,10 +306,10 @@
                         },
                         headerTooltip: 'Where the label was bought: Veeqo, Shopify, ShipStation, GOFO, 4Seller, or GoShippo.' }),
                     col('SKU', 'sku', { minWidth: 140, headerTooltip: 'SKU on the order.' }),
-                    col('QTY', 'qty', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 70, headerTooltip: 'Quantity on the order.' }),
+                    col('QTY', 'qty', { hozAlign: 'right', headerFilter: false, minWidth: 70, headerTooltip: 'Quantity on the order.' }),
                     col('ACT<br>wt', 'act_wt', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 80, headerTooltip: 'Actual weight (lb) of the SKU from Shipping Master.' }),
                     col('Decl<br>wt', 'decl_wt', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 80, headerTooltip: 'Declared weight (lb) of the SKU from Shipping Master.' }),
-                    col('Total<br>Weight', 'total_weight', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 110, headerTooltip: 'Qty × ACT wt, added across every SKU on the order.' }),
+                    col('Total<br>Weight', 'total_weight', { hozAlign: 'right', headerFilter: false, minWidth: 110, headerTooltip: 'Qty × ACT wt, added across every SKU on the order.' }),
                     col('Cust<br>Pin', 'cust_pin', { minWidth: 90, headerTooltip: 'Customer postal code.' }),
                     col('Zone', 'zone', {
                         minWidth: 50,
@@ -321,12 +321,12 @@
                             return m ? '<span title="' + esc(s) + '">Z' + m[1] + '</span>' : esc(s);
                         }, headerTooltip: 'Zone 1 to 9 by distance from pin 43311 to the customer pin. Zone 9 is AK, HI, and US territories.' }),
                     col('Ship 2B<br>Recd', 'ship_recd', {
-                        hozAlign: 'right', formatter: shipRecdCell, headerFilter: false, headerSort: false, minWidth: 130,
+                        hozAlign: 'right', formatter: shipRecdCell, headerFilter: false, minWidth: 130,
                         headerTooltip: 'Shipping Master ship rate for Total Weight. Red triangle when this is less than Ship Spent.',
                     }),
                     moneyCol('Ship<br>spent', 'total_cost'),
                     col('Diff', 'ship_diff', {
-                        hozAlign: 'right', formatter: signedMoneyCell, headerFilter: false, headerSort: false, minWidth: 90,
+                        hozAlign: 'right', formatter: signedMoneyCell, headerFilter: false, minWidth: 90,
                         headerTooltip: 'Ship 2B Recd minus this shipment\'s total billed. Green means the Shipping Master rate is higher than the label cost.',
                     }),
                     col('Buyer<br>paid', 'order_delivery_cost', {
