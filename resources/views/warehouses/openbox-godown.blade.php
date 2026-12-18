@@ -374,8 +374,8 @@
             padding-right: 14px !important;
         }
         #ob-grid-wrap .tabulator .tabulator-row { min-height: 32px; }
-        #ob-grid-wrap .tabulator .tabulator-row .tabulator-cell { padding: 3px 8px !important; }
-        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col .tabulator-col-content-holder { padding-left: 8px !important; padding-right: 8px !important; }
+        #ob-grid-wrap .tabulator .tabulator-row .tabulator-cell { padding: 3px 4px !important; }
+        #ob-grid-wrap .tabulator .tabulator-header .tabulator-col .tabulator-col-content-holder { padding-left: 2px !important; padding-right: 2px !important; }
         /* Pagination footer */
         #ob-grid-wrap .tabulator .tabulator-footer {
             background: #f8fafc !important; border-top: 1px solid #e2e8f0 !important; padding: 10px 16px !important;
@@ -402,7 +402,7 @@
         #ob-grid-wrap .tabulator .tabulator-header,
         #ob-grid-wrap .tabulator .tabulator-tableholder { background-color: #fff; }
         #ob-grid-wrap .tabulator .tabulator-header .tabulator-col {
-            background: #00d5d5 !important; border-right: 1px solid #ffffff; color: #000 !important; font-weight: bold; padding: 8px; min-width: 80px;
+            background: #00d5d5 !important; border-right: 1px solid #ffffff; color: #000 !important; font-weight: bold; padding: 8px; min-width: 0;
         }
         #ob-grid-wrap .tabulator .tabulator-header .tabulator-col[tabulator-field="_sel"] { min-width: 40px; }
         #ob-grid-wrap .tabulator .tabulator-cell {
@@ -440,9 +440,9 @@
                             <button type="button" class="btn btn-sm btn-success text-nowrap" id="openAddSaleModal">
                                 <i class="fas fa-plus me-1"></i> Sales
                             </button>
-                            <button type="button" class="btn btn-sm btn-info text-white text-nowrap" id="openSalesRecordsModal" title="Sale OB Records">
+                            <a href="{{ route('openbox.godown.sales.page') }}" class="btn btn-sm btn-info text-white text-nowrap" id="openSalesRecordsPage" title="Sale OB Records">
                                 <i class="fas fa-list me-1"></i> Sale OB Records
-                            </button>
+                            </a>
                             <button type="button" class="btn btn-sm btn-danger text-nowrap d-none" id="deleteSelectedBtn" title="Delete all ticked rows">
                                 <i class="fas fa-trash me-1"></i> Delete Selected (<span id="deleteSelectedCount">0</span>)
                             </button>
@@ -708,28 +708,6 @@
                                     <button type="submit" class="btn btn-success" id="saveSaleBtn"><i class="fas fa-save me-1"></i> Save</button>
                                 </div>
                             </form>
-                        </div>
-                    </div>
-
-                    <!-- Sale Open Box Records Modal -->
-                    <div class="modal fade" id="salesRecordsModal" tabindex="-1" aria-labelledby="salesRecordsModalLabel" aria-hidden="true">
-                        <div class="modal-dialog modal-xl modal-dialog-centered">
-                            <div class="modal-content">
-                                <div class="modal-header bg-info text-white">
-                                    <h5 class="modal-title" id="salesRecordsModalLabel"><i class="fas fa-list me-2"></i>Sale OB Records</h5>
-                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-                                </div>
-                                <div class="modal-body">
-                                    <div class="d-flex justify-content-between align-items-center mb-2">
-                                        <input type="text" id="salesSearch" class="form-control form-control-sm" style="max-width:260px" placeholder="Search SKU / user">
-                                        <div class="fw-bold">Total: <span id="salesTotal">$0.00</span> <span class="text-muted">(<span id="salesCount">0</span> sales)</span></div>
-                                    </div>
-                                    <div id="salesTable"></div>
-                                </div>
-                                <div class="modal-footer">
-                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                                </div>
-                            </div>
                         </div>
                     </div>
 
@@ -1394,7 +1372,6 @@
                         success: function () {
                             addSaleModal.hide();
                             refreshSalesBadges();
-                            if (salesTable) loadSales();
                             loadData(); // inventory quantity may have changed
                         },
                         error: function (xhr) {
@@ -1409,99 +1386,6 @@
                             $btn.prop('disabled', false).html('<i class="fas fa-save me-1"></i> Save');
                         }
                     });
-                });
-
-                // ---- Sale Open Box Records (Tabulator) ----
-                const salesRecordsModal = new bootstrap.Modal(document.getElementById('salesRecordsModal'));
-                let salesTable = null;
-
-                function updateSalesTotals() {
-                    if (!salesTable) return;
-                    const rows = salesTable.getData('active');
-                    const total = rows.reduce((sum, r) => sum + (Number(r.sale_value) || 0), 0);
-                    $('#salesTotal').text('$' + total.toFixed(2));
-                    $('#salesCount').text(rows.length);
-                }
-
-                function loadSales() {
-                    $.getJSON('{{ route('openbox.godown.sales.list') }}', function (res) {
-                        salesTable.setData(res.data || []).then(updateSalesTotals);
-                    }).fail(function () {
-                        alert('Failed to load sale records.');
-                    });
-                }
-
-                function buildSalesTable() {
-                    salesTable = new Tabulator('#salesTable', {
-                        layout: 'fitColumns',
-                        height: '420px',
-                        placeholder: 'No sales recorded yet',
-                        pagination: true,
-                        paginationSize: 50,
-                        initialSort: [{ column: 'sold_at', dir: 'desc' }],
-                        columns: [
-                            { title: 'DATE', field: 'sold_at', width: 150, formatter: c => escapeHtml(formatDateTime(c.getValue())) },
-                            { title: 'USER', field: 'sold_by', width: 90, formatter: c => escapeHtml(firstName(c.getValue())) },
-                            { title: 'SKU', field: 'sku', minWidth: 160, widthGrow: 2 },
-                            {
-                                title: 'CHANNEL', field: 'channel', width: 100,
-                                formatter: c => { const v = c.getValue(); return v ? escapeHtml(({ ebay: 'eBay', reverb: 'Reverb', vinted: 'Vinted', depop: 'Depop' })[v] || v) : '-'; }
-                            },
-                            {
-                                title: 'QTY', field: 'quantity', hozAlign: 'right', sorter: 'number', width: 70,
-                                formatter: c => {
-                                    const v = c.getValue();
-                                    if (v == null) return '-';
-                                    return `<span class="${v < 0 ? 'text-danger' : (v > 0 ? 'text-success' : '')} fw-semibold">${v > 0 ? '+' : ''}${v}</span>`;
-                                }
-                            },
-                            {
-                                title: 'MARGIN', field: 'margin_pct', hozAlign: 'right', sorter: 'number', width: 88,
-                                formatter: c => c.getValue() == null ? '-' : Number(c.getValue()).toFixed(1) + '%'
-                            },
-                            {
-                                title: 'SALE VALUE', field: 'sale_value', hozAlign: 'right', sorter: 'number', width: 112,
-                                formatter: c => '$' + Number(c.getValue() || 0).toFixed(2)
-                            },
-                            {
-                                title: 'PROFIT', field: 'profit', hozAlign: 'right', sorter: 'number', width: 96,
-                                formatter: c => {
-                                    const v = c.getValue();
-                                    if (v == null) return '-';
-                                    return `<span class="${v < 0 ? 'text-danger' : 'text-success'} fw-semibold">${v < 0 ? '-$' : '$'}${Math.abs(v).toFixed(2)}</span>`;
-                                }
-                            },
-                            ...[['GPFT', 'gpft'], ['GROI', 'groi']].map(([title, f]) => ({
-                                title: title, field: f, hozAlign: 'right', sorter: 'number', width: 84,
-                                formatter: c => {
-                                    const v = c.getValue();
-                                    return v == null ? '-' : `<span class="${v < 0 ? 'text-danger' : 'text-success'} fw-semibold">${Number(v).toFixed(1)}%</span>`;
-                                }
-                            }))
-                        ]
-                    });
-                    salesTable.on('dataFiltered', updateSalesTotals);
-                }
-
-                $('#openSalesRecordsModal').on('click', function () {
-                    salesRecordsModal.show();
-                });
-
-                // Build/refresh once the modal is visible so Tabulator gets a real width
-                document.getElementById('salesRecordsModal').addEventListener('shown.bs.modal', function () {
-                    if (!salesTable) {
-                        buildSalesTable();
-                        salesTable.on('tableBuilt', loadSales);
-                    } else {
-                        salesTable.redraw(true);
-                        loadSales();
-                    }
-                });
-
-                $('#salesSearch').on('input', function () {
-                    if (!salesTable) return;
-                    const q = this.value.toLowerCase().trim();
-                    salesTable.setFilter(q ? (row => String(row.sku).toLowerCase().includes(q) || String(row.sold_by || '').toLowerCase().includes(q)) : []);
                 });
 
                 // ---- Marketplace checkboxes (eBay / Reverb / Vinted / Depop) ----
@@ -1981,7 +1865,7 @@
                     index: '_key',
                     // same grid behaviour as /amazon-ads/all: auto-fit columns, page scroll with a sticky header,
                     // frozen checkbox/image/SKU, sort by clicking the arrow icon
-                    layout: 'fitData',
+                    layout: 'fitColumns', // columns share the full width, so everything fits on one screen
                     layoutColumnsOnNewData: true,
                     height: false,
                     placeholder: 'No records found',
@@ -1994,7 +1878,7 @@
                     columnDefaults: { hozAlign: 'center', headerHozAlign: 'center', cssClass: 'ob-c', minWidth: 44 },
                     columns: [
                         {
-                            title: '', field: '_sel', width: 40, minWidth: 40, headerSort: false, frozen: true,
+                            title: '', field: '_sel', width: 40, minWidth: 40, widthGrow: 0, headerSort: false, frozen: true,
                             titleFormatter: () => '<input type="checkbox" class="form-check-input" id="selectAllRows" title="Select all">',
                             formatter: c => {
                                 const k = c.getData()._key;
@@ -2002,7 +1886,7 @@
                             }
                         },
                         {
-                            title: 'IMAGE', field: 'image_url', headerSort: false, frozen: true,
+                            title: 'IMAGE', field: 'image_url', headerSort: false, frozen: true, width: 52, minWidth: 52,
                             formatter: c => {
                                 const imgUrl = String(c.getValue() || '').trim();
                                 return imgUrl
@@ -2010,19 +1894,19 @@
                                     : '<span class="text-muted small">—</span>';
                             }
                         },
-                        { title: 'SKU', field: 'sku', minWidth: 120, frozen: true, hozAlign: 'left', cssClass: 'ob-l', sorter: obSorter(d => String(d.sku || '')), formatter: c => escapeHtml(c.getValue() || '-') },
+                        { title: 'SKU', field: 'sku', minWidth: 150, widthGrow: 4, frozen: true, hozAlign: 'left', cssClass: 'ob-l', sorter: obSorter(d => String(d.sku || '')), formatter: c => escapeHtml(c.getValue() || '-') },
                         {
-                            title: 'EBAY PRC', field: 'ebay_price', sorter: obSorter(d => obNum(d.ebay_price)),
+                            title: 'EBAY PRC', field: 'ebay_price', minWidth: 64, sorter: obSorter(d => obNum(d.ebay_price)),
                             formatter: c => c.getValue() != null ? '$' + Number(c.getValue()).toFixed(2) : '-'
                         },
                         {
-                            title: 'SPRICE', field: 'sprice', sorter: obSorter(d => obNum(d.sprice)),
+                            title: 'SPRICE', field: 'sprice', minWidth: 84, widthGrow: 1.5, sorter: obSorter(d => obNum(d.sprice)),
                             formatter: c => {
                                 const d = c.getData();
                                 return `<input type="number" step="0.01" min="0"
                                     class="form-control form-control-sm sprice-input ${d.sprice_saved ? 'sprice-saved' : ''}"
                                     data-key="${escapeHtml(d._key)}" data-sku="${escapeHtml(d.sku)}"
-                                    value="${d.sprice != null ? Number(d.sprice).toFixed(2) : ''}" placeholder="-" style="width:90px">`;
+                                    value="${d.sprice != null ? Number(d.sprice).toFixed(2) : ''}" placeholder="-">`;
                             }
                         },
                         obProfitCol('S GPFT', 'gpft'),
@@ -2035,12 +1919,12 @@
                         channelCol('VINTED', 'vinted'),
                         channelCol('DEPOP', 'depop'),
                         {
-                            title: 'WAREHOUSE', field: 'warehouse',
+                            title: 'WAREHOUSE', field: 'warehouse', minWidth: 84,
                             sorter: obSorter(d => shortWarehouseName(d.warehouse && d.warehouse.name)),
                             formatter: c => escapeHtml(shortWarehouseName((c.getData().warehouse || {}).name))
                         },
                         {
-                            title: 'USER', field: 'approved_by', sorter: obSorter(d => firstName(d.approved_by)),
+                            title: 'USER', field: 'approved_by', minWidth: 84, sorter: obSorter(d => firstName(d.approved_by)),
                             formatter: c => {
                                 const d = c.getData();
                                 return `<span class="text-nowrap">${escapeHtml(firstName(d.approved_by))}
@@ -2049,11 +1933,11 @@
                             }
                         },
                         {
-                            title: 'DATE', field: 'approved_at', sorter: obSorter(d => String(d.approved_at || '')),
+                            title: 'DATE', field: 'approved_at', minWidth: 104, widthGrow: 1.5, sorter: obSorter(d => String(d.approved_at || '')),
                             formatter: c => formatDateTime(c.getValue())
                         },
                         {
-                            title: 'ACTION', field: '_act', width: 92, minWidth: 92, headerSort: false,
+                            title: 'ACTION', field: '_act', width: 92, minWidth: 92, widthGrow: 0, headerSort: false,
                             formatter: c => {
                                 const d = c.getData();
                                 return `<button type="button" class="btn btn-sm btn-outline-primary edit-row-btn"

@@ -158,6 +158,12 @@ class WarehouseController extends Controller
         return view('warehouses.return-godown', compact('data'));
     }
 
+    /** Sale OB Records on its own page (data comes from listOpenBoxSales). */
+    public function openBoxSalesPage()
+    {
+        return view('warehouses.openbox-sales');
+    }
+
     public function openBoxGodown(Request $request)
     {
         $warehouseId = 2;
