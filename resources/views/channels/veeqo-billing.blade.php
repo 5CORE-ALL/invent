@@ -652,7 +652,8 @@
                     const diffEl = document.getElementById('vbDiffVal');
                     if (diffEl) {
                         // Diff = Ship 2B Recd - Ship spent; Expedited orders also count Buyer paid (T RECD - Ship spent).
-                        const d = Number(json.ship_recd_total || 0) + Number(json.expedited_buyer || 0) - lastShipSpent;
+                        // Only shipments that have a Ship spent (a label bought) are compared, same as the Diff column.
+                        const d = Number(json.ship_diff_total || 0);
                         diffEl.textContent = approx + moneyWhole(d).replace(/<[^>]*>/g, '');
                         const diffBadge = diffEl.closest('.vb-badge');
                         if (diffBadge) {
@@ -700,7 +701,7 @@
                     badge('Ship 2B Recd', '<span id="vbRecdVal">…</span>', 'vb-money', 'Total of the Ship 2B Recd column for every row these filters match.') +
                     badge('T Recd', '<span id="vbTRecdVal">…</span>', 'vb-money', 'Buyer paid + Ship 2B Recd.') +
                     badge('Ship spent', moneyWhole(spent), 'vb-money', 'Label cost plus carrier fees (total billed).') +
-                    badge('Diff', '<span id="vbDiffVal">…</span>', 'vb-money', 'Ship 2B Recd minus Ship spent. Expedited orders use T RECD (Buyer paid + Ship 2B Recd).') +
+                    badge('Diff', '<span id="vbDiffVal">…</span>', 'vb-money', 'Ship 2B Recd minus Ship spent, only for shipments that have a Ship spent (a label bought). Expedited orders use T RECD (Buyer paid + Ship 2B Recd).') +
                     badge('Label cost', moneyWhole(t.label_cost || 0), 'vb-money') +
                     badge('Surcharges', moneyWhole(t.surcharge_total || 0), 'vb-money') +
                     badge('Carrier fees', moneyWhole(t.carrier_fee_total || 0), 'vb-money');
