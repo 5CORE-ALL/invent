@@ -130,7 +130,7 @@
 
                     <!-- Search Box and Add Button-->
                     <div class="row mb-3">
-                        <div class="col-md-6 d-flex align-items-center">
+                        <div class="col-md-9 d-flex align-items-center flex-wrap gap-y-2" style="row-gap:.5rem">
                             <button type="button" class="btn btn-primary" id="openAddInventoryModal">
                                 <i class="fas fa-plus me-1"></i> ADD INVENTORY
                             </button>
@@ -142,6 +142,21 @@
                             </button>
                             <span class="badge bg-primary ms-3 fs-6" id="totalQtyBadge" title="Sum of quantity for the rows shown (follows the search)">
                                 Total Qty: <span id="totalQty">0</span>
+                            </span>
+                            <span class="badge bg-secondary ms-2 fs-6" title="Number of rows shown">
+                                Rows: <span id="badgeRows">0</span>
+                            </span>
+                            <span class="badge bg-warning text-dark ms-2 fs-6" title="Rows ticked as listed on eBay">
+                                eBay: <span id="badgeEbay">0</span>
+                            </span>
+                            <span class="badge bg-danger ms-2 fs-6" title="Rows ticked as listed on Reverb">
+                                Reverb: <span id="badgeReverb">0</span>
+                            </span>
+                            <span class="badge bg-success ms-2 fs-6" title="Rows ticked as listed on Vinted">
+                                Vinted: <span id="badgeVinted">0</span>
+                            </span>
+                            <span class="badge bg-dark ms-2 fs-6" title="Rows ticked as listed on Depop">
+                                Depop: <span id="badgeDepop">0</span>
                             </span>
                         </div>
                         <!-- <div class="col-md-6 d-flex align-items-center">
@@ -538,6 +553,22 @@
 
             // Selected rows ("source:id"), kept across search/re-render
             const selectedRows = new Set();
+
+            // Rows currently shown (after search); the toolbar badges summarise these
+            let shownData = [];
+
+            function updateBadges() {
+                const rows = shownData || [];
+                const totalQty = rows.reduce((sum, r) => sum + (Number(r.verified_stock ?? r.quantity) || 0), 0);
+                const count = ch => rows.filter(r => r['ch_' + ch]).length;
+
+                document.getElementById('totalQty').textContent = totalQty.toLocaleString();
+                document.getElementById('badgeRows').textContent = rows.length.toLocaleString();
+                document.getElementById('badgeEbay').textContent = count('ebay');
+                document.getElementById('badgeReverb').textContent = count('reverb');
+                document.getElementById('badgeVinted').textContent = count('vinted');
+                document.getElementById('badgeDepop').textContent = count('depop');
+            }
 
             // "Ujjal Roy" -> "Ujjal"
             function firstName(name) {
@@ -945,6 +976,7 @@
                                 const other = tableData.find(r => `${r.source}:${r.id}` === String($(this).data('key')));
                                 if (other && other.sku === item.sku) this.checked = checked;
                             });
+                            updateBadges();
                         },
                         error: function () {
                             box.checked = !checked;
@@ -1298,9 +1330,8 @@
                 const tbody = document.getElementById('inventory-table-body');
                 tbody.innerHTML = '';
 
-                // Sum of quantity for the rows being shown (respects the search filter)
-                const totalQty = data.reduce((sum, r) => sum + (Number(r.verified_stock ?? r.quantity) || 0), 0);
-                document.getElementById('totalQty').textContent = totalQty.toLocaleString();
+                shownData = data;
+                updateBadges();
 
                 if (data.length === 0) {
                     tbody.innerHTML = '<tr><td colspan="18" class="text-center">No records found</td></tr>';
