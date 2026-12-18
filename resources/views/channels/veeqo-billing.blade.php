@@ -337,6 +337,17 @@
                         hozAlign: 'right', formatter: moneyCell, headerFilter: false, minWidth: 100,
                         headerTooltip: 'Shipping the buyer paid on this order.',
                     }),
+                    col('T<br>RECD', 't_recd', {
+                        hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 90,
+                        headerTooltip: 'Total received = Buyer paid + Ship 2B Recd.',
+                        formatter: function (cell) {
+                            const d = cell.getRow().getData();
+                            const has = function (v) { return v !== null && v !== undefined && v !== '' && !isNaN(Number(v)); };
+                            if (!has(d.order_delivery_cost) && !has(d.ship_recd)) return '';
+                            const total = (has(d.order_delivery_cost) ? Number(d.order_delivery_cost) : 0) + (has(d.ship_recd) ? Number(d.ship_recd) : 0);
+                            return '<span style="font-weight:700;color:#0f766e;">' + money(Math.round(total * 100) / 100) + '</span>';
+                        },
+                    }),
                     col('Diff', 'ship_diff', {
                         hozAlign: 'right', formatter: signedMoneyCell, headerFilter: false, minWidth: 90,
                         headerTooltip: 'Ship 2B Recd minus this shipment\'s total billed. Green means the Shipping Master rate is higher than the label cost.',
@@ -407,7 +418,7 @@
                     'channel_name', 'channel_type',
                     'order_status', 'line_item_count', 'shipped_by', 'order_created_at', 'order_shipped_at',
                     'outbound_shipment_date', 'delivery_method']],
-                ['Money', ['ship_recd', 'total_cost', 'ship_diff', 'order_delivery_cost', 'label_cost', 'surcharge_total',
+                ['Money', ['ship_recd', 'total_cost', 'ship_diff', 'order_delivery_cost', 't_recd', 'label_cost', 'surcharge_total',
                     'carrier_fee_total', 'order_total_price', 'order_subtotal_price']],
                 ['Carrier & Tracking', ['sub_carrier_id', 'service_name', 'short_service_name', 'service_carrier_name',
                     'service_type', 'carrier_name', 'carrier_slug', 'provider_type', 'carrier_id', 'tracking_number',
