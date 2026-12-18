@@ -591,6 +591,33 @@ class TaskController extends Controller
     }
 
     /**
+     * Checklist flags per user for the /followup table (CL R&R, CL Mgr, CL Gen buttons):
+     * designation, whether each checklist has data, and whether the viewer may open it.
+     *
+     * @return array<int, array{designation: string, has_rr: bool, has_clrr: bool, has_clmgr: bool, has_clgen: bool, can_manage: bool}>
+     */
+    public function checklistFlagsByUser(): array
+    {
+        $out = [];
+        foreach ($this->getTaskSummaryMemberRows() as $row) {
+            $id = (int) ($row['user_id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            $out[$id] = [
+                'designation' => trim((string) ($row['designation'] ?? '')),
+                'has_rr' => ! empty($row['has_rr']),
+                'has_clrr' => ! empty($row['has_clrr']),
+                'has_clmgr' => ! empty($row['has_clmgr']),
+                'has_clgen' => ! empty($row['has_clgen']),
+                'can_manage' => (bool) ($row['can_manage'] ?? false),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
      * Per–team-member task counts (assignee-based), matching Task Manager visibility for the viewer only.
      * Does not apply {@see Session::get('selected_user_name')} — Task Summary stays global within that visibility;
      * the /tasks page keeps its own session + UI filters.
@@ -4540,6 +4567,27 @@ class TaskController extends Controller
         return implode("\n", $lines);
     }
 
+    /**
+     * "Not Possible" is a newer status. If an old database still has tasks.status as an ENUM
+     * without it, widen the column to VARCHAR once so the save does not fail.
+     */
+    private function ensureTaskStatusColumnAcceptsNewStatuses(): void
+    {
+        try {
+            $col = DB::selectOne(
+                "SELECT COLUMN_TYPE AS ct, IS_NULLABLE AS nl, COLUMN_DEFAULT AS df FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tasks' AND COLUMN_NAME = 'status'"
+            );
+            if ($col && stripos((string) $col->ct, 'enum(') === 0 && stripos((string) $col->ct, 'Not Possible') === false) {
+                $null = strtoupper((string) $col->nl) === 'YES' ? 'NULL' : 'NOT NULL';
+                $default = $col->df !== null ? ' DEFAULT ' . DB::getPdo()->quote((string) $col->df) : '';
+                DB::statement("ALTER TABLE `tasks` MODIFY `status` VARCHAR(50) {$null}{$default}");
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
     public function updateStatus(Request $request, $id)
     {
         $task = Task::findOrFail($id);
@@ -4572,6 +4620,10 @@ class TaskController extends Controller
                     'message' => 'Task Required is required when status is Dependent.',
                 ], 422);
             }
+        }
+
+        if ($validated['status'] === 'Not Possible') {
+            $this->ensureTaskStatusColumnAcceptsNewStatuses();
         }
 
         $task->status = $validated['status'];

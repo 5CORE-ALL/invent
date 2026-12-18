@@ -126,6 +126,15 @@
     #salaryFabModal .sal-badge-num.mon { font-size: 1.6rem; background: linear-gradient(135deg, #14b8a6, #0ea5e9); color: #fff; box-shadow: 0 6px 14px rgba(14, 165, 233, .35); }
     #salaryFabModal .sal-badge-num.mon.none { background: #f1f5f9; color: #94a3b8; box-shadow: none; }
     #salaryFabModal .sal-tile-go { margin-left: auto; align-self: flex-start; font-size: 1.1rem; color: #8b8aa8; }
+    #salaryFabModal .sal-si-list { display: grid; gap: 8px; }
+    #salaryFabModal .sal-si-item { border: 1px solid #fecaca; background: #fff7f7; border-radius: 16px; padding: 10px 14px; }
+    #salaryFabModal .sal-si-issue { font-size: .9rem; font-weight: 900; color: #991b1b; }
+    #salaryFabModal .sal-si-lbl { font-size: .62rem; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: #8b8aa8; margin-top: 6px; }
+    #salaryFabModal .sal-si-txt { font-size: .82rem; color: #1e1b4b; white-space: pre-wrap; }
+    #salaryFabModal .sal-si-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: .68rem; color: #8b8aa8; }
+    html[data-bs-theme="dark"] #salaryFabModal .sal-si-item { background: #2a1f2f; border-color: #5b2a3a; }
+    html[data-bs-theme="dark"] #salaryFabModal .sal-si-issue { color: #fca5a5; }
+    html[data-bs-theme="dark"] #salaryFabModal .sal-si-txt { color: #f1efff; }
     #salaryFabModal .sal-kpi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
     #salaryFabModal .sal-kpi-card { border: 1px solid #ece9f8; border-radius: 16px; padding: 10px 12px; }
     #salaryFabModal .sal-kpi-page { font-size: .62rem; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: #8b8aa8; }
@@ -351,6 +360,16 @@
                         <button type="button" class="sal-chart-x" id="salKpiClose" aria-label="Close KPI">&times;</button>
                     </div>
                     <div id="salKpiBody" style="padding:8px 0 10px"></div>
+                </div>
+                {{-- Scope of Improvement points (opened from the SI tile) --}}
+                <div class="sal-chart sal-hidden" id="salSiPanel">
+                    <div class="sal-chart-head">
+                        <div class="sal-chart-title">🛠️ My Scope of Improvement<small>What was filed against you, with the root cause and the fix</small></div>
+                        <button type="button" class="btn btn-sm btn-success" id="salSiAdd" title="Add a Scope of Improvement point (opens the form)">+ Add Scope of Improvement</button>
+                        <a class="btn btn-sm btn-light" href="{{ route('scope-of-improvement.index') }}" title="Open the full Scope of Improvement page">Open full page</a>
+                        <button type="button" class="sal-chart-x" id="salSiClose" aria-label="Close Scope of Improvement">&times;</button>
+                    </div>
+                    <div id="salSiBody" style="padding:8px 0 10px"></div>
                 </div>
                 <div class="sal-chips" id="salChips"></div>
 
@@ -661,8 +680,35 @@
             box.innerHTML = html + '<div class="sal-hint-small" style="margin-top:10px;font-weight:800;">Total active: ₹' + esc(total.toLocaleString('en-IN', { maximumFractionDigits: 0 })) + '</div>';
         }
         // ---------- KPI badges (opened from the KPI tile) ----------
+        // ---------- Scope of Improvement (opened from the SI tile) ----------
+        var URL_SCOPE = @json(route('salaryFab.scopeItems'));
+        var siRows = [];
+        function openScope() {
+            $('salIncPanel').classList.add('sal-hidden');
+            $('salKpiPanel').classList.add('sal-hidden');
+            var panel = $('salSiPanel'), box = $('salSiBody');
+            panel.classList.remove('sal-hidden');
+            box.innerHTML = '<div class="sal-chart-empty">Loading…</div>';
+            panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            call('GET', URL_SCOPE).then(function (res) {
+                if (!res.ok || !res.data || res.data.success === false) { box.innerHTML = '<div class="sal-chart-empty">' + esc(firstError(res.data)) + '</div>'; return; }
+                siRows = res.data.items || [];
+                if (!siRows.length) {
+                    box.innerHTML = '<div class="sal-chart-empty">Nothing pending 🌟<br>No Scope of Improvement points are filed against you.</div>';
+                    return;
+                }
+                box.innerHTML = '<div class="sal-si-list">' + siRows.map(function (r, i) {
+                    return '<div class="sal-si-item"><div class="sal-si-issue">' + esc(r.issue || '—') + '</div>'
+                        + '<div class="sal-si-lbl">Root cause</div><div class="sal-si-txt">' + (r.root_cause ? esc(r.root_cause) : '<span class="text-muted">Not filled yet</span>') + '</div>'
+                        + '<div class="sal-si-lbl">How it will be fixed</div><div class="sal-si-txt">' + (r.fixing_root_cause ? esc(r.fixing_root_cause) : '<span class="text-muted">Not filled yet</span>') + '</div>'
+                        + '<div class="sal-si-meta"><span>Suggested by ' + esc(r.s_by || '—') + ' · ' + esc(r.updated_at || r.created_at || '') + '</span>'
+                        + '<button type="button" class="btn btn-sm btn-light sal-si-progress" data-i="' + i + '">Update my progress</button></div></div>';
+                }).join('') + '</div>';
+            }).catch(function () { box.innerHTML = '<div class="sal-chart-empty">Network error. Please try again.</div>'; });
+        }
         function openKpis() {
             $('salIncPanel').classList.add('sal-hidden');
+            $('salSiPanel').classList.add('sal-hidden');
             var list = state.kpis || [];
             $('salKpiBody').innerHTML = list.length
                 ? '<div class="sal-kpi-grid">' + list.map(function (k) {
@@ -677,6 +723,7 @@
         }
         function openIncentives() {
             $('salKpiPanel').classList.add('sal-hidden');
+            $('salSiPanel').classList.add('sal-hidden');
             var panel = $('salIncPanel'), box = $('salIncBody');
             panel.classList.remove('sal-hidden');
             box.innerHTML = '<div class="sal-chart-empty">Loading…</div>';
@@ -783,7 +830,30 @@
         $('salTatDays').addEventListener('change', drawTat);
         modalEl.addEventListener('hidden.bs.modal', closeTat);
         $('salIncClose').addEventListener('click', function () { $('salIncPanel').classList.add('sal-hidden'); });
-        modalEl.addEventListener('hidden.bs.modal', function () { $('salIncPanel').classList.add('sal-hidden'); $('salKpiPanel').classList.add('sal-hidden'); });
+        modalEl.addEventListener('hidden.bs.modal', function () { $('salIncPanel').classList.add('sal-hidden'); $('salKpiPanel').classList.add('sal-hidden'); $('salSiPanel').classList.add('sal-hidden'); });
+        $('salSiClose').addEventListener('click', function () { $('salSiPanel').classList.add('sal-hidden'); });
+        // "+ Add Scope of Improvement": close this window, then open the same create form as the top-bar SI button.
+        $('salSiAdd').addEventListener('click', function () {
+            var topbarSi = document.getElementById('activityTopbarBtn');
+            if (!topbarSi && !window.ScopeOfImprovementTopbarModal) return;
+            modalEl.addEventListener('hidden.bs.modal', function openAdd() {
+                modalEl.removeEventListener('hidden.bs.modal', openAdd);
+                if (window.ScopeOfImprovementTopbarModal) window.ScopeOfImprovementTopbarModal.open('add');
+                else topbarSi.click();
+            });
+            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+        });
+        // "Update my progress" closes this window and opens the progress form for that point.
+        $('salSiBody').addEventListener('click', function (e) {
+            var b = e.target.closest('.sal-si-progress'); if (!b) return;
+            var row = siRows[parseInt(b.getAttribute('data-i'), 10)];
+            if (!row || !window.ScopeOfImprovementTopbarModal) return;
+            modalEl.addEventListener('hidden.bs.modal', function openRow() {
+                modalEl.removeEventListener('hidden.bs.modal', openRow);
+                window.ScopeOfImprovementTopbarModal.open('progress', row);
+            });
+            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+        });
         $('salKpiClose').addEventListener('click', function () { $('salKpiPanel').classList.add('sal-hidden'); });
         // "Manage badges" closes this window and opens the My KPI window (add / remove badges).
         $('salKpiManage').addEventListener('click', function () {
@@ -924,14 +994,7 @@
         });
         $('salPerf').addEventListener('click', function (e) {
             if (e.target.closest('#salKpiTile')) { openKpis(); return; }
-            if (!e.target.closest('#salSiTile')) return;
-            var topbarSi = document.getElementById('activityTopbarBtn');
-            if (!topbarSi) return;
-            modalEl.addEventListener('hidden.bs.modal', function openSi() {
-                modalEl.removeEventListener('hidden.bs.modal', openSi);
-                topbarSi.click();
-            });
-            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+            if (e.target.closest('#salSiTile')) openScope();
         });
         $('salSearch').addEventListener('input', function () {
             var keep = {}; $('salRows').querySelectorAll('.sal-row').forEach(function (r) { keep[r.getAttribute('data-uid')] = r.querySelector('.sal-in').value; });

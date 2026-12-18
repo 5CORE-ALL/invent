@@ -19,13 +19,15 @@
         #ccMessagesReturnsTable .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title {
             color: #000000;
             font-weight: 700;
-            font-size: 13px;
-            letter-spacing: 0.3px;
+            font-size: 12px;
+            letter-spacing: 0.1px;
             white-space: nowrap;
+            overflow: visible;
+            text-overflow: clip;
         }
 
         #ccMessagesReturnsTable .tabulator-header .tabulator-col .tabulator-col-content {
-            padding: 10px 14px;
+            padding: 10px 6px;
         }
 
         #ccMessagesReturnsTable .tabulator-col .tabulator-arrow {
@@ -37,7 +39,7 @@
            Vertical centering is requested per-column via the `vertAlign` option
            in the JS column definitions below. */
         #ccMessagesReturnsTable .tabulator-cell {
-            padding: 8px 14px !important;
+            padding: 8px 6px !important;
             white-space: normal !important;
         }
 
@@ -65,6 +67,14 @@
             color: #adb5bd;
             font-size: 14px;
         }
+
+        /* Channel type badge (same colours as /all-marketplace-master). */
+        .type-badge { font-size: 12px; font-weight: 700; line-height: 1.2; }
+        .type-b2c { color: #11998e; }
+        .type-b2b { color: #4568dc; }
+        .type-c2c { color: #8e44ad; }
+        .type-dropship { color: #f5576c; }
+        .type-wholesale { color: #e67e22; }
 
         /* Channel name "pill" — light blue background, blue bold text. */
         .channel-pill {
@@ -386,6 +396,132 @@
         }
         .ccmr-tat-badge--pending .ccmr-tat-badge__value { color: #a71d2a; }
         a.ccmr-tat-badge--pending:hover { filter: brightness(0.97); }
+        /* ---- Senior audit ---- */
+        #ccmrAuditHistoryModal .ccmr-history-table { width: 100%; font-size: 12px; }
+        #ccmrAuditHistoryModal .ccmr-history-table th,
+        #ccmrAuditHistoryModal .ccmr-history-table td { padding: 6px 8px; border-bottom: 1px solid #e9ecef; }
+        #ccmrAuditHistoryModal .ccmr-history-table th {
+            background: #f8f9fa; font-weight: 700; text-transform: uppercase; font-size: 11px;
+            color: #495057; letter-spacing: 0.3px; position: sticky; top: 0;
+        }
+        /* Right-side full-height audit sheet */
+        #ccmrAuditModal .ccmr-audit-dialog {
+            position: fixed; top: 0; right: 0; bottom: 0; margin: 0;
+            width: 820px; max-width: 98vw; height: 100vh; display: flex;
+        }
+        #ccmrAuditModal.fade .ccmr-audit-dialog { transform: translateX(105%); transition: transform .32s cubic-bezier(.2,.9,.3,1); }
+        #ccmrAuditModal.show .ccmr-audit-dialog { transform: none; }
+        #ccmrAuditModal .ccmr-audit-content {
+            width: 100%; height: 100vh; border: 0; overflow: hidden; display: flex; flex-direction: column;
+            border-radius: 28px 0 0 28px; background: #f6f4ff; box-shadow: -18px 0 50px rgba(76, 29, 149, .25);
+        }
+        .ccmr-audit-head {
+            padding: 12px 18px 10px; color: #fff;
+            background: linear-gradient(135deg, #7c3aed 0%, #db2777 55%, #f97316 100%);
+        }
+        .ccmr-audit-eyebrow { font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; opacity: .9; }
+        .ccmr-audit-title { margin: 0; font-weight: 900; font-size: 1.15rem; color: #fff; }
+        .ccmr-audit-meter__row { display: flex; align-items: center; gap: 12px; }
+        .ccmr-audit-pts b { font-size: 1.5rem; font-weight: 900; }
+        .ccmr-audit-pts small { font-size: 12px; font-weight: 700; opacity: .95; }
+        .ccmr-audit-meter__row .ccmr-audit-meter__bar { flex: 1; }
+        .ccmr-audit-pct { font-size: 1.05rem; min-width: 46px; text-align: right; }
+        .ccmr-audit-meter__txt { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+        .ccmr-audit-rule { opacity: .9; font-size: 11px; }
+        .ccmr-card--row { display: flex; gap: 12px; }
+        .ccmr-card--row .ccmr-col-grow { flex: 1; }
+        .ccmr-card--row .ccmr-col-count { width: 190px; }
+        .ccmr-audit-x {
+            border: 0; background: rgba(255,255,255,.22); color: #fff; width: 32px; height: 32px;
+            border-radius: 50%; font-size: 20px; line-height: 1; cursor: pointer;
+        }
+        .ccmr-audit-x:hover { background: rgba(255,255,255,.4); }
+        .ccmr-audit-chan {
+            display: inline-block; background: rgba(255,255,255,.25); border: 1px solid rgba(255,255,255,.5);
+            padding: 2px 12px; border-radius: 999px; font-weight: 800; font-size: 12px;
+        }
+        .ccmr-audit-meter { margin-top: 8px; }
+        .ccmr-audit-meter__bar { height: 10px; border-radius: 999px; background: rgba(255,255,255,.28); overflow: hidden; }
+        .ccmr-audit-meter__bar span { display: block; height: 100%; border-radius: 999px; background: #fff; transition: width .35s ease; }
+        .ccmr-audit-meter__txt { margin-top: 3px; font-size: 12px; }
+        .ccmr-audit-body { flex: 1 1 auto; overflow-y: auto; padding: 10px 16px; }
+        .ccmr-audit-foot {
+            display: flex; align-items: center; gap: 8px; padding: 9px 16px;
+            background: #fff; border-top: 1px solid #ece9f8;
+        }
+        .ccmr-card { background: #fff; border-radius: 16px; padding: 10px 12px; box-shadow: 0 4px 16px rgba(124,58,237,.08); }
+        .ccmr-lbl { display: block; font-size: 12px; font-weight: 800; color: #4c1d95; margin-bottom: 3px; }
+        .ccmr-input { border-radius: 12px !important; border: 2px solid #ede9fe !important; background: #faf8ff; padding-top: 4px; padding-bottom: 4px; font-size: 13px; }
+        .ccmr-input:focus { border-color: #a78bfa !important; box-shadow: 0 0 0 .2rem rgba(167,139,250,.25) !important; }
+        .ccmr-section { font-size: 13px; font-weight: 900; color: #4c1d95; letter-spacing: .02em; }
+        .ccmr-add-cp-btn {
+            border: 2px dashed #a78bfa; background: #fff; color: #6d28d9; font-weight: 800; font-size: 12px;
+            padding: 4px 12px; border-radius: 999px; cursor: pointer;
+        }
+        .ccmr-add-cp-btn:hover { background: #ede9fe; }
+        .ccmr-add-cp { background: #fff; border-radius: 18px; padding: 12px; margin-bottom: 10px; box-shadow: 0 4px 16px rgba(124,58,237,.1); }
+        .ccmr-pill {
+            border: 0; border-radius: 999px; padding: 8px 18px; font-weight: 800; font-size: 13px; cursor: pointer;
+            transition: transform .12s ease, filter .12s ease;
+        }
+        .ccmr-pill:hover { transform: translateY(-1px); filter: brightness(1.05); }
+        .ccmr-pill:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+        .ccmr-pill--go { color: #fff; background: linear-gradient(135deg, #7c3aed, #db2777); box-shadow: 0 6px 16px rgba(219,39,119,.35); }
+        .ccmr-pill--ghost { background: #ede9fe; color: #5b21b6; }
+        .ccmr-audit-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        @media (max-width: 700px) { .ccmr-audit-list { grid-template-columns: 1fr; } }
+        .ccmr-audit-list li {
+            background: #fff; border: 2px solid transparent; border-radius: 16px; padding: 8px 10px;
+            box-shadow: 0 4px 14px rgba(124,58,237,.07); transition: border-color .15s, background .15s;
+        }
+        .ccmr-audit-list li.is-pass { border-color: #34d399; background: #ecfdf5; }
+        .ccmr-audit-list li.is-fail { border-color: #fb7185; background: #fff1f2; }
+        .ccmr-audit-list li.is-na   { border-color: #c4b5fd; background: #f5f3ff; }
+        .ccmr-audit-list .ccmr-audit-label { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; line-height: 1.3; font-weight: 700; color: #1e1b4b; margin-bottom: 6px; min-height: 31px; }
+        .ccmr-audit-list .ccmr-audit-label span.t { flex: 1; }
+        .ccmr-cp-x { border: 0; background: transparent; color: #9ca3af; font-size: 16px; line-height: 1; cursor: pointer; padding: 0 2px; }
+        .ccmr-cp-x:hover { color: #e11d48; }
+        .ccmr-cp-new { font-size: 10px; font-weight: 900; background: #f97316; color: #fff; border-radius: 999px; padding: 1px 7px; align-self: center; }
+        .ccmr-seg { display: flex; gap: 6px; }
+        .ccmr-seg button {
+            flex: 1; border: 2px solid #ede9fe; background: #fff; border-radius: 999px; padding: 2px 4px;
+            font-size: 11.5px; font-weight: 800; color: #4b5563; cursor: pointer; transition: all .12s ease;
+        }
+        .ccmr-seg button:hover { transform: translateY(-1px); border-color: #a78bfa; }
+        .ccmr-seg button.on[data-v="pass"] { background: #10b981; border-color: #10b981; color: #fff; }
+        .ccmr-seg button.on[data-v="fail"] { background: #f43f5e; border-color: #f43f5e; color: #fff; }
+        .ccmr-seg button.on[data-v="na"]   { background: #8b5cf6; border-color: #8b5cf6; color: #fff; }
+        .ccmr-audit-score { display: inline-block; min-width: 42px; text-align: center; font-weight: 800; font-size: 12px; border-radius: 999px; padding: 1px 8px; }
+        .ccmr-audit-score.is-good { background: #d1fae5; color: #065f46; }
+        .ccmr-audit-score.is-mid  { background: #fef3c7; color: #92400e; }
+        .ccmr-audit-score.is-bad  { background: #fee2e2; color: #991b1b; }
+        .ccmr-audit-history-table td { vertical-align: top; }
+        .ccmr-audit-cp { font-size: 11.5px; line-height: 1.45; }
+        .ccmr-audit-cp .is-pass { color: #047857; font-weight: 700; }
+        .ccmr-audit-cp .is-fail { color: #b91c1c; font-weight: 700; }
+        .ccmr-audit-cp .is-na   { color: #6b7280; font-weight: 700; }
+
+        /* Red total in the Messages Pending column header. */
+        #ccMessagesReturnsTable .tabulator-col-title .ccmr-hdr-total {
+            display: inline-block;
+            color: #dc3545;
+            font-weight: 800;
+            font-size: 15px;
+            margin-left: 4px;
+        }
+        /* Prominent "Total Pending Messages" badge: label + solid red count pill. */
+        .ccmr-tat-badge--total { padding: 4px 6px 4px 10px; border-width: 2px; }
+        .ccmr-tat-badge--total .ccmr-tat-badge__label { font-size: 12px; color: #a71d2a; }
+        .ccmr-tat-badge--total .ccmr-total-pill {
+            background: #dc3545;
+            color: #fff;
+            font-size: 14px;
+            min-width: 30px;
+            text-align: center;
+            padding: 2px 10px;
+            border-radius: 999px;
+        }
+        .ccmr-tat-badge--pending.ccmr-tat-badge--total .ccmr-total-pill { color: #fff; }
 
         .ccmr-tat-badge--returns {
             background: linear-gradient(135deg, #fff7e6 0%, #ffffff 60%);
@@ -449,14 +585,14 @@
                             <span class="ccmr-tat-badge__meta" data-role="meta">no data</span>
                         </span>
                     </div>
-                    <div class="ccmr-tat-badge ccmr-tat-badge--pending" id="ccmrMessagesPendingTotal"
+                    <div class="ccmr-tat-badge ccmr-tat-badge--pending ccmr-tat-badge--total" id="ccmrMessagesPendingTotal"
                         title="Total pending marketplace messages.">
                         <span class="ccmr-tat-badge__icon">
-                            <i class="fa-regular fa-envelope"></i>
+                            <i class="fa-solid fa-envelope"></i>
                         </span>
                         <span class="ccmr-tat-badge__body">
-                            <span class="ccmr-tat-badge__label">Pending</span>
-                            <span class="ccmr-tat-badge__value" data-role="value">0</span>
+                            <span class="ccmr-tat-badge__label">Total Pending Messages</span>
+                            <span class="ccmr-tat-badge__value ccmr-total-pill" data-role="value">0</span>
                             <span class="ccmr-tat-badge__meta" data-role="meta">across all channels</span>
                         </span>
                     </div>
@@ -475,7 +611,7 @@
         <div class="col-12">
             <div class="card">
                 <div class="card-body">
-                    <div id="ccMessagesReturnsTable"></div>
+                    <div id="ccMessagesReturnsTable" data-no-img-hover></div>
                 </div>
             </div>
         </div>
@@ -505,6 +641,39 @@
                 <div class="modal-footer py-2">
                     <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
                     <button type="button" class="btn btn-sm btn-primary" id="scope-link-modal-save">Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- ================ Row Edit modal (Edit column, after Next) ================
+         Edits the channel's M link and Next priority in one place. The two
+         values save through the same endpoints as the inline pencil / Next cell. --}}
+    <div class="modal fade" id="ccmrEditModal" tabindex="-1" aria-labelledby="ccmrEditModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-sm modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title fw-semibold mb-0" id="ccmrEditModalLabel">Edit channel</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="small text-muted mb-2"><span id="ccmr-edit-channel">—</span></div>
+                    <label class="form-label small mb-1" for="ccmr-edit-mlink">M link (URL)</label>
+                    <input type="url" class="form-control form-control-sm mb-1" id="ccmr-edit-mlink" placeholder="https://…" autocomplete="off">
+                    <div class="small text-muted mb-3">Leave blank to clear the link.</div>
+                    <label class="form-label small mb-1" for="ccmr-edit-next">Next (priority 1–9)</label>
+                    <select class="form-select form-select-sm" id="ccmr-edit-next">
+                        <option value="">— (clear)</option>
+                        @for ($i = 1; $i <= 9; $i++)
+                            <option value="{{ $i }}">{{ $i }}</option>
+                        @endfor
+                    </select>
+                    <div class="small text-muted mt-1 d-none" id="ccmr-edit-next-note">Only the manager can change Next.</div>
+                    <div class="small text-danger mt-2 d-none" id="ccmr-edit-error"></div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="ccmr-edit-save">Save</button>
                 </div>
             </div>
         </div>
@@ -585,6 +754,121 @@
                                 </tr>
                             </thead>
                             <tbody id="ccmrHistoryBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    {{-- ================ Senior audit sheet (right side, full height) ================ --}}
+    <div class="modal fade" id="ccmrAuditModal" tabindex="-1" aria-labelledby="ccmrAuditLabel" aria-hidden="true">
+        <div class="modal-dialog ccmr-audit-dialog">
+            <div class="modal-content ccmr-audit-content">
+                <div class="ccmr-audit-head">
+                    <div class="d-flex align-items-center justify-content-between gap-2">
+                        <div class="d-flex align-items-center flex-wrap gap-2">
+                            <span class="ccmr-audit-eyebrow">🕵️ audit mode</span>
+                            <h5 class="ccmr-audit-title" id="ccmrAuditLabel">Vibe check the inbox</h5>
+                            <span class="ccmr-audit-chan" id="ccmrAuditChannel">—</span>
+                        </div>
+                        <button type="button" class="ccmr-audit-x" data-bs-dismiss="modal" aria-label="Close">&times;</button>
+                    </div>
+                    <div class="ccmr-audit-meter" title="Pass = 1 point, Fail = 0 points, N/A is not counted">
+                        <div class="ccmr-audit-meter__row">
+                            <span class="ccmr-audit-pts"><b id="ccmrAuditPts">0</b><small> / <span id="ccmrAuditMax">0</span> pts</small></span>
+                            <div class="ccmr-audit-meter__bar"><span id="ccmrAuditBar" style="width:0%"></span></div>
+                            <b id="ccmrAuditScore" class="ccmr-audit-pct">—</b>
+                        </div>
+                        <div class="ccmr-audit-meter__txt"><span id="ccmrAuditVibe">mark the check points to see the vibe</span>
+                            <span class="ccmr-audit-rule">✅ Pass = 1 pt · ❌ Fail = 0 · 🤷 N/A not counted</span></div>
+                    </div>
+                </div>
+
+                <div class="ccmr-audit-body">
+                    <div class="alert alert-warning py-2 small d-none" id="ccmrAuditNoAccess">
+                        🔒 Only seniors can audit. You can still read the audit history.
+                    </div>
+
+                    <div class="ccmr-card ccmr-card--row">
+                        <div class="ccmr-col-grow">
+                            <label class="ccmr-lbl" for="ccmrAuditExec">👤 Who are we auditing?</label>
+                            <select class="form-select ccmr-input" id="ccmrAuditExec">
+                                <option value="">— Select executive —</option>
+                            </select>
+                        </div>
+                        <div class="ccmr-col-count">
+                            <label class="ccmr-lbl" for="ccmrAuditCount">💬 Messages checked</label>
+                            <input type="number" min="0" step="1" class="form-control ccmr-input" id="ccmrAuditCount" placeholder="e.g. 10">
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center justify-content-between mt-2 mb-2">
+                        <div class="ccmr-section">✅ Check points</div>
+                        <button type="button" class="ccmr-add-cp-btn" id="ccmrAuditAddBtn">＋ add check point</button>
+                    </div>
+
+                    <div class="ccmr-add-cp d-none" id="ccmrAuditAddBox">
+                        <input type="text" class="form-control ccmr-input" id="ccmrAuditAddInput" maxlength="255"
+                               placeholder="Type the new check point… e.g. Greeted the customer by name">
+                        <div class="d-flex gap-2 mt-2">
+                            <button type="button" class="ccmr-pill ccmr-pill--go" id="ccmrAuditAddSave">Add it ✨</button>
+                            <button type="button" class="ccmr-pill ccmr-pill--ghost" id="ccmrAuditAddCancel">Nvm</button>
+                        </div>
+                        <div class="small text-danger mt-1 d-none" id="ccmrAuditAddError"></div>
+                    </div>
+
+                    <ul class="ccmr-audit-list" id="ccmrAuditList"></ul>
+
+                    <div class="ccmr-card mt-2">
+                        <label class="ccmr-lbl" for="ccmrAuditRemark">
+                            📝 Remark <span class="text-muted fw-normal">(must-have if anything fails)</span>
+                        </label>
+                        <textarea id="ccmrAuditRemark" class="form-control ccmr-input" rows="2"
+                                  placeholder="What went well, what flopped, and what they should fix next time…"></textarea>
+                    </div>
+                    <div class="small text-danger mt-2 d-none" id="ccmrAuditError"></div>
+                </div>
+
+                <div class="ccmr-audit-foot">
+                    <span class="me-auto small fw-semibold" id="ccmrAuditSummary">✅ 0 · ❌ 0 · 🤷 0</span>
+                    <button type="button" class="ccmr-pill ccmr-pill--ghost" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="ccmr-pill ccmr-pill--go" id="ccmrAuditSubmit">Send audit 🚀</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- ================ Audit history modal ================ --}}
+    <div class="modal fade" id="ccmrAuditHistoryModal" tabindex="-1" aria-labelledby="ccmrAuditHistoryLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title fw-semibold mb-0" id="ccmrAuditHistoryLabel">
+                        <i class="fa-solid fa-clock-rotate-left me-1 text-primary"></i>
+                        Audit History
+                        <span class="badge bg-info-subtle text-info ms-2" id="ccmrAuditHistoryChannel">—</span>
+                    </h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-0">
+                    <div id="ccmrAuditHistoryEmpty" class="text-center text-muted py-4 d-none">No audits yet for this channel.</div>
+                    <div class="table-responsive">
+                        <table class="ccmr-history-table ccmr-audit-history-table">
+                            <thead>
+                                <tr>
+                                    <th>Date / Time</th>
+                                    <th>Audited by</th>
+                                    <th>Executive</th>
+                                    <th class="text-center">Msgs</th>
+                                    <th class="text-center">Score</th>
+                                    <th>Check points</th>
+                                    <th>Remark</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ccmrAuditHistoryBody"></tbody>
                         </table>
                     </div>
                 </div>
@@ -859,42 +1143,15 @@
                 img.className = 'ccmr-link-arrow';
                 img.title = 'Link';
                 a.appendChild(img);
-                // Single click opens the link, double-click edits it. The open is
-                // delayed so the first click of a double-click does not navigate
-                // to a new tab (which steals focus and kills the dblclick).
-                let openTimer = null;
+                // Click opens the link in a new tab. Editing the link is done only
+                // from the Edit column button (no pencil / double-click here).
+                a.title = link;
                 a.addEventListener('click', ev => {
                     ev.stopPropagation();
                     ev.preventDefault();
-                    if (ev.detail > 1) return;
-                    clearTimeout(openTimer);
-                    openTimer = setTimeout(() => {
-                        openTimer = null;
-                        window.open(link, '_blank', 'noopener,noreferrer');
-                    }, 350);
-                });
-                a.addEventListener('dblclick', ev => {
-                    ev.stopPropagation();
-                    ev.preventDefault();
-                    clearTimeout(openTimer);
-                    openTimer = null;
-                    openScopeLinkModal(channelId, channelName, fieldName, link);
+                    window.open(link, '_blank', 'noopener,noreferrer');
                 });
                 wrap.appendChild(a);
-
-                // Explicit edit button — no double-click needed.
-                const editBtn = document.createElement('button');
-                editBtn.type = 'button';
-                editBtn.className = 'link-edit-btn';
-                editBtn.title = 'Edit link';
-                editBtn.setAttribute('aria-label', 'Edit link');
-                editBtn.innerHTML = '<i class="fa-solid fa-pen" aria-hidden="true"></i>';
-                editBtn.addEventListener('click', ev => {
-                    ev.stopPropagation();
-                    ev.preventDefault();
-                    openScopeLinkModal(channelId, channelName, fieldName, link);
-                });
-                wrap.appendChild(editBtn);
                 return wrap;
             }
 
@@ -1372,11 +1629,110 @@
             const tatCellFormatter        = makeTatCellFormatter('Messages');
             const returnsTatCellFormatter = makeTatCellFormatter('Returns');
 
+            // ---- Row "Edit" modal (M link + Next) ----
+            const editModalEl   = document.getElementById('ccmrEditModal');
+            const editChannelEl = document.getElementById('ccmr-edit-channel');
+            const editMLinkEl   = document.getElementById('ccmr-edit-mlink');
+            const editNextEl    = document.getElementById('ccmr-edit-next');
+            const editNextNote  = document.getElementById('ccmr-edit-next-note');
+            const editErrorEl   = document.getElementById('ccmr-edit-error');
+            const editSaveBtn   = document.getElementById('ccmr-edit-save');
+            const urlPendingManualSave = @json(route('customer.care.cc.messages.returns.pending.manual'));
+            let editCtx = null;
+
+            function openRowEditModal(rowData) {
+                if (!editModalEl || typeof bootstrap === 'undefined' || !rowData || rowData.id == null) return;
+                // A live API count is never overridden by hand; manual entry is for marketplaces
+                // without a (working) message API.
+                // The manual "Messages pending" field was removed from this modal.
+                const pendingEditable = false;
+                editCtx = {
+                    id: rowData.id,
+                    m_link: rowData.m_link ? String(rowData.m_link) : '',
+                    next: (rowData.next_value === 0 || rowData.next_value) ? String(rowData.next_value) : '',
+                    pending: (rowData.pending_manual === 0 || rowData.pending_manual) ? String(rowData.pending_manual) : '',
+                    pendingEditable: pendingEditable,
+                };
+                editChannelEl.textContent = rowData.channel || '';
+                editMLinkEl.value = editCtx.m_link;
+                editNextEl.value = editCtx.next;
+                editNextEl.disabled = !canEditNext;
+                editNextNote.classList.toggle('d-none', !!canEditNext);
+                editErrorEl.textContent = '';
+                editErrorEl.classList.add('d-none');
+                editSaveBtn.disabled = false;
+                bootstrap.Modal.getOrCreateInstance(editModalEl).show();
+            }
+
+            function saveRowEdit() {
+                if (!editCtx || editSaveBtn.disabled) return;
+                const ctx = editCtx;
+                const newLink = (editMLinkEl.value || '').trim();
+                const newNext = editNextEl.value;
+                const jobs = [];
+
+                if (newLink !== ctx.m_link) {
+                    jobs.push(saveScopeLink(ctx.id, 'm_link', newLink).then(resp => {
+                        const val = (resp && Object.prototype.hasOwnProperty.call(resp, 'value')) ? (resp.value || '') : newLink;
+                        // M link is shared by every channel row (same as the inline pencil).
+                        window.__ccmrTable.getRows().forEach(r => r.update({ m_link: val || null }));
+                    }));
+                }
+                if (canEditNext && newNext !== ctx.next) {
+                    const payload = { channel_id: ctx.id };
+                    if (newNext !== '') payload.next_value = parseInt(newNext, 10);
+                    jobs.push(api(urlNextValueSave, { method: 'POST', body: JSON.stringify(payload) }).then(resp => {
+                        const val = resp && resp.row && resp.row.next_value !== undefined
+                            ? resp.row.next_value
+                            : (newNext === '' ? null : parseInt(newNext, 10));
+                        window.__ccmrTable.getRows().forEach(r => {
+                            if (channelIdsMatch(r.getData().id, ctx.id)) r.update({ next_value: val });
+                        });
+                    }));
+                }
+                const newPending = '';
+                if (ctx.pendingEditable && newPending !== ctx.pending) {
+                    const count = newPending === '' ? null : Math.max(0, parseInt(newPending, 10) || 0);
+                    jobs.push(api(urlPendingManualSave, {
+                        method: 'POST',
+                        body: JSON.stringify({ channel_id: ctx.id, count }),
+                    }).then(resp => {
+                        const r = (resp && resp.row) || {};
+                        const manual = (r.manual_count === 0 || r.manual_count) ? Number(r.manual_count) : null;
+                        window.__ccmrTable.getRows().forEach(row => {
+                            if (!channelIdsMatch(row.getData().id, ctx.id)) return;
+                            row.update({
+                                pending_manual: manual,
+                                pending_origin: manual !== null ? 'manual' : 'none',
+                            });
+                        });
+                        refreshPendingTotalBadge();
+                    }));
+                }
+                if (!jobs.length) {
+                    bootstrap.Modal.getOrCreateInstance(editModalEl).hide();
+                    return;
+                }
+
+                editSaveBtn.disabled = true;
+                Promise.all(jobs).then(() => {
+                    bootstrap.Modal.getOrCreateInstance(editModalEl).hide();
+                }).catch(e => {
+                    const msg = (e && e.body && (e.body.message ||
+                        (e.body.errors && JSON.stringify(e.body.errors)))) || 'Could not save changes.';
+                    editErrorEl.textContent = msg;
+                    editErrorEl.classList.remove('d-none');
+                    editSaveBtn.disabled = false;
+                });
+            }
+            if (editSaveBtn) editSaveBtn.addEventListener('click', saveRowEdit);
+
             // ---- Build table data + columns ----
             const tableData = channelsWithLogo.map(row => ({
                 id:                       row.id != null ? row.id : null,
                 channel:                  row.channel || '',
                 logo:                     row.logo    || null,
+                type:                     row.type    || null,
                 m_link:                   row.m_link  || null,
                 h_link:                   row.h_link  || null,
                 r_link:                   row.r_link  || null,
@@ -1386,17 +1742,283 @@
                 next_returns_value:       (row.next_returns_value === 0 || row.next_returns_value) ? row.next_returns_value : null,
                 tat_minutes:              (row.tat_minutes === 0 || row.tat_minutes) ? row.tat_minutes : null,
                 tat_returns_minutes:      (row.tat_returns_minutes === 0 || row.tat_returns_minutes) ? row.tat_returns_minutes : null,
+                l30_orders:               (row.l30_orders === 0 || row.l30_orders) ? Number(row.l30_orders) : null,
                 pending_count:            Number(row.pending_count || 0),
+                pending_origin:           row.pending_origin || 'none',
+                pending_manual:           (row.pending_manual === 0 || row.pending_manual) ? Number(row.pending_manual) : null,
                 pending_status:           row.pending_status || '',
                 pending_source:           row.pending_source || '',
                 pending_note:             row.pending_note || '',
                 pending_fetched_at:       row.pending_fetched_at || null,
             }));
 
+            // ---- Senior audit (Audit + Audit History columns) ----
+            const urlAuditMeta    = @json(route('customer.care.cc.messages.returns.audit.meta'));
+            const urlAuditStore   = @json(route('customer.care.cc.messages.returns.audit.store'));
+            const urlAuditHistory = @json(route('customer.care.cc.messages.returns.audit.history'));
+            const urlAuditCheckpoint = @json(route('customer.care.cc.messages.returns.audit.checkpoint.add'));
+            const auditState = { loaded: false, canAudit: false, checkpoints: [], labels: {}, executives: [], latest: {}, totals: {} };
+            const auditModalEl   = document.getElementById('ccmrAuditModal');
+            const auditListEl    = document.getElementById('ccmrAuditList');
+            const auditExecEl    = document.getElementById('ccmrAuditExec');
+            const auditCountEl   = document.getElementById('ccmrAuditCount');
+            const auditRemarkEl  = document.getElementById('ccmrAuditRemark');
+            const auditErrorEl   = document.getElementById('ccmrAuditError');
+            const auditSummaryEl = document.getElementById('ccmrAuditSummary');
+            const auditSubmitEl  = document.getElementById('ccmrAuditSubmit');
+            const auditNoAccessEl = document.getElementById('ccmrAuditNoAccess');
+            const auditHistModalEl = document.getElementById('ccmrAuditHistoryModal');
+            let auditCtx = null;
+
+            function auditScoreClass(score) {
+                return score === null || score === undefined ? '' : (score >= 80 ? 'is-good' : (score >= 50 ? 'is-mid' : 'is-bad'));
+            }
+            function auditScoreHtml(score) {
+                if (score === null || score === undefined) return '<span class="text-muted">—</span>';
+                return '<span class="ccmr-audit-score ' + auditScoreClass(score) + '">' + score + '%</span>';
+            }
+            function auditEsc(s) {
+                return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+            }
+
+            function loadAuditMeta() {
+                api(urlAuditMeta).then(res => {
+                    auditState.loaded = true;
+                    auditState.canAudit = !!res.can_audit;
+                    auditState.checkpoints = res.checkpoints || [];
+                    auditState.labels = res.labels || {};
+                    auditState.executives = res.executives || [];
+                    auditState.latest = res.latest || {};
+                    auditState.totals = res.totals || {};
+                    auditExecEl.innerHTML = '<option value="">— Select executive —</option>'
+                        + auditState.executives.map(u => '<option value="' + u.id + '">' + auditEsc(u.name) + '</option>').join('');
+                    window.__ccmrTable.getRows().forEach(r => r.reformat());
+                }).catch(() => { /* columns just show "No audits yet" */ });
+            }
+
+            function auditTally() {
+                let pass = 0, fail = 0, na = 0, open = 0;
+                auditListEl.querySelectorAll('li').forEach(li => {
+                    const v = li.getAttribute('data-value');
+                    if (v === 'pass') pass++; else if (v === 'fail') fail++; else if (v === 'na') na++; else open++;
+                });
+                const score = (pass + fail) > 0 ? Math.round(pass / (pass + fail) * 100) : null;
+                auditSummaryEl.textContent = '✅ ' + pass + ' · ❌ ' + fail + ' · 🤷 ' + na
+                    + (open ? ' · ⏳ ' + open + ' left' : '');
+                const bar = document.getElementById('ccmrAuditBar');
+                const scoreEl = document.getElementById('ccmrAuditScore');
+                const vibeEl = document.getElementById('ccmrAuditVibe');
+                // Points: Pass = 1, Fail = 0, N/A not counted.
+                const ptsEl = document.getElementById('ccmrAuditPts');
+                const maxEl = document.getElementById('ccmrAuditMax');
+                if (ptsEl) ptsEl.textContent = pass;
+                if (maxEl) maxEl.textContent = pass + fail;
+                if (bar) bar.style.width = (score === null ? 0 : score) + '%';
+                if (scoreEl) scoreEl.textContent = score === null ? '—' : score + '%';
+                if (vibeEl) {
+                    vibeEl.textContent = score === null ? 'mark the check points to see the vibe'
+                        : (score >= 90 ? 'immaculate vibes ✨' : (score >= 80 ? 'lowkey solid 👌' : (score >= 50 ? 'mid… needs work 😬' : 'rough one, big fixes needed 🚨')));
+                }
+            }
+
+            // (Re)draw the check point cards, keeping whatever was already marked.
+            function renderAuditList() {
+                const kept = {};
+                auditListEl.querySelectorAll('li').forEach(li => { kept[li.getAttribute('data-key')] = li.getAttribute('data-value') || ''; });
+                auditListEl.innerHTML = auditState.checkpoints.map((cp, i) => {
+                    const v = kept[cp.key] || '';
+                    return '<li data-key="' + auditEsc(cp.key) + '" data-value="' + v + '" class="' + (v ? 'is-' + v : '') + '">'
+                        + '<div class="ccmr-audit-label"><span class="t">' + (i + 1) + '. ' + auditEsc(cp.label) + '</span>'
+                        + (cp.custom ? '<span class="ccmr-cp-new">NEW</span>'
+                            + (auditState.canAudit ? '<button type="button" class="ccmr-cp-x" data-remove="' + auditEsc(cp.key) + '" title="Remove this check point">&times;</button>' : '') : '')
+                        + '</div>'
+                        + '<div class="ccmr-seg">'
+                        + '<button type="button" data-v="pass" class="' + (v === 'pass' ? 'on' : '') + '">✅ Pass +1</button>'
+                        + '<button type="button" data-v="fail" class="' + (v === 'fail' ? 'on' : '') + '">❌ Fail 0</button>'
+                        + '<button type="button" data-v="na" class="' + (v === 'na' ? 'on' : '') + '">🤷 N/A</button>'
+                        + '</div></li>';
+                }).join('');
+                auditTally();
+            }
+
+            function openAuditModal(rowData) {
+                if (!auditModalEl || typeof bootstrap === 'undefined' || !rowData || rowData.id == null) return;
+                if (!auditState.loaded) { loadAuditMeta(); }
+                auditCtx = { id: rowData.id, channel: rowData.channel || '' };
+                document.getElementById('ccmrAuditChannel').textContent = rowData.channel || '';
+                auditListEl.innerHTML = '';
+                renderAuditList();
+                document.getElementById('ccmrAuditAddBox').classList.add('d-none');
+                document.getElementById('ccmrAuditAddBtn').classList.toggle('d-none', !auditState.canAudit);
+                auditExecEl.value = '';
+                auditCountEl.value = '';
+                auditRemarkEl.value = '';
+                auditErrorEl.classList.add('d-none');
+                auditNoAccessEl.classList.toggle('d-none', auditState.canAudit);
+                auditSubmitEl.disabled = !auditState.canAudit;
+                auditTally();
+                bootstrap.Modal.getOrCreateInstance(auditModalEl).show();
+            }
+
+            if (auditListEl) {
+                auditListEl.addEventListener('click', function (e) {
+                    const rm = e.target.closest('button[data-remove]');
+                    if (rm) {
+                        if (!auditState.canAudit || !confirm('Remove this check point for everyone? Old audits keep it.')) return;
+                        const key = rm.getAttribute('data-remove');
+                        api(urlAuditCheckpoint + '/' + encodeURIComponent(key.replace(/^c/, '')) + '/remove', { method: 'POST', body: JSON.stringify({}) })
+                            .then(() => {
+                                auditState.checkpoints = auditState.checkpoints.filter(c => c.key !== key);
+                                renderAuditList();
+                            })
+                            .catch(() => { auditErrorEl.textContent = 'Could not remove the check point.'; auditErrorEl.classList.remove('d-none'); });
+                        return;
+                    }
+                    const btn = e.target.closest('button[data-v]');
+                    if (!btn || !auditState.canAudit) return;
+                    const li = btn.closest('li');
+                    const v = btn.getAttribute('data-v');
+                    li.setAttribute('data-value', v);
+                    li.classList.remove('is-pass', 'is-fail', 'is-na');
+                    li.classList.add('is-' + v);
+                    li.querySelectorAll('button[data-v]').forEach(b => b.classList.toggle('on', b === btn));
+                    auditTally();
+                });
+            }
+
+            // "＋ add check point": saved for everyone, available in every future audit.
+            (function wireAddCheckpoint() {
+                const addBtn = document.getElementById('ccmrAuditAddBtn');
+                const box = document.getElementById('ccmrAuditAddBox');
+                const input = document.getElementById('ccmrAuditAddInput');
+                const save = document.getElementById('ccmrAuditAddSave');
+                const cancel = document.getElementById('ccmrAuditAddCancel');
+                const err = document.getElementById('ccmrAuditAddError');
+                if (!addBtn) return;
+                addBtn.addEventListener('click', () => { box.classList.remove('d-none'); err.classList.add('d-none'); input.value = ''; input.focus(); });
+                cancel.addEventListener('click', () => box.classList.add('d-none'));
+                function doAdd() {
+                    const label = (input.value || '').trim();
+                    if (label.length < 3) { err.textContent = 'Write at least 3 characters.'; err.classList.remove('d-none'); return; }
+                    save.disabled = true;
+                    api(urlAuditCheckpoint, { method: 'POST', body: JSON.stringify({ label: label }) }).then(res => {
+                        auditState.checkpoints.push(res.checkpoint);
+                        auditState.labels[res.checkpoint.key] = res.checkpoint.label;
+                        box.classList.add('d-none');
+                        renderAuditList();
+                        const last = auditListEl.lastElementChild;
+                        if (last) last.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }).catch(e => {
+                        const b = (e && e.body) || {};
+                        err.textContent = b.message || (b.errors && b.errors.label && b.errors.label[0]) || 'Could not add the check point.';
+                        err.classList.remove('d-none');
+                    }).finally(() => { save.disabled = false; });
+                }
+                save.addEventListener('click', doAdd);
+                input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doAdd(); } });
+            })();
+
+            function submitAudit() {
+                if (!auditCtx || auditSubmitEl.disabled) return;
+                const checks = {};
+                let open = 0, fail = 0;
+                auditListEl.querySelectorAll('li').forEach(li => {
+                    const v = li.getAttribute('data-value');
+                    if (!v) open++; else checks[li.getAttribute('data-key')] = v;
+                    if (v === 'fail') fail++;
+                });
+                const showErr = m => { auditErrorEl.textContent = m; auditErrorEl.classList.remove('d-none'); };
+                if (open) { showErr('Mark every check point as Pass, Fail or N/A (' + open + ' left).'); return; }
+                const remark = (auditRemarkEl.value || '').trim();
+                if (fail && !remark) { showErr('Add a remark explaining the failed check point(s).'); return; }
+                auditErrorEl.classList.add('d-none');
+                auditSubmitEl.disabled = true;
+                const count = (auditCountEl.value || '').trim();
+                api(urlAuditStore, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        channel_id: auditCtx.id,
+                        executive_user_id: auditExecEl.value || null,
+                        messages_checked: count === '' ? null : parseInt(count, 10),
+                        checks: checks,
+                        remark: remark,
+                    }),
+                }).then(res => {
+                    auditState.latest[auditCtx.id] = res.row;
+                    auditState.totals[auditCtx.id] = res.total;
+                    window.__ccmrTable.getRows().forEach(r => {
+                        if (channelIdsMatch(r.getData().id, auditCtx.id)) r.reformat();
+                    });
+                    bootstrap.Modal.getOrCreateInstance(auditModalEl).hide();
+                }).catch(e => {
+                    const b = (e && e.body) || {};
+                    showErr(b.message || (b.errors && JSON.stringify(b.errors)) || 'Could not save the audit.');
+                }).finally(() => { auditSubmitEl.disabled = !auditState.canAudit; });
+            }
+            if (auditSubmitEl) auditSubmitEl.addEventListener('click', submitAudit);
+
+            function openAuditHistory(rowData) {
+                if (!auditHistModalEl || typeof bootstrap === 'undefined' || !rowData || rowData.id == null) return;
+                const bodyEl = document.getElementById('ccmrAuditHistoryBody');
+                const emptyEl = document.getElementById('ccmrAuditHistoryEmpty');
+                document.getElementById('ccmrAuditHistoryChannel').textContent = rowData.channel || '';
+                bodyEl.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">Loading…</td></tr>';
+                emptyEl.classList.add('d-none');
+                bootstrap.Modal.getOrCreateInstance(auditHistModalEl).show();
+                const labels = Object.assign({}, auditState.labels || {});
+                auditState.checkpoints.forEach(cp => { labels[cp.key] = cp.label; });
+                api(urlAuditHistory + '?channel_id=' + encodeURIComponent(rowData.id)).then(res => {
+                    const rows = (res && res.rows) || [];
+                    if (!rows.length) { bodyEl.innerHTML = ''; emptyEl.classList.remove('d-none'); return; }
+                    bodyEl.innerHTML = rows.map(r => {
+                        const cps = Object.keys(r.checks || {}).map(k => {
+                            const v = r.checks[k];
+                            const mark = v === 'pass' ? '✔' : (v === 'fail' ? '✖' : '–');
+                            return '<div class="is-' + v + '"><span class="' + 'is-' + v + '">' + mark + '</span> '
+                                + '<span style="font-weight:400;color:#374151">' + auditEsc(labels[k] || k) + '</span></div>';
+                        }).join('');
+                        return '<tr>'
+                            + '<td>' + auditEsc(fmtDateTime(r.audited_at)) + '</td>'
+                            + '<td>' + auditEsc(r.auditor_name || '—') + '</td>'
+                            + '<td>' + auditEsc(r.executive_name || '—') + '</td>'
+                            + '<td class="text-center">' + (r.messages_checked === null ? '—' : auditEsc(r.messages_checked)) + '</td>'
+                            + '<td class="text-center">' + auditScoreHtml(r.score)
+                            + '<div class="fw-semibold" style="font-size:11px">' + r.pass_count + ' / ' + (r.pass_count + r.fail_count) + ' pts</div>'
+                            + '<div class="text-muted" style="font-size:10px">' + r.pass_count + 'P · ' + r.fail_count + 'F · ' + r.na_count + 'NA</div></td>'
+                            + '<td class="ccmr-audit-cp">' + cps + '</td>'
+                            + '<td style="white-space:pre-wrap;min-width:160px">' + (r.remark ? auditEsc(r.remark) : '<span class="text-muted">—</span>') + '</td>'
+                            + '</tr>';
+                    }).join('');
+                }).catch(() => {
+                    bodyEl.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-3">Could not load the audit history.</td></tr>';
+                });
+            }
+
+            function auditHistoryFormatter(cell) {
+                const d = cell.getRow().getData() || {};
+                const last = auditState.latest[d.id] || auditState.latest[String(d.id)];
+                const total = auditState.totals[d.id] || 0;
+                if (!last) {
+                    return '<span class="text-muted small">No audits yet</span>';
+                }
+                return '<div class="d-flex align-items-center gap-2" title="Latest audit — click the magnifier for the full history">'
+                    + auditScoreHtml(last.score)
+                    + '<span class="small fw-semibold" title="Points: Pass = 1, Fail = 0, N/A not counted">'
+                    + last.pass_count + '/' + (last.pass_count + last.fail_count) + ' pts</span>'
+                    + '<span class="small text-truncate" style="max-width:150px">'
+                    + auditEsc(last.executive_name || '—') + ' · by ' + auditEsc(last.auditor_name || '—')
+                    + ' · ' + auditEsc(fmtRelative(last.audited_at)) + ' ago'
+                    + (total > 1 ? ' · ' + total + ' audits' : '') + '</span>'
+                    + '<button type="button" class="btn btn-sm btn-link p-0 ccmr-audit-hist-btn" title="Audit history"><i class="fa-solid fa-magnifying-glass"></i></button>'
+                    + '</div>';
+            }
+
             window.__ccmrTable = new Tabulator('#ccMessagesReturnsTable', {
                 data: tableData,
                 layout: 'fitColumns',
                 rowHeight: 52,
+                // Red Status rows on top, oldest first.
+                initialSort: [{ column: 'latest_checklist', dir: 'asc' }],
                 pagination: 'local',
                 paginationSize: 25,
                 paginationSizeSelector: [10, 25, 50, 100],
@@ -1405,7 +2027,7 @@
                     {
                         title: 'IMG',
                         field: 'logo',
-                        width: 90,
+                        width: 60,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         headerSort: false,
@@ -1419,13 +2041,41 @@
                             }
                             const safeChannel = channel.replace(/"/g, '&quot;');
                             const url = `/storage/${logo}`;
-                            return `<img src="${url}" alt="${safeChannel}" class="channel-logo-thumb"
+                            return `<img src="${url}" alt="${safeChannel}" class="channel-logo-thumb no-img-hover" data-no-img-hover
                                          onerror="this.outerHTML='<span class=&quot;channel-logo-placeholder&quot;><i class=&quot;fas fa-image&quot;></i></span>'"/>`;
+                        },
+                    },
+                    {
+                        title: 'Type',
+                        field: 'type',
+                        width: 78,
+                        hozAlign: 'center',
+                        vertAlign: 'middle',
+                        headerSort: true,
+                        headerFilter: 'list',
+                        headerFilterParams: {
+                            values: { '': 'All', 'B2C': 'B2C', 'B2B': 'B2B', 'C2C': 'C2C', 'Dropship': 'DS', 'Wholesale': 'WS' },
+                            clearable: true,
+                        },
+                        headerFilterFunc: '=',
+                        headerTooltip: 'Channel type from Channel Master (B2C, B2B, C2C, DS, Wholesale)',
+                        formatter: function (cell) {
+                            const type = (cell.getValue() || '').toString().trim();
+                            if (!type) return '<span style="color:#adb5bd;">-</span>';
+                            const slug = type.toLowerCase().replace(/[^a-z0-9]+/g, '');
+                            const known = { b2c: 'type-b2c', b2b: 'type-b2b', c2c: 'type-c2c', dropship: 'type-dropship', ds: 'type-dropship', wholesale: 'type-wholesale' };
+                            const labels = { dropship: 'DS', ds: 'DS', wholesale: 'WS' };
+                            const titles = { dropship: 'Dropship', ds: 'Dropship', wholesale: 'Wholesale' };
+                            const label = labels[slug] || type;
+                            const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+                            return '<span class="type-badge ' + (known[slug] || 'type-b2c') + '" title="' + esc(titles[slug] || label) + '">' + esc(label) + '</span>';
                         },
                     },
                     {
                         title: 'Channels',
                         field: 'channel',
+                        minWidth: 120,
+                        widthGrow: 2,
                         hozAlign: 'left',
                         vertAlign: 'middle',
                         headerSort: true,
@@ -1439,9 +2089,24 @@
                         },
                     },
                     {
+                        title: 'L30 Orders',
+                        field: 'l30_orders',
+                        width: 92,
+                        hozAlign: 'right',
+                        vertAlign: 'middle',
+                        headerSort: true,
+                        sorter: 'number',
+                        headerTooltip: 'Number of orders in the last 30 days for this channel (same figure as the Orders column on Active Channels / All Marketplace Master)',
+                        formatter: function (cell) {
+                            const v = cell.getValue();
+                            if (v === null || v === undefined || isNaN(v)) return '<span class="text-muted">—</span>';
+                            return '<span class="fw-semibold">' + Math.round(Number(v)).toLocaleString('en-US') + '</span>';
+                        },
+                    },
+                    {
                         title: 'M link',
                         field: 'm_link',
-                        width: 80,
+                        width: 66,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         headerSort: false,
@@ -1450,8 +2115,12 @@
                     },
                     {
                         title: 'Messages Pending',
+                        titleFormatter: function () {
+                            return '<span>Messages Pending</span> <span class="ccmr-hdr-total">'
+                                + Number(window.__ccmrPendingTotal || 0).toLocaleString('en-US') + '</span>';
+                        },
                         field: 'pending_count',
-                        width: 150,
+                        width: 170,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         headerSort: true,
@@ -1463,8 +2132,14 @@
                             const note = String(d.pending_note || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
                             let cls = 'ccmr-mail';
                             let label = '—';
-                            let title = note || 'No message count';
-                            if (status === 'error') {
+                            let title = (note || 'No message count') + ' — use the Edit button to enter the count by hand';
+                            if (d.pending_origin === 'manual' && status !== 'ok') {
+                                // No (working) API for this marketplace: show the hand-entered count.
+                                const mv = Number(d.pending_manual || 0);
+                                cls += mv === 0 ? ' is-clear' : ' is-unread';
+                                label = mv.toLocaleString('en-US') + ' <i class="fas fa-pen" style="font-size:9px;opacity:.6"></i>';
+                                title = 'Entered manually — use the Edit button to change';
+                            } else if (status === 'error') {
                                 cls += ' is-fail';
                                 label = '<i class="fas fa-triangle-exclamation"></i>';
                                 title = note || 'Pull failed';
@@ -1482,11 +2157,8 @@
                             }
                             const icon = '<span class="' + cls + '"><i class="fa-regular fa-envelope"></i><span>' + label + '</span></span>';
                             const safeTitle = String(title).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-                            // eBay + Mirakl channels can be read and answered in the CC Inbox.
-                            if (/^(ebay\d?|bestbuy|macy|purchasingpower):/i.test(d.pending_source || '')) {
-                                return '<a class="ccmr-mail-link" href="' + @json(route('customer.care.inbox')) + '?channel_id=' + encodeURIComponent(d.id)
-                                    + '" title="' + safeTitle + '. Open in CC Inbox">' + icon + '</a>';
-                            }
+                            // Count only: no in-app inbox link. The icon opens the marketplace's own
+                            // messages page (M link) in a new tab when one is set.
                             const link = String(d.m_link || '');
                             if (/^https?:\/\//i.test(link)) {
                                 const safe = link.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -1498,17 +2170,32 @@
                     {
                         title: 'Status',
                         field: 'latest_checklist',
-                        width: 80,
+                        width: 70,
                         hozAlign: 'center',
                         vertAlign: 'middle',
-                        headerSort: false,
+                        // Red (not fresh / due) first, oldest submission on top; never-submitted
+                        // channels are the oldest of all. Green ones follow, oldest first.
+                        headerSort: true,
+                        sorter: function (a, b, aRow, bRow) {
+                            const key = row => {
+                                const d = row.getData() || {};
+                                const fresh = isStatusFresh(d.latest_checklist, d.next_value);
+                                const t = d.latest_checklist && d.latest_checklist.submitted_at
+                                    ? new Date(d.latest_checklist.submitted_at).getTime() : NaN;
+                                return { fresh: fresh ? 1 : 0, t: isNaN(t) ? -Infinity : t };
+                            };
+                            const ka = key(aRow), kb = key(bRow);
+                            if (ka.fresh !== kb.fresh) return ka.fresh - kb.fresh;
+                            if (ka.t === kb.t) return 0;
+                            return ka.t < kb.t ? -1 : 1;
+                        },
                         headerTooltip: 'Open the CC Messages checklist for this channel',
                         formatter: messagesStatusFormatter,
                     },
                     {
                         title: 'History',
                         field: '_history',
-                        minWidth: 220,
+                        minWidth: 150,
                         widthGrow: 1,
                         hozAlign: 'left',
                         vertAlign: 'middle',
@@ -1519,7 +2206,7 @@
                     {
                         title: 'TAT',
                         field: 'tat_minutes',
-                        width: 90,
+                        width: 72,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         headerSort: true,
@@ -1531,7 +2218,7 @@
                     {
                         title: 'Next',
                         field: 'next_value',
-                        width: 80,
+                        width: 66,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         headerSort: true,
@@ -1543,6 +2230,56 @@
                         editor: 'list',
                         editorParams: NEXT_EDITOR_PARAMS,
                         cellEdited: makeNextCellEditedHandler(urlNextValueSave, 'next_value'),
+                    },
+                    {
+                        title: 'Edit',
+                        field: '_edit',
+                        width: 58,
+                        hozAlign: 'center',
+                        vertAlign: 'middle',
+                        headerSort: false,
+                        headerTooltip: 'Edit this channel (M link, Next)',
+                        formatter: function () {
+                            return '<button type="button" class="btn btn-sm btn-outline-primary ccmr-row-edit-btn" title="Edit">'
+                                + '<i class="fa-solid fa-pen" aria-hidden="true"></i></button>';
+                        },
+                        cellClick: function (e, cell) {
+                            e.stopPropagation();
+                            openRowEditModal(cell.getRow().getData());
+                        },
+                    },
+                    {
+                        title: 'Audit History',
+                        field: '_audit_history',
+                        minWidth: 170,
+                        widthGrow: 1,
+                        hozAlign: 'left',
+                        vertAlign: 'middle',
+                        headerSort: false,
+                        headerTooltip: 'Latest senior audit of this channel — click the magnifier for every audit with details',
+                        formatter: auditHistoryFormatter,
+                        cellClick: function (e, cell) {
+                            if (!e.target.closest('.ccmr-audit-hist-btn')) return;
+                            e.stopPropagation();
+                            openAuditHistory(cell.getRow().getData());
+                        },
+                    },
+                    {
+                        title: 'Audit',
+                        field: '_audit',
+                        width: 84,
+                        hozAlign: 'center',
+                        vertAlign: 'middle',
+                        headerSort: false,
+                        headerTooltip: 'Senior audit of the customer care executive\'s messages on this channel',
+                        formatter: function () {
+                            return '<button type="button" class="btn btn-sm btn-outline-danger ccmr-audit-btn" title="Audit this channel">'
+                                + '<i class="fa-solid fa-clipboard-check me-1" aria-hidden="true"></i>Audit</button>';
+                        },
+                        cellClick: function (e, cell) {
+                            e.stopPropagation();
+                            openAuditModal(cell.getRow().getData());
+                        },
                     },
                 ],
             });
@@ -1591,9 +2328,12 @@
                 let total = 0, channels = 0, missing = 0;
                 window.__ccmrTable.getRows().forEach(r => {
                     const d = r.getData() || {};
-                    if (d.pending_status === 'unsupported') return;
+                    const manualCounted = d.pending_origin === 'manual' && d.pending_status !== 'ok';
+                    if (d.pending_status === 'unsupported' && !manualCounted) return;
                     channels++;
-                    if (d.pending_status === 'ok') {
+                    if (manualCounted) {
+                        total += Number(d.pending_manual || 0);
+                    } else if (d.pending_status === 'ok') {
                         total += Number(d.pending_count || 0);
                     } else {
                         missing++;
@@ -1605,6 +2345,9 @@
                 const coverage = `Channels reporting: ${channels - missing} of ${channels}`;
                 if (valueEl) valueEl.textContent = count;
                 if (metaEl) metaEl.textContent = coverage;
+                // Same total, shown in red in the "Messages Pending" column header.
+                window.__ccmrPendingTotal = total;
+                document.querySelectorAll('#ccMessagesReturnsTable .ccmr-hdr-total').forEach(n => { n.textContent = count; });
                 el.title = `Pending messages: ${count}\n${coverage}`
                     + (missing > 0 ? '\nFailed or loading channels are excluded.' : '');
             }
@@ -1621,6 +2364,7 @@
             // exist in the DOM.
             if (window.__ccmrTable && typeof window.__ccmrTable.on === 'function') {
                 window.__ccmrTable.on('tableBuilt', refreshAvgTatBadges);
+                window.__ccmrTable.on('tableBuilt', loadAuditMeta);
                 window.__ccmrTable.on('dataLoaded', refreshAvgTatBadges);
                 window.__ccmrTable.on('renderComplete', refreshAvgTatBadges);
             }
@@ -1641,6 +2385,14 @@
                     if (d.pending_status === 'unsupported') return false;
                     if (d.pending_status !== 'ok') return true; // '', 'pending', 'error'
                     const t = d.pending_fetched_at ? Date.parse(d.pending_fetched_at) : NaN;
+                    // eBay: always read the live number on page load (older than a minute), and
+                    // re-pull any count saved by the old "Unanswered" method (source ends ':unanswered').
+                    if (/^ebay\d?:/i.test(d.pending_source || '')) {
+                        if (/:unanswered$/i.test(d.pending_source)) return true;
+                        return isNaN(t) || (Date.now() - t) > 60 * 1000;
+                    }
+                    // Mirakl: re-pull counts saved by the old "all reply-needed threads" method.
+                    if (/:mirakl$/i.test(d.pending_source || '')) return true;
                     return isNaN(t) || (Date.now() - t) > STALE_MS || /^Stale/i.test(d.pending_note || '');
                 }
 
@@ -1648,8 +2400,11 @@
                     if (!window.__ccmrTable || !row) return;
                     window.__ccmrTable.getRows().forEach(r => {
                         if (String(r.getData().id) !== String(id)) return;
+                        const manual = (row.manual_count === 0 || row.manual_count) ? Number(row.manual_count) : null;
                         r.update({
                             pending_count:      Number(row.pending_count || 0),
+                            pending_manual:     manual,
+                            pending_origin:     (row.fetch_status === 'ok') ? 'api' : (manual !== null ? 'manual' : 'none'),
                             pending_status:     row.fetch_status || '',
                             pending_source:     row.source || r.getData().pending_source || '',
                             pending_note:       row.fetch_note || '',
@@ -1674,6 +2429,7 @@
                                 if (cur.pending_status === 'ok') return;
                                 applyRow(id, {
                                     pending_count: 0,
+                                    manual_count: cur.pending_manual,
                                     fetch_status: 'error',
                                     fetch_note: (e && e.body && e.body.message) || 'Pull failed',
                                     last_fetched_at: null,

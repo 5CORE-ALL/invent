@@ -1293,6 +1293,20 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     // Live pending-message pull for the "Messages Pending" column on CC Message.
     Route::post('/customer-care/cc-messages-returns/pending/pull', [AuditMasterController::class, 'pullCcPendingMessages'])
         ->name('customer.care.cc.messages.returns.pending.pull');
+    // Hand-entered pending-message count for channels with no message API.
+    Route::post('/customer-care/cc-messages-returns/pending/manual', [AuditMasterController::class, 'storeCcPendingMessagesManual'])
+        ->name('customer.care.cc.messages.returns.pending.manual');
+    // Senior audit of the CC executive's messages per channel (Audit + Audit History columns).
+    Route::get('/customer-care/cc-messages-returns/audit/meta', [\App\Http\Controllers\CcMessageAuditController::class, 'meta'])
+        ->name('customer.care.cc.messages.returns.audit.meta');
+    Route::post('/customer-care/cc-messages-returns/audit', [\App\Http\Controllers\CcMessageAuditController::class, 'store'])
+        ->name('customer.care.cc.messages.returns.audit.store');
+    Route::post('/customer-care/cc-messages-returns/audit/checkpoint', [\App\Http\Controllers\CcMessageAuditController::class, 'addCheckpoint'])
+        ->name('customer.care.cc.messages.returns.audit.checkpoint.add');
+    Route::post('/customer-care/cc-messages-returns/audit/checkpoint/{id}/remove', [\App\Http\Controllers\CcMessageAuditController::class, 'removeCheckpoint'])
+        ->whereNumber('id')->name('customer.care.cc.messages.returns.audit.checkpoint.remove');
+    Route::get('/customer-care/cc-messages-returns/audit/history', [\App\Http\Controllers\CcMessageAuditController::class, 'history'])
+        ->name('customer.care.cc.messages.returns.audit.history');
     // Customer Care inbox — read + reply to marketplace conversations (eBay, BestBuy, Macy's, Purchasing Power).
     Route::get('/customer-care/inbox', [\App\Http\Controllers\CcInboxController::class, 'index'])
         ->name('customer.care.inbox');
@@ -3537,6 +3551,11 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/customer-care/other-issues/import-csv', [\App\Http\Controllers\CustomerCare\OtherIssuesController::class, 'importCsv'])
         ->name('customer.care.other.issues.import');
 
+    Route::get('/followup', [\App\Http\Controllers\FollowupController::class, 'index'])->name('followup.index');
+    Route::get('/followup/data', [\App\Http\Controllers\FollowupController::class, 'data'])->name('followup.data');
+    Route::post('/followup/remarks', [\App\Http\Controllers\FollowupController::class, 'saveRemarks'])->name('followup.remarks');
+    Route::post('/followup/minimize', [\App\Http\Controllers\FollowupController::class, 'minimize'])->name('followup.minimize');
+    Route::post('/followup/restore', [\App\Http\Controllers\FollowupController::class, 'restore'])->name('followup.restore');
     Route::get('/customer-care/followups', [CustomerFollowupController::class, 'index'])->name('customer.care.followups');
     Route::get('/customer-care/followups/data', [CustomerFollowupController::class, 'data'])->name('customer.care.followups.data');
     Route::get('/customer-care/followups/skus', [CustomerFollowupController::class, 'searchProductSkus'])->name('customer.care.followups.skus');
@@ -8693,6 +8712,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/salary-fab', [\App\Http\Controllers\SalaryFabController::class, 'show'])->middleware('auth')->name('salaryFab.show');
     Route::get('/salary-fab/tat-history', [\App\Http\Controllers\SalaryFabController::class, 'tatHistory'])->middleware('auth')->name('salaryFab.tatHistory');
     Route::get('/salary-fab/dar-history', [\App\Http\Controllers\SalaryFabController::class, 'darHistory'])->middleware('auth')->name('salaryFab.darHistory');
+    Route::get('/salary-fab/scope-items', [\App\Http\Controllers\SalaryFabController::class, 'scopeItems'])->middleware('auth')->name('salaryFab.scopeItems');
     Route::get('/salary-fab/overdue-history', [\App\Http\Controllers\SalaryFabController::class, 'overdueHistory'])->middleware('auth')->name('salaryFab.overdueHistory');
     Route::post('/salary-fab/future', [\App\Http\Controllers\SalaryFabController::class, 'setFuture'])->middleware('auth')->name('salaryFab.setFuture');
     // Floating "SOP" icon: the SOP / Do's / Don'ts of the current page (5Core users edit)
@@ -8810,6 +8830,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/org-mails/data', [\App\Http\Controllers\OrgMailsController::class, 'data'])
         ->middleware('auth')
         ->name('org.mails.data');
+    Route::post('/org-mails/unread', [\App\Http\Controllers\OrgMailsController::class, 'unread'])
+        ->middleware('auth')
+        ->name('org.mails.unread');
 
     Route::middleware('auth')->prefix('ebay-listing-errors')->controller(\App\Http\Controllers\MarketPlace\EbayListingErrorsController::class)->group(function () {
         Route::get('/', 'index')->name('ebay.listing.errors');

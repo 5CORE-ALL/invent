@@ -9,6 +9,7 @@ use App\Services\Veeqo\OrderSkuLookup;
 use App\Services\Veeqo\VeeqoBillingCustomerZone;
 use App\Services\Veeqo\VeeqoBillingOrderWeight;
 use App\Services\Veeqo\VeeqoBillingSync;
+use App\Services\Veeqo\VeeqoBillingZoneFill;
 use App\Support\BackgroundArtisan;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Arr;
 
 class VeeqoBillingController extends Controller
 {
@@ -37,7 +39,10 @@ class VeeqoBillingController extends Controller
 
     public function index()
     {
-        return view('channels.veeqo-billing');
+        // Charge columns are known up front (cached), so the table can start loading without waiting for the summary.
+        $chargeIds = Schema::hasTable('veeqo_billing_shipments') ? $this->chargeIds() : [];
+
+        return view('channels.veeqo-billing', ['chargeIds' => $chargeIds]);
     }
 
     /**
@@ -55,11 +60,31 @@ class VeeqoBillingController extends Controller
         $size = $size > 0 ? min($size, 5000) : 100;
         $query = $this->filtered($request);
 
+        $calcFilled = false;
         foreach ((array) $request->input('sort', []) as $sort) {
             $field = (string) ($sort['field'] ?? '');
             $dir = strtolower((string) ($sort['dir'] ?? 'asc')) === 'desc' ? 'desc' : 'asc';
-            if ($field === 'ship_diff') {
-                $query->orderByRaw('(COALESCE(order_delivery_cost, 0) - COALESCE(total_cost, 0)) '.$dir);
+            // Ship 2B Recd, Total Weight, Qty and Diff are worked out from Shipping Master; they are saved on
+            // each row (calc_*) the first time they are sorted on, then sorted in SQL. Empty values go last.
+            $calc = ['ship_recd' => 'calc_ship_recd', 'total_weight' => 'calc_total_weight', 'qty' => 'calc_qty'];
+            if ($field === 'ship_diff' || isset($calc[$field])) {
+                if (VeeqoBillingZoneFill::ensureCalcColumns()) {
+                    if (! $calcFilled) {
+                        app(VeeqoBillingZoneFill::class)->fillCalc(clone $query, 10);
+                        $calcFilled = true;
+                    }
+                    $expr = $field === 'ship_diff' ? '(calc_ship_recd - total_cost)' : $calc[$field];
+                    $query->orderByRaw("({$expr} IS NULL) asc")->orderByRaw("{$expr} {$dir}");
+                }
+
+                continue;
+            }
+            // Columns that are shown differently from the database field they sort on.
+            $alias = ['sku' => 'skus', 'cust_pin' => 'customer_zip', 'zone' => 'customer_zone'];
+            if (isset($alias[$field])) {
+                if (Schema::hasColumn('veeqo_billing_shipments', $alias[$field])) {
+                    $query->orderBy($alias[$field], $dir);
+                }
 
                 continue;
             }
@@ -118,6 +143,19 @@ class VeeqoBillingController extends Controller
         }
 
         $this->refreshLocalSources();
+
+        // The same filters give the same numbers for a minute; "fresh" (after a sync) skips this.
+        $key = 'veeqo_billing_summary:'.md5(json_encode(Arr::except($request->query(), ['fresh'])));
+        if ($request->boolean('fresh')) {
+            Cache::forget($key);
+        }
+        $payload = Cache::remember($key, 60, fn () => $this->summaryPayload($request));
+
+        return response()->json($payload + ['charge_ids' => $this->chargeIds()]);
+    }
+
+    private function summaryPayload(Request $request): array
+    {
         $filtered = $this->filtered($request);
         $totals = (clone $filtered)
             ->selectRaw('COUNT(*) as shipments')
@@ -136,19 +174,26 @@ class VeeqoBillingController extends Controller
             $totals->ship_diff = round((float) $totals->ship_received - (float) $totals->total_cost, 2);
         }
 
-        return response()->json([
-            'totals' => $totals,
-            'charge_ids' => $this->chargeIds(),
+        // Dropdown lists and sync info do not depend on the filters: keep them for a few minutes.
+        $static = Cache::remember('veeqo_billing_summary_static', 300, fn () => [
             'filters' => [
                 'carriers' => $this->distinct('sub_carrier_id'),
                 'channels' => $this->distinct('channel_name'),
                 'statuses' => $this->distinct('tracking_status'),
+                'shipped_by' => $this->distinct('shipped_by'),
             ],
-            'sync' => app(VeeqoBillingSync::class)->status() + [
-                'rows' => VeeqoBillingShipment::query()->count(),
-                'last_row_at' => VeeqoBillingShipment::query()->max('updated_at'),
-            ],
+            'rows' => VeeqoBillingShipment::query()->count(),
+            'last_row_at' => VeeqoBillingShipment::query()->max('updated_at'),
         ]);
+
+        return [
+            'totals' => $totals,
+            'filters' => $static['filters'],
+            'sync' => app(VeeqoBillingSync::class)->status() + [
+                'rows' => $static['rows'],
+                'last_row_at' => $static['last_row_at'],
+            ],
+        ];
     }
 
     /**
@@ -162,6 +207,38 @@ class VeeqoBillingController extends Controller
         }
 
         $this->refreshLocalSources();
+
+        // Fast path: Ship 2B Recd is saved on each row, so the total is one SQL query.
+        if (VeeqoBillingZoneFill::ensureCalcColumns()) {
+            $filtered = $this->filtered($request);
+            $fill = app(VeeqoBillingZoneFill::class);
+            $fill->fillCalc(clone $filtered, 8); // only rows not saved yet; short budget, the background job finishes
+            $pending = $fill->pendingCalc($filtered);
+            if ($pending > 0 && Cache::add('veeqo_billing_fill_kick', 1, 120)) {
+                try {
+                    BackgroundArtisan::start('veeqo:fill-zones', 'veeqo-billing.log');
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
+            $agg = (clone $filtered)->reorder()->toBase()
+                ->selectRaw('COUNT(*) as n')
+                ->selectRaw('SUM(CASE WHEN calc_ship_recd IS NOT NULL THEN 1 ELSE 0 END) as priced')
+                ->selectRaw('COALESCE(SUM(calc_ship_recd), 0) as recd')
+                ->selectRaw('SUM(CASE WHEN calc_ship_recd IS NOT NULL AND total_cost IS NOT NULL AND calc_ship_recd < total_cost THEN 1 ELSE 0 END) as short_n')
+                ->selectRaw('COALESCE(SUM(CASE WHEN total_cost IS NOT NULL THEN calc_ship_recd - total_cost END), 0) as diff')
+                ->first();
+
+            return response()->json([
+                'ship_recd_total' => round((float) ($agg->recd ?? 0), 2),
+                'ship_diff_total' => round((float) ($agg->diff ?? 0), 2),
+                'priced' => (int) ($agg->priced ?? 0),
+                'short' => (int) ($agg->short_n ?? 0),
+                'rows' => (int) ($agg->n ?? 0),
+                'pending' => $pending, // rows still being calculated in the background
+            ]);
+        }
+
         $key = 'veeqo_billing_ship_recd_total:'.md5(json_encode($request->query()));
         $result = Cache::remember($key, 120, function () use ($request) {
             @set_time_limit(300);
@@ -257,6 +334,15 @@ class VeeqoBillingController extends Controller
      */
     public function autoSync()
     {
+        // Save the zone of any shipment that lacks one, in the background, so the Zone filter is fast.
+        if (Cache::add('veeqo_billing_zone_fill_started', 1, 600)) {
+            try {
+                BackgroundArtisan::start('veeqo:fill-zones', 'veeqo-billing.log');
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
         $last = app(VeeqoBillingSync::class)->status()['last_incremental_at'] ?? null;
         $fresh = $last && Carbon::parse($last)->gt(now()->subMinutes(5));
         if ($fresh || ! Cache::add('veeqo_billing_auto_sync_started', 1, 300)) {
@@ -283,7 +369,7 @@ class VeeqoBillingController extends Controller
         if ($to !== '') {
             $query->where('shipment_created_at', '<=', $to.' 23:59:59');
         }
-        foreach (['sub_carrier_id' => 'carrier', 'channel_name' => 'channel', 'tracking_status' => 'status'] as $column => $param) {
+        foreach (['sub_carrier_id' => 'carrier', 'channel_name' => 'channel', 'tracking_status' => 'status', 'shipped_by' => 'shipped_by'] as $column => $param) {
             $value = trim((string) $request->input($param, ''));
             if ($value !== '') {
                 $query->where($column, $value);
@@ -332,6 +418,18 @@ class VeeqoBillingController extends Controller
                 continue;
             }
             $query->where($field, 'like', '%'.$value.'%');
+        }
+
+        // Zone is worked out from the customer's pin. It is saved on each row (customer_zone) the first time
+        // it is needed, so filtering by zone is a plain indexed query afterwards.
+        $zones = array_values(array_filter(
+            array_map('trim', explode(',', (string) $request->input('zones', ''))),
+            fn ($z) => $z === 'none' || (ctype_digit($z) && (int) $z >= 1 && (int) $z <= 9)
+        ));
+        if ($zones !== [] && VeeqoBillingZoneFill::ensureColumn()) {
+            app(VeeqoBillingZoneFill::class)->fill(clone $query, 10); // short budget; the background job does the rest
+            $codes = array_map(fn ($z) => $z === 'none' ? 0 : (int) $z, $zones);
+            $query->whereIn('customer_zone', $codes);
         }
 
         return $query;

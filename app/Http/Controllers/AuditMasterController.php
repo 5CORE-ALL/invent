@@ -335,6 +335,31 @@ class AuditMasterController extends Controller
     }
 
     /**
+     * Save (or clear) a hand-entered pending-message count for a channel whose
+     * marketplace has no message API ("Messages Pending" column on CC Message).
+     */
+    public function storeCcPendingMessagesManual(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'channel_id' => 'required|integer|min:1',
+            'count' => 'nullable|integer|min:0|max:1000000',
+        ]);
+
+        $channel = ChannelMaster::query()->find((int) $validated['channel_id']);
+        if ($channel === null) {
+            return response()->json(['success' => false, 'message' => 'Channel not found.'], 422);
+        }
+
+        $count = array_key_exists('count', $validated) && $validated['count'] !== null
+            ? (int) $validated['count']
+            : null;
+
+        $row = app(\App\Services\CustomerCare\MarketplacePendingMessagesService::class)->saveManual($channel, $count);
+
+        return response()->json(['success' => true, 'row' => $row]);
+    }
+
+    /**
      * Pull one channel's live pending-message count from its marketplace API
      * (used by the "Messages Pending" column on the CC Message page).
      */
@@ -542,6 +567,11 @@ class AuditMasterController extends Controller
         if ($hasLogo) {
             $columns[] = 'logo';
         }
+        // Channel type (B2C / B2B / C2C / Dropship / Wholesale), same source as All Marketplace Master.
+        $hasType = Schema::hasColumn('channel_master', 'type');
+        if ($hasType) {
+            $columns[] = 'type';
+        }
 
         $channels = ChannelMaster::where('status', 'Active')
             ->orderBy('channel')
@@ -699,8 +729,21 @@ class AuditMasterController extends Controller
             }
         }
 
+        // L30 orders per channel from the same pre-calculated table the Active Channel
+        // (/all-marketplace-master) datatable reads, matched by its snapshot key.
+        $l30OrdersMap = [];
+        $channelMasterCtl = app(\App\Http\Controllers\Channels\ChannelMasterController::class);
+        if (Schema::hasTable('channel_master_calculated_data')) {
+            \App\Models\ChannelMasterCalculatedData::query()
+                ->get(['channel', 'l30_orders'])
+                ->each(function ($r) use (&$l30OrdersMap, $channelMasterCtl) {
+                    $l30OrdersMap[$channelMasterCtl->allMarketplaceSnapshotKey((string) $r->channel)] = (int) $r->l30_orders;
+                });
+        }
+
         $rows = $channels->map(function (ChannelMaster $c) use (
-            $ahmController, $hasLogo,
+            $l30OrdersMap, $channelMasterCtl,
+            $ahmController, $hasLogo, $hasType,
             &$scopeToMLink, &$scopeToHLink,
             $latestChecklistMap, $prevChecklistMap,
             $latestReturnsMap,   $prevReturnsMap,
@@ -825,7 +868,7 @@ class AuditMasterController extends Controller
                 : 0;
             // Returns page: channels without a trusted API count fall back to
             // the hand-entered value so the column + total are never blank.
-            $pendingManual = ($page === 'returns' && $pendingRow && $pendingRow->manual_count !== null)
+            $pendingManual = (in_array($page, ['returns', 'messages_returns'], true) && $pendingRow && $pendingRow->manual_count !== null)
                 ? (int) $pendingRow->manual_count
                 : null;
             $pendingOrigin = $pendingStatus === \App\Services\CustomerCare\MarketplacePendingMessagesService::STATUS_OK
@@ -848,6 +891,8 @@ class AuditMasterController extends Controller
                 'id'                       => $c->id,
                 'channel'                  => $c->channel,
                 'logo'                     => $hasLogo ? ($c->logo ?? null) : null,
+                'type'                     => $hasType ? (trim((string) ($c->type ?? '')) ?: null) : null,
+                'l30_orders'               => $l30OrdersMap[$channelMasterCtl->allMarketplaceSnapshotKey((string) $c->channel)] ?? null,
                 'm_link'                   => $scopeToMLink[$scope] ?: null,
                 'h_link'                   => $scopeToHLink[$scope] ?: null,
                 'r_link'                   => $rLinkValue,

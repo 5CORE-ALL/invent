@@ -3851,6 +3851,7 @@
                     || request()->routeIs('attendance.payroll*')
                     || request()->routeIs('attendance.agent')
                     || request()->routeIs('indeed')
+                    || request()->routeIs('followup.*')
                     || request()->routeIs('org.mails');
             @endphp
             <li class="side-nav-item">
@@ -3870,6 +3871,9 @@
                         </li>
                         <li>
                             <a href="{{ route('org.mails') }}" class="{{ request()->routeIs('org.mails') ? 'active' : '' }}">Org Mails</a>
+                        </li>
+                        <li>
+                            <a href="{{ route('followup.index') }}" class="{{ request()->routeIs('followup.*') ? 'active' : '' }}">Followup</a>
                         </li>
                         @can('user.settings.manage')
                         <li>

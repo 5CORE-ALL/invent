@@ -22,6 +22,7 @@ class RawImagesAiImageService
 
         $gemini = $this->geminiKey();
         $openai = $this->openaiKey();
+        $geminiError = null;
         if ($gemini !== null) {
             try {
                 $bytes = $this->editWithGemini($heroBytes, $fullPrompt, $gemini, $logoBytes);
@@ -33,7 +34,8 @@ class RawImagesAiImageService
                 if ($openai === null) {
                     throw $e;
                 }
-                Log::warning('Raw images AI Gemini failed, falling back to OpenAI', ['error' => $e->getMessage()]);
+                $geminiError = $e->getMessage();
+                Log::warning('Raw images AI Gemini failed, falling back to OpenAI', ['error' => $geminiError]);
             }
         }
 
@@ -50,6 +52,23 @@ class RawImagesAiImageService
                 if (is_string($bytes) && $bytes !== '') {
                     return $this->resizeToSquareJpeg($bytes, 2000);
                 }
+            } catch (\Throwable $e) {
+                // The OpenAI key is only the fallback: when Gemini failed first, its error is the real reason, so show
+                // both instead of only "Incorrect API key" from the fallback.
+                if ($geminiError !== null) {
+                    throw new \RuntimeException('Gemini: '.$geminiError.' | OpenAI fallback: '.preg_replace('/sk-[A-Za-z0-9_\-\*]+/', 'sk-…', $e->getMessage()), 0, $e);
+                }
+                // No Gemini key and OpenAI refused the key: say what to fix instead of echoing OpenAI's
+                // (key-fragment) message once per SKU.
+                if (stripos($e->getMessage(), 'Incorrect API key') !== false || stripos($e->getMessage(), 'invalid_api_key') !== false) {
+                    throw new \RuntimeException(
+                        'No working AI image key: GEMINI_API_KEY is not set in .env and the OpenAI key was rejected (invalid or revoked). '
+                        .'Add GEMINI_API_KEY (Google AI Studio) to .env, or replace OPENAI_API_KEY, then run php artisan config:clear.',
+                        0,
+                        $e
+                    );
+                }
+                throw new \RuntimeException(preg_replace('/sk-[A-Za-z0-9_\-\*]+/', 'sk-…', $e->getMessage()), 0, $e);
             } finally {
                 @unlink($tmpPng);
             }

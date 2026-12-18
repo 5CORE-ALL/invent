@@ -28,10 +28,44 @@
         #veeqo-billing-table .tabulator-col.tabulator-frozen { background:#2262c6 !important; z-index:5; }
         #veeqo-billing-table .tabulator-col-title { font-size:11px; font-weight:700; text-transform:uppercase; white-space:normal; line-height:1.2; }
         #veeqo-billing-table .tabulator-header-filter input { border:none; border-radius:4px; padding:3px 5px; font-size:11px; color:#333; }
-        #veeqo-billing-table .tabulator-cell { font-size:12.5px; color:#334155; text-align:center !important; }
+        #veeqo-billing-table .tabulator-cell { font-size:11.5px; color:#334155; text-align:center !important; padding:3px 6px; white-space:nowrap; }
+        #veeqo-billing-table .tabulator-col .tabulator-col-content { padding:3px 4px; }
+        /* Vertical (rotated) column headers */
+        #veeqo-billing-table .tabulator-col .tabulator-col-content .tabulator-col-title {
+            writing-mode: vertical-rl; text-orientation: mixed; transform: rotate(180deg);
+            white-space: nowrap; text-transform: none; font-size: 11px; font-weight: 600;
+            display: flex; align-items: center; justify-content: center;
+            min-height: 64px; margin: 0 auto; padding: 0; overflow: visible; text-overflow: clip;
+        }
+        #veeqo-billing-table .tabulator-col .tabulator-col-content { text-align: center; }
+        /* Own ascending / descending buttons replace Tabulator's single arrow */
+        #veeqo-billing-table .tabulator-col .tabulator-col-sorter { display:none !important; }
+        #veeqo-billing-table .vb-sort-btns { display:flex; justify-content:center; gap:2px; margin:3px auto 0; }
+        #veeqo-billing-table .vb-sort-btn { border:0; background:rgba(255,255,255,.14); color:rgba(255,255,255,.65); font-size:8px; line-height:1; width:15px; height:15px; padding:0; border-radius:3px; cursor:pointer; }
+        #veeqo-billing-table .vb-sort-btn:hover { background:rgba(255,255,255,.35); color:#fff; }
+        #veeqo-billing-table .vb-sort-btn.active { background:#fff; color:#1a56b7; }
+        /* Sort arrow sits under the rotated title, white on the blue header */
+        #veeqo-billing-table .tabulator-col .tabulator-col-content .tabulator-col-title-holder { display:flex; flex-direction:column; align-items:center; }
+        #veeqo-billing-table .tabulator-col .tabulator-col-content .tabulator-col-sorter { position:static; display:flex; justify-content:center; align-items:center; height:14px; margin:2px auto 0; padding:0; }
+        #veeqo-billing-table .tabulator-col .tabulator-col-content .tabulator-col-sorter .tabulator-arrow { border-left:5px solid transparent !important; border-right:5px solid transparent !important; border-bottom:6px solid rgba(255,255,255,.45) !important; border-top:none !important; }
+        #veeqo-billing-table .tabulator-col[aria-sort="ascending"] .tabulator-col-sorter .tabulator-arrow { border-bottom:6px solid #fff !important; border-top:none !important; }
+        #veeqo-billing-table .tabulator-col[aria-sort="descending"] .tabulator-col-sorter .tabulator-arrow { border-top:6px solid #fff !important; border-bottom:none !important; }
+        #veeqo-billing-table .tabulator-col[tabulator-field] { cursor:pointer; }
+        .vb-card .card-body { padding:.6rem; }
         #veeqo-billing-table .tabulator-row:nth-child(even) { background:#f8fafc; }
         #veeqo-billing-table .tabulator-row:hover { background:#e8f0fe !important; }
         #veeqo-billing-table .vb-ship-alert { color:#dc3545; margin-left:3px; font-size:11px; }
+        #vbZoneMenu .vb-zone-opt { display:flex; align-items:center; gap:.5rem; margin:0 0 .25rem; padding:.1rem .2rem; cursor:pointer; text-transform:none; font-size:.82rem; font-weight:600; letter-spacing:0; color:#334155; }
+        #vbZoneMenu .vb-zone-opt:hover { background:#f1f5f9; border-radius:4px; }
+        #vbZoneMenu input.vb-zone-cb { width:16px !important; height:16px !important; min-width:16px; padding:0; margin:0; flex:none; cursor:pointer; }
+        .vb-dot { display:inline-block; width:12px; height:12px; border-radius:50%; cursor:pointer; vertical-align:middle; box-shadow:0 0 0 2px rgba(0,0,0,.06); }
+        .vb-dot-red { background:#dc3545; }
+        .vb-dot-green { background:#22c55e; }
+        .vb-dot-grey { background:#cbd5e1; }
+        #vbOrderPop { position:fixed; z-index:2100; display:none; align-items:center; gap:.4rem; background:#0f172a; color:#fff; border-radius:8px; padding:.3rem .45rem .3rem .6rem; font-size:12px; font-weight:600; box-shadow:0 6px 18px rgba(15,23,42,.3); }
+        #vbOrderPop .vb-op-copy { border:0; background:rgba(255,255,255,.14); color:#fff; border-radius:6px; padding:.1rem .4rem; cursor:pointer; font-size:12px; }
+        #vbOrderPop .vb-op-copy:hover { background:rgba(255,255,255,.28); }
+        #vbOrderPop .vb-op-copy.copied { background:#22c55e; }
         #vbRaw { white-space:pre-wrap; word-break:break-word; font-family:ui-monospace,Consolas,monospace; font-size:12px; max-height:65vh; overflow:auto; }
     </style>
 @endsection
@@ -76,6 +110,20 @@
                                 <option value="GoShippo">GoShippo</option>
                             </select>
                         </label>
+                        <div class="dropdown" id="vbZoneWrap">
+                            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" id="vbZoneBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" style="height:28px;font-size:.78rem;padding:.1rem .5rem;">Zone: All</button>
+                            <div class="dropdown-menu p-2" id="vbZoneMenu" style="min-width:150px;">
+                                <div class="d-flex justify-content-between mb-1">
+                                    <a href="#" id="vbZoneAll" class="small">All</a>
+                                    <a href="#" id="vbZoneClear" class="small text-danger">Clear</a>
+                                </div>
+                                @foreach (range(1, 9) as $z)
+                                    <label class="vb-zone-opt"><input type="checkbox" class="vb-zone-cb" value="{{ $z }}"> Z{{ $z }}</label>
+                                @endforeach
+                                <label class="vb-zone-opt"><input type="checkbox" class="vb-zone-cb" value="none"> No zone</label>
+                            </div>
+                        </div>
+                        <label>Shipped by <select id="vbShippedBy" class="form-select form-select-sm" style="width:120px;"><option value="">All</option></select></label>
                         <label>Carrier <select id="vbCarrier" class="form-select form-select-sm" style="width:90px;"><option value="">All</option></select></label>
                         <label>Channel <select id="vbChannel" class="form-select form-select-sm" style="width:100px;"><option value="">All</option></select></label>
                         <label>Tracking status <select id="vbStatus" class="form-select form-select-sm" style="width:105px;"><option value="">All</option></select></label>
@@ -91,11 +139,14 @@
                         </label>
                     </div>
 
+                    <div id="vbLoadError" class="alert alert-danger py-1 px-2 mb-2" style="display:none;font-size:.8rem;"></div>
                     <div id="veeqo-billing-table"></div>
                 </div>
             </div>
         </div>
     </div>
+
+    <div id="vbOrderPop"><span class="vb-op-num"></span><button type="button" class="vb-op-copy" title="Copy order number"><i class="fas fa-copy"></i></button></div>
 
     <div class="modal fade" id="vbRawModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
@@ -118,7 +169,8 @@
             const COL_KEY = 'veeqo_billing_hidden_cols_v1';
             let table = null;
             let rawModal = null;
-            let chargeIds = [];
+            let chargeIds = @json($chargeIds ?? []);
+            let summaryFresh = false; // set after a sync so the badges skip the 1-minute cache
 
             function esc(s) {
                 return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -173,10 +225,12 @@
                     to: document.getElementById('vbTo').value,
                     source: document.getElementById('vbSource').value,
                     carrier: document.getElementById('vbCarrier').value,
+                    shipped_by: document.getElementById('vbShippedBy').value,
                     channel: document.getElementById('vbChannel').value,
                     status: document.getElementById('vbStatus').value,
                     label: document.getElementById('vbLabel').value,
                     search: document.getElementById('vbSearch').value.trim(),
+                    zones: Array.prototype.map.call(document.querySelectorAll('.vb-zone-cb:checked'), function (cb) { return cb.value; }).join(','),
                 };
             }
             function qs(obj) {
@@ -198,7 +252,7 @@
             }
 
             function col(title, field, extra) {
-                return Object.assign({ title: title, field: field, headerFilter: 'input', headerFilterLiveFilter: false, minWidth: 90 }, extra || {});
+                return Object.assign({ title: title, field: field, headerFilter: false, minWidth: 90 }, extra || {});
             }
             function moneyCol(title, field) {
                 return col(title, field, { hozAlign: 'right', formatter: moneyCell, headerFilter: false, minWidth: 90 });
@@ -215,25 +269,75 @@
                         formatter: () => '<button type="button" class="btn btn-sm btn-outline-info py-0 px-1" title="All Veeqo fields"><i class="fas fa-eye"></i></button>',
                         cellClick: (e, cell) => openRaw(cell.getRow().getData()),
                     },
-                    col('Shipped<br>(label)', 'shipment_created_at', { frozen: true, width: 140, minWidth: 140 }),
-                    col('Order<br>#', 'order_number', { frozen: true, width: 120, minWidth: 120 }),
-                    col('Source', 'label_source', { minWidth: 100, headerTooltip: 'Where the label was bought: Veeqo, Shopify, ShipStation, GOFO, 4Seller, or GoShippo.' }),
-                    col('SKU', 'sku', { minWidth: 140, headerSort: false, headerTooltip: 'SKU on the order.' }),
-                    col('QTY', 'qty', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 70, headerTooltip: 'Quantity on the order.' }),
+                    col('Shipped<br>(label)', 'shipment_created_at', {
+                        frozen: true, width: 70, minWidth: 70,
+                        formatter: function (cell) {
+                            const v = cell.getValue();
+                            const m = String(v == null ? '' : v).match(/^(\d{4})-(\d{2})-(\d{2})/);
+                            if (!m) return esc(v);
+                            const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m[2]) - 1];
+                            return '<span title="' + esc(v) + '">' + Number(m[3]) + ' ' + mon + '</span>';
+                        },
+                    }),
+                    col('Shipped<br>By', 'shipped_by', {
+                        frozen: true, minWidth: 44, // frozen so it stays beside the date
+                        formatter: function (cell) {
+                            const v = cell.getValue();
+                            if (v === null || v === undefined || String(v).trim() === '') return '';
+                            const name = String(v).trim();
+                            // Initials of the first two words: Shreya Maity -> SM, Puspendu N... -> PN
+                            let initials = name.split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('');
+                            if (/^pu(s|sh)pendu/i.test(name)) initials = 'PN';
+                            else if (/^shreya/i.test(name)) initials = 'SM';
+                            return '<span title="' + esc(name) + '">' + esc(initials) + '</span>';
+                        },
+                    }),
+                    col('Order<br>#', 'order_number', {
+                        frozen: true, minWidth: 64,
+                        // Dot only: red = Ship 2B Recd is below Ship spent, green = covered, grey = no Ship 2B Recd price.
+                        // The order number shows on hover (with a copy button).
+                        formatter: function (cell) {
+                            const v = cell.getValue();
+                            if (v === null || v === undefined || v === '') return '';
+                            const d = cell.getRow().getData();
+                            const cls = d.ship_short ? 'vb-dot-red' : (d.ship_recd !== null && d.ship_recd !== undefined && d.ship_recd !== '' ? 'vb-dot-green' : 'vb-dot-grey');
+                            return '<span class="vb-dot ' + cls + '" data-order="' + esc(v) + '"></span>';
+                        },
+                    }),
+                    col('Source', 'label_source', {
+                        minWidth: 100,
+                        formatter: function (cell) {
+                            const v = cell.getValue();
+                            if (v === null || v === undefined || v === '') return '';
+                            const abbr = { veeqo: 'V', shopify: 'S', goshippo: 'GS' }[String(v).trim().toLowerCase()];
+                            return abbr ? '<span title="' + esc(v) + '">' + abbr + '</span>' : esc(v);
+                        },
+                        headerTooltip: 'Where the label was bought: Veeqo, Shopify, ShipStation, GOFO, 4Seller, or GoShippo.' }),
+                    col('SKU', 'sku', { minWidth: 140, headerTooltip: 'SKU on the order.' }),
+                    col('QTY', 'qty', { hozAlign: 'right', headerFilter: false, minWidth: 70, headerTooltip: 'Quantity on the order.' }),
                     col('ACT<br>wt', 'act_wt', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 80, headerTooltip: 'Actual weight (lb) of the SKU from Shipping Master.' }),
                     col('Decl<br>wt', 'decl_wt', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 80, headerTooltip: 'Declared weight (lb) of the SKU from Shipping Master.' }),
-                    col('Total<br>Weight', 'total_weight', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 110, headerTooltip: 'Qty × ACT wt, added across every SKU on the order.' }),
-                    col('Cust<br>Pin', 'cust_pin', { headerSort: false, minWidth: 90, headerTooltip: 'Customer postal code.' }),
-                    col('Zone', 'zone', { headerSort: false, minWidth: 90, headerTooltip: 'Zone 1 to 9 by distance from pin 43311 to the customer pin. Zone 9 is AK, HI, and US territories.' }),
+                    col('Total<br>Weight', 'total_weight', { hozAlign: 'right', headerFilter: false, minWidth: 110, headerTooltip: 'Qty × ACT wt, added across every SKU on the order.' }),
+                    col('Cust<br>Pin', 'cust_pin', { minWidth: 90, headerTooltip: 'Customer postal code.' }),
+                    col('Zone', 'zone', {
+                        minWidth: 50,
+                        formatter: function (cell) {
+                            const v = cell.getValue();
+                            if (v === null || v === undefined || v === '') return '';
+                            const s = String(v).trim();
+                            const m = s.match(/^zone\s*(\d+)$/i);
+                            return m ? '<span title="' + esc(s) + '">Z' + m[1] + '</span>' : esc(s);
+                        }, headerTooltip: 'Zone 1 to 9 by distance from pin 43311 to the customer pin. Zone 9 is AK, HI, and US territories.' }),
                     col('Ship 2B<br>Recd', 'ship_recd', {
-                        hozAlign: 'right', formatter: shipRecdCell, headerFilter: false, headerSort: false, minWidth: 130,
+                        hozAlign: 'right', formatter: shipRecdCell, headerFilter: false, minWidth: 130,
                         headerTooltip: 'Shipping Master ship rate for Total Weight. Red triangle when this is less than Ship Spent.',
                     }),
                     moneyCol('Ship<br>spent', 'total_cost'),
                     col('Diff', 'ship_diff', {
-                        hozAlign: 'right', formatter: signedMoneyCell, headerFilter: false, headerSort: false, minWidth: 90,
+                        hozAlign: 'right', formatter: signedMoneyCell, headerFilter: false, minWidth: 90,
                         headerTooltip: 'Ship 2B Recd minus this shipment\'s total billed. Green means the Shipping Master rate is higher than the label cost.',
                     }),
+                    col('Delivery<br>Method', 'delivery_method', { minWidth: 110 }),
                     col('Buyer<br>paid', 'order_delivery_cost', {
                         hozAlign: 'right', formatter: moneyCell, headerFilter: false, minWidth: 100,
                         headerTooltip: 'Shipping the buyer paid on this order.',
@@ -241,7 +345,6 @@
                     moneyCol('Label<br>Cost', 'label_cost'),
                     moneyCol('Surcharges', 'surcharge_total'),
                     moneyCol('Carrier<br>Fees', 'carrier_fee_total'),
-                    col('Currency', 'label_currency', { minWidth: 70 }),
                     ...charges,
                     col('Carrier', 'sub_carrier_id'),
                     col('Service', 'service_name', { minWidth: 180 }),
@@ -261,33 +364,31 @@
                     col('Delivered', 'delivered_at', { minWidth: 130 }),
                     col('Cancelled<br>At', 'cancelled_at', { minWidth: 130 }),
                     col('Returned<br>At', 'returned_to_sender_at', { minWidth: 130 }),
-                    moneyCol('Insured<br>Value', 'insured_value'),
                     col('Shipment<br>Wt', 'shipment_weight', { hozAlign: 'right', headerFilter: false }),
                     col('Allocation<br>Wt', 'allocation_weight', { hozAlign: 'right', headerFilter: false }),
                     col('Wt<br>Unit', 'weight_unit', { minWidth: 60 }),
                     boolCol('Return<br>Label', 'has_return_label'),
-                    col('Shipped<br>By', 'shipped_by'),
                     col('Outbound<br>Date', 'outbound_shipment_date', { minWidth: 130 }),
                     col('Channel', 'channel_name'),
                     col('Channel<br>Type', 'channel_type'),
-                    col('Warehouse', 'warehouse_name'),
                     col('Order<br>Status', 'order_status'),
                     col('Order<br>Created', 'order_created_at', { minWidth: 130 }),
                     col('Order<br>Shipped', 'order_shipped_at', { minWidth: 130 }),
                     moneyCol('Order<br>Total', 'order_total_price'),
                     moneyCol('Order<br>Subtotal', 'order_subtotal_price'),
-                    col('Order<br>Currency', 'order_currency', { minWidth: 70 }),
-                    col('Delivery<br>Method', 'delivery_method'),
                     col('Line<br>Items', 'line_item_count', { hozAlign: 'right', headerFilter: false, minWidth: 70 }),
-                    col('SKUs', 'skus', { minWidth: 160 }),
-                    col('Shipment<br>ID', 'shipment_id'),
-                    col('Allocation<br>ID', 'allocation_id'),
-                    col('Order<br>ID', 'order_id'),
-                    col('Veeqo<br>Updated', 'veeqo_updated_at', { minWidth: 130 }),
                 ].map(function (c) {
                     // Hidden columns are applied in the definition (not hide() after build) so the frozen
                     // left columns measure their header and body together.
                     if (c.field && c.field !== '_view' && (savedColumnVisibility || {})[c.field] === false) c.visible = false;
+                    // Vertical headers read on one line, so the manual line breaks become spaces.
+                    if (typeof c.title === 'string') c.title = c.title.replace(/<br\s*\/?>/gi, ' ');
+                    // Auto-fit: each column is as wide as its data (nothing cut off); when the columns
+                    // are narrower than the screen the table stretches to fill it.
+                    if (c.field && c.field !== '_view') {
+                        c.minWidth = 40;
+                        delete c.width;
+                    }
                     return c;
                 });
             }
@@ -303,12 +404,11 @@
             // Headers in the box (names as before). Fields not listed (and charge_* columns) are placed by rule below.
             const PICKER_GROUPS = [
                 ['Basic', ['shipment_created_at', 'order_number', 'label_source', 'sku', 'qty', 'act_wt', 'decl_wt', 'total_weight', 'cust_pin', 'zone',
-                    'channel_name', 'channel_type', 'warehouse_name',
-                    'order_status', 'skus', 'line_item_count', 'shipped_by', 'order_created_at', 'order_shipped_at',
+                    'channel_name', 'channel_type',
+                    'order_status', 'line_item_count', 'shipped_by', 'order_created_at', 'order_shipped_at',
                     'outbound_shipment_date', 'delivery_method']],
                 ['Money', ['ship_recd', 'total_cost', 'ship_diff', 'order_delivery_cost', 'label_cost', 'surcharge_total',
-                    'carrier_fee_total', 'label_currency', 'insured_value', 'order_total_price', 'order_subtotal_price',
-                    'order_currency']],
+                    'carrier_fee_total', 'order_total_price', 'order_subtotal_price']],
                 ['Carrier & Tracking', ['sub_carrier_id', 'service_name', 'short_service_name', 'service_carrier_name',
                     'service_type', 'carrier_name', 'carrier_slug', 'provider_type', 'carrier_id', 'tracking_number',
                     'tracking_status', 'tracking_billed', 'tracking_cancelled', 'tracking_used', 'in_transit_at',
@@ -397,11 +497,69 @@
                 }
             });
 
+            /* ---- Ascending / descending buttons in every sortable header ---- */
+            function showLoadError(msg) {
+                const el = document.getElementById('vbLoadError');
+                if (!el) return;
+                el.textContent = msg;
+                el.style.display = msg ? 'block' : 'none';
+            }
+            function markSort() {
+                if (!table) return;
+                const s = (table.getSorters && table.getSorters()) || [];
+                const cur = s.length ? s[0] : null;
+                table.getColumns().forEach(function (c) {
+                    const el = c.getElement();
+                    if (!el) return;
+                    const f = c.getField();
+                    el.querySelectorAll('.vb-sort-btn').forEach(function (b) {
+                        b.classList.toggle('active', !!cur && cur.field === f && cur.dir === b.getAttribute('data-dir'));
+                    });
+                });
+            }
+            function addSortButtons() {
+                if (!table) return;
+                table.getColumns().forEach(function (c) {
+                    const def = c.getDefinition();
+                    const f = def.field;
+                    if (!f || f === '_view' || def.headerSort === false) return;
+                    const el = c.getElement();
+                    if (!el || el.querySelector('.vb-sort-btns')) return;
+                    const holder = el.querySelector('.tabulator-col-content');
+                    if (!holder) return;
+                    const box = document.createElement('div');
+                    box.className = 'vb-sort-btns';
+                    [['asc', '▲', 'Sort ascending'], ['desc', '▼', 'Sort descending']].forEach(function (d) {
+                        const b = document.createElement('button');
+                        b.type = 'button';
+                        b.className = 'vb-sort-btn';
+                        b.setAttribute('data-dir', d[0]);
+                        b.title = d[2];
+                        b.textContent = d[1];
+                        b.addEventListener('click', function (e) {
+                            e.stopPropagation();
+                            e.preventDefault();
+                            const s = table.getSorters() || [];
+                            if (s.length && s[0].field === f && s[0].dir === d[0]) {
+                                table.clearSort(); // clicking the active arrow again removes the sort
+                            } else {
+                                table.setSort(f, d[0]);
+                            }
+                            markSort();
+                        });
+                        box.appendChild(b);
+                    });
+                    holder.appendChild(box);
+                });
+                markSort();
+            }
+
             function buildTable() {
                 if (table) table.destroy();
                 table = new Tabulator('#veeqo-billing-table', {
                     layout: 'fitDataStretch',
-                    height: 'calc(100vh - 270px)',
+                    responsiveLayout: false,
+                    height: 'calc(100vh - 250px)',
                     placeholder: 'No Veeqo shipments for these filters yet.',
                     pagination: true,
                     paginationMode: 'remote',
@@ -419,8 +577,23 @@
                 });
                 table.on('tableBuilt', function () {
                     columnBox.build();
+                    addSortButtons();
                     table.redraw(true);
                 });
+                table.on('renderComplete', addSortButtons);
+                table.on('dataLoading', function () { markSort(); showLoadError(''); });
+                table.on('dataLoadError', function (err) {
+                    console.error('Veeqo billing data failed', err);
+                    showLoadError('Could not load the table' + (err && err.status ? ' (HTTP ' + err.status + ')' : '') + '. Try another sort or filter, or reload the page.');
+                });
+                if (!window.__vbResizeBound) {
+                    window.__vbResizeBound = true;
+                    let vbResizeTimer = null;
+                    window.addEventListener('resize', function () {
+                        clearTimeout(vbResizeTimer);
+                        vbResizeTimer = setTimeout(function () { if (table) table.redraw(true); }, 150);
+                    });
+                }
                 table.on('dataLoaded', function () {
                     if (summaryQuery() !== summaryFilterKey) loadSummary(false);
                 });
@@ -444,29 +617,51 @@
                     if (query !== summaryFilterKey) return; // a newer filter is already loading
                     const el = document.getElementById('vbRecdVal');
                     if (!el) return;
-                    el.textContent = moneyWhole(Number(json.ship_recd_total || 0)).replace(/<[^>]*>/g, '');
+                    const pending = Number(json.pending || 0);
+                    const approx = pending > 0 ? '~' : ''; // still calculating in the background: total is partial
+                    el.textContent = approx + moneyWhole(Number(json.ship_recd_total || 0)).replace(/<[^>]*>/g, '');
+                    if (pending > 0) {
+                        setTimeout(function () { if (query === summaryFilterKey) loadShipRecdTotal(query); }, 15000);
+                    }
+                    // Diff badge = Ship 2B Recd - Ship spent
+                    const diffEl = document.getElementById('vbDiffVal');
+                    if (diffEl) {
+                        const d = Number(json.ship_recd_total || 0) - lastShipSpent;
+                        diffEl.textContent = approx + moneyWhole(d).replace(/<[^>]*>/g, '');
+                        const diffBadge = diffEl.closest('.vb-badge');
+                        if (diffBadge) {
+                            diffBadge.classList.toggle('vb-loss', d < 0);
+                            diffBadge.classList.toggle('vb-money', d >= 0);
+                        }
+                    }
                     const badgeEl = el.closest('.vb-badge');
                     if (badgeEl) {
-                        badgeEl.title = 'Total of the Ship 2B Recd column for every row these filters match. ' +
+                        badgeEl.title = (pending > 0 ? 'Still calculating ' + pending.toLocaleString() + ' shipments in the background, so this total is partial (~) and refreshes by itself. ' : '') +
+                            'Total of the Ship 2B Recd column for every row these filters match. ' +
                             Number(json.priced || 0).toLocaleString() + ' of ' + Number(json.rows || 0).toLocaleString() +
                             ' shipments have a price (the rest have no ACT wt). ' + Number(json.short || 0).toLocaleString() + ' are below Ship spent.';
                     }
                 } catch (e) {
                     const el = document.getElementById('vbRecdVal');
                     if (el) el.textContent = 'n/a';
+                    const diffEl = document.getElementById('vbDiffVal');
+                    if (diffEl) diffEl.textContent = 'n/a';
                 }
             }
 
             let summaryFilterKey = '';
+            let lastShipSpent = 0;
             async function loadSummary(rebuildIfChargesChange) {
                 const query = summaryQuery();
                 summaryFilterKey = query;
-                const res = await fetch('{{ route('veeqo.billing.summary') }}?' + query, { headers: { Accept: 'application/json' } });
+                const fresh = summaryFresh ? '&fresh=1' : '';
+                summaryFresh = false;
+                const res = await fetch('{{ route('veeqo.billing.summary') }}?' + query + fresh, { headers: { Accept: 'application/json' } });
                 const json = await res.json();
                 const t = json.totals || {};
                 const received = Number(t.ship_received || 0);
                 const spent = Number(t.total_cost || 0);
-                const diff = Number(t.ship_diff != null ? t.ship_diff : (received - spent));
+                lastShipSpent = spent;
                 document.getElementById('vbBadges').innerHTML =
                     badge('Shipments', Number(t.shipments || 0).toLocaleString()) +
                     badge('Orders', Number(t.orders || 0).toLocaleString()) +
@@ -474,7 +669,7 @@
                     badge('Buyer paid', moneyWhole(received), 'vb-money', 'Shipping the buyer paid. Counted once per order, even when the order has more than one label.') +
                     badge('Ship 2B Recd', '<span id="vbRecdVal">…</span>', 'vb-money', 'Total of the Ship 2B Recd column for every row these filters match.') +
                     badge('Ship spent', moneyWhole(spent), 'vb-money', 'Label cost plus carrier fees (total billed).') +
-                    badge('Diff', moneyWhole(diff), diff < 0 ? 'vb-loss' : 'vb-money', 'Buyer paid minus ship spent.') +
+                    badge('Diff', '<span id="vbDiffVal">…</span>', 'vb-money', 'Ship 2B Recd minus Ship spent.') +
                     badge('Label cost', moneyWhole(t.label_cost || 0), 'vb-money') +
                     badge('Surcharges', moneyWhole(t.surcharge_total || 0), 'vb-money') +
                     badge('Carrier fees', moneyWhole(t.carrier_fee_total || 0), 'vb-money');
@@ -485,6 +680,7 @@
                 setOptions('vbCarrier', f.carriers);
                 setOptions('vbChannel', f.channels);
                 setOptions('vbStatus', f.statuses);
+                setOptions('vbShippedBy', f.shipped_by);
 
                 const s = json.sync || {};
                 let info = Number(s.rows || 0).toLocaleString() + ' shipments stored';
@@ -535,6 +731,7 @@
                         const s = await (await fetch('{{ route('veeqo.billing.summary') }}?' + qs(params()), { headers: { Accept: 'application/json' } })).json();
                         const now = (s.sync || {}).last_incremental_at || null;
                         if (now && now !== lastSyncSeen) {
+                            summaryFresh = true;
                             refresh();
                             return;
                         }
@@ -553,6 +750,7 @@
                     });
                     const json = await res.json();
                     alert(json.message || (res.ok ? 'Sync finished.' : 'Sync failed.'));
+                    summaryFresh = true;
                     refresh();
                 } catch (e) {
                     alert('Sync failed: ' + e.message);
@@ -561,6 +759,62 @@
                     btn.innerHTML = html;
                 }
             }
+
+            /* ---- Order number hover bubble with copy ---- */
+            const pop = document.getElementById('vbOrderPop');
+            const popNum = pop.querySelector('.vb-op-num');
+            const popCopy = pop.querySelector('.vb-op-copy');
+            let popHideTimer = null;
+            function showPop(dot) {
+                clearTimeout(popHideTimer);
+                popNum.textContent = dot.getAttribute('data-order') || '';
+                popCopy.classList.remove('copied');
+                popCopy.innerHTML = '<i class="fas fa-copy"></i>';
+                pop.style.display = 'flex';
+                const r = dot.getBoundingClientRect();
+                const w = pop.offsetWidth;
+                const left = Math.min(Math.max(4, r.left + r.width / 2 - w / 2), window.innerWidth - w - 4);
+                pop.style.left = left + 'px';
+                pop.style.top = (r.bottom + 6) + 'px';
+            }
+            function hidePopSoon() {
+                clearTimeout(popHideTimer);
+                popHideTimer = setTimeout(function () { pop.style.display = 'none'; }, 250);
+            }
+            function copyText(text) {
+                if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+                return new Promise(function (resolve, reject) {
+                    const ta = document.createElement('textarea');
+                    ta.value = text;
+                    ta.style.position = 'fixed';
+                    ta.style.opacity = '0';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    try { document.execCommand('copy') ? resolve() : reject(); } catch (e) { reject(e); }
+                    document.body.removeChild(ta);
+                });
+            }
+            function doCopy() {
+                copyText(popNum.textContent).then(function () {
+                    popCopy.classList.add('copied');
+                    popCopy.innerHTML = '<i class="fas fa-check"></i>';
+                }).catch(function () { alert('Could not copy. Order number: ' + popNum.textContent); });
+            }
+            popCopy.addEventListener('click', doCopy);
+            pop.addEventListener('mouseenter', function () { clearTimeout(popHideTimer); });
+            pop.addEventListener('mouseleave', hidePopSoon);
+            document.addEventListener('mouseover', function (e) {
+                const dot = e.target.closest && e.target.closest('.vb-dot');
+                if (dot) showPop(dot);
+            });
+            document.addEventListener('mouseout', function (e) {
+                if (e.target.closest && e.target.closest('.vb-dot')) hidePopSoon();
+            });
+            document.addEventListener('click', function (e) {
+                const dot = e.target.closest && e.target.closest('.vb-dot');
+                if (dot) { showPop(dot); doCopy(); } // clicking the dot copies too
+            });
+            document.addEventListener('scroll', function () { pop.style.display = 'none'; }, true);
 
             document.addEventListener('DOMContentLoaded', function () {
                 rawModal = new bootstrap.Modal(document.getElementById('vbRawModal'));
@@ -571,11 +825,35 @@
                 document.getElementById('vbFrom').value = iso(from);
                 document.getElementById('vbTo').value = iso(today);
 
-                ['vbFrom', 'vbTo', 'vbSource', 'vbCarrier', 'vbChannel', 'vbStatus', 'vbLabel'].forEach(id => document.getElementById(id).addEventListener('change', refresh));
+                ['vbFrom', 'vbTo', 'vbSource', 'vbShippedBy', 'vbCarrier', 'vbChannel', 'vbStatus', 'vbLabel'].forEach(id => document.getElementById(id).addEventListener('change', refresh));
                 let timer = null;
                 document.getElementById('vbSearch').addEventListener('input', function () {
                     clearTimeout(timer);
                     timer = setTimeout(refresh, 350);
+                });
+                // Zone multi-select (a slow lookup, so changes are applied after a short pause)
+                let zoneTimer = null;
+                function zoneChanged() {
+                    const picked = Array.prototype.map.call(document.querySelectorAll('.vb-zone-cb:checked'), function (cb) {
+                        return cb.value === 'none' ? 'No zone' : 'Z' + cb.value;
+                    });
+                    const btn = document.getElementById('vbZoneBtn');
+                    btn.textContent = picked.length ? 'Zone: ' + (picked.length > 3 ? picked.length + ' selected' : picked.join(', ')) : 'Zone: All';
+                    btn.classList.toggle('btn-primary', picked.length > 0);
+                    btn.classList.toggle('btn-outline-secondary', picked.length === 0);
+                    clearTimeout(zoneTimer);
+                    zoneTimer = setTimeout(refresh, 400);
+                }
+                document.querySelectorAll('.vb-zone-cb').forEach(function (cb) { cb.addEventListener('change', zoneChanged); });
+                document.getElementById('vbZoneAll').addEventListener('click', function (e) {
+                    e.preventDefault();
+                    document.querySelectorAll('.vb-zone-cb').forEach(function (cb) { cb.checked = cb.value !== 'none'; });
+                    zoneChanged();
+                });
+                document.getElementById('vbZoneClear').addEventListener('click', function (e) {
+                    e.preventDefault();
+                    document.querySelectorAll('.vb-zone-cb').forEach(function (cb) { cb.checked = false; });
+                    zoneChanged();
                 });
                 document.getElementById('vbSync').addEventListener('click', function () { syncNow(this); });
                 document.getElementById('vbExport').addEventListener('click', function () {
@@ -583,12 +861,9 @@
                 });
 
                 // Saved column visibility is loaded first so hidden columns are part of the first table build.
-                Promise.all([loadSummary(false), fetchColumnVisibility()]).then(function (res) {
-                    chargeIds = (res[0] && res[0].charge_ids) || [];
-                    buildTable();
-                }).catch(function () {
-                    buildTable();
-                });
+                // The table starts loading at once (charge columns come with the page); the badges load in parallel.
+                fetchColumnVisibility().then(buildTable).catch(buildTable);
+                loadSummary(true).catch(function (e) { console.error('Summary failed', e); });
 
                 autoSync();
                 setInterval(function () { if (!document.hidden) autoSync(); }, 5 * 60 * 1000);

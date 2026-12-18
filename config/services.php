@@ -417,6 +417,9 @@ return [
         // Upper bound per cron tick; native USPS also capped by remaining hourly budget.
         'max_per_run'   => (int) env('TRACKING_MAX_PER_RUN', 200),
         'http_timeout'  => (int) env('TRACKING_HTTP_TIMEOUT', 30),
+        // Ask Veeqo (where the labels are bought) for USPS/UPS/FedEx status before the carrier API.
+        'veeqo_first'   => filter_var(env('TRACKING_VEEQO_FIRST', true), FILTER_VALIDATE_BOOLEAN),
+        'veeqo_budget_seconds' => (int) env('TRACKING_VEEQO_BUDGET', 25),
         'sleep_ms'      => (int) env('TRACKING_SLEEP_MS', 400),
         // After backlog clears: refresh each open tracking about this often per day.
         'target_passes_per_day' => (int) env('TRACKING_TARGET_PASSES_PER_DAY', 2),
@@ -1310,6 +1313,12 @@ return [
 
     'claude' => [
         'key' => env('CLAUDE_API_KEY'),
+    ],
+
+    // /org-mails Unread column: service account with domain-wide delegation (scope gmail.labels only).
+    'org_mails' => [
+        'service_account_json' => env('ORG_MAILS_SERVICE_ACCOUNT_JSON'),
+        'cache_minutes' => (int) env('ORG_MAILS_UNREAD_CACHE_MINUTES', 5),
     ],
 
     // Company meetings (/meetings): Google Meet through the Google Calendar API.

@@ -66,9 +66,13 @@
             width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; flex: none;
             font-weight: 800; color: #fff; background: linear-gradient(135deg, var(--violet), var(--pink));
         }
+        #org-mails img.om-avatar { object-fit: cover; background: #e5e7eb; }
         #org-mails .om-name { font-weight: 750; }
         #org-mails .om-mail { color: var(--muted); font-size: 12.5px; }
         #org-mails .om-pill { display: inline-block; border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 700; background: #f4eefe; color: #5b21b6; }
+        #org-mails .om-unread { display: inline-block; min-width: 34px; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 800; background: #f3f4f6; color: #6b7280; }
+        #org-mails .om-unread.has { background: #fee2e2; color: #b91c1c; }
+        #org-mails .om-unread.off { font-weight: 600; }
         #org-mails .om-pill.off { background: #f3f4f6; color: #6b7280; }
         #org-mails .om-open {
             border: 0; border-radius: 999px; padding: 7px 12px; font-weight: 800; font-size: 12.5px; cursor: pointer;
@@ -118,6 +122,7 @@
     <script>
         const OM_DOMAIN = @json($domain);
         let omTable = null;
+        let omUnreadMeta = {};
 
         function omEsc(value) {
             return String(value ?? '').replace(/[&<>"']/g, function (c) {
@@ -134,6 +139,52 @@
             if (url) window.open(url, '_blank', 'noopener');
         }
 
+        // ---- Unread counts: asked in small batches after the table is shown --------------------
+        let omUnreadRun = 0;
+
+        async function omLoadUnread() {
+            const meta = omUnreadMeta || {};
+            if (!meta.unread_allowed) {
+                omTable.hideColumn('unread');
+                return;
+            }
+            const rows = omTable.getData();
+            const run = ++omUnreadRun;
+            const wanted = [];
+            const skip = [];
+            rows.forEach(function (r) {
+                if (r.active && r.domain === OM_DOMAIN) wanted.push(r.email);
+                else skip.push({ email: r.email, unread: null, unread_state: 'skip' });
+            });
+            if (skip.length) omTable.updateData(skip);
+
+            if (!meta.unread_configured) {
+                omTable.updateData(wanted.map(function (e) { return { email: e, unread: null, unread_error: 'Not set up: add the Google service account (ORG_MAILS_SERVICE_ACCOUNT_JSON) with gmail.labels delegation' }; }));
+                return;
+            }
+
+            const csrfToken = @json(csrf_token());
+            for (let i = 0; i < wanted.length; i += 10) {
+                if (run !== omUnreadRun) return;
+                const batch = wanted.slice(i, i + 10);
+                try {
+                    const res = await fetch(@json(route('org.mails.unread')), {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken, 'X-Requested-With': 'XMLHttpRequest' },
+                        body: JSON.stringify({ emails: batch })
+                    });
+                    const json = await res.json();
+                    if (!res.ok || json.success === false) throw new Error(json.message || ('HTTP ' + res.status));
+                    omTable.updateData(batch.map(function (e) {
+                        const r = (json.counts || {})[e] || {};
+                        return { email: e, unread: (typeof r.count === 'number') ? r.count : null, unread_error: r.error || null };
+                    }));
+                } catch (err) {
+                    omTable.updateData(batch.map(function (e) { return { email: e, unread: null, unread_error: String(err.message || err) }; }));
+                }
+            }
+        }
         function omApply() {
             if (!omTable) return;
             const q = (document.getElementById('om-search').value || '').trim().toLowerCase();
@@ -155,8 +206,10 @@
                     document.getElementById('om-total').textContent = (meta.total || 0).toLocaleString();
                     document.getElementById('om-org').textContent = (meta.org || 0).toLocaleString();
                     document.getElementById('om-active').textContent = (meta.active || 0).toLocaleString();
+                    omUnreadMeta = meta;
                     return response.data || [];
                 },
+                index: 'email',
                 layout: 'fitColumns',
                 height: '640px',
                 pagination: true,
@@ -172,12 +225,36 @@
                         title: 'Who', field: 'name', minWidth: 240, widthGrow: 3,
                         formatter: function (cell) {
                             const d = cell.getRow().getData();
-                            return '<div class="om-person"><span class="om-avatar">' + omInitials(d.name) + '</span><span><span class="om-name">'
+                            const initials = '<span class="om-avatar">' + omInitials(d.name) + '</span>';
+                            const pic = d.avatar
+                                ? '<img class="om-avatar" src="' + omEsc(d.avatar) + '" alt="" loading="lazy" onerror="this.outerHTML=this.dataset.fallback" data-fallback="' + omEsc(initials) + '">'
+                                : initials;
+                            return '<div class="om-person">' + pic + '<span><span class="om-name">'
                                 + omEsc(d.name) + '</span><br><span class="om-mail">'
                                 + omEsc(d.email) + '</span></span></div>';
                         }
                     },
                     {
+                        title: 'Unread', field: 'unread', width: 110, hozAlign: 'center', headerHozAlign: 'center', sorter: 'number',
+                        headerTooltip: 'Unread mails in the Inbox of this mailbox',
+                        sorterParams: { alignEmptyValues: 'bottom' },
+                        formatter: function (cell) {
+                            const d = cell.getRow().getData();
+                            if (typeof d.unread === 'number') {
+                                return '<span class="om-unread' + (d.unread > 0 ? ' has' : '') + '" title="' + d.unread + ' unread in the Inbox">' + d.unread.toLocaleString() + '</span>';
+                            }
+                            if (d.unread_error) {
+                                return '<span class="om-unread off" title="' + omEsc(d.unread_error) + '">&ndash;</span>';
+                            }
+                            if (d.unread_state === 'skip') {
+                                return '<span class="om-unread off" title="Not checked (inactive or other domain)">&ndash;</span>';
+                            }
+                            if (d.unread === null) {
+                                return '<span class="om-unread off" title="No answer from Google">&ndash;</span>';
+                            }
+                            return '<span class="om-unread off" title="Loading...">&hellip;</span>';
+                        }
+                    },                    {
                         title: 'Role', field: 'role', width: 150,
                         formatter: function (cell) {
                             const v = cell.getValue();
@@ -206,6 +283,7 @@
             });
 
             omTable.on('dataProcessed', omApply);
+            omTable.on('dataLoaded', omLoadUnread);
             document.getElementById('om-table').addEventListener('click', function (e) {
                 const btn = e.target.closest('button[data-url]');
                 if (btn) omOpen(btn.dataset.url);

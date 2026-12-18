@@ -92,14 +92,48 @@ class MarketplacePendingMessagesService
             ]
         );
 
+        return $this->rowPayload($row);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function rowPayload(CcMessagesPending $row): array
+    {
         return [
             'channel_id' => (int) $row->channel_id,
             'pending_count' => (int) $row->pending_count,
+            'manual_count' => $row->manual_count !== null ? (int) $row->manual_count : null,
             'fetch_status' => (string) $row->fetch_status,
             'fetch_note' => $row->fetch_note,
             'source' => $row->source,
             'last_fetched_at' => optional($row->last_fetched_at)->toIso8601String(),
         ];
+    }
+
+    /**
+     * Save (or clear, when $count is null) the hand-entered count for a channel
+     * whose marketplace has no message API. API pulls never touch this value.
+     */
+    public function saveManual(ChannelMaster $channel, ?int $count): array
+    {
+        $this->ensureSchema();
+
+        $user = Auth::user();
+        $row = CcMessagesPending::query()->firstOrNew(['channel_id' => (int) $channel->id]);
+        if (! $row->exists) {
+            $row->pending_count = 0;
+            $noApi = in_array($this->driverFor($channel), [null, 'impossible'], true);
+            $row->fetch_status = $noApi ? self::STATUS_UNSUPPORTED : null;
+            $row->fetch_note = $noApi ? self::NOTE_IMPOSSIBLE : null;
+        }
+        $row->manual_count = $count;
+        $row->manual_updated_at = $count === null ? null : now();
+        $row->updated_by_user_id = $user?->id;
+        $row->updated_by_name = $user?->name;
+        $row->save();
+
+        return $this->rowPayload($row);
     }
 
     /**
@@ -243,7 +277,7 @@ class MarketplacePendingMessagesService
             ? 'Partial count (at least '.$res['count'].'): stopped on '.$res['partial'].'.'
             : null;
 
-        return $this->makeResult($res['count'], self::STATUS_OK, $note, $account.':unanswered');
+        return $this->makeResult($res['count'], self::STATUS_OK, $note, $account.':unread');
     }
 
     /**
@@ -271,8 +305,67 @@ class MarketplacePendingMessagesService
             return ['ok' => false, 'count' => 0, 'error' => $e->getMessage()];
         }
 
+        return $this->parseEbayTradingResponse($call, (string) $response->body());
+    }
+
+    /**
+     * Several calls of the same Trading API verb in parallel (e.g. the pages of a
+     * large GetMyMessages listing). Returns results in the same order/keys as $xmlBodies.
+     *
+     * @param  array<int|string, string>  $xmlBodies
+     * @return array<int|string, array{ok: bool, count: int, error: ?string, data?: array}>
+     */
+    public function ebayTradingCallMany(string $account, string $call, array $xmlBodies): array
+    {
+        $cfg = $this->ebayConfig($account);
+        $headers = [
+            'X-EBAY-API-COMPATIBILITY-LEVEL' => $cfg['compat'],
+            'X-EBAY-API-DEV-NAME' => $cfg['dev'],
+            'X-EBAY-API-APP-NAME' => $cfg['app'],
+            'X-EBAY-API-CERT-NAME' => $cfg['cert'],
+            'X-EBAY-API-CALL-NAME' => $call,
+            'X-EBAY-API-SITEID' => $cfg['site'],
+            'Content-Type' => 'text/xml',
+        ];
+
+        $keys = array_keys($xmlBodies);
+        try {
+            $responses = Http::pool(function (\Illuminate\Http\Client\Pool $pool) use ($xmlBodies, $cfg, $headers) {
+                $requests = [];
+                foreach ($xmlBodies as $key => $body) {
+                    $requests[] = $pool->as((string) $key)
+                        ->withoutVerifying()
+                        ->withHeaders($headers)
+                        ->timeout(25)
+                        ->connectTimeout(6)
+                        ->withBody($body, 'text/xml')
+                        ->post($cfg['endpoint']);
+                }
+
+                return $requests;
+            });
+        } catch (Throwable $e) {
+            return array_fill_keys($keys, ['ok' => false, 'count' => 0, 'error' => $e->getMessage()]);
+        }
+
+        $out = [];
+        foreach ($keys as $key) {
+            $r = $responses[(string) $key] ?? null;
+            $out[$key] = ($r instanceof \Illuminate\Http\Client\Response)
+                ? $this->parseEbayTradingResponse($call, (string) $r->body())
+                : ['ok' => false, 'count' => 0, 'error' => $r instanceof Throwable ? $r->getMessage() : $call.' request failed.'];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @return array{ok: bool, count: int, error: ?string, data?: array}
+     */
+    protected function parseEbayTradingResponse(string $call, string $body): array
+    {
         libxml_use_internal_errors(true);
-        $xml = simplexml_load_string((string) $response->body());
+        $xml = simplexml_load_string($body);
         if ($xml === false) {
             return ['ok' => false, 'count' => 0, 'error' => $call.' returned invalid XML.'];
         }
@@ -342,7 +435,7 @@ class MarketplacePendingMessagesService
             ? 'Partial count (at least '.$res['count'].'): scanned '.$res['scanned'].' threads, stopped on '.$res['partial'].'.'
             : null;
 
-        return $this->makeResult($res['count'], self::STATUS_OK, $note, $configKey.':mirakl');
+        return $this->makeResult($res['count'], self::STATUS_OK, $note, $configKey.':mirakl:recent');
     }
 
     /**
@@ -649,6 +742,8 @@ class MarketplacePendingMessagesService
                 $table->id();
                 $table->unsignedBigInteger('channel_id')->unique();
                 $table->unsignedInteger('pending_count')->default(0);
+                $table->unsignedInteger('manual_count')->nullable();
+                $table->timestamp('manual_updated_at')->nullable();
                 $table->string('messages_link', 2048)->nullable();
                 $table->string('fetch_status', 32)->nullable();
                 $table->string('fetch_note', 512)->nullable();
@@ -675,11 +770,18 @@ class MarketplacePendingMessagesService
         if (! Schema::hasColumn('cc_messages_pending', 'last_fetched_at')) {
             $adds[] = 'last_fetched_at';
         }
+        if (! Schema::hasColumn('cc_messages_pending', 'manual_count')) {
+            $adds[] = 'manual_count';
+        }
         if ($adds === []) {
             return;
         }
 
         Schema::table('cc_messages_pending', function ($table) use ($adds) {
+            if (in_array('manual_count', $adds, true)) {
+                $table->unsignedInteger('manual_count')->nullable();
+                $table->timestamp('manual_updated_at')->nullable();
+            }
             if (in_array('fetch_status', $adds, true)) {
                 $table->string('fetch_status', 32)->nullable()->after('messages_link');
             }
