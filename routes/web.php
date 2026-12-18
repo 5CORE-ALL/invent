@@ -3739,6 +3739,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/return-godown', [WarehouseController::class, 'returnGodown'])->name('returns.godown');
     Route::get('/openbox-godown', [WarehouseController::class, 'openBoxGodown'])->name('openbox.godown');
     Route::post('/openbox-godown/store', [WarehouseController::class, 'storeOpenBoxInventory'])->name('openbox.godown.store');
+    Route::post('/openbox-godown/store-many', [WarehouseController::class, 'storeManyOpenBoxInventory'])->name('openbox.godown.store.many');
     Route::get('/openbox-godown/history', [WarehouseController::class, 'openBoxHistory'])->name('openbox.godown.history');
     Route::get('/openbox-godown/sales', [WarehouseController::class, 'listOpenBoxSales'])->name('openbox.godown.sales.list');
     Route::post('/openbox-godown/sales', [WarehouseController::class, 'storeOpenBoxSale'])->name('openbox.godown.sales.store');

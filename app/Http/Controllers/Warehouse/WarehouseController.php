@@ -289,6 +289,9 @@ class WarehouseController extends Controller
             'percentage' => MarketplacePercentage::takeHomeDecimal('Ebay'),
             'ad_percent' => $adPercent,
             'sprice_factor' => self::SPRICE_FACTOR,
+            // Sales badges: every recorded sale counts as 1 unit
+            'sales_qty' => OpenboxSale::query()->count(),
+            'sales_value' => round((float) OpenboxSale::query()->sum('sale_value'), 2),
         ];
     }
 
@@ -577,7 +580,7 @@ class WarehouseController extends Controller
     {
         $validated = $request->validate([
             'sku' => 'required|string|max:255',
-            'quantity' => 'required|integer|min:1',
+            'quantity' => 'required|integer|not_in:0',
             'reason' => 'nullable|string|max:1000',
         ]);
 
@@ -590,13 +593,85 @@ class WarehouseController extends Controller
             ], 422);
         }
 
-        $newSku = OpenboxInventory::makeSku($baseSku);
         $qty = (int) $validated['quantity'];
-        $reason = trim((string) ($validated['reason'] ?? ''));
+        try {
+            $row = $this->addOpenBoxStock($baseSku, $qty, trim((string) ($validated['reason'] ?? '')));
+        } catch (\DomainException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => ($qty > 0 ? "Added {$qty}" : 'Reduced ' . abs($qty)) . " unit(s) of {$row->sku}. Total: {$row->quantity}.",
+            'data' => $row,
+        ]);
+    }
+
+    /**
+     * Add / reduce several SKUs at once (the multi-row Add Inventory modal; a negative quantity reduces).
+     * All-or-nothing: if any SKU is not in Product Master, or a reduction exceeds stock, nothing is saved. The same SKU listed twice is simply added twice.
+     */
+    public function storeManyOpenBoxInventory(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'items' => 'required|array|min:1|max:200',
+            'items.*.sku' => 'required|string|max:255',
+            'items.*.quantity' => 'required|integer|not_in:0',
+            'items.*.reason' => 'nullable|string|max:1000',
+        ]);
+
+        $items = collect($validated['items'])->map(fn ($i) => [
+            'base' => OpenboxInventory::baseFromSku($i['sku']),
+            'qty' => (int) $i['quantity'],
+            'reason' => trim((string) ($i['reason'] ?? '')),
+        ]);
+
+        $known = ProductMaster::query()->whereIn('sku', $items->pluck('base')->unique()->values()->all())->pluck('sku')->all();
+        $missing = $items->pluck('base')->unique()->diff($known)->values();
+        if ($missing->isNotEmpty()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Not found in Product Master: ' . $missing->implode(', ') . '. Nothing was saved.',
+            ], 422);
+        }
+
+        $units = 0;
+        try {
+            DB::transaction(function () use ($items, &$units) {
+                foreach ($items as $i) {
+                    $this->addOpenBoxStock($i['base'], $i['qty'], $i['reason']);
+                    $units += $i['qty'];
+                }
+            });
+        } catch (\DomainException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage() . ' Nothing was saved.'], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => "Saved {$items->count()} row(s), net " . ($units > 0 ? '+' : '') . "{$units} unit(s).",
+            'count' => $items->count(),
+            'units' => $units,
+        ]);
+    }
+
+    /**
+     * Add $qty units to "<base> OPENBOX" (created if missing); a negative $qty reduces the stock instead.
+     * Writes the history log. Throws DomainException if a reduction would go below zero.
+     */
+    private function addOpenBoxStock(string $baseSku, int $qty, string $reason): OpenboxInventory
+    {
+        $newSku = OpenboxInventory::makeSku($baseSku);
 
         $row = OpenboxInventory::firstOrNew(['sku' => $newSku]);
         $oldQty = (int) ($row->quantity ?? 0);
         $oldReason = $row->reason;
+
+        if ($qty < 0 && $oldQty + $qty < 0) {
+            throw new \DomainException($row->exists
+                ? "Cannot reduce {$newSku} by " . abs($qty) . ": only {$oldQty} in stock."
+                : "{$newSku} is not in Open Box inventory yet, so there is nothing to reduce.");
+        }
         $row->base_sku = $baseSku;
         $row->quantity = $oldQty + $qty;
         $row->warehouse_id = OpenboxInventory::WAREHOUSE_ID;
@@ -608,14 +683,10 @@ class WarehouseController extends Controller
         $row->save();
 
         OpenboxInventoryLog::record(
-            $newSku, 'added', $oldQty, (int) $row->quantity, $oldReason, $row->reason, 'openbox', (int) $row->id
+            $newSku, $qty > 0 ? 'added' : 'reduced', $oldQty, (int) $row->quantity, $oldReason, $row->reason, 'openbox', (int) $row->id
         );
 
-        return response()->json([
-            'success' => true,
-            'message' => "Added {$qty} unit(s) to {$newSku}. Total: {$row->quantity}.",
-            'data' => $row,
-        ]);
+        return $row;
     }
 
     public function showroomGodown(Request $request)

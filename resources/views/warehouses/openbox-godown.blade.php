@@ -99,10 +99,69 @@
         /* Toolbar badges: one size for all */
         .ob-badge {
             display: inline-flex; align-items: center; justify-content: center;
-            width: 108px; height: 30px; padding: 0 6px; flex: 0 0 auto;
+            width: 124px; height: 30px; padding: 0 6px; flex: 0 0 auto;
             font-size: .8rem; font-weight: 600; white-space: nowrap; border-radius: 6px;
         }
         .sprice-input.sprice-saved { border-color: #198754; background-color: #f0fff4; }
+
+        /* ---- Add Inventory (multi-SKU) modal ---- */
+        .ob-modal .modal-content { border: 0; border-radius: 18px; box-shadow: 0 24px 60px rgba(30, 41, 90, .28); }
+        .ob-modal .modal-header {
+            border: 0; color: #fff; padding: 18px 24px;
+            border-radius: 18px 18px 0 0;
+            background: linear-gradient(135deg, #4f46e5 0%, #2c6ed5 55%, #06b6d4 100%);
+        }
+        .ob-modal .ob-modal-icon {
+            width: 40px; height: 40px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+            background: rgba(255, 255, 255, .2); font-size: 1.1rem; margin-right: 12px;
+        }
+        .ob-modal .modal-title { font-weight: 700; line-height: 1.2; }
+        .ob-modal .ob-modal-sub { font-size: .78rem; opacity: .85; font-weight: 400; }
+        .ob-modal .modal-body { background: #f6f8fd; padding: 18px 24px; }
+        .ob-modal .modal-footer { border: 0; background: #fff; padding: 14px 24px; border-radius: 0 0 18px 18px; justify-content: space-between; }
+        .ob-lines { max-height: 46vh; overflow-y: auto; padding: 2px 4px 2px 0; }
+        .ob-line {
+            display: grid; grid-template-columns: 26px minmax(0, 1fr) 120px minmax(0, 190px) 34px; gap: 10px; align-items: start;
+            background: #fff; border: 1px solid #e3e8f4; border-radius: 12px; padding: 12px; margin-bottom: 10px;
+            box-shadow: 0 1px 2px rgba(30, 41, 90, .04); animation: obLineIn .18s ease-out;
+        }
+        .ob-line:focus-within { border-color: #7c9df0; box-shadow: 0 0 0 3px rgba(44, 110, 213, .12); }
+        .ob-line.ob-invalid { border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, .12); }
+        @keyframes obLineIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+        .ob-line-no {
+            width: 26px; height: 26px; margin-top: 6px; border-radius: 50%; background: #e8eefc; color: #2c6ed5;
+            font-size: .75rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+        }
+        .ob-line .form-control, .ob-line .select2-container--default .select2-selection--single {
+            border-radius: 10px; border-color: #dbe2f1; min-height: 38px;
+        }
+        .ob-line .select2-container--default .select2-selection--single { height: 38px; display: flex; align-items: center; }
+        .ob-line .select2-container--default .select2-selection--single .select2-selection__arrow { height: 36px; }
+        .ob-line-preview { font-size: .72rem; color: #64748b; margin-top: 4px; min-height: 1em; }
+        .ob-line-preview strong { color: #2c6ed5; }
+        .ob-line-remove {
+            width: 34px; height: 34px; margin-top: 2px; border: 0; border-radius: 10px; background: #fff1f2; color: #e11d48;
+            display: inline-flex; align-items: center; justify-content: center; transition: background .15s;
+        }
+        .ob-line-remove:hover { background: #ffe0e4; }
+        .ob-line-remove:disabled { opacity: .35; pointer-events: none; }
+        .ob-add-line {
+            width: 100%; border: 2px dashed #b9c8ec; background: transparent; color: #2c6ed5; font-weight: 600;
+            border-radius: 12px; padding: 10px; transition: background .15s, border-color .15s;
+        }
+        .ob-add-line:hover { background: #eaf0ff; border-color: #2c6ed5; }
+        .ob-summary { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .ob-pill {
+            display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
+            background: #eef2ff; color: #3730a3; font-size: .8rem; font-weight: 600;
+        }
+        .ob-save-btn {
+            border: 0; border-radius: 12px; padding: 9px 22px; font-weight: 600; color: #fff;
+            background: linear-gradient(135deg, #16a34a, #22c55e); box-shadow: 0 6px 14px rgba(34, 197, 94, .3);
+        }
+        .ob-save-btn:hover { color: #fff; filter: brightness(1.05); }
+        .ob-save-btn:disabled { opacity: .7; }
+        @media (max-width: 767px) { .ob-line { grid-template-columns: 26px 1fr 34px; } .ob-line > .ob-col-qty, .ob-line > .ob-col-reason { grid-column: 2 / 3; } }
     </style>
     <style>
         /* Override DataTables styles if needed */
@@ -138,7 +197,7 @@
                     <div class="d-flex align-items-center flex-nowrap gap-2 mb-3 ob-toolbar">
                         <div class="d-flex align-items-center flex-nowrap gap-2 flex-grow-1" style="min-width:0">
                             <button type="button" class="btn btn-primary text-nowrap" id="openAddInventoryModal">
-                                <i class="fas fa-plus me-1"></i> ADD INVENTORY
+                                <i class="fas fa-plus me-1"></i> ADD OPEN BOX INV
                             </button>
                             <button type="button" class="btn btn-success text-nowrap" id="openAddSaleModal">
                                 <i class="fas fa-plus me-1"></i> Sales
@@ -166,6 +225,12 @@
                             </span>
                             <span class="badge ob-badge bg-dark" title="Rows ticked as listed on Depop">
                                 Depop: <span id="badgeDepop">0</span>
+                            </span>
+                            <span class="badge ob-badge bg-info text-dark" title="Sales by quantity: number of sales recorded (one per sale)">
+                                Sales Qty: <span id="badgeSalesQty">0</span>
+                            </span>
+                            <span class="badge ob-badge bg-success" title="Sales by value: total of all recorded sale values">
+                                Sales $: <span id="badgeSalesValue">0</span>
                             </span>
                         </div>
                         <!-- <div class="col-md-6 d-flex align-items-center">
@@ -319,45 +384,38 @@
                     </div> -->
 
 
-                    <!-- Add Inventory Modal -->
-                    <div class="modal fade" id="addInventoryModal" tabindex="-1" aria-labelledby="addInventoryModalLabel" aria-hidden="true">
-                        <div class="modal-dialog modal-dialog-centered">
+                    <!-- Add Inventory Modal (multi-SKU) -->
+                    <div class="modal fade ob-modal" id="addInventoryModal" tabindex="-1" aria-labelledby="addInventoryModalLabel" aria-hidden="true">
+                        <div class="modal-dialog modal-dialog-centered modal-xl">
                             <form id="addInventoryForm" class="modal-content" novalidate>
-                                <div class="modal-header bg-primary text-white">
-                                    <h5 class="modal-title" id="addInventoryModalLabel">
-                                        <i class="fas fa-plus-circle me-2"></i>Add Inventory
-                                    </h5>
+                                <div class="modal-header">
+                                    <span class="ob-modal-icon"><i class="fas fa-boxes-stacked"></i></span>
+                                    <div class="me-auto">
+                                        <h5 class="modal-title" id="addInventoryModalLabel">Add Open Box Inv</h5>
+                                        <div class="ob-modal-sub">Add or reduce one or many SKUs at once. Use <strong>+</strong> qty to add and <strong>&minus;</strong> qty to reduce. Saved as <strong>"SKU OPENBOX"</strong>.</div>
+                                    </div>
                                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                                 </div>
                                 <div class="modal-body">
                                     <div id="addInventoryErrors"></div>
 
-                                    <div class="mb-3">
-                                        <label for="inventorySku" class="form-label fw-bold">SKU <span class="text-danger">*</span></label>
-                                        <select id="inventorySku" name="sku" class="form-select" style="width:100%" required>
-                                            <option value="" selected disabled>Select SKU</option>
-                                            @foreach ($skus as $sku)
-                                                <option value="{{ $sku }}">{{ $sku }}</option>
-                                            @endforeach
-                                        </select>
-                                        <div class="form-text">Saved as a new SKU: <strong id="openboxSkuPreview">—</strong></div>
-                                    </div>
+                                    <div class="ob-lines" id="obLines"></div>
 
-                                    <div class="mb-3">
-                                        <label for="inventoryQty" class="form-label fw-bold">Quantity <span class="text-danger">*</span></label>
-                                        <input type="number" id="inventoryQty" name="quantity" class="form-control" min="1" step="1" placeholder="Enter quantity" required>
-                                    </div>
-
-                                    <div class="mb-0">
-                                        <label for="inventoryReason" class="form-label fw-bold">Reason</label>
-                                        <input type="text" id="inventoryReason" name="reason" class="form-control" maxlength="1000" placeholder="Optional">
-                                    </div>
+                                    <button type="button" class="ob-add-line" id="obAddLine">
+                                        <i class="fas fa-plus me-1"></i> Add another SKU
+                                    </button>
                                 </div>
                                 <div class="modal-footer">
-                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                                    <button type="submit" class="btn btn-success" id="saveInventoryBtn">
-                                        <i class="fas fa-save me-1"></i> Save
-                                    </button>
+                                    <div class="ob-summary">
+                                        <span class="ob-pill"><i class="fas fa-barcode"></i> <span id="obSumSkus">0</span> SKU(s)</span>
+                                        <span class="ob-pill"><i class="fas fa-cubes"></i> <span id="obSumQty">0</span> net unit(s)</span>
+                                    </div>
+                                    <div class="d-flex gap-2">
+                                        <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
+                                        <button type="submit" class="btn ob-save-btn" id="saveInventoryBtn">
+                                            <i class="fas fa-save me-1"></i> Save All
+                                        </button>
+                                    </div>
                                 </div>
                             </form>
                         </div>
@@ -381,7 +439,7 @@
                                     </div>
                                     <div class="mb-0">
                                         <label for="saleValue" class="form-label fw-bold">Sale Value ($) <span class="text-danger">*</span></label>
-                                        <input type="number" id="saleValue" class="form-control" min="0.01" step="0.01" placeholder="Enter sale value" required>
+                                        <input type="number" id="saleValue" class="form-control" min="0.01" step="0.01" value="1" placeholder="Enter sale value" required>
                                     </div>
                                 </div>
                                 <div class="modal-footer">
@@ -579,6 +637,20 @@
             let shownData = [];
             let searchBound = false;
 
+            // Sales badges: one sale record = 1 unit sold, value = sum of the recorded sale values
+            function setSalesBadges(count, value) {
+                document.getElementById('badgeSalesQty').textContent = Number(count || 0).toLocaleString();
+                document.getElementById('badgeSalesValue').textContent = '$' + Number(value || 0)
+                    .toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            }
+
+            function refreshSalesBadges() {
+                $.getJSON('{{ route('openbox.godown.sales.list') }}', function (res) {
+                    const rows = res.data || [];
+                    setSalesBadges(rows.length, rows.reduce((sum, r) => sum + (Number(r.sale_value) || 0), 0));
+                });
+            }
+
             function updateBadges() {
                 const rows = shownData || [];
                 const totalQty = rows.reduce((sum, r) => sum + (Number(r.verified_stock ?? r.quantity) || 0), 0);
@@ -774,42 +846,147 @@
 
             $(document).ready(function () {
 
-                // ---- Add Inventory modal ----
+                // ---- Add Inventory modal (multi-SKU) ----
                 const addInventoryModalEl = document.getElementById('addInventoryModal');
                 const addInventoryModal = new bootstrap.Modal(addInventoryModalEl);
+                const allSkus = @json($skus);
+                const skuOptionsHtml = '<option value=""></option>'
+                    + allSkus.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+                const $obLines = $('#obLines');
 
-                $('#inventorySku').select2({
-                    dropdownParent: $('#addInventoryModal .modal-content'),
-                    placeholder: 'Select SKU',
-                    allowClear: true,
-                    width: '100%'
+                function renumberLines() {
+                    const $lines = $obLines.children('.ob-line');
+                    $lines.each(function (i) { $(this).find('.ob-line-no').text(i + 1); });
+                    $lines.find('.ob-line-remove').prop('disabled', $lines.length <= 1);
+                    updateAddSummary();
+                }
+
+                function updateAddSummary() {
+                    let skus = 0, units = 0;
+                    $obLines.children('.ob-line').each(function () {
+                        const sku = $(this).find('.ob-line-sku').val();
+                        const qty = parseInt($(this).find('.ob-line-qty').val(), 10) || 0;
+                        if (sku) skus++;
+                        if (sku) units += qty;
+                    });
+                    $('#obSumSkus').text(skus);
+                    $('#obSumQty').text((units > 0 ? '+' : '') + units);
+                }
+
+                function addInventoryLine(openSelect) {
+                    const $line = $(`
+                        <div class="ob-line">
+                            <span class="ob-line-no">1</span>
+                            <div>
+                                <select class="form-select ob-line-sku" style="width:100%">${skuOptionsHtml}</select>
+                                <div class="ob-line-preview">New SKU: <strong>&mdash;</strong></div>
+                            </div>
+                            <div class="ob-col-qty">
+                                <input type="number" class="form-control ob-line-qty" step="1" placeholder="Qty (+ add / - reduce)" title="Positive adds to inventory, negative (e.g. -2) reduces it">
+                            </div>
+                            <div class="ob-col-reason">
+                                <input type="text" class="form-control ob-line-reason" maxlength="1000" placeholder="Reason (optional)">
+                            </div>
+                            <button type="button" class="ob-line-remove" title="Remove this SKU"><i class="fas fa-trash-can"></i></button>
+                        </div>`);
+                    $obLines.append($line);
+
+                    $line.find('.ob-line-sku').select2({
+                        dropdownParent: $('#addInventoryModal .modal-content'),
+                        placeholder: 'Search & select SKU',
+                        width: '100%'
+                    });
+
+                    renumberLines();
+                    const el = $obLines[0];
+                    el.scrollTop = el.scrollHeight;
+                    if (openSelect) $line.find('.ob-line-sku').select2('open');
+                    return $line;
+                }
+
+                function resetInventoryLines() {
+                    $obLines.find('.ob-line-sku').each(function () { $(this).select2('destroy'); });
+                    $obLines.empty();
+                    $('#addInventoryErrors').empty();
+                    addInventoryLine(false);
+                }
+
+                $('#obAddLine').on('click', function () { addInventoryLine(true); });
+
+                function refreshLinePreview($line) {
+                    const v = $line.find('.ob-line-sku').val();
+                    const qty = parseInt($line.find('.ob-line-qty').val(), 10) || 0;
+                    const name = v ? escapeHtml(v) + ' OPENBOX' : '&mdash;';
+                    const $p = $line.find('.ob-line-preview');
+                    if (qty < 0) $p.html('<span class="text-danger">Reduces</span> <strong class="text-danger">' + name + '</strong> by ' + Math.abs(qty));
+                    else $p.html('New SKU: <strong>' + name + '</strong>');
+                }
+                $obLines.on('change', '.ob-line-sku', function () {
+                    const $line = $(this).closest('.ob-line');
+                    refreshLinePreview($line);
+                    $line.removeClass('ob-invalid');
+                    updateAddSummary();
+                    if ($(this).val()) $line.find('.ob-line-qty').trigger('focus');
                 });
-
-                $('#inventorySku').on('change', function () {
-                    const v = $(this).val();
-                    $('#openboxSkuPreview').text(v ? v + ' OPENBOX' : '—');
+                $obLines.on('input', '.ob-line-qty', function () {
+                    const $line = $(this).closest('.ob-line');
+                    $line.removeClass('ob-invalid');
+                    refreshLinePreview($line);
+                    updateAddSummary();
+                });
+                $obLines.on('click', '.ob-line-remove', function () {
+                    const $line = $(this).closest('.ob-line');
+                    if ($obLines.children('.ob-line').length <= 1) return;
+                    $line.find('.ob-line-sku').select2('destroy');
+                    $line.remove();
+                    renumberLines();
+                });
+                // Enter in a row never submits: on the last row it starts the next row
+                $obLines.on('keydown', '.ob-line-qty, .ob-line-reason', function (e) {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    const $line = $(this).closest('.ob-line');
+                    if ($line.is(':last-child')) addInventoryLine(true);
+                    else $line.next().find('.ob-line-sku').select2('open');
                 });
 
                 $('#openAddInventoryModal').on('click', function () {
-                    $('#addInventoryForm')[0].reset();
-                    $('#inventorySku').val(null).trigger('change');
-                    $('#addInventoryErrors').empty();
+                    resetInventoryLines();
                     addInventoryModal.show();
+                });
+                addInventoryModalEl.addEventListener('shown.bs.modal', function () {
+                    $obLines.find('.ob-line-sku').first().select2('open');
                 });
 
                 $('#addInventoryForm').on('submit', function (e) {
                     e.preventDefault();
 
                     const $errors = $('#addInventoryErrors').empty();
-                    const sku = $('#inventorySku').val();
-                    const qty = parseInt($('#inventoryQty').val(), 10);
+                    const items = [];
+                    let bad = 0;
 
-                    if (!sku) {
-                        $errors.html('<div class="alert alert-danger py-2">Please select a SKU.</div>');
+                    $obLines.children('.ob-line').each(function () {
+                        const $l = $(this);
+                        const sku = $l.find('.ob-line-sku').val();
+                        const qtyRaw = $l.find('.ob-line-qty').val();
+                        const qty = parseInt(qtyRaw, 10);
+                        $l.removeClass('ob-invalid');
+
+                        if (!sku && !qtyRaw) return; // untouched row: ignore
+                        if (!sku || !qty) {
+                            $l.addClass('ob-invalid');
+                            bad++;
+                            return;
+                        }
+                        items.push({ sku: sku, quantity: qty, reason: $l.find('.ob-line-reason').val().trim() });
+                    });
+
+                    if (bad) {
+                        $errors.html('<div class="alert alert-danger py-2">Each row needs a SKU and a quantity that is not 0 (highlighted in red). Use a minus (e.g. -2) to reduce inventory. Remove rows you do not need.</div>');
                         return;
                     }
-                    if (!qty || qty < 1) {
-                        $errors.html('<div class="alert alert-danger py-2">Quantity must be at least 1.</div>');
+                    if (!items.length) {
+                        $errors.html('<div class="alert alert-danger py-2">Select at least one SKU and enter its quantity (+ to add, - to reduce).</div>');
                         return;
                     }
 
@@ -817,17 +994,14 @@
                         .html('<i class="fas fa-spinner fa-spin me-1"></i> Saving...');
 
                     $.ajax({
-                        url: '{{ route('openbox.godown.store') }}',
+                        url: '{{ route('openbox.godown.store.many') }}',
                         method: 'POST',
+                        contentType: 'application/json',
                         headers: {
                             'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
                             'Accept': 'application/json'
                         },
-                        data: {
-                            sku: sku,
-                            quantity: qty,
-                            reason: $('#inventoryReason').val()
-                        },
+                        data: JSON.stringify({ items: items }),
                         success: function () {
                             addInventoryModal.hide();
                             loadData();
@@ -841,7 +1015,7 @@
                             $errors.html('<div class="alert alert-danger py-2">' + msg + '</div>');
                         },
                         complete: function () {
-                            $btn.prop('disabled', false).html('<i class="fas fa-save me-1"></i> Save');
+                            $btn.prop('disabled', false).html('<i class="fas fa-save me-1"></i> Save All');
                         }
                     });
                 });
@@ -865,7 +1039,7 @@
                     skus.forEach(s => $sel.append($('<option>').val(s).text(s)));
                     $sel.val(null).trigger('change');
 
-                    $('#saleValue').val('');
+                    $('#saleValue').val('1'); // default sale value
                     $('#addSaleErrors').empty();
                     addSaleModal.show();
                 });
@@ -899,6 +1073,7 @@
                         data: { sku: sku, sale_value: value },
                         success: function () {
                             addSaleModal.hide();
+                            refreshSalesBadges();
                             if (salesTable) loadSales();
                         },
                         error: function (xhr) {
@@ -1017,7 +1192,7 @@
 
                 // ---- History dot (USER column) ----
                 const historyModal = new bootstrap.Modal(document.getElementById('historyModal'));
-                const actionLabels = { added: 'Added', returned: 'Return', edited: 'Edited', bulk_edit: 'Bulk edit', created: 'Created', deleted: 'Deleted' };
+                const actionLabels = { added: 'Added', reduced: 'Reduced', returned: 'Return', edited: 'Edited', bulk_edit: 'Bulk edit', created: 'Created', deleted: 'Deleted' };
 
                 function openHistory(dot) {
                     const sku = String(dot.dataset.sku || '');
@@ -1389,7 +1564,10 @@
                     },
                     success: function (response) {
                         tableData = response.data || [];
-                        if (response.meta) profitMeta = response.meta;
+                        if (response.meta) {
+                            profitMeta = response.meta;
+                            setSalesBadges(response.meta.sales_qty, response.meta.sales_value);
+                        }
                         // drop selections for rows that no longer exist
                         const existing = new Set(tableData.map(r => `${r.source}:${r.id}`));
                         Array.from(selectedRows).forEach(k => { if (!existing.has(k)) selectedRows.delete(k); });
@@ -1832,7 +2010,7 @@
             // "2025-09-02 05:07:00" -> "2 Sep 25 05:07:00" (parsed from the string, no timezone shift)
             function formatDateTime(value) {
                 if (!value) return '-';
-                const m = String(value).match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}(?::\d{2})?))?/);
+                const m = String(value).match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2})(?::\d{2})?)?/); // time shown as HH:mm (no seconds)
                 if (!m) return escapeHtml(value);
                 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
                 const date = `${parseInt(m[3], 10)} ${months[parseInt(m[2], 10) - 1]} ${m[1].slice(-2)}`;
