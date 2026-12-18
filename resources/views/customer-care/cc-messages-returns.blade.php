@@ -2192,7 +2192,7 @@
                         formatter: messagesStatusFormatter,
                     },
                     {
-                        title: 'History',
+                        title: 'CC History',
                         field: '_history',
                         minWidth: 150,
                         widthGrow: 1,
