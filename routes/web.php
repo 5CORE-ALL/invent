@@ -214,6 +214,7 @@ use App\Http\Controllers\MarketPlace\NeweggListingVariationVerifyController;
 use App\Http\Controllers\MarketPlace\ChannelPromoPricingController;
 use App\Http\Controllers\MarketPlace\MarketplacePercentageController;
 use App\Http\Controllers\MarketPlace\MasterDilRuleController;
+use App\Http\Controllers\MarketPlace\AmazonBasketPromoController;
 use App\Http\Controllers\MarketPlace\OverallAmazonController;
 use App\Http\Controllers\MarketPlace\OverallAmazonFbaController;
 use App\Http\Controllers\MarketPlace\PlsController;
@@ -5509,6 +5510,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/overallAmazon/saveLowProfit', action: [OverallAmazonController::class, 'saveLowProfit']);
     Route::get('/amazon-pricing-cvr', action: [OverallAmazonController::class, 'amazonPricingCVR'])->name('amazon.pricing.cvr');
     Route::get('/amazon-tabulator-view', action: [OverallAmazonController::class, 'amazonTabulatorView'])->name('amazon.tabulator.view');
+    Route::get('/amazon-analytics/basket-promos', [AmazonBasketPromoController::class, 'index'])->name('amazon.analytics.basket.promos');
+    Route::get('/amazon-analytics/basket-promos/check-sku', [AmazonBasketPromoController::class, 'checkSku'])->name('amazon.analytics.basket.promos.check.sku');
+    Route::get('/amazon-analytics/basket-promos/{promotionId}/skus', [AmazonBasketPromoController::class, 'skus'])->name('amazon.analytics.basket.promos.skus');
 
     // Amazon Ads Variation Verification
 

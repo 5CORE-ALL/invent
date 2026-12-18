@@ -32,6 +32,7 @@
         }
 
         @include('partials.amazon-pef-promo', ['amazonPefPromoPart' => 'css'])
+        @include('partials.amazon-basket-promo', ['amazonBasketPromoPart' => 'css'])
 
         /* Uniform body-cell font + fixed row height (prevents tall/short rows from wrap) */
         #amazon-table .tabulator-row {
@@ -862,6 +863,7 @@
 
                     @include('partials.amazon-pef-promo', ['amazonPefPromoPart' => 'buttons'])
                     @include('partials.amazon-cvr-price-rule', ['amazonCvrRulePart' => 'buttons'])
+                    @include('partials.amazon-basket-promo', ['amazonBasketPromoPart' => 'buttons'])
 
                     <!-- Selected Rows Count -->
                     <span class="badge bg-primary" id="selected-rows-count" style="display: none;">
@@ -1059,6 +1061,7 @@
                                 <span class="summary-trend-dot none" data-metric="zero_sold_count" title="Rolling history"></span>0 Sold: <span id="zero-sold-count">0</span>
                             </span>
                             <span class="badge fs-6 p-2" id="amazon-coupon-count-badge" style="background-color: #20c997; color: black; font-weight: bold;" title="SKUs with a coupon applied (CPN % above 0)">Coupon: <span id="amazon-coupon-count">0</span></span>
+                            @include('partials.amazon-basket-promo', ['amazonBasketPromoPart' => 'badge'])
                         </x-analytics-card>
                         <x-analytics-card title="Price & LMP alerts" wide>
                             <span class="badge fs-6 p-2" id="amazon-blue-triangle-badge"
@@ -1431,6 +1434,7 @@
 
     @include('partials.amazon-pef-promo', ['amazonPefPromoPart' => 'modals'])
     @include('partials.amazon-cvr-price-rule', ['amazonCvrRulePart' => 'modals'])
+    @include('partials.amazon-basket-promo', ['amazonBasketPromoPart' => 'modals'])
 
 @endsection
 
@@ -1484,6 +1488,7 @@
 
         @include('partials.amazon-pef-promo', ['amazonPefPromoPart' => 'script'])
         @include('partials.amazon-cvr-price-rule', ['amazonCvrRulePart' => 'script'])
+        @include('partials.amazon-basket-promo', ['amazonBasketPromoPart' => 'script'])
         @include('partials.temu-rule-hover', ['temuRuleHoverKind' => 'amazon'])
 
         function amazonNormalizeSkuKey(sku) {
@@ -5699,6 +5704,8 @@
                         width: 88
                     },
 
+                    @include('partials.amazon-basket-promo', ['amazonBasketPromoPart' => 'columns'])
+
                     {
                         title: "Sprc Dil",
                         field: "SPRC_DIL",
@@ -6713,6 +6720,7 @@
 
             function applyFilters() {
                 if (typeof table === 'undefined' || !table) return;
+                window.applyFilters = applyFilters;
                 var sortSnapshot = [];
                 try {
                     sortSnapshot = (table.getSorters() || []).map(function(s) {
@@ -6783,6 +6791,19 @@
                 if (blueTriangleFilterActive) {
                     amzAddFilter(function(data) {
                         return amazonHasBlueTriangle(data);
+                    });
+                    amzCommitFilters();
+                    updateSummary();
+                    amazonTabulatorFinalizeFilterApply(sortSnapshot);
+                    setTimeout(function() {
+                        updateRowSelectAllCheckbox();
+                    }, 100);
+                    return;
+                }
+
+                if (window.amazonBuyPromoFilterActive) {
+                    amzAddFilter(function(data) {
+                        return typeof window.amazonBuyPromoForRow === 'function' && !!window.amazonBuyPromoForRow(data);
                     });
                     amzCommitFilters();
                     updateSummary();
@@ -8171,6 +8192,7 @@
             });
 
             table.on('dataLoaded', function() {
+                if (typeof amazonBuyPromoRefreshGrid === 'function') amazonBuyPromoRefreshGrid();
                 var allRows = table.getData('all') || [];
                 var seenParent = {};
                 var parents = [];
