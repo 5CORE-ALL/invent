@@ -1315,6 +1315,12 @@ return [
         'key' => env('CLAUDE_API_KEY'),
     ],
 
+    // /org-mails Unread column: service account with domain-wide delegation (scope gmail.labels only).
+    'org_mails' => [
+        'service_account_json' => env('ORG_MAILS_SERVICE_ACCOUNT_JSON'),
+        'cache_minutes' => (int) env('ORG_MAILS_UNREAD_CACHE_MINUTES', 5),
+    ],
+
     // Company meetings (/meetings): Google Meet through the Google Calendar API.
     'meetings' => [
         // Timezone meeting times are entered/shown in (the app itself runs in America/Los_Angeles).

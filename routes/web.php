@@ -8830,6 +8830,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/org-mails/data', [\App\Http\Controllers\OrgMailsController::class, 'data'])
         ->middleware('auth')
         ->name('org.mails.data');
+    Route::post('/org-mails/unread', [\App\Http\Controllers\OrgMailsController::class, 'unread'])
+        ->middleware('auth')
+        ->name('org.mails.unread');
 
     Route::middleware('auth')->prefix('ebay-listing-errors')->controller(\App\Http\Controllers\MarketPlace\EbayListingErrorsController::class)->group(function () {
         Route::get('/', 'index')->name('ebay.listing.errors');

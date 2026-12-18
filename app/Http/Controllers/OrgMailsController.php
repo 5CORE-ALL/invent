@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\OrgMailUnreadService;
+use App\Support\SuperAdminAccess;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
 
@@ -62,8 +65,49 @@ class OrgMailsController extends Controller
                 'org' => $rows->where('domain', self::DOMAIN)->count(),
                 'active' => $rows->where('active', true)->count(),
                 'domain' => self::DOMAIN,
+                'unread_allowed' => $this->canSeeUnread(),
+                'unread_configured' => app(OrgMailUnreadService::class)->configured(),
             ],
         ]);
+    }
+
+    /**
+     * Unread (Inbox) counts for up to 10 org mailboxes per call; the page asks in small batches.
+     * Only addresses of users in this app on the org domain are ever looked up.
+     */
+    public function unread(Request $request, OrgMailUnreadService $service)
+    {
+        if (! $this->canSeeUnread()) {
+            return response()->json(['success' => false, 'message' => 'Not allowed.'], 403);
+        }
+        if (! $service->configured()) {
+            return response()->json(['success' => true, 'configured' => false, 'counts' => []]);
+        }
+
+        $data = $request->validate([
+            'emails' => 'required|array|min:1|max:10',
+            'emails.*' => 'required|string|max:190',
+        ]);
+
+        $wanted = collect($data['emails'])->map(fn ($e) => strtolower(trim($e)))
+            ->filter(fn ($e) => str_ends_with($e, '@'.self::DOMAIN))
+            ->unique()->values();
+        $known = User::query()->whereIn('email', $wanted->all())->pluck('email')->map(fn ($e) => strtolower(trim($e)))->all();
+
+        $counts = [];
+        foreach ($wanted as $email) {
+            $counts[$email] = in_array($email, $known, true)
+                ? $service->unread($email)
+                : ['count' => null, 'error' => 'Not a user of this app'];
+        }
+
+        return response()->json(['success' => true, 'configured' => true, 'counts' => $counts]);
+    }
+
+    /** Mailbox counters are shown to the task admins only. */
+    private function canSeeUnread(): bool
+    {
+        return SuperAdminAccess::isTaskAdmin(Auth::user());
     }
 
     /** Google's account chooser, prefilled with this address, then the app asked for. */
