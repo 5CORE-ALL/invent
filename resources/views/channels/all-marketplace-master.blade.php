@@ -4831,56 +4831,6 @@
                         }
                     },
                     {
-                        title: "P Growth",
-                        field: "P Growth",
-                        hozAlign: "center",
-                        sorter: "number",
-                        width: 88,
-                        headerTooltip: "P-Sales vs Sales: ((P-Sales − Sales) ÷ Sales) × 100. Green = P-Sales above Sales, red = below.",
-                        mutator: function(value, data) {
-                            return pGrowthFromRow(data);
-                        },
-                        formatter: function(cell) {
-                            const row = cell.getRow().getData();
-                            const l7 = parseNumber(row['L7 Sales'] || 0);
-                            const pSales = parseNumber(row['P-Sales'] != null && row['P-Sales'] !== '' ? row['P-Sales'] : projectedSalesFromL7(l7));
-                            const l30 = parseNumber(row['L30 Sales'] || 0);
-                            const rawPct = cell.getValue();
-                            const pct = rawPct !== null && rawPct !== undefined && rawPct !== ''
-                                ? parseNumber(rawPct)
-                                : pSalesVsL30Pct(pSales, l30);
-                            const channel = (row['Channel '] || '').trim();
-                            const dotColor = pSalesVsL30Color(pSales, l30);
-                            const chartIcon = `<i class="fas fa-circle metric-chart-icon ms-1" data-channel="${channel}" data-metric="p_sales" data-p-sales="${pSales}" data-l30-sales="${l30}" style="cursor:pointer;color:${dotColor};font-size:8px;" title="${pSalesVsL30Title(pct)}"></i>`;
-                            if (!l7 || l7 === 0) {
-                                return `<span style="color:#adb5bd;font-weight:600;" title="No L7 Sales">-</span>${chartIcon}`;
-                            }
-                            return `<span style="white-space:nowrap;">${formatPSalesVsL30PctHtml(pct, true)}${chartIcon}</span>`;
-                        },
-                        cellClick: function(e, cell) {
-                            if (e.target.classList.contains('metric-chart-icon')) {
-                                e.stopPropagation();
-                                var cv = parseNumber(cell.getRow().getData()['P-Sales']);
-                                showMetricChart($(e.target).data('channel'), $(e.target).data('metric'), cv);
-                            }
-                        },
-                        bottomCalc: function(values, data) {
-                            let pSales = 0, l30 = 0;
-                            data.forEach(function(row) {
-                                pSales += projectedSalesFromL7(row['L7 Sales'] || 0);
-                                l30 += parseNumber(row['L30 Sales'] || 0);
-                            });
-                            return pSalesVsL30Pct(pSales, l30);
-                        },
-                        bottomCalcFormatter: function(cell) {
-                            const value = cell.getValue();
-                            if (value === null || value === undefined || !isFinite(parseNumber(value))) {
-                                return '<strong style="color:#adb5bd;">-</strong>';
-                            }
-                            return `<strong>${formatPSalesVsL30PctHtml(parseNumber(value), true)}</strong>`;
-                        }
-                    },
-                    {
                         title: "P Views",
                         field: "P Views",
                         headerTooltip: "Projected Views = Views × P-Sales ÷ L30 Sales. Same 30-day pace as P-Sales.",
@@ -5021,6 +4971,56 @@
                                 return '<strong style="color:#adb5bd;">—</strong>';
                             }
                             return `<strong style="${ammAdsPctBandStyle(parseNumber(value))}">${parseNumber(value).toFixed(1)}%</strong>`;
+                        }
+                    },
+                    {
+                        title: "Project%",
+                        field: "P Growth",
+                        hozAlign: "center",
+                        sorter: "number",
+                        width: 88,
+                        headerTooltip: "P-Sales vs Sales: ((P-Sales − Sales) ÷ Sales) × 100. Green = P-Sales above Sales, red = below.",
+                        mutator: function(value, data) {
+                            return pGrowthFromRow(data);
+                        },
+                        formatter: function(cell) {
+                            const row = cell.getRow().getData();
+                            const l7 = parseNumber(row['L7 Sales'] || 0);
+                            const pSales = parseNumber(row['P-Sales'] != null && row['P-Sales'] !== '' ? row['P-Sales'] : projectedSalesFromL7(l7));
+                            const l30 = parseNumber(row['L30 Sales'] || 0);
+                            const rawPct = cell.getValue();
+                            const pct = rawPct !== null && rawPct !== undefined && rawPct !== ''
+                                ? parseNumber(rawPct)
+                                : pSalesVsL30Pct(pSales, l30);
+                            const channel = (row['Channel '] || '').trim();
+                            const dotColor = pSalesVsL30Color(pSales, l30);
+                            const chartIcon = `<i class="fas fa-circle metric-chart-icon ms-1" data-channel="${channel}" data-metric="p_sales" data-p-sales="${pSales}" data-l30-sales="${l30}" style="cursor:pointer;color:${dotColor};font-size:8px;" title="${pSalesVsL30Title(pct)}"></i>`;
+                            if (!l7 || l7 === 0) {
+                                return `<span style="color:#adb5bd;font-weight:600;" title="No L7 Sales">-</span>${chartIcon}`;
+                            }
+                            return `<span style="white-space:nowrap;">${formatPSalesVsL30PctHtml(pct, true)}${chartIcon}</span>`;
+                        },
+                        cellClick: function(e, cell) {
+                            if (e.target.classList.contains('metric-chart-icon')) {
+                                e.stopPropagation();
+                                var cv = parseNumber(cell.getRow().getData()['P-Sales']);
+                                showMetricChart($(e.target).data('channel'), $(e.target).data('metric'), cv);
+                            }
+                        },
+                        bottomCalc: function(values, data) {
+                            let pSales = 0, l30 = 0;
+                            data.forEach(function(row) {
+                                pSales += projectedSalesFromL7(row['L7 Sales'] || 0);
+                                l30 += parseNumber(row['L30 Sales'] || 0);
+                            });
+                            return pSalesVsL30Pct(pSales, l30);
+                        },
+                        bottomCalcFormatter: function(cell) {
+                            const value = cell.getValue();
+                            if (value === null || value === undefined || !isFinite(parseNumber(value))) {
+                                return '<strong style="color:#adb5bd;">-</strong>';
+                            }
+                            return `<strong>${formatPSalesVsL30PctHtml(parseNumber(value), true)}</strong>`;
                         }
                     },
                     {
@@ -8298,7 +8298,7 @@
                 { id: 'today', label: 'Today', fields: ['Today Sales', 'T Orders', 'T CVR', 'T Views', 'T Spend', 'T Ads%', 'T GPFT%', 'T GROI%', 'T NPFT%', 'T NROI%'] },
                 { id: 'yesterday', label: 'Yesterday', fields: ['Y Sales', 'Y Orders', 'Y CVR', 'Y Views', 'Y GROI%', 'Y Spend', 'Y Ads%', 'YNPFT%'] },
                 { id: 'l30', label: 'L30', fields: ['L30 Sales', 'L30 Orders', 'Qty', 'G Roi', 'Gprofit%', 'N PFT', 'N ROI', 'Total Views', 'CVR'] },
-                { id: 'projected', label: 'Projected', fields: ['P-Sales', 'P Growth', 'P Views', 'P CVR', 'P Ad Spend', 'P Ads%', 'PNPFT%', 'P GROI%', 'PNROI%'] },
+                { id: 'projected', label: 'Projected', fields: ['P-Sales', 'P Views', 'P CVR', 'P Ad Spend', 'P Ads%', 'P Growth', 'PNPFT%', 'P GROI%', 'PNROI%'] },
                 { id: 'ads', label: 'Advertisement', fields: ['Total Ad Spend', 'Ads%'] },
                 { id: 'inv', label: 'Inv', fields: [] },
                 { id: 'others', label: 'Others', fields: [] },
@@ -8364,6 +8364,8 @@
                     ['Gprofit%', 'Ads%'],
                     ['N PFT', 'Gprofit%'],
                     ['PNPFT%', 'P Ads%'],
+                    // Project% (P-Sales vs Sales) sits directly after P Ads%.
+                    ['P Growth', 'P Ads%'],
                 ];
                 let moved = false;
                 moves.forEach(function(pair) {
@@ -8373,6 +8375,8 @@
                     table.moveColumn(pair[0], pair[1], true);
                     moved = true;
                 });
+                const projectCol = table.getColumn('P Growth');
+                if (projectCol && !projectCol.isVisible()) projectCol.show();
                 if (moved && columnBox && columnBox.onTableColumnMoved) columnBox.onTableColumnMoved();
             }
 
