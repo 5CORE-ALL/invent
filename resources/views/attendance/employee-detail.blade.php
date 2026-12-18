@@ -39,8 +39,7 @@
     .act-legend span { display: inline-flex; align-items: center; gap: .3rem; font-size: .72rem; color: #64748b; margin-right: .85rem; }
     .act-legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
     .act-row-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .25rem; }
-    .act-day { padding: .65rem 0; border-bottom: 1px solid #f1f5f9; }
-    .act-day:last-child { border-bottom: 0; padding-bottom: 0; }
+    .act-day { padding: 0; }
     .act-day-date { font-size: .82rem; font-weight: 600; color: #0f172a; white-space: nowrap; }
     .act-day-date .act-today { font-size: .65rem; font-weight: 600; color: #2563eb; margin-left: .35rem; }
     .act-clock { display: inline-flex; align-items: center; gap: .65rem; font-size: .75rem; font-weight: 500; color: #475569; margin-left: .75rem; }
@@ -55,13 +54,14 @@
     .act-summary .idle strong, .act-summary .idle span { color: #dc2626; }
     .act-summary .break strong, .act-summary .break span { color: #ca8a04; }
     .act-summary .total strong, .act-summary .total span { color: #0f172a; }
-    /* Header + aligned columns: line 1 = the numbers, line 2 = the bar. */
+    /* One compact line per day: narrow number columns, the bar takes the remaining width. */
     .act-table-scroll { overflow-x: auto; }
-    .act-table { min-width: 900px; }
+    .act-table { min-width: 910px; }
     .act-cols {
         display: grid;
-        grid-template-columns: minmax(90px, 1.1fr) repeat(9, minmax(64px, 1fr));
-        gap: .5rem; align-items: center;
+        /* alert+date | login | logout | active | idle | break | clk/min | key/min | bar */
+        grid-template-columns: 110px 70px 70px 46px 38px 46px 58px 58px minmax(280px, 1fr);
+        gap: .3rem; align-items: center;
     }
     .act-cols-head {
         padding: .45rem 0; margin-bottom: .15rem;
@@ -72,9 +72,14 @@
     .act-cols-head .c-idle { color: #dc2626; }
     .act-cols-head .c-break { color: #ca8a04; }
     .act-cols-head .c-input { color: #7c3aed; }
-    .act-cols-row { margin-bottom: .3rem; font-size: .82rem; font-variant-numeric: tabular-nums; }
-    .act-cols-row .c-date { font-weight: 700; color: #0f172a; white-space: nowrap; }
-    .act-cols-row .c-date .act-today { font-size: .62rem; font-weight: 600; color: #2563eb; margin-left: .3rem; }
+    .act-cols-head .c-axis { display: flex; justify-content: space-between; font-weight: 600; color: #94a3b8; letter-spacing: 0; }
+    .act-cols-head > div { white-space: nowrap; overflow: hidden; text-overflow: clip; }
+    .act-cols-row { padding: .3rem 0; font-size: .76rem; font-variant-numeric: tabular-nums; border-bottom: 1px solid #f1f5f9; }
+    .act-cols-row > div { white-space: nowrap; }
+    .act-cols-row .c-date { display: flex; align-items: center; gap: .25rem; font-weight: 700; color: #0f172a; min-width: 0; }
+    .act-cols-row .c-date .act-today { font-size: .55rem; font-weight: 700; color: #2563eb; text-transform: uppercase; }
+    .act-cols-row .c-date .day-alert-tri svg { width: 15px; height: 15px; }
+    .act-cols-row .c-note { font-size: .55rem; font-weight: 500; color: #94a3b8; }
     .act-cols-row .c-time { font-weight: 600; color: #0f172a; }
     .act-cols-row .c-time.is-live { color: #16a34a; }
     .act-cols-row .c-time.is-empty, .act-cols-row .c-input.is-empty { color: #94a3b8; font-weight: 500; }
@@ -82,16 +87,14 @@
     .act-cols-row .c-idle { color: #dc2626; font-weight: 700; }
     .act-cols-row .c-break { color: #ca8a04; font-weight: 700; }
     .act-cols-row .c-input { color: #7c3aed; font-weight: 700; }
-    .act-axis-times { display: flex; justify-content: space-between; font-size: .62rem; color: #94a3b8; margin-bottom: 1px; line-height: 1; }
-    .act-track-row { display: flex; align-items: center; gap: .4rem; }
-    .act-track-row .act-track { flex: 1; min-width: 0; }
-    .day-alert-slot { min-width: 40px; height: 20px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: flex-start; }
     .day-alert-count { min-width: 16px; height: 16px; padding: 0 .25rem; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: .66rem; font-weight: 700; line-height: 1; color: #fff; background: #dc2626; }
     .day-alert-count.yellow { background: #ca8a04; }
     .day-alert-tri { display: inline-flex; align-items: center; gap: .2rem; line-height: 1; text-decoration: none; filter: drop-shadow(0 1px 1px rgba(127, 29, 29, .25)); }
     .day-alert-tri:hover { transform: scale(1.15); }
     .day-alert-tri.red { animation: fraudTriPulse 1.6s ease-in-out infinite; }
     .day-alert-tri svg { display: block; }
+    .late-tri { display: inline-flex; line-height: 1; cursor: help; filter: drop-shadow(0 1px 1px rgba(124, 45, 18, .25)); }
+    .late-tri svg { display: block; }
     .act-track { position: relative; height: 22px; background: #fff; border: 1px solid #e2e8f0; border-radius: 2px; overflow: hidden; }
     .act-track-grid {
         position: absolute; inset: 0; z-index: 0; pointer-events: none;
@@ -473,16 +476,13 @@
                     <div class="c-active">Active</div>
                     <div class="c-idle">Idle</div>
                     <div class="c-break">Break</div>
-                    <div class="c-input">Clicks</div>
-                    <div class="c-input">Avg Clicks/min</div>
-                    <div class="c-input">Keys</div>
-                    <div class="c-input">Avg Keys/min</div>
-                </div>
-
-                <div class="act-axis-times mb-1">
-                    @foreach($activityAxis as $hour)
-                    <span>{{ $hour }}</span>
-                    @endforeach
+                    <div class="c-input" title="Average clicks per active minute">Clk/min</div>
+                    <div class="c-input" title="Average keystrokes per active minute">Key/min</div>
+                    <div class="c-axis" title="Timeline (hours)">
+                        @foreach($activityAxis as $hour)
+                        <span>{{ $hour }}</span>
+                        @endforeach
+                    </div>
                 </div>
 
                 @forelse($activityDays as $activityDay)
@@ -508,36 +508,26 @@
                         $clicksCell = '—'; $keysCell = '—'; $inputEmpty = true; $inputTip = 'No activity recorded that day';
                     }
                 @endphp
+                @php
+                    $dayAlert = (\App\Support\AttendanceAccess::canSeeFraudAlerts() ? ($day_alerts[$activityDay['date']] ?? null) : null);
+                    $triFill = ($dayAlert['tone'] ?? '') === 'red' ? '#dc2626' : '#eab308';
+                    $triStroke = ($dayAlert['tone'] ?? '') === 'red' ? '#991b1b' : '#a16207';
+                    // "(prev day)" / "(next day)" shortened to PD / ND so the time column can stay narrow.
+                    $smallNote = fn (string $label) => preg_replace_callback(
+                        '/\s*\((prev|next) day\)/',
+                        fn ($m) => ' <small class="c-note" title="'.($m[1] === 'prev' ? 'Previous day' : 'Next day').'">'.($m[1] === 'prev' ? 'PD' : 'ND').'</small>',
+                        e($label)
+                    );
+                    $lateJoin = $activityDay['late_join'] ?? null;
+                @endphp
                 <div class="act-day">
                     <div class="act-cols act-cols-row">
                         <div class="c-date">
-                            @if($activityDay['is_live'])<span class="act-live-dot"></span>@endif
-                            {{ $activityDay['date_label'] }}
-                            @if(!empty($activityDay['is_today']))<span class="act-today">Today</span>@endif
-                        </div>
-                        <div class="c-time {{ $loginLabel === '—' ? 'is-empty' : '' }}">{{ $loginLabel }}</div>
-                        <div class="c-time {{ $logoutLabel === 'Live' ? 'is-live' : ($logoutLabel === '—' ? 'is-empty' : '') }}">{{ $logoutLabel }}</div>
-                        <div class="c-active">{{ $dayStats['worked_label'] }}</div>
-                        <div class="c-idle">{{ $dayStats['idle_label'] }}</div>
-                        <div class="c-break">{{ $dayStats['break_label'] }}</div>
-                        <div class="c-input {{ $inputEmpty ? 'is-empty' : '' }}" title="{{ $inputTip ?: 'Mouse clicks that day' }}">{{ $clicksCell }}</div>
-                        <div class="c-input {{ $avgClicksCell === '—' ? 'is-empty' : '' }}" title="{{ $inputTip ?: 'Average clicks per active minute that day' }}">{{ $avgClicksCell }}</div>
-                        <div class="c-input {{ $inputEmpty ? 'is-empty' : '' }}" title="{{ $inputTip ?: 'Keystrokes that day' }}">{{ $keysCell }}</div>
-                        <div class="c-input {{ $avgKeysCell === '—' ? 'is-empty' : '' }}" title="{{ $inputTip ?: 'Average keystrokes per active minute that day' }}">{{ $avgKeysCell }}</div>
-                    </div>
-                    @php
-                        $dayAlert = (\App\Support\AttendanceAccess::canSeeFraudAlerts() ? ($day_alerts[$activityDay['date']] ?? null) : null);
-                        $triFill = ($dayAlert['tone'] ?? '') === 'red' ? '#dc2626' : '#eab308';
-                        $triStroke = ($dayAlert['tone'] ?? '') === 'red' ? '#991b1b' : '#a16207';
-                    @endphp
-                    <div class="act-track-row">
-                        @if(\App\Support\AttendanceAccess::canSeeFraudAlerts())
-                        <span class="day-alert-slot">
                             @if($dayAlert)
                             <a href="#fraudPanel" class="day-alert-tri {{ $dayAlert['tone'] }}"
                                title="{{ $dayAlert['tooltip'] }}"
                                aria-label="{{ $dayAlert['tooltip'] }}">
-                                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                                <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
                                     <path d="M12 2.2 23.2 21.6H0.8z" fill="{{ $triFill }}" stroke="{{ $triStroke }}" stroke-width="1.2" stroke-linejoin="round"/>
                                     <rect x="11" y="8.6" width="2" height="6.4" rx="1" fill="#fff"/>
                                     <circle cx="12" cy="17.9" r="1.2" fill="#fff"/>
@@ -545,17 +535,39 @@
                                 <span class="day-alert-count {{ $dayAlert['tone'] }}">{{ (int) ($dayAlert['count'] ?? 1) }}</span>
                             </a>
                             @endif
-                        </span>
-                        @endif
+                            @if(!empty($lateJoin['late']))
+                            <span class="late-tri" title="{{ $lateJoin['tooltip'] }}" aria-label="{{ $lateJoin['tooltip'] }}">
+                                <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M12 2.2 23.2 21.6H0.8z" fill="#f97316" stroke="#c2410c" stroke-width="1.2" stroke-linejoin="round"/>
+                                    <rect x="11" y="8.6" width="2" height="6.4" rx="1" fill="#fff"/>
+                                    <circle cx="12" cy="17.9" r="1.2" fill="#fff"/>
+                                </svg>
+                            </span>
+                            @endif
+                            @if($activityDay['is_live'])<span class="act-live-dot"></span>@endif
+                            <span>{{ $activityDay['date_label'] }}</span>
+                            @if(!empty($activityDay['is_today']))<span class="act-today">Today</span>@endif
+                        </div>
+                        <div class="c-time {{ $loginLabel === '—' ? 'is-empty' : '' }}">{!! $smallNote($loginLabel) !!}</div>
+                        <div class="c-time {{ $logoutLabel === 'Live' ? 'is-live' : ($logoutLabel === '—' ? 'is-empty' : '') }}">{!! $smallNote($logoutLabel) !!}</div>
+                        <div class="c-active">{{ $dayStats['worked_label'] }}</div>
+                        <div class="c-idle">{{ $dayStats['idle_label'] }}</div>
+                        <div class="c-break">{{ $dayStats['break_label'] }}</div>
+                        <div class="c-input {{ $avgClicksCell === '—' ? 'is-empty' : '' }}" title="{{ $inputTip ?: 'Average clicks per active minute that day' }}">{{ $avgClicksCell }}</div>
+                        <div class="c-input {{ $avgKeysCell === '—' ? 'is-empty' : '' }}" title="{{ $inputTip ?: 'Average keystrokes per active minute that day' }}">{{ $avgKeysCell }}</div>
                         <div class="act-track">
                             <div class="act-track-grid" aria-hidden="true"></div>
                             @foreach($activityDay['segments'] as $seg)
                             @php
                                 $color = $seg['color'] ?? ($seg['state'] === 'idle' ? '#ef4444' : ($seg['state'] === 'break' ? '#eab308' : '#22c55e'));
+                                $segTip = $activityDay['date_label'].' · '.ucfirst($seg['state']).' · '.$seg['start_label'].' – '.$seg['end_label'];
+                                if ($seg['state'] !== 'break' && !empty($activityDay['input_tracked']) && isset($seg['click_count'])) {
+                                    $segTip .= ' · Clicks '.number_format((int) $seg['click_count']).' · Keys '.number_format((int) $seg['key_count']);
+                                }
                             @endphp
                             <div class="act-seg {{ $seg['state'] }}"
                                  style="left:{{ $seg['start_pct'] }}%;width:{{ max($seg['width_pct'], 0.12) }}%;background-color:{{ $color }}"
-                                 title="{{ $activityDay['date_label'] }} · {{ ucfirst($seg['state']) }} · {{ $seg['start_label'] }} – {{ $seg['end_label'] }}"></div>
+                                 title="{{ $segTip }}"></div>
                             @endforeach
                         </div>
                     </div>

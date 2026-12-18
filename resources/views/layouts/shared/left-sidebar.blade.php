@@ -3913,6 +3913,13 @@
                             </a>
                         </li>
                         @endif
+                        @if(\App\Support\AttendanceAccess::canManageShifts())
+                        <li>
+                            <a href="{{ route('attendance.shifts') }}" class="{{ request()->routeIs('attendance.shifts*') ? 'active' : '' }}">
+                                <i class="ri-time-line me-2"></i>Shift Timings
+                            </a>
+                        </li>
+                        @endif
                         <li>
                             <a href="{{ route('attendance.payroll.index') }}" class="{{ request()->routeIs('attendance.payroll*') ? 'active' : '' }}">
                                 <i class="ri-wallet-3-line me-2"></i>Payroll

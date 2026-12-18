@@ -44,6 +44,8 @@ class AttendanceTimelineBreakBarTest extends TestCase
         }
         Schema::table('users', function ($table) {
             $table->boolean('is_active')->default(true);
+            $table->string('shift_start', 5)->nullable();
+            $table->string('shift_end', 5)->nullable();
             $table->softDeletes();
         });
     }
@@ -265,6 +267,81 @@ class AttendanceTimelineBreakBarTest extends TestCase
         $breaks = array_values(array_filter($segments, fn (array $seg) => ($seg['state'] ?? '') === 'break'));
 
         $this->assertSame([], $breaks);
+    }
+
+    public function test_bar_segments_carry_clicks_and_keys_for_their_time_range(): void
+    {
+        $tz = 'America/Los_Angeles';
+        Carbon::setTestNow(Carbon::parse('2026-12-16 18:30:00', $tz));
+
+        $employee = User::forceCreate(['name' => 'Alex', 'email' => 'alex@example.com', 'password' => 'x']);
+        $session = AttendanceSession::create([
+            'user_id' => $employee->id,
+            'started_at' => Carbon::parse('2026-12-16 09:00:00', $tz),
+            'ended_at' => Carbon::parse('2026-12-16 10:00:00', $tz),
+            'status' => 'completed',
+            'clock_source' => 'desktop',
+            'total_active_seconds' => 3600,
+            'total_idle_seconds' => 0,
+            'total_break_seconds' => 0,
+            'last_activity_state' => 'working',
+        ]);
+
+        $this->logsEveryMinute($session, $employee, '2026-12-16 09:00:00', '2026-12-16 09:59:00', $tz);
+        AttendanceActivityLog::query()->update(['mouse_click_count' => 3, 'keystroke_count' => 7]);
+
+        $days = app(AttendanceTimelineService::class)->employeePeriodDayRows($employee, '2026-12-16', '2026-12-16', $tz, '00:00');
+        $segments = $days['days'][0]['segments'];
+
+        $this->assertSame(60 * 3, array_sum(array_column($segments, 'click_count')));
+        $this->assertSame(60 * 7, array_sum(array_column($segments, 'key_count')));
+    }
+
+    public function test_late_join_is_flagged_against_the_persons_own_shift_timing(): void
+    {
+        config(['attendance.shift_timezone' => 'Asia/Kolkata']);
+        $tz = 'America/Los_Angeles';
+        Carbon::setTestNow(Carbon::parse('2026-12-17 20:00:00', $tz));
+
+        // Shift 10:00 IST. 2026-12-16 is a Wednesday. 10:00 IST = 20:30 PST (previous evening).
+        $employee = User::forceCreate([
+            'name' => 'Alex', 'email' => 'alex@example.com', 'password' => 'x',
+            'shift_start' => '10:00', 'shift_end' => '19:00',
+        ]);
+
+        $mk = function (string $startIst) use ($employee) {
+            $start = Carbon::parse($startIst, 'Asia/Kolkata');
+
+            return AttendanceSession::create([
+                'user_id' => $employee->id,
+                'started_at' => $start->copy()->timezone('America/Los_Angeles'),
+                'ended_at' => $start->copy()->addHours(8)->timezone('America/Los_Angeles'),
+                'status' => 'completed',
+                'clock_source' => 'desktop',
+                'total_active_seconds' => 8 * 3600,
+                'total_idle_seconds' => 0,
+                'total_break_seconds' => 0,
+                'last_activity_state' => 'working',
+            ]);
+        };
+
+        $mk('2026-12-16 10:05:00'); // on time (within 10 min grace) - Wednesday IST
+        $mk('2026-12-17 11:00:00'); // 60 min late - Thursday IST
+
+        $days = app(AttendanceTimelineService::class)->employeePeriodDayRows($employee, '2026-12-15', '2026-12-17', $tz, '00:00');
+        $byDate = collect($days['days'])->keyBy('date');
+
+        // Day windows are Pacific: 10:05 IST = 20:35 PST on the 15th; 11:00 IST = 21:30 PST on the 16th.
+        $this->assertNull($byDate['2026-12-15']['late_join']);
+        $late = $byDate['2026-12-16']['late_join'];
+        $this->assertNotNull($late);
+        $this->assertTrue($late['late']);
+        $this->assertSame(60, $late['minutes']);
+        $this->assertStringContainsString('Joined late by 1h 0m', $late['tooltip']);
+
+        $employee->forceFill(['shift_start' => null, 'shift_end' => null])->save();
+        $days = app(AttendanceTimelineService::class)->employeePeriodDayRows($employee->fresh(), '2026-12-15', '2026-12-17', $tz, '00:00');
+        $this->assertNull(collect($days['days'])->keyBy('date')['2026-12-16']['late_join']);
     }
 
     private function logsEveryMinute(

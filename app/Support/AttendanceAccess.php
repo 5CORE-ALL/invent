@@ -137,6 +137,14 @@ class AttendanceAccess
         return $user && in_array(strtolower(trim((string) $user->email)), self::CAMERA_VIEWER_EMAILS, true);
     }
 
+    /** Shift Timings page (who must join when): President and Shobha's software5@5core.com. */
+    public static function canManageShifts(?User $user = null): bool
+    {
+        $user ??= auth()->user();
+
+        return $user && in_array(strtolower(trim((string) $user->email)), ['president@5core.com', 'software5@5core.com'], true);
+    }
+
     /**
      * Fraud-alert triangle / Alerts status filter: president@5core.com, software@5core.com and software5@5core.com.
      */

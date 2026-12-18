@@ -9035,6 +9035,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::post('/live/{user}/camera/off', [AttendanceLiveController::class, 'cameraTurnOff'])->whereNumber('user')->name('live.camera.off');
         Route::get('/live/{user}', [AttendanceLiveController::class, 'show'])->name('live.show');
         Route::post('/live/{user}/start', [AttendanceLiveController::class, 'start'])->name('live.start');
+        Route::get('/shifts', [\App\Http\Controllers\Attendance\AttendanceShiftController::class, 'index'])->name('shifts');
+        Route::post('/shifts/{user}', [\App\Http\Controllers\Attendance\AttendanceShiftController::class, 'update'])->whereNumber('user')->name('shifts.update');
         Route::get('/payroll', [AttendancePayrollController::class, 'index'])->name('payroll.index');
         Route::get('/payroll/export', [AttendancePayrollController::class, 'export'])->name('payroll.export');
         Route::post('/payroll/lines/{user}', [AttendancePayrollController::class, 'saveLine'])->name('payroll.lines');

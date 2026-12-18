@@ -942,6 +942,8 @@ class AttendanceTimelineService
         $dayShots,
       );
 
+      $segments = $this->annotateSegmentInput($segments, $dayLogs, $segStart, $segEnd);
+
       // Keyboard / mouse activity the desktop agent reported for this day. "Tracked" separates a real 0
       // from an agent that sent no input data (old agent / no Accessibility permission).
       $dayClicks = (int) $dayLogs->sum('mouse_click_count');
@@ -965,6 +967,7 @@ class AttendanceTimelineService
         'is_live' => (bool) $activeSession && ! $onBreak,
         'login_label' => $clock['login_label'],
         'logout_label' => $clock['logout_label'],
+        'late_join' => $this->lateJoinInfo($employee, $daySessions, $segStart, $segEnd, $now),
       ];
 
       $cursor->addDay();
@@ -977,6 +980,133 @@ class AttendanceTimelineService
         ? $fromDate->format('D, M j, Y')
         : $fromDate->format('D, M j, Y').' — '.$toDate->format('D, M j, Y'),
     ];
+  }
+
+  /**
+   * Late-join check for one day row, against the person's own shift (users.shift_start, set on the
+   * Attendance > Shift Timings page). Late = first login of the day after shift start + grace.
+   * Returns null when no shift is set, on weekends (shift timezone), or when nothing is late.
+   *
+   * @param  Collection<int, AttendanceSession>  $daySessions
+   * @return array{late: bool, minutes: int, joined: bool, tooltip: string}|null
+   */
+  private function lateJoinInfo(User $employee, Collection $daySessions, Carbon $dayStart, Carbon $dayEnd, Carbon $now): ?array
+  {
+    $shiftStart = trim((string) ($employee->shift_start ?? ''));
+    if (! preg_match('/^([01]?\d|2[0-3]):([0-5]\d)$/', $shiftStart, $m)) {
+      return null;
+    }
+
+    $shiftTz = (string) config('attendance.shift_timezone', 'Asia/Kolkata');
+    $grace = max(0, (int) config('attendance.joining_grace_minutes', 10));
+
+    // First login that actually begins inside this day (a shift carried over from the day before is not a join).
+    $first = $daySessions
+      ->filter(fn (AttendanceSession $s) => $s->started_at && $s->started_at->gte($dayStart) && $s->started_at->lt($dayEnd))
+      ->sortBy(fn (AttendanceSession $s) => $s->started_at->getTimestamp())
+      ->first();
+
+    // Candidate shift starts (yesterday/today/tomorrow in the shift timezone); use the one this day's window contains,
+    // or the nearest to the login.
+    $anchor = ($first?->started_at ?? $dayStart)->copy()->timezone($shiftTz);
+    $candidates = [];
+    foreach ([-1, 0, 1] as $offset) {
+      $candidates[] = $anchor->copy()->startOfDay()->addDays($offset)->setTime((int) $m[1], (int) $m[2]);
+    }
+
+    if ($first) {
+      $login = $first->started_at->copy();
+      usort($candidates, fn (Carbon $a, Carbon $b) => abs($a->getTimestamp() - $login->getTimestamp()) <=> abs($b->getTimestamp() - $login->getTimestamp()));
+      $expected = $candidates[0];
+    } else {
+      // Not joined yet: only meaningful for today, once the shift start (+ grace) is inside this day's window.
+      $inDay = array_values(array_filter($candidates, fn (Carbon $c) => $c->gte($dayStart) && $c->lt($dayEnd)));
+      if ($inDay === [] || ! $now->gte($dayStart) || ! $now->lt($dayEnd)) {
+        return null;
+      }
+      $expected = $inDay[0];
+      $login = $now->copy();
+    }
+
+    if ((bool) config('attendance.joining_skip_weekends', true) && $expected->copy()->timezone($shiftTz)->isWeekend()) {
+      return null;
+    }
+
+    $lateSeconds = $login->getTimestamp() - $expected->getTimestamp();
+    if ($lateSeconds <= $grace * 60) {
+      return null;
+    }
+
+    $minutes = intdiv($lateSeconds, 60);
+    $lateText = $minutes >= 60 ? intdiv($minutes, 60).'h '.($minutes % 60).'m' : $minutes.' min';
+    $viewerTz = $dayStart->getTimezone()->getName();
+    $shiftLabel = $expected->copy()->timezone($shiftTz)->format('h:i A').' '.$shiftTz;
+
+    return [
+      'late' => true,
+      'joined' => (bool) $first,
+      'minutes' => $minutes,
+      'tooltip' => $first
+        ? 'Joined late by '.$lateText.': logged in at '.$login->copy()->timezone($viewerTz)->format('h:i A')
+          .' (shift starts '.$shiftLabel.', '.$grace.' min grace)'
+        : 'Not joined yet: '.$lateText.' past shift start ('.$shiftLabel.', '.$grace.' min grace)',
+    ];
+  }
+
+  /**
+   * Adds `click_count` / `key_count` to each bar segment: the mouse clicks and keystrokes the agent
+   * reported by heartbeats falling inside the segment's time range (shown in the bar tooltip).
+   *
+   * @param  array<int, array<string, mixed>>  $segments
+   * @param  Collection<int, AttendanceActivityLog>  $logs
+   * @return array<int, array<string, mixed>>
+   */
+  private function annotateSegmentInput(array $segments, Collection $logs, Carbon $dayStart, Carbon $dayEnd): array
+  {
+    if ($segments === [] || $logs->isEmpty()) {
+      return $segments;
+    }
+
+    $sorted = $logs->sortBy(fn (AttendanceActivityLog $log) => $log->recorded_at->getTimestamp())->values();
+    $times = [];
+    $clickSums = [0];
+    $keySums = [0];
+    foreach ($sorted as $log) {
+      $times[] = $log->recorded_at->getTimestamp();
+      $clickSums[] = end($clickSums) + (int) ($log->mouse_click_count ?? 0);
+      $keySums[] = end($keySums) + (int) ($log->keystroke_count ?? 0);
+    }
+
+    // First index whose time is >= $ts.
+    $lowerBound = function (int $ts) use ($times): int {
+      $lo = 0;
+      $hi = count($times);
+      while ($lo < $hi) {
+        $mid = intdiv($lo + $hi, 2);
+        if ($times[$mid] < $ts) {
+          $lo = $mid + 1;
+        } else {
+          $hi = $mid;
+        }
+      }
+
+      return $lo;
+    };
+
+    $dayStartTs = $dayStart->getTimestamp();
+    $window = max(1, $dayStart->copy()->addDay()->getTimestamp() - $dayStartTs);
+
+    foreach ($segments as &$segment) {
+      $from = (int) floor($dayStartTs + ($segment['start_pct'] / 100) * $window);
+      $to = (int) ceil($dayStartTs + (($segment['start_pct'] + $segment['width_pct']) / 100) * $window);
+      $a = $lowerBound($from);
+      $b = $lowerBound($to);
+      $segment['click_count'] = $clickSums[$b] - $clickSums[$a];
+      $segment['key_count'] = $keySums[$b] - $keySums[$a];
+    }
+    unset($segment);
+
+    return $segments;
   }
 
   /**
