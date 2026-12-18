@@ -653,6 +653,11 @@
                         <button type="button" id="nto-prc-apply" class="btn btn-sm btn-primary"><i class="fas fa-check"></i> Apply</button>
                         <span id="nto-prc-count" class="small text-muted"></span>
                     </span>
+                    <button type="button" id="nto-sugg-rec-bprc-btn" class="btn btn-sm btn-info"
+                        title="Sugg Rec B Prc: set S PRC to Rec Recom for the ticked SKUs (Recom B Prc on the same scale as Price). Nothing is pushed to Temu. Undo with Clear S PRC."
+                        aria-label="Sugg Rec B Prc">
+                        <i class="fas fa-copy"></i> Sugg Rec B Prc
+                    </button>
                     @include('partials.channel-std-prc-vs-dil', ['channelStdPrcPart' => 'buttons', 'channelPromoChannel' => 'newtemuone'])
                     @include('partials.ebay-sprc-dil', [
                         'ebaySprcDilPart' => 'buttons',
@@ -4851,6 +4856,60 @@
     $(document).on('click', '#nto-prc-apply', function() { ntoPrcApply(); });
     $(document).on('keypress', '#nto-prc-input', function(e) { if (e.which === 13) ntoPrcApply(); });
     $(document).on('click', '#nto-mp-body .nto-mp-apply', function() { ntoMpApply(this.getAttribute('data-field')); });
+
+    // ===================== Sugg Rec B Prc: S PRC = Rec Recom for the ticked rows (same idea as Sugg Amz Prc on Macy's / Best Buy) =====================
+    /** Rec Recom = Recom B Prc on the Price scale. Prefer the painted Rec Recom; fall back to the inverse of S Base Prc. */
+    function ntoSuggRecRecomPrice(d) {
+        const rec = parseFloat(d && d.recommended_price) || 0;
+        if (rec > 0) return +rec.toFixed(2);
+        const base = parseFloat(d && d.recommended_base_price) || 0;
+        return (typeof ntoRecomPriceFromBase === 'function') ? ntoRecomPriceFromBase(base) : 0;
+    }
+    async function ntoSuggRecBprcApply() {
+        const $btn = $('#nto-sugg-rec-bprc-btn');
+        if ($btn.prop('disabled')) return;
+        const rows = ntoPrcSelectedChildRows();
+        if (!rows.length) {
+            showToast('Tick the SKUs in the left checkbox column first, then click Sugg Rec B Prc', 'error');
+            return;
+        }
+        const items = [];
+        let noRec = 0;
+        rows.forEach(function(row) {
+            const d = row.getData() || {};
+            const price = ntoSuggRecRecomPrice(d);
+            if (price > 0) items.push({ row: row, d: d, price: price });
+            else noRec++;
+        });
+        if (!items.length) {
+            showToast('No Rec Recom / Recom B Prc found for the selected SKU(s)', 'warning');
+            return;
+        }
+        const origHtml = $btn.html();
+        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
+        try {
+            await ntoSaveSpriceChunks(items.map(function(it) {
+                return { sku: chPromoSku(it.d), sprice: it.price, lp: parseFloat(it.d.lp) || 0, ship: parseFloat(it.d.temu_ship) || 0, sprc_dil: 0, manual: true };
+            }));
+            const blocked = table && typeof table.blockRedraw === 'function';
+            if (blocked) table.blockRedraw();
+            try {
+                items.forEach(function(it) {
+                    it.row.update(Object.assign(chPromoSpricePatch(it.price), { nto_manual_sprice: true, sprc_dil: it.price }));
+                });
+            } finally {
+                if (blocked) table.restoreRedraw();
+            }
+            ntoRepaintNow();
+            showToast('Rec Recom applied to ' + items.length.toLocaleString() + ' SKU(s)'
+                + (noRec ? ' (' + noRec + ' had no Recom B Prc)' : ''), 'success');
+        } catch (err) {
+            showToast('Sugg Rec B Prc failed: ' + ((err && err.statusText) || (err && err.message) || 'error') + '. Reload the page to see what was saved.', 'error');
+        } finally {
+            $btn.prop('disabled', false).html(origHtml);
+        }
+    }
+    $(document).on('click', '#nto-sugg-rec-bprc-btn', function() { ntoSuggRecBprcApply(); });
 
     // ===================== Recom: push Recom B Prc as the base price for the SKUs that meet the rules =====================
     const NTO_RECOM_RULES_URL = '{{ url("/new-temuone-recom-rules") }}';
