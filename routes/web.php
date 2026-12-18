@@ -3745,6 +3745,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/openbox-godown/channel', [WarehouseController::class, 'saveOpenBoxChannel'])->name('openbox.godown.channel');
     Route::post('/openbox-godown/sprice', [WarehouseController::class, 'saveOpenBoxSprice'])->name('openbox.godown.sprice');
     Route::post('/openbox-godown/bulk-update', [WarehouseController::class, 'bulkUpdateOpenBoxRows'])->name('openbox.godown.bulk');
+    Route::post('/openbox-godown/delete', [WarehouseController::class, 'deleteOpenBoxRows'])->name('openbox.godown.delete');
     Route::put('/openbox-godown/{source}/{id}', [WarehouseController::class, 'updateOpenBoxRow'])
         ->whereIn('source', ['openbox', 'inventory', 'incoming'])
         ->whereNumber('id')

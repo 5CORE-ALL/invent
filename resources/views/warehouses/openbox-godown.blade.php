@@ -146,6 +146,9 @@
                             <button type="button" class="btn btn-info text-white text-nowrap" id="openSalesRecordsModal">
                                 <i class="fas fa-list me-1"></i> Sale Open Box Records
                             </button>
+                            <button type="button" class="btn btn-danger text-nowrap d-none" id="deleteSelectedBtn" title="Delete all ticked rows">
+                                <i class="fas fa-trash me-1"></i> Delete Selected (<span id="deleteSelectedCount">0</span>)
+                            </button>
                             <span class="badge ob-badge bg-primary ms-2" id="totalQtyBadge" title="Sum of quantity for the rows shown (follows the search)">
                                 Total Qty: <span id="totalQty">0</span>
                             </span>
@@ -172,6 +175,11 @@
                             <div class="dataTables_length ms-3"></div>
                         </div> -->
 
+                        <select id="invFilter" class="form-select form-select-sm flex-shrink-0" style="width:120px" title="Filter by inventory (quantity)">
+                            <option value="all">All Inv</option>
+                            <option value="gt0">Inv &gt; 0</option>
+                            <option value="eq0">Inv = 0</option>
+                        </select>
                         <div class="flex-shrink-0" style="width:260px">
                             <div class="input-group">
                                 <span class="input-group-text"><i class="fas fa-search"></i></span>
@@ -569,6 +577,7 @@
 
             // Rows currently shown (after search); the toolbar badges summarise these
             let shownData = [];
+            let searchBound = false;
 
             function updateBadges() {
                 const rows = shownData || [];
@@ -637,6 +646,12 @@
                 if (all) {
                     all.checked = boxes.length > 0 && checked === boxes.length;
                     all.indeterminate = checked > 0 && checked < boxes.length;
+                }
+                // "Delete Selected (n)" shows while any row is ticked (selection survives search / filter changes)
+                const delBtn = document.getElementById('deleteSelectedBtn');
+                if (delBtn) {
+                    document.getElementById('deleteSelectedCount').textContent = selectedRows.size;
+                    delBtn.classList.toggle('d-none', selectedRows.size === 0);
                 }
             }
 
@@ -749,8 +764,7 @@
             }
 
             function initializeTable() {
-                loadData();
-                setupSearch();
+                loadData(); // binds the search box once, on first load
                 setupAddWarehouseModal();
                 setupProgressModal();
                 setupEditDeleteButtons();
@@ -1003,7 +1017,7 @@
 
                 // ---- History dot (USER column) ----
                 const historyModal = new bootstrap.Modal(document.getElementById('historyModal'));
-                const actionLabels = { added: 'Added', returned: 'Return', edited: 'Edited', bulk_edit: 'Bulk edit', created: 'Created' };
+                const actionLabels = { added: 'Added', returned: 'Return', edited: 'Edited', bulk_edit: 'Bulk edit', created: 'Created', deleted: 'Deleted' };
 
                 function openHistory(dot) {
                     const sku = String(dot.dataset.sku || '');
@@ -1180,6 +1194,59 @@
                     editRowModal.show();
                 });
 
+                // ---- Delete: the trash on a ticked row deletes ALL ticked rows ----
+                const selectedItems = () => Array.from(selectedRows).map(k => {
+                    const [s, i] = k.split(':');
+                    return { source: s, id: parseInt(i, 10) };
+                });
+
+                $(document).on('click', '#deleteSelectedBtn', function () {
+                    const items = selectedItems();
+                    if (!items.length) return;
+                    deleteRows(items, `${items.length} selected row(s)`, $(this));
+                });
+
+                $(document).on('click', '.delete-row-btn', function () {
+                    const $btn = $(this);
+                    const source = String($btn.data('source'));
+                    const id = String($btn.data('id'));
+                    const key = `${source}:${id}`;
+
+                    // A ticked row's trash deletes every ticked row (bulk); an un-ticked row deletes just itself
+                    if (selectedRows.has(key)) {
+                        const items = selectedItems();
+                        deleteRows(items, items.length === 1 ? 'the selected row' : `${items.length} selected rows`, $btn);
+                        return;
+                    }
+                    const item = tableData.find(r => String(r.source) === source && String(r.id) === id);
+                    deleteRows([{ source: source, id: parseInt(id, 10) }], `"${item ? item.sku : 'this row'}"`, $btn);
+                });
+
+                function deleteRows(items, what, $btn) {
+                    if (!confirm(`Delete ${what}? This cannot be undone.`)) return;
+
+                    $btn.prop('disabled', true);
+                    $.ajax({
+                        url: '{{ route('openbox.godown.delete') }}',
+                        method: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify({ items: items }),
+                        headers: {
+                            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
+                            'Accept': 'application/json'
+                        },
+                        success: function () {
+                            items.forEach(i => selectedRows.delete(`${i.source}:${i.id}`));
+                            $btn.prop('disabled', false);
+                            loadData();
+                        },
+                        error: function (xhr) {
+                            $btn.prop('disabled', false);
+                            alert((xhr.responseJSON && xhr.responseJSON.message) || 'Failed to delete.');
+                        }
+                    });
+                }
+
                 $('#editRowForm').on('submit', function (e) {
                     e.preventDefault();
 
@@ -1326,8 +1393,8 @@
                         // drop selections for rows that no longer exist
                         const existing = new Set(tableData.map(r => `${r.source}:${r.id}`));
                         Array.from(selectedRows).forEach(k => { if (!existing.has(k)) selectedRows.delete(k); });
-                        renderTable(tableData);
-                        setupSearch();
+                        if (!searchBound) { setupSearch(); searchBound = true; }
+                        applyFilters(); // keeps the current search + Inv filter choice after a refresh
                         $('#rainbow-loader').hide();
                     },
                     error: function(xhr) {
@@ -1394,6 +1461,10 @@
                                 data-source="${escapeHtml(item.source)}" data-id="${escapeHtml(item.id)}" title="Edit">
                                 <i class="fas fa-pen"></i>
                             </button>
+                            <button type="button" class="btn btn-sm btn-outline-danger delete-row-btn ms-1"
+                                data-source="${escapeHtml(item.source)}" data-id="${escapeHtml(item.id)}" title="Delete">
+                                <i class="fas fa-trash"></i>
+                            </button>
                         </td>
                     `;
 
@@ -1409,27 +1480,32 @@
                 const clearButton = document.getElementById('clearSearch');
 
                 searchInput.addEventListener('input', debounce(function() {
-                    const searchTerm = this.value.toLowerCase().trim();
-
-                    if (!searchTerm) {
-                        renderTable(tableData);
-                        return;
-                    }
-
-                    const filteredData = tableData.filter(item =>
-                        Object.values(item).some(value =>
-                            String(value).toLowerCase().includes(searchTerm)
-                        )
-                    );
-
-                    renderTable(filteredData);
+                    applyFilters();
                 }, 300));
 
                 clearButton.addEventListener('click', function() {
                     searchInput.value = '';
-                    renderTable(tableData);
+                    applyFilters();
                 });
             }
+
+            // Search box + Inv filter dropdown -> rows to render
+            function applyFilters() {
+                const term = (document.getElementById('customSearch').value || '').toLowerCase().trim();
+                const inv = document.getElementById('invFilter').value;
+
+                const rows = tableData.filter(item => {
+                    const qty = Number(item.verified_stock ?? item.quantity) || 0;
+                    if (inv === 'gt0' && !(qty > 0)) return false;
+                    if (inv === 'eq0' && qty !== 0) return false;
+                    if (!term) return true;
+                    return Object.values(item).some(value => String(value).toLowerCase().includes(term));
+                });
+
+                renderTable(rows);
+            }
+
+            document.getElementById('invFilter').addEventListener('change', applyFilters);
 
 
             function setupAddWarehouseModal() {

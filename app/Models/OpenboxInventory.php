@@ -35,6 +35,6 @@ class OpenboxInventory extends Model
     /** Strip an existing OPENBOX suffix so it is never applied twice. */
     public static function baseFromSku(string $sku): string
     {
-        return trim(preg_replace('/\s*OPENBOX$/i', '', trim($sku)));
+        return trim(preg_replace('/[\s\-_]*OPEN[\s\-_]?BOX$/iu', '', trim($sku)));
     }
 }

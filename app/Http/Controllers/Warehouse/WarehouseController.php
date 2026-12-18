@@ -192,10 +192,18 @@ class WarehouseController extends Controller
         $baseSkus = $data->map(fn ($r) => OpenboxInventory::baseFromSku((string) $r->sku))
             ->filter()->unique()->values();
 
-        $ebayPrices = EbayMetric::query()
-            ->whereIn('sku', $baseSkus->all())
+        // Matched on the normalized SKU (case / NBSP / hyphen / double-space safe), because ebay_metrics.sku is not
+        // always byte-identical to the SKU on this page. When a SKU has several metric rows, one with a price wins.
+        $ebayPrices = [];
+        EbayMetric::query()
             ->get(['sku', 'ebay_price'])
-            ->mapWithKeys(fn ($m) => [ShopifySku::normalizeSkuForShopifyLookup($m->sku) => $m->ebay_price]);
+            ->each(function ($m) use (&$ebayPrices) {
+                $k = ShopifySku::normalizeSkuForShopifyLookup($m->sku);
+                $p = is_numeric($m->ebay_price) ? (float) $m->ebay_price : 0.0;
+                if ($k !== '' && (! isset($ebayPrices[$k]) || ($ebayPrices[$k] <= 0 && $p > 0))) {
+                    $ebayPrices[$k] = $p;
+                }
+            });
 
         $costs = [];
         ProductMaster::query()
@@ -494,6 +502,42 @@ class WarehouseController extends Controller
             'success' => true,
             'message' => "{$updated} row(s) updated.",
             'updated' => $updated,
+        ]);
+    }
+
+    /**
+     * Delete one or many rows of the Open Box godown (the trash button; works on ticked rows too).
+     * The deletion is written to the history log (old qty -> null) before the row is removed.
+     */
+    public function deleteOpenBoxRows(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'items' => 'required|array|min:1|max:500',
+            'items.*.source' => 'required|in:openbox,inventory,incoming',
+            'items.*.id' => 'required|integer',
+        ]);
+
+        $deleted = 0;
+        DB::transaction(function () use ($validated, &$deleted) {
+            foreach ($validated['items'] as $item) {
+                $row = $this->findOpenBoxRow($item['source'], (int) $item['id']);
+                if (! $row) {
+                    continue;
+                }
+
+                OpenboxInventoryLog::record(
+                    (string) $row->sku, 'deleted', $this->getOpenBoxQuantity($row, $item['source']), null,
+                    $row->reason, null, $item['source'], (int) $row->id
+                );
+                $row->delete();
+                $deleted++;
+            }
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => "{$deleted} row(s) deleted.",
+            'deleted' => $deleted,
         ]);
     }
 
