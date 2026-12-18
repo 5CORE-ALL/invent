@@ -337,6 +337,7 @@
                         hozAlign: 'right', formatter: signedMoneyCell, headerFilter: false, minWidth: 90,
                         headerTooltip: 'Ship 2B Recd minus this shipment\'s total billed. Green means the Shipping Master rate is higher than the label cost.',
                     }),
+                    col('Delivery<br>Method', 'delivery_method', { minWidth: 110 }),
                     col('Buyer<br>paid', 'order_delivery_cost', {
                         hozAlign: 'right', formatter: moneyCell, headerFilter: false, minWidth: 100,
                         headerTooltip: 'Shipping the buyer paid on this order.',
@@ -375,7 +376,6 @@
                     col('Order<br>Shipped', 'order_shipped_at', { minWidth: 130 }),
                     moneyCol('Order<br>Total', 'order_total_price'),
                     moneyCol('Order<br>Subtotal', 'order_subtotal_price'),
-                    col('Delivery<br>Method', 'delivery_method'),
                     col('Line<br>Items', 'line_item_count', { hozAlign: 'right', headerFilter: false, minWidth: 70 }),
                 ].map(function (c) {
                     // Hidden columns are applied in the definition (not hide() after build) so the frozen
