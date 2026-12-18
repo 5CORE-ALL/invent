@@ -140,9 +140,6 @@
                             <button type="button" class="btn btn-info text-white ms-2" id="openSalesRecordsModal">
                                 <i class="fas fa-list me-1"></i> Sale Open Box Records
                             </button>
-                            <button type="button" class="btn btn-warning ms-2" id="openBulkEditModal" disabled>
-                                <i class="fas fa-pen me-1"></i> BULK EDIT <span class="badge bg-dark ms-1" id="selectedCount">0</span>
-                            </button>
                         </div>
                         <!-- <div class="col-md-6 d-flex align-items-center">
                             <button type="button" class="btn btn-primary" id="openAddWarehouseModal" data-bs-toggle="modal" data-bs-target="#addWarehouseModal">
@@ -410,42 +407,12 @@
                         </div>
                     </div>
 
-                    <!-- Bulk Edit Modal -->
-                    <div class="modal fade" id="bulkEditModal" tabindex="-1" aria-labelledby="bulkEditModalLabel" aria-hidden="true">
-                        <div class="modal-dialog modal-dialog-centered">
-                            <form id="bulkEditForm" class="modal-content" novalidate>
-                                <div class="modal-header bg-primary text-white">
-                                    <h5 class="modal-title" id="bulkEditModalLabel"><i class="fas fa-pen me-2"></i>Bulk Edit (<span id="bulkEditCount">0</span> rows)</h5>
-                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-                                </div>
-                                <div class="modal-body">
-                                    <div id="bulkEditErrors"></div>
-                                    <p class="text-muted small">Only the fields you fill in are applied to every selected row.</p>
-                                    <div class="mb-3">
-                                        <label for="bulkQty" class="form-label fw-bold">Set Quantity</label>
-                                        <input type="number" id="bulkQty" class="form-control" min="0" step="1" placeholder="Leave empty to keep current">
-                                    </div>
-                                    <div class="mb-0">
-                                        <label for="bulkReason" class="form-label fw-bold">Set Reason</label>
-                                        <input type="text" id="bulkReason" class="form-control" maxlength="1000" placeholder="Leave empty to keep current">
-                                    </div>
-                                </div>
-                                <div class="modal-footer">
-                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                                    <button type="submit" class="btn btn-success" id="saveBulkEditBtn">
-                                        <i class="fas fa-save me-1"></i> Apply
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-
-                    <!-- Edit Row Modal -->
+                    <!-- Edit Row Modal (edits every ticked row at once when the clicked row is part of a selection) -->
                     <div class="modal fade" id="editRowModal" tabindex="-1" aria-labelledby="editRowModalLabel" aria-hidden="true">
                         <div class="modal-dialog modal-dialog-centered">
                             <form id="editRowForm" class="modal-content" novalidate>
                                 <div class="modal-header bg-primary text-white">
-                                    <h5 class="modal-title" id="editRowModalLabel"><i class="fas fa-pen me-2"></i>Edit Inventory</h5>
+                                    <h5 class="modal-title" id="editRowModalLabel"><i class="fas fa-pen me-2"></i><span id="editRowTitle">Edit Inventory</span></h5>
                                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                                 </div>
                                 <div class="modal-body">
@@ -457,8 +424,9 @@
                                         <label class="form-label fw-bold">SKU</label>
                                         <input type="text" id="editRowSku" class="form-control" readonly>
                                     </div>
+                                    <p class="text-muted small d-none" id="editRowBulkHint">Only the fields you fill in are applied to every selected row.</p>
                                     <div class="mb-3">
-                                        <label for="editRowQty" class="form-label fw-bold">Quantity <span class="text-danger">*</span></label>
+                                        <label for="editRowQty" class="form-label fw-bold">Quantity <span class="text-danger" id="editRowQtyStar">*</span></label>
                                         <input type="number" id="editRowQty" class="form-control" min="0" step="1" required>
                                     </div>
                                     <div class="mb-0">
@@ -623,8 +591,6 @@
                     all.checked = boxes.length > 0 && checked === boxes.length;
                     all.indeterminate = checked > 0 && checked < boxes.length;
                 }
-                document.getElementById('selectedCount').textContent = selectedRows.size;
-                document.getElementById('openBulkEditModal').disabled = selectedRows.size === 0;
             }
 
             function setupProgressModal() {
@@ -1126,86 +1092,43 @@
                     updateSelectionUI();
                 });
 
-                const bulkEditModal = new bootstrap.Modal(document.getElementById('bulkEditModal'));
-
-                $('#openBulkEditModal').on('click', function () {
-                    $('#bulkEditForm')[0].reset();
-                    $('#bulkEditErrors').empty();
-                    $('#bulkEditCount').text(selectedRows.size);
-                    bulkEditModal.show();
-                });
-
-                $('#bulkEditForm').on('submit', function (e) {
-                    e.preventDefault();
-
-                    const $errors = $('#bulkEditErrors').empty();
-                    const qtyRaw = $('#bulkQty').val().trim();
-                    const reason = $('#bulkReason').val().trim();
-
-                    if (qtyRaw === '' && reason === '') {
-                        $errors.html('<div class="alert alert-danger py-2">Enter a quantity and/or a reason.</div>');
-                        return;
-                    }
-                    if (qtyRaw !== '' && (isNaN(parseInt(qtyRaw, 10)) || parseInt(qtyRaw, 10) < 0)) {
-                        $errors.html('<div class="alert alert-danger py-2">Quantity must be 0 or more.</div>');
-                        return;
-                    }
-
-                    const items = Array.from(selectedRows).map(k => {
-                        const [source, id] = k.split(':');
-                        return { source: source, id: parseInt(id, 10) };
-                    });
-
-                    const $btn = $('#saveBulkEditBtn').prop('disabled', true)
-                        .html('<i class="fas fa-spinner fa-spin me-1"></i> Applying...');
-
-                    $.ajax({
-                        url: '{{ route('openbox.godown.bulk') }}',
-                        method: 'POST',
-                        contentType: 'application/json',
-                        headers: {
-                            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
-                            'Accept': 'application/json'
-                        },
-                        data: JSON.stringify({
-                            items: items,
-                            quantity: qtyRaw === '' ? null : parseInt(qtyRaw, 10),
-                            reason: reason === '' ? null : reason
-                        }),
-                        success: function () {
-                            bulkEditModal.hide();
-                            selectedRows.clear();
-                            loadData();
-                        },
-                        error: function (xhr) {
-                            const res = xhr.responseJSON || {};
-                            let msg = res.message || 'Bulk update failed.';
-                            if (res.errors) {
-                                msg = Object.values(res.errors).flat().join('<br>');
-                            }
-                            $errors.html('<div class="alert alert-danger py-2">' + msg + '</div>');
-                        },
-                        complete: function () {
-                            $btn.prop('disabled', false).html('<i class="fas fa-save me-1"></i> Apply');
-                        }
-                    });
-                });
-
-                // ---- Edit row modal ----
+                // ---- Edit row modal: the pen on a ticked row edits ALL ticked rows (bulk) ----
                 const editRowModal = new bootstrap.Modal(document.getElementById('editRowModal'));
+                let editBulkItems = null; // null = single-row edit, array = bulk edit of selected rows
 
                 $(document).on('click', '.edit-row-btn', function () {
                     const source = String($(this).data('source'));
                     const id = String($(this).data('id'));
+                    const key = `${source}:${id}`;
                     const item = tableData.find(r => String(r.source) === source && String(r.id) === id);
                     if (!item) return;
 
-                    $('#editRowSource').val(source);
-                    $('#editRowId').val(id);
-                    $('#editRowSku').val(item.sku || '');
-                    $('#editRowQty').val(item.verified_stock ?? item.quantity ?? 0);
-                    $('#editRowReason').val(item.reason || '');
                     $('#editRowErrors').empty();
+
+                    if (selectedRows.has(key) && selectedRows.size > 1) {
+                        // Bulk: apply to every ticked row; empty fields keep their current value
+                        editBulkItems = Array.from(selectedRows).map(k => {
+                            const [s, i] = k.split(':');
+                            return { source: s, id: parseInt(i, 10) };
+                        });
+                        $('#editRowTitle').text(`Edit ${editBulkItems.length} selected rows`);
+                        $('#editRowSku').val(`${editBulkItems.length} rows selected`);
+                        $('#editRowQty').val('').prop('required', false).attr('placeholder', 'Leave empty to keep current');
+                        $('#editRowReason').val('').attr('placeholder', 'Leave empty to keep current');
+                        $('#editRowQtyStar').addClass('d-none');
+                        $('#editRowBulkHint').removeClass('d-none');
+                    } else {
+                        editBulkItems = null;
+                        $('#editRowTitle').text('Edit Inventory');
+                        $('#editRowSource').val(source);
+                        $('#editRowId').val(id);
+                        $('#editRowSku').val(item.sku || '');
+                        $('#editRowQty').val(item.verified_stock ?? item.quantity ?? 0).prop('required', true).attr('placeholder', '');
+                        $('#editRowReason').val(item.reason || '').attr('placeholder', 'Optional');
+                        $('#editRowQtyStar').removeClass('d-none');
+                        $('#editRowBulkHint').addClass('d-none');
+                    }
+
                     editRowModal.show();
                 });
 
@@ -1213,8 +1136,16 @@
                     e.preventDefault();
 
                     const $errors = $('#editRowErrors').empty();
-                    const qty = parseInt($('#editRowQty').val(), 10);
-                    if (isNaN(qty) || qty < 0) {
+                    const qtyRaw = $('#editRowQty').val().trim();
+                    const qty = parseInt(qtyRaw, 10);
+                    const reasonRaw = $('#editRowReason').val().trim();
+                    const bulk = editBulkItems !== null;
+
+                    if (bulk && qtyRaw === '' && reasonRaw === '') {
+                        $errors.html('<div class="alert alert-danger py-2">Enter a quantity and/or a reason.</div>');
+                        return;
+                    }
+                    if ((!bulk || qtyRaw !== '') && (isNaN(qty) || qty < 0)) {
                         $errors.html('<div class="alert alert-danger py-2">Quantity must be 0 or more.</div>');
                         return;
                     }
@@ -1222,19 +1153,31 @@
                     const $btn = $('#saveEditRowBtn').prop('disabled', true)
                         .html('<i class="fas fa-spinner fa-spin me-1"></i> Updating...');
 
-                    $.ajax({
-                        url: '/openbox-godown/' + encodeURIComponent($('#editRowSource').val()) + '/' + encodeURIComponent($('#editRowId').val()),
-                        method: 'PUT',
+                    const request = bulk
+                        ? {
+                            url: '{{ route('openbox.godown.bulk') }}',
+                            method: 'POST',
+                            contentType: 'application/json',
+                            data: JSON.stringify({
+                                items: editBulkItems,
+                                quantity: qtyRaw === '' ? null : qty,
+                                reason: reasonRaw === '' ? null : reasonRaw
+                            })
+                        }
+                        : {
+                            url: '/openbox-godown/' + encodeURIComponent($('#editRowSource').val()) + '/' + encodeURIComponent($('#editRowId').val()),
+                            method: 'PUT',
+                            data: { quantity: qty, reason: $('#editRowReason').val() }
+                        };
+
+                    $.ajax(Object.assign(request, {
                         headers: {
                             'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
                             'Accept': 'application/json'
                         },
-                        data: {
-                            quantity: qty,
-                            reason: $('#editRowReason').val()
-                        },
                         success: function () {
                             editRowModal.hide();
+                            if (bulk) selectedRows.clear();
                             loadData();
                         },
                         error: function (xhr) {
@@ -1248,7 +1191,7 @@
                         complete: function () {
                             $btn.prop('disabled', false).html('<i class="fas fa-save me-1"></i> Update');
                         }
-                    });
+                    }));
                 });
 
                 $('#incomingForm').on('submit', function (e) {
@@ -1382,7 +1325,7 @@
                                 placeholder="-" style="width:90px">
                         </td>
                         ${profitCellsHtml(item, item.sprice)}
-                        <td>${item.verified_stock || item.quantity }</td>
+                        <td>${item.verified_stock ?? item.quantity ?? 0}</td>
                         ${['ebay', 'reverb', 'vinted', 'depop'].map(ch => `
                             <td class="text-center">
                                 <input type="checkbox" class="form-check-input channel-check"
