@@ -18,6 +18,10 @@
             background: #4f46e5; color: #fff; font-weight: 700; font-size: 13px;
             display: inline-flex; align-items: center; justify-content: center;
         }
+        .task-magnify-icon {
+            width: 22px; height: 22px; object-fit: contain;
+            display: inline-block; vertical-align: middle; pointer-events: none;
+        }
     </style>
 @endsection
 
@@ -33,12 +37,21 @@
             </div>
         </div>
     </div>
+
+    {{-- Same modals the Summ column opens on /tasks/summary --}}
+    @include('partials.user-dashboard')
+    @include('partials.dar-user-detail')
 @endsection
 
 @section('script-after-vite')
     <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.54.1/dist/apexcharts.min.js"></script>
     <script>
+        @include('partials.user-dashboard-script')
+
         (function () {
+            var magnifyUrl = @json(asset('assets/images/task-magnify-icon.png'));
+
             function initials(name) {
                 return String(name || '?').trim().split(/\s+/).slice(0, 2).map(function (p) { return p.charAt(0); }).join('').toUpperCase() || '?';
             }
@@ -67,13 +80,30 @@
                             return img;
                         }
                     },
-                    { title: 'Username', field: 'username', sorter: 'string' }
+                    { title: 'Username', field: 'username', sorter: 'string' },
+                    {
+                        title: 'SUMM', field: 'id', width: 90, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
+                        headerTooltip: 'Summary - open the team-member dashboard (own metrics + tagged juniors)',
+                        formatter: function (cell) {
+                            var d = cell.getData();
+                            var btn = document.createElement('button');
+                            btn.type = 'button';
+                            btn.className = 'kpi-search-icon-btn';
+                            btn.title = 'Open dashboard for ' + d.username + ' (own metrics + tagged juniors)';
+                            btn.setAttribute('aria-label', 'Open dashboard for ' + d.username);
+                            btn.innerHTML = '<img src="' + magnifyUrl + '" alt="" class="task-magnify-icon" aria-hidden="true">';
+                            btn.addEventListener('click', function (e) {
+                                e.preventDefault();
+                                window.taskSummaryUserDashboard.open(parseInt(d.id, 10), d.username);
+                            });
+                            return btn;
+                        }
+                    }
                 ]
             });
 
             document.getElementById('followupSearch').addEventListener('input', function () {
-                var q = this.value.trim();
-                table.setFilter('username', 'like', q);
+                table.setFilter('username', 'like', this.value.trim());
             });
         })();
     </script>
