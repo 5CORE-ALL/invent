@@ -140,8 +140,8 @@
                         <label>Tracking status <select id="vbStatus" class="form-select form-select-sm" style="width:105px;"><option value="">All</option></select></label>
                         <label>Label
                             <select id="vbLabel" class="form-select form-select-sm" style="width:150px;">
-                                <option value="">All shipments</option>
-                                <option value="with" selected>With a label cost</option>
+                                <option value="" selected>All shipments</option>
+                                <option value="with">With a label cost</option>
                                 <option value="without">No label cost</option>
                             </select>
                         </label>
