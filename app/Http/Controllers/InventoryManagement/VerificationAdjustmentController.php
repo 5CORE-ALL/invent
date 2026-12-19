@@ -824,6 +824,8 @@ class VerificationAdjustmentController extends Controller
 
             DB::commit();
 
+            $this->forgetSkuHistoryCache($sku);
+
             $successYmd = $record->shopify_adjustment_succeeded_at
                 ? Carbon::parse($record->shopify_adjustment_succeeded_at)->timezone('America/New_York')->format('Y-m-d')
                 : null;
@@ -2040,45 +2042,69 @@ GQL;
             return $sku;
         };
         $normalizedSku = $normalizeSku($validated['sku']);
-        $remark = $validated['remark'] ?? '';
+        $remark = trim((string) ($validated['remark'] ?? ''));
+
+        // Empty blur must not create a row or wipe remarks already stored on earlier entries.
+        if ($remark === '') {
+            return response()->json([
+                'success' => true,
+                'message' => 'No remark to save',
+                'data' => [
+                    'sku' => $normalizedSku,
+                    'remarks' => '',
+                ],
+            ]);
+        }
 
         try {
             DB::beginTransaction();
 
-            // Update the record that appears in Activity Log (latest approved for this SKU)
-            // so the remark shows in the same entry the user sees when they click "View"
-            $record = Inventory::whereRaw('UPPER(TRIM(sku)) = ?', [$normalizedSku])
-                ->where('is_approved', true)
-                ->orderByDesc('updated_at')
+            $latest = Inventory::whereRaw('UPPER(TRIM(sku)) = ?', [$normalizedSku])
                 ->orderByDesc('id')
                 ->first();
 
-            if (!$record) {
-                // No approved record: use latest record by id (e.g. for grid display)
-                $record = Inventory::whereRaw('UPPER(TRIM(sku)) = ?', [$normalizedSku])
-                    ->orderByDesc('id')
-                    ->first();
-            }
+            // Remarks belong to the entry they were written for. Never rewrite an
+            // already-approved history row (that copied one person's comment onto
+            // someone else's earlier Count / Replacement entry).
+            $canUpdateOwnDraft = $latest
+                && ! $latest->is_approved
+                && empty($latest->type)
+                && (int) $latest->verified_by === (int) Auth::id();
 
-            if ($record) {
+            if ($canUpdateOwnDraft) {
+                $record = $latest;
                 $record->remarks = $remark;
                 $record->updated_at = Carbon::now('America/New_York');
                 $record->is_verified = true;
                 $record->verified_by = Auth::id();
+                $record->approved_by = Auth::user()?->name;
                 $record->save();
             } else {
-                // No existing record: create one so remark is stored
                 $record = new Inventory();
-                $record->sku = $normalizedSku;
+                $record->sku = $latest?->sku ?: $normalizedSku;
+                if ($latest) {
+                    // Keep the grid's latest-row snapshot intact after this insert.
+                    $record->on_hand = $latest->on_hand;
+                    $record->verified_stock = $latest->verified_stock;
+                    $record->to_adjust = $latest->to_adjust;
+                    $record->reason = $latest->reason;
+                    $record->loss_gain = $latest->loss_gain;
+                    $record->available_qty = $latest->available_qty;
+                }
                 $record->remarks = $remark;
-                $record->created_at = Carbon::now('America/New_York');
-                $record->updated_at = Carbon::now('America/New_York');
+                $record->is_approved = false;
+                $record->is_hide = 0;
                 $record->is_verified = true;
                 $record->verified_by = Auth::id();
+                $record->approved_by = Auth::user()?->name;
+                $record->created_at = Carbon::now('America/New_York');
+                $record->updated_at = Carbon::now('America/New_York');
                 $record->save();
             }
 
             DB::commit();
+
+            $this->forgetSkuHistoryCache($normalizedSku);
 
             $verifiedByFirstName = null;
             if (Auth::check() && Auth::user()?->name) {
@@ -2455,7 +2481,11 @@ GQL;
             ->whereIn('sku', $skuCandidates)
             ->where(function ($q) {
                 $q->whereNotNull('type')
-                    ->orWhere('is_approved', true);
+                    ->orWhere('is_approved', true)
+                    ->orWhere(function ($remarkOnly) {
+                        $remarkOnly->whereNotNull('remarks')
+                            ->where('remarks', '!=', '');
+                    });
             });
 
         if (! empty($flags['has_is_hide'])) {
@@ -2511,7 +2541,7 @@ GQL;
                 'at_raw' => $toTs($occurred),
                 'meta' => implode(' · ', $metaParts),
                 'approved_by' => $item->approved_by,
-                'approved_at' => $fmtAt($item->approved_at),
+                'approved_at' => $item->approved_at ? $fmtAt($item->approved_at) : $fmtAt($item->updated_at),
                 'remarks' => $item->remarks ?? '-',
                 'updated_at' => $fmtAt($item->updated_at),
             ];
@@ -3528,6 +3558,17 @@ GQL;
             });
 
         return response()->json(['data' => $rows]);
+    }
+
+    private function forgetSkuHistoryCache(?string $sku): void
+    {
+        $sku = trim((string) $sku);
+        if ($sku === '') {
+            return;
+        }
+
+        $normalizedSku = strtoupper(preg_replace('/\s+/u', ' ', $sku));
+        Cache::forget('sku-hist:v3:'.$normalizedSku);
     }
 
 }

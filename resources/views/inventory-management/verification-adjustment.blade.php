@@ -4372,12 +4372,12 @@
             // Accept button — save immediately, then push Shopify in the background
             $('#ebay-table').on('click', '.approve-accept-btn', function () {
                 const $btn = $(this);
+                const $row = $btn.closest('tr');
+                $row.find('.remarks-input').removeData('skip-blur-save');
 
                 if ($btn.prop('disabled')) {
                     return;
                 }
-
-                const $row = $btn.closest('tr');
                 const sku = $row.find('.sku-hidden').val();
                 const verifiedStock = parseInt($row.find('.verified-stock-input').val().trim()) || 0;
                 const onHand = parseInt($row.find('.on-hand').text().trim()) || 0;
@@ -4526,6 +4526,7 @@
                             );
 
                             $row.find('.approved-by').text(isApproved ? approvedBy : '-');
+                            $row.find('.remarks-input').val('');
 
                             $row.find('.adjusted-qty').text(isApproved ? toAdjust : '-');
                             $row.find('.loss-gain').text(isApproved ? Math.trunc(lossGain) : '0');
@@ -4577,13 +4578,24 @@
                 });
             });
 
+            // Clicking Accept blurs the remark field first. Skip that blur-save so the
+            // remark is stored only on the new Accept entry, not on the previous row.
+            $('#ebay-table').on('mousedown', '.approve-accept-btn', function () {
+                $(this).closest('tr').find('.remarks-input').data('skip-blur-save', 1);
+            });
+
             // Save remark when user leaves the field (blur) or presses Enter
             $(document).on('blur', '.remarks-input', function() {
                 const $input = $(this);
                 const sku = $input.data('sku');
                 const remark = $input.val().trim();
+
+                if ($input.data('skip-blur-save')) {
+                    $input.removeData('skip-blur-save');
+                    return;
+                }
                 
-                if (!sku) {
+                if (!sku || !remark) {
                     return;
                 }
                 
@@ -4796,6 +4808,7 @@
                                     verified_stock: entry.verified_stock,
                                     to_adjust: entry.to_adjust,
                                     reason: entry.reason,
+                                    remarks: entry.remarks,
                                     approved_by: entry.approved_by,
                                     approved_at: entry.approved_at
                                 });
