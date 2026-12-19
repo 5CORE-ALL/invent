@@ -363,6 +363,12 @@ class ListingChannelCounts
         }
 
         if (in_array($key, self::$forceApiListingSources, true)) {
+            // Alibaba Listed comes from alibaba_metrics / the analytics sheet in this app, not from a live call,
+            // so its counts must show even when the Alibaba API credentials are paused or not filled in.
+            if ($key === 'alibaba') {
+                return 'API';
+            }
+
             return self::marketplaceApiIsReady($key) ? 'API' : 'Offline';
         }
 
