@@ -115,8 +115,44 @@
                                         <small>Every enabled subcategory comes from the Newegg API. Type to narrow the list, then click one.</small>
                                     </div>
                                     <div id="listing-publish-alibaba-category" class="listing-publish-category lp-shared-cat" @if(($publishChannel ?? '') !== 'alibaba') hidden @endif>
-                                        <label for="listing-publish-alibaba-category-id">Alibaba category id</label>
-                                        <input type="text" id="listing-publish-alibaba-category-id" class="form-control form-control-sm" placeholder="Only if this parent has no listed Alibaba SKU" inputmode="numeric" autocomplete="off">
+                                        <label for="listing-publish-alibaba-category-pick">Alibaba category</label>
+                                        <select id="listing-publish-alibaba-category-pick" class="form-select form-select-sm mb-1" onchange="document.getElementById('listing-publish-alibaba-category-id').value = this.value;">
+                                            <option value="">Copy from a listed SKU of the same parent (no category needed)</option>
+                                            <optgroup label="Speakers, woofers, subwoofers">
+                                                <option value="201967801">Speakers, woofers, horns, car audio, drivers (201967801)</option>
+                                                <option value="201931302">Aluminum subwoofer speakers 10"/15" (201931302)</option>
+                                                <option value="201934101">Aluminum passive subwoofers 10"/15" (201934101)</option>
+                                                <option value="201934501">Subwoofer 18" (201934501)</option>
+                                                <option value="518">Subwoofer 12" (518)</option>
+                                                <option value="100001017">Car subwoofers, dual voice coil (100001017)</option>
+                                                <option value="400399">Megaphone / bullhorn (400399)</option>
+                                            </optgroup>
+                                            <optgroup label="Microphones">
+                                                <option value="201967701">Microphones: XLR, dynamic, karaoke, drum, conga (201967701)</option>
+                                                <option value="201468401">Condenser / podcast mic bundles (201468401)</option>
+                                                <option value="201500509">XLR plugs (201500509)</option>
+                                            </optgroup>
+                                            <optgroup label="Cables">
+                                                <option value="201220807">Ethernet cable Cat6 (201220807)</option>
+                                            </optgroup>
+                                            <optgroup label="Stands and seating">
+                                                <option value="100005802">Drum thrones and piano benches (100005802)</option>
+                                                <option value="127734119">Drum throne, white (127734119)</option>
+                                                <option value="202239828">DJ light stands (202239828)</option>
+                                                <option value="525">Keyboard stand / piano bench combo (525)</option>
+                                                <option value="202220427">Music stand, foldable (202220427)</option>
+                                                <option value="4201">Projector mount stands (4201)</option>
+                                                <option value="201960404">Speaker stands / mixed (201960404)</option>
+                                            </optgroup>
+                                            <optgroup label="Guitar accessories and tape">
+                                                <option value="100005513">Capos, plastic (100005513)</option>
+                                                <option value="4202">Capo (4202)</option>
+                                                <option value="4203">Guitar wall hangers (4203)</option>
+                                                <option value="800508">Music sheet clips (800508)</option>
+                                                <option value="202056209">Gaffers tape (202056209)</option>
+                                            </optgroup>
+                                        </select>
+                                        <label for="listing-publish-alibaba-category-id" class="small text-muted">Category id (filled by the list above, or type an id)</label>                                        <input type="text" id="listing-publish-alibaba-category-id" class="form-control form-control-sm" placeholder="Only if this parent has no listed Alibaba SKU" inputmode="numeric" autocomplete="off">
                                         <small>Leave this blank when another SKU in the same parent is already on Alibaba. We copy that product’s category. Std Prc from LMP Overall is the price.</small>
                                     </div>
                                     <div id="listing-publish-groups"></div>
