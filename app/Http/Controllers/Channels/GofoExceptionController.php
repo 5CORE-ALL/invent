@@ -9,6 +9,7 @@ use App\Services\MarketplaceManager\MarketplaceManagerRegistry;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -46,11 +47,39 @@ class GofoExceptionController extends SalesOrderFulfillmentController
         $rows = GofoException::query()
             ->orderByDesc('mail_date')
             ->orderByDesc('id')
-            ->get()
-            ->map(fn (GofoException $r) => $this->geRow($r))
-            ->values();
+            ->get();
+        $this->geRecheckShopify($rows);
+        $rows = $rows->map(fn (GofoException $r) => $this->geRow($r))->values();
 
         return response()->json(['success' => true, 'data' => $rows]);
+    }
+
+    /**
+     * Rows saved as "No order found" before Shopify B2C / B2B were searched (or before the Shopify sync had the
+     * tracking number): look again in the Shopify tables only (cheap), at most every 10 minutes per row.
+     *
+     * @param  \Illuminate\Support\Collection<int, GofoException>  $rows
+     */
+    protected function geRecheckShopify($rows): void
+    {
+        foreach ($rows as $row) {
+            if ($row->lookup_status !== 'not_found' || trim((string) $row->tracking_number) === '') {
+                continue;
+            }
+            try {
+                if (! Cache::add('gofo_exc_shopify_recheck:'.$row->id.':'.md5((string) $row->tracking_number), 1, 600)) {
+                    continue;
+                }
+                $hit = $this->geFindShopifyOrderByTracking((string) $row->tracking_number);
+                if ($hit === null) {
+                    continue;
+                }
+                $this->geApplyHit($row, $hit, (string) $row->sku); // fills order id, SKU, qty, image and loss
+                $row->save();
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
     }
 
     /**
@@ -588,6 +617,15 @@ class GofoExceptionController extends SalesOrderFulfillmentController
             return ['found' => false];
         }
 
+        return $this->geApplyHit($row, $hit, $oldSku);
+    }
+
+    /**
+     * @param  array{order_id: string, slug: string, label: string, sku: string, quantity: ?int, title: string}  $hit
+     * @return array{found: bool, label?: string, order_id?: string}
+     */
+    protected function geApplyHit(GofoException $row, array $hit, string $oldSku): array
+    {
         $row->lookup_status = 'found';
         $row->order_id = $hit['order_id'] !== '' ? $hit['order_id'] : null;
         $row->mm_slug = $hit['slug'] !== '' ? $hit['slug'] : null;
@@ -671,6 +709,66 @@ class GofoExceptionController extends SalesOrderFulfillmentController
             }
         } catch (\Throwable $e) {
             report($e);
+        }
+
+        return $this->geFindShopifyOrderByTracking($tracking);
+    }
+
+    /**
+     * Shopify B2C / B2B orders: they are not in the marketplace tables searched above, but the Shopify sync
+     * keeps the fulfillment tracking number on each order line (shopify_b2c_daily_data / shopify_b2b_daily_data).
+     *
+     * @return array{order_id: string, slug: string, label: string, sku: string, quantity: ?int, title: string}|null
+     */
+    protected function geFindShopifyOrderByTracking(string $tracking): ?array
+    {
+        $key = $this->trackingLookupKey($tracking);
+        if ($key === '') {
+            return null;
+        }
+        $needles = array_values(array_unique([$tracking, $key]));
+
+        foreach ([
+            ['table' => 'shopify_b2c_daily_data', 'slug' => 'shopify_b2c', 'label' => 'Shopify B2C'],
+            ['table' => 'shopify_b2b_daily_data', 'slug' => 'shopify_b2b', 'label' => 'Shopify B2B'],
+        ] as $source) {
+            try {
+                $table = $source['table'];
+                if (! Schema::hasTable($table) || ! Schema::hasColumn($table, 'tracking_number')) {
+                    continue;
+                }
+                $select = array_values(array_filter(
+                    ['order_number', 'order_id', 'sku', 'quantity', 'product_title'],
+                    fn ($c) => Schema::hasColumn($table, $c)
+                ));
+                $hit = DB::table($table)->whereIn('tracking_number', $needles)->orderBy('id')->first($select);
+                if (! $hit) {
+                    // Shopify keeps a customer-typed value as is (spaces, dashes, several numbers in one field).
+                    $hit = DB::table($table)->where('tracking_number', 'like', '%'.$key.'%')->orderBy('id')->first($select);
+                }
+                if (! $hit) {
+                    continue;
+                }
+                $orderId = trim((string) ($hit->order_number ?? ''));
+                if ($orderId === '') {
+                    $orderId = trim((string) ($hit->order_id ?? ''));
+                }
+                if ($orderId === '') {
+                    continue;
+                }
+                $qty = $hit->quantity ?? null;
+
+                return [
+                    'order_id' => $orderId,
+                    'slug' => $source['slug'],
+                    'label' => $source['label'],
+                    'sku' => trim((string) ($hit->sku ?? '')),
+                    'quantity' => is_numeric($qty) && (int) $qty >= 1 ? (int) $qty : null,
+                    'title' => trim((string) ($hit->product_title ?? '')),
+                ];
+            } catch (\Throwable $e) {
+                report($e);
+            }
         }
 
         return null;
