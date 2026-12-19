@@ -5628,7 +5628,16 @@ class AmazonSpApiService
 
                     $responseData = $response->json() ?? [];
 
-                    if ($response->successful() && empty($responseData['errors'])) {
+                    // Amazon answers HTTP 200 with status INVALID (and the reasons in "issues") when it refuses the attribute,
+                    // so a 200 alone does not mean the video was accepted.
+                    $issueErrors = [];
+                    foreach ((array) ($responseData['issues'] ?? []) as $issue) {
+                        if (is_array($issue) && strtoupper((string) ($issue['severity'] ?? '')) === 'ERROR') {
+                            $issueErrors[] = trim((string) ($issue['code'] ?? '').' '.(string) ($issue['message'] ?? ''));
+                        }
+                    }
+                    $amazonStatus = strtoupper((string) ($responseData['status'] ?? 'ACCEPTED'));
+                    if ($response->successful() && empty($responseData['errors']) && $amazonStatus !== 'INVALID' && $issueErrors === []) {
                         Log::info('Amazon listing videos updated', [
                             'sku' => $sku,
                             'amazon_sku' => $amazonSku,
@@ -5643,7 +5652,7 @@ class AmazonSpApiService
                         ];
                     }
 
-                    $lastError = $responseData['errors'][0]['message'] ?? $response->body();
+                    $lastError = $responseData['errors'][0]['message'] ?? ($issueErrors !== [] ? implode(' | ', array_slice($issueErrors, 0, 3)) : $response->body());
                     if (is_array($lastError)) {
                         $lastError = json_encode($lastError);
                     }

@@ -1765,80 +1765,20 @@ class DobaApiService
                 }
             }
 
-            $itemNo = $this->resolveSkuToItemNo($identifier);
-            if (! $itemNo) {
-                return ['success' => false, 'message' => 'SKU or item_id not found in DobaMetric/DobaDataView.'];
-            }
-
             $primaryUrl = $videos[0];
-            $timestamp = $this->getMillisecond();
-            $content = $this->getContent($timestamp);
-            $sign = $this->generateSignature($content);
+            // goods/info/update and the form-encoded calls answered "Unsupported Content-Type": Doba edits a product
+            // through goods/update with a JSON body, the same call the title/description/bullet pushes use.
+            $res = $this->dobaContentUpdate($identifier, 'video', function (array $product) use ($primaryUrl) {
+                $product['video'] = $primaryUrl;
+                $product['videoSource'] = 2;
 
-            $headers = [
-                'appKey' => config('services.doba.app_key'),
-                'signType' => 'rsa2',
-                'timestamp' => $timestamp,
-                'sign' => $sign,
-                'Content-Type' => 'application/x-www-form-urlencoded',
-            ];
-
-            $payloadAttempts = [
-                [
-                    'itemNo' => (string) $itemNo,
-                    'video' => $primaryUrl,
-                    'videoSource' => 2,
-                    'videoStatus' => 1,
-                ],
-                [
-                    'itemNo' => (string) $itemNo,
-                    'video' => $primaryUrl,
-                    'videoSource' => '2',
-                    'videoStatus' => '1',
-                ],
-                [
-                    'itemNo' => (string) $itemNo,
-                    'productVideoUrl' => $primaryUrl,
-                ],
-                [
-                    'itemNo' => (string) $itemNo,
-                    'videoUrl' => $primaryUrl,
-                ],
-            ];
-
-            $attempts = [
-                'https://openapi.doba.com/api/goods/info/update',
-                'https://openapi.doba.com/api/goods/update',
-            ];
-
-            $lastMessage = 'Doba video update failed for all endpoints.';
-            foreach ($attempts as $url) {
-                foreach ($payloadAttempts as $payload) {
-                    Log::info('Doba video update attempt', ['url' => $url, 'item_no' => $itemNo, 'payload_keys' => array_keys($payload)]);
-
-                    $response = Http::withHeaders($headers)->asForm()->post($url, $payload);
-                    $responseData = $response->json() ?? [];
-                    Log::info('Doba video update response', ['url' => $url, 'status' => $response->status(), 'response' => $responseData]);
-
-                    if (! $response->successful()) {
-                        $lastMessage = 'HTTP '.$response->status().': '.($responseData['responseMessage'] ?? $response->body());
-                        continue;
-                    }
-
-                    if (isset($responseData['responseCode']) && $responseData['responseCode'] !== '000000') {
-                        $lastMessage = (string) ($responseData['responseMessage'] ?? 'Unknown Doba API error');
-                        continue;
-                    }
-
-                    return [
-                        'success' => true,
-                        'message' => 'Doba product video updated.',
-                        'normalized_urls' => $videos,
-                    ];
-                }
+                return $product;
+            }, 'Doba product video updated.');
+            if ($res['success'] ?? false) {
+                $res['normalized_urls'] = $videos;
             }
 
-            return ['success' => false, 'message' => $lastMessage];
+            return $res;
         } catch (\Throwable $e) {
             Log::error('Doba updateVideos failed', ['identifier' => $identifier, 'error' => $e->getMessage()]);
 

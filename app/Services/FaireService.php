@@ -426,6 +426,11 @@ class FaireService
      */
     public function updateVideos(string $identifier, array $videos, string $mode = 'replace'): array
     {
+        // No supported video field: the old code sent guessed attributes that Faire accepted (HTTP 200) and silently ignored,
+        // which showed a false SUCCESS while nothing was published. Report it truthfully instead.
+        if (! config('services.video_push.allow_unverified', false)) {
+            return ['success' => false, 'message' => 'Faire has no product-video field in its API, so nothing can be published there from this app. Add the video in the Faire seller portal.'];
+        }
         $videos = array_slice(array_values(array_unique(array_filter(array_map('trim', $videos), fn ($v) => $v !== ''))), 0, 5);
         if (trim($identifier) === '' || $videos === []) {
             return ['success' => false, 'message' => 'SKU (or Faire product id) and at least one video URL are required.'];

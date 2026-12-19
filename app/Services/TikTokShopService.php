@@ -1583,33 +1583,39 @@ class TikTokShopService
             return ['success' => false, 'message' => 'TikTok Shop product not found for SKU / id.'];
         }
 
-        $body = $this->withPreservedSellerSkus($productId, [
-            'product_id' => $productId,
-            'video' => ['url' => $videos[0]],
-            'videos' => array_map(fn ($url) => ['url' => $url], $videos),
-        ]);
-
         try {
-            if (! method_exists($this->client->Product, 'editProduct')) {
-                return ['success' => false, 'message' => 'TikTok Shop product edit API is not available in this SDK version.'];
+            // TikTok does not take a video URL: the file is uploaded first and the product then points at its id.
+            $this->ensureShopCipher();
+            $upload = $this->tiktokUploadVideoFromUrl($videos[0]);
+            if (($upload['id'] ?? '') === '') {
+                return ['success' => false, 'message' => 'TikTok video upload failed: '.($upload['message'] ?: 'no video id returned')];
             }
 
-            $response = $this->client->Product->editProduct([], $body);
-            $this->lastResponse = $response;
-            if (isset($response['code']) && (int) $response['code'] === 0) {
-                $this->saveVideoUrlsToMetricsRow('tiktok_metrics', trim($identifier), $videos);
-
-                return $this->finishNonInventoryPartialEditSuccess($productId, [
-                    'success' => true,
-                    'message' => 'TikTok Shop product video updated.',
-                    'normalized_urls' => $videos,
-                ]);
-            }
-
-            return [
-                'success' => false,
-                'message' => (string) ($response['message'] ?? 'TikTok Shop video update failed.'),
+            $hosts = $this->tiktokImageUploadHosts();
+            $tries = [
+                ['path' => "/product/202309/products/{$productId}/partial_edit", 'query' => ['version' => '202309']],
+                ['path' => "/product/202309/products/{$productId}/partial_edit", 'query' => []],
+                ['path' => "/product/202509/products/{$productId}/partial_edit", 'query' => []],
             ];
+            $lastError = '';
+            foreach ($hosts as $base) {
+                foreach ($tries as $try) {
+                    try {
+                        $this->tiktokOpenApi('POST', $try['path'], $try['query'], ['video' => ['id' => $upload['id']]], 60, false, $base);
+                        $this->saveVideoUrlsToMetricsRow('tiktok_metrics', trim($identifier), $videos);
+
+                        return $this->finishNonInventoryPartialEditSuccess($productId, [
+                            'success' => true,
+                            'message' => 'TikTok Shop product video updated.',
+                            'normalized_urls' => $videos,
+                        ]);
+                    } catch (\Throwable $e) {
+                        $lastError = $e->getMessage();
+                    }
+                }
+            }
+
+            return ['success' => false, 'message' => $lastError !== '' ? $lastError : 'TikTok Shop video update failed.'];
         } catch (\Throwable $e) {
             Log::error('TikTok updateVideos failed', ['identifier' => $identifier, 'error' => $e->getMessage()]);
 
@@ -1617,6 +1623,72 @@ class TikTokShopService
         }
     }
 
+    /**
+     * Download a public video and upload it to TikTok Shop (files/upload). Returns the TikTok video id.
+     *
+     * @return array{id: string, message: string}
+     */
+    protected function tiktokUploadVideoFromUrl(string $videoUrl): array
+    {
+        @set_time_limit(0);
+        $tmp = tempnam(sys_get_temp_dir(), 'ttv_');
+        if ($tmp === false) {
+            return ['id' => '', 'message' => 'could not create a temporary file'];
+        }
+        try {
+            $download = Http::withoutVerifying()->connectTimeout(20)->timeout(600)->withOptions(['sink' => $tmp])->get($videoUrl);
+            clearstatcache(true, $tmp);
+            $size = (int) filesize($tmp);
+            if (! $download->successful() || $size <= 0) {
+                return ['id' => '', 'message' => 'could not read the video file ('.$download->status().') at '.$videoUrl];
+            }
+            if ($size > 100 * 1024 * 1024) {
+                return ['id' => '', 'message' => 'the video is larger than TikTok\'s 100 MB limit'];
+            }
+            $bytes = (string) file_get_contents($tmp);
+            $name = basename((string) (parse_url($videoUrl, PHP_URL_PATH) ?: 'video.mp4'));
+            if (! preg_match('/\.(mp4|mov|mkv|avi|webm)$/i', $name)) {
+                $name = 'video.mp4';
+            }
+
+            $lastError = '';
+            foreach ($this->tiktokImageUploadHosts() as $base) {
+                foreach (['202309', '202509'] as $ver) {
+                    $path = '/product/'.$ver.'/files/upload';
+                    $query = ['app_key' => (string) $this->clientKey, 'timestamp' => (string) time()];
+                    if (is_string($this->shopCipher) && $this->shopCipher !== '') {
+                        $query['shop_cipher'] = $this->shopCipher;
+                    }
+                    $query['sign'] = $this->signTikTokRequest($path, $query, '');
+                    try {
+                        $response = Http::withoutVerifying()
+                            ->withHeaders(['x-tts-access-token' => (string) $this->accessToken])
+                            ->timeout(600)
+                            ->connectTimeout(10)
+                            ->attach('data', $bytes, $name)
+                            ->post($base.$path.'?'.http_build_query($query), ['name' => $name]);
+                        $json = $response->json() ?? [];
+                        if ((int) ($json['code'] ?? -1) === 0) {
+                            $id = trim((string) ($json['data']['id'] ?? ''));
+                            if ($id !== '') {
+                                return ['id' => $id, 'message' => ''];
+                            }
+                        }
+                        $lastError = $this->sanitizeTikTokClientError((string) ($json['message'] ?? $response->body()));
+                    } catch (\Throwable $e) {
+                        $lastError = $this->sanitizeTikTokClientError($e->getMessage());
+                        if ($this->isTikTokUnreachableHostError($e->getMessage())) {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            return ['id' => '', 'message' => $lastError];
+        } finally {
+            @unlink($tmp);
+        }
+    }
     public function updateTitle(string $sku, string $title): array
     {
         $productId = $this->findTikTokProductIdBySku($sku);

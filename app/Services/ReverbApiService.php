@@ -3727,6 +3727,27 @@ class ReverbApiService
             $response = $this->putReverbListingVideo($token, (string) $listingId, $urls[0]);
 
             if ($response->successful()) {
+                // Reverb answers 200 even when it ignores the field (it only keeps YouTube/Vimeo style links),
+                // so read the listing back and only report success when a video is really attached.
+                $check = Http::withoutVerifying()->timeout(30)->withHeaders([
+                    'Authorization' => 'Bearer '.$token,
+                    'Accept' => 'application/hal+json',
+                    'Accept-Version' => '3.0',
+                ])->get(rtrim((string) config('services.reverb.api_url', 'https://api.reverb.com/api'), '/').'/listings/'.rawurlencode((string) $listingId));
+                $listing = $check->successful() ? ($check->json() ?? []) : [];
+                $attached = is_array($listing) && (
+                    trim((string) ($listing['video_url'] ?? '')) !== ''
+                    || ! empty($listing['videos'])
+                    || (($fileName = basename((string) parse_url($urls[0], PHP_URL_PATH))) !== '' && str_contains((string) json_encode($listing), $fileName))
+                );
+                if ($check->successful() && ! $attached) {
+                    return [
+                        'success' => false,
+                        'message' => 'Reverb accepted the request but the listing still has no video. Reverb only keeps video links from YouTube/Vimeo, not direct file URLs.',
+                        'listing_id' => $listingId,
+                    ];
+                }
+
                 return [
                     'success' => true,
                     'message' => 'Reverb listing video updated.',

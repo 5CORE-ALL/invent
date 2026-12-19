@@ -887,6 +887,12 @@ class VideoMasterController extends Controller
                 case 'tiktok2':
                     return app(TikTok2ShopService::class)->updateVideos($sku, $imageUrls, $mode);
                 default:
+                    // Marketplaces wired in the shared push map but without their own case above (Temu 3 ...).
+                    $entry = ProductMasterMarketplaceMaps::videoPushMap()[$marketplace] ?? null;
+                    if ($entry !== null && class_exists($entry[0]) && method_exists($entry[0], 'updateVideos')) {
+                        return app($entry[0])->updateVideos($sku, $imageUrls, $mode);
+                    }
+
                     return [
                         'success' => false,
                         'message' => 'Video push is not implemented for '.$marketplace.' yet.',

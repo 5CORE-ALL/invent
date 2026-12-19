@@ -2031,6 +2031,11 @@ class MacysApiService
      */
     public function updateVideos(string $identifier, array $videos, string $mode = 'replace'): array
     {
+        // No supported video field: the old code sent guessed attributes that Macy\'s accepted (HTTP 200) and silently ignored,
+        // which showed a false SUCCESS while nothing was published. Report it truthfully instead.
+        if (! config('services.video_push.allow_unverified', false)) {
+            return ['success' => false, 'message' => 'Macy\'s has no product-video field in its API, so nothing can be published there from this app. Add the video in the Macy\'s seller portal.'];
+        }
         $videos = array_slice(array_values(array_unique(array_filter(array_map('trim', $videos), fn ($v) => $v !== ''))), 0, 5);
         if ($videos === []) {
             return ['success' => false, 'message' => 'At least one video URL is required.'];

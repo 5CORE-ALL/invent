@@ -661,7 +661,14 @@ final class EbayTradingReviseItem
         $primary = $urls[0];
         $tokenEsc = htmlspecialchars($authToken, ENT_XML1 | ENT_QUOTES, 'UTF-8');
         $idEsc = htmlspecialchars($itemId, ENT_XML1 | ENT_QUOTES, 'UTF-8');
-        $urlEsc = self::escapeXmlElementText($primary);
+
+        // eBay does not take a video URL on a listing: the file must first be uploaded through the Media API,
+        // and the listing then points at the resulting VideoID (a VideoURL element is silently ignored).
+        $note = '';
+        $videoId = self::uploadVideoViaMediaApi($authToken, $primary, $note);
+        if ($videoId === null) {
+            return ['success' => false, 'message' => 'eBay video upload failed: '.$note];
+        }
 
         $xml = new \SimpleXMLElement('<?xml version="1.0" encoding="utf-8"?><ReviseItemRequest xmlns="urn:ebay:apis:eBLBaseComponents"/>');
         $creds = $xml->addChild('RequesterCredentials');
@@ -671,8 +678,7 @@ final class EbayTradingReviseItem
         $itemNode = $xml->addChild('Item');
         $itemNode->addChild('ItemID', $idEsc);
         $vd = $itemNode->addChild('VideoDetails');
-        $vi = $vd->addChild('VideoItem');
-        $vi->addChild('VideoURL', $urlEsc);
+        $vd->addChild('VideoID', htmlspecialchars($videoId, ENT_XML1 | ENT_QUOTES, 'UTF-8'));
 
         $xmlBody = $xml->asXML();
         if ($xmlBody === false) {
@@ -685,6 +691,124 @@ final class EbayTradingReviseItem
         }
 
         return $result;
+    }
+
+    /**
+     * eBay Media API: copy a video file onto eBay (create -> upload -> wait until LIVE). Needs the sell.inventory scope.
+     * Returns the eBay videoId, or null with $note filled.
+     */
+    private static function uploadVideoViaMediaApi(string $token, string $videoUrl, string &$note): ?string
+    {
+        $base = 'https://apim.ebay.com/commerce/media/v1_beta/video';
+        $auth = ['Authorization' => 'Bearer '.$token, 'Accept' => 'application/json'];
+        $tmp = tempnam(sys_get_temp_dir(), 'ebv_');
+        if ($tmp === false) {
+            $note = 'could not create a temporary file';
+
+            return null;
+        }
+        $handle = null;
+        try {
+            @set_time_limit(0);
+            $download = Http::withoutVerifying()->connectTimeout(20)->timeout(600)->withOptions(['sink' => $tmp])->get($videoUrl);
+            if (! $download->successful()) {
+                $note = 'could not read the video file ('.$download->status().') at '.$videoUrl;
+
+                return null;
+            }
+            clearstatcache(true, $tmp);
+            $size = (int) filesize($tmp);
+            if ($size <= 0) {
+                $note = 'the video file is empty ('.$videoUrl.')';
+
+                return null;
+            }
+            if ($size > 150 * 1024 * 1024) {
+                $note = 'the video is larger than eBay\'s 150 MB limit';
+
+                return null;
+            }
+
+            $title = trim((string) pathinfo((string) (parse_url($videoUrl, PHP_URL_PATH) ?? ''), PATHINFO_FILENAME));
+            $title = mb_substr($title !== '' ? $title : 'Product video', 0, 80);
+            $create = Http::timeout(60)->withHeaders($auth)->asJson()->post($base, [
+                'title' => $title,
+                'size' => $size,
+                'classification' => ['ITEM'],
+                'description' => $title,
+            ]);
+            if (! $create->successful()) {
+                $text = trim(preg_replace('/\s+/', ' ', strip_tags(substr((string) $create->body(), 0, 300))) ?? '');
+                $note = 'create video HTTP '.$create->status().($text !== '' ? ' '.$text : '');
+
+                return null;
+            }
+            $videoId = '';
+            $json = $create->json();
+            if (is_array($json)) {
+                $videoId = trim((string) ($json['videoId'] ?? ''));
+            }
+            if ($videoId === '') {
+                $location = trim((string) $create->header('Location'));
+                if ($location !== '') {
+                    $videoId = trim((string) basename(parse_url($location, PHP_URL_PATH) ?: $location));
+                }
+            }
+            if ($videoId === '') {
+                $note = 'eBay did not return a video id';
+
+                return null;
+            }
+
+            $handle = fopen($tmp, 'rb');
+            if ($handle === false) {
+                $note = 'could not open the downloaded video';
+
+                return null;
+            }
+            $upload = Http::timeout(900)
+                ->withHeaders($auth + ['Content-Range' => 'bytes 0-'.($size - 1).'/'.$size])
+                ->withBody(\GuzzleHttp\Psr7\Utils::streamFor($handle), 'application/octet-stream')
+                ->post($base.'/'.rawurlencode($videoId).'/upload');
+            if (! $upload->successful()) {
+                $text = trim(preg_replace('/\s+/', ' ', strip_tags(substr((string) $upload->body(), 0, 300))) ?? '');
+                $note = 'upload HTTP '.$upload->status().($text !== '' ? ' '.$text : '');
+
+                return null;
+            }
+
+            // eBay processes the file for a while; the listing can only use it once it is LIVE.
+            $status = '';
+            for ($i = 0; $i < 30; $i++) {
+                $check = Http::timeout(30)->withHeaders($auth)->get($base.'/'.rawurlencode($videoId))->json();
+                $status = is_array($check) ? strtoupper(trim((string) ($check['status'] ?? ''))) : '';
+                if ($status === 'LIVE') {
+                    return $videoId;
+                }
+                if (in_array($status, ['BLOCKED', 'PROCESSING_FAILED', 'DELETED', 'EXPIRED'], true)) {
+                    $messages = [];
+                    foreach ((array) ($check['moderationResults'] ?? $check['errors'] ?? []) as $m) {
+                        $messages[] = is_array($m) ? trim((string) ($m['message'] ?? $m['reason'] ?? json_encode($m))) : (string) $m;
+                    }
+                    $note = 'eBay rejected the video ('.$status.')'.($messages !== [] ? ': '.implode('; ', array_slice($messages, 0, 3)) : '');
+
+                    return null;
+                }
+                sleep(3);
+            }
+            Log::warning('eBay video still processing after upload', ['video_id' => $videoId, 'status' => $status]);
+
+            return $videoId;
+        } catch (\Throwable $e) {
+            $note = $e->getMessage();
+
+            return null;
+        } finally {
+            if (is_resource($handle)) {
+                @fclose($handle);
+            }
+            @unlink($tmp);
+        }
     }
 
     /**

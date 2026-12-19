@@ -691,6 +691,11 @@ class BestBuyApiService
      */
     public function updateVideos(string $sku, array $videos, string $mode = 'replace'): array
     {
+        // No supported video field: the old code sent guessed attributes that Best Buy accepted (HTTP 200) and silently ignored,
+        // which showed a false SUCCESS while nothing was published. Report it truthfully instead.
+        if (! config('services.video_push.allow_unverified', false)) {
+            return ['success' => false, 'message' => 'Best Buy has no product-video field in its API, so nothing can be published there from this app. Add the video in the Best Buy seller portal.'];
+        }
         return $this->updateListingVideos($sku, $videos);
     }
 

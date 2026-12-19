@@ -3080,7 +3080,7 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
      * @param  list<string>  $sourceUrls
      * @return array{success: bool, urls: list<string>, message: string}
      */
-    private function uploadTemuVideosFromSourceUrls(array $sourceUrls): array
+    protected function uploadTemuVideosFromSourceUrls(array $sourceUrls): array
     {
         $temuUrls = [];
         $errors = [];
