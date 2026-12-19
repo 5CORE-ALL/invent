@@ -540,6 +540,8 @@ class BestBuyPricingController extends Controller
                 ->toArray();
             $row['lmp_entries_total'] = $allLmpEntries->count();
             $row = app(ChannelPromoPricingService::class)->applyToRow($row, $promoMap, (string) $pm->sku);
+            // 0 Sold Automation: the same 30-day order lines the server job uses.
+            $row['zs_l30'] = (int) ($row['BB L30'] ?? 0);
 
             $result[] = (object) $row;
         }

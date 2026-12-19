@@ -275,11 +275,7 @@ class BestBuyPromotionService
     public function apply(array $skus, float $pct, ?int $endTs, bool $allowBelowCost, ?string $user = null, string $source = 'manual'): array
     {
         @set_time_limit(0);
-        $takeHome = $this->takeHome();
         $plan = $this->plan($skus, $pct, $allowBelowCost);
-        $endTs ??= strtotime('today +'.self::DEFAULT_DAYS.' days 23:59:59 UTC');
-        $startYmd = gmdate('Y-m-d');
-        $endYmd = gmdate('Y-m-d', $endTs);
         $results = [];
         $ready = [];
         foreach ($plan as $r) {
@@ -289,6 +285,27 @@ class BestBuyPromotionService
                 $ready[] = $r;
             }
         }
+
+        $sent = $this->applyPlanned($ready, $pct, $endTs, $user, $source);
+
+        return $this->applyReport($pct, $sent['applied'], $sent['failed'], array_merge($results, $sent['results']));
+    }
+
+    /**
+     * Send discounts for SKUs whose BASE (regular price) and new price are already decided by the caller (the 0 Sold
+     * automation reads the live offer first, because bestbuy_price_data can hold an old sheet price).
+     *
+     * @param  list<array<string, mixed>>  $ready  each: sku, offer_sku, base, new_price, cost (LP + ship, 0 = unknown)
+     * @return array{applied: int, failed: int, results: list<array<string, mixed>>}
+     */
+    public function applyPlanned(array $ready, float $pct, ?int $endTs, ?string $user = null, string $source = 'manual'): array
+    {
+        @set_time_limit(0);
+        $takeHome = $this->takeHome();
+        $endTs ??= strtotime('today +'.self::DEFAULT_DAYS.' days 23:59:59 UTC');
+        $startYmd = gmdate('Y-m-d');
+        $endYmd = gmdate('Y-m-d', $endTs);
+        $results = [];
         $applied = 0;
         $failed = 0;
         if ($ready !== []) {
@@ -325,6 +342,15 @@ class BestBuyPromotionService
             }
         }
 
+        return ['applied' => $applied, 'failed' => $failed, 'results' => $results];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $results
+     * @return array{success: bool, message: string, applied: int, failed: int, results: list<array<string, mixed>>}
+     */
+    protected function applyReport(float $pct, int $applied, int $failed, array $results): array
+    {
         return [
             'success' => $applied > 0,
             'message' => $applied.' SKU(s) at '.rtrim(rtrim(number_format($pct, 2), '0'), '.').'% off'.($failed ? ', '.$failed.' failed' : '').'.',
@@ -456,9 +482,10 @@ class BestBuyPromotionService
      * Put the regular price back (and remove the discount) for these SKUs.
      *
      * @param  list<string>  $skus
+     * @param  array<string, float>  $baseOverride  normalised SKU => regular price to put back (default: the remembered PROMO_BASE)
      * @return array{success: bool, message: string, removed: int, failed: int, results: list<array<string, mixed>>}
      */
-    public function remove(array $skus, ?string $user = null): array
+    public function remove(array $skus, ?string $user = null, array $baseOverride = []): array
     {
         @set_time_limit(0);
         $results = [];
@@ -477,7 +504,7 @@ class BestBuyPromotionService
             $sku = (string) $dv->sku;
             $pr = $this->priceRow($sku);
             $offer = $pr ? (string) ($pr->offer_sku ?: $pr->sku) : $sku;
-            $base = round((float) $v['PROMO_BASE'], 2);
+            $base = round((float) ($baseOverride[$this->norm($sku)] ?? $v['PROMO_BASE']), 2);
             $csv .= self::csvLine($offer, $base, null, null, null);
             $todo[$offer] = ['sku' => $sku, 'dv' => $dv, 'v' => $v, 'base' => $base];
         }
@@ -517,6 +544,47 @@ class BestBuyPromotionService
             'failed' => $failed,
             'results' => $results,
         ];
+    }
+
+    /**
+     * Forget our promotion on these SKUs WITHOUT sending anything (somebody changed or removed the discount on the
+     * marketplace, so there is nothing of ours left to take off). The rule jobs price the SKU again.
+     *
+     * @param  list<string>  $skus
+     */
+    public function forget(array $skus): int
+    {
+        $n = 0;
+        foreach ($skus as $input) {
+            $dv = $this->findView(trim($input));
+            $v = $this->valueOf($dv);
+            if (! $dv || ! isset($v['PROMO_PCT'], $v['PROMO_BASE'])) {
+                continue;
+            }
+            $wasManual = ! empty($v['PROMO_WAS_MANUAL']);
+            foreach (self::PROMO_KEYS as $k) {
+                unset($v[$k]);
+            }
+            if (! $wasManual) {
+                unset($v['SPRICE_MANUAL']);
+            }
+            $dv->value = $v;
+            $dv->save();
+            $n++;
+        }
+
+        return $n;
+    }
+
+    /** What the 0 Sold automation needs to know about this channel. */
+    public function channelInfo(): array
+    {
+        return ['key' => $this->channelKey(), 'label' => $this->label(), 'marketplace' => $this->marketplaceName(), 'take_home' => $this->takeHome()];
+    }
+
+    public function normalizedSku(string $sku): string
+    {
+        return $this->norm($sku);
     }
 
     /**

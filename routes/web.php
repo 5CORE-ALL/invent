@@ -7139,6 +7139,11 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/aliexpress/pricing-sync-api', [AliexpressController::class, 'syncPricingFromApi'])->name('aliexpress.pricing.sync.api');
     Route::post('/aliexpress/pricing-push-price', [AliexpressController::class, 'pushPricingPrice'])->name('aliexpress.pricing.push');
     // 0 Sold Automation (price cut for SKUs with no sale in 30 days): settings + live status for the pricing page
+    // Best Buy + Macy's 0 Sold Automation (Mirakl discount price): /bestbuy-zero-sold-automation, /macys-zero-sold-automation
+    Route::get('/{channel}-zero-sold-automation', [\App\Http\Controllers\MarketPlace\MiraklZeroSoldAutomationController::class, 'status'])
+        ->whereIn('channel', ['bestbuy', 'macys'])->name('mirakl.zero.sold.status');
+    Route::post('/{channel}-zero-sold-automation', [\App\Http\Controllers\MarketPlace\MiraklZeroSoldAutomationController::class, 'save'])
+        ->whereIn('channel', ['bestbuy', 'macys'])->name('mirakl.zero.sold.save');
     Route::get('/aliexpress-zero-sold-automation', [AliexpressController::class, 'zeroSoldAutomationStatus'])->name('aliexpress.zero.sold.status');
     Route::post('/aliexpress-zero-sold-automation', [AliexpressController::class, 'saveZeroSoldAutomation'])->name('aliexpress.zero.sold.save');
     Route::post('/aliexpress/save-sprice', [AliexpressController::class, 'saveSpriceUpdates'])->name('aliexpress.pricing.save.sprice');

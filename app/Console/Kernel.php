@@ -1174,6 +1174,14 @@ class Kernel extends ConsoleKernel
             ->timezone('Asia/Kolkata')
             ->name('bestbuy-sync-orders')
             ->withoutOverlapping(55)
+            // A SKU that just sold gets its discount taken off right away (take-offs only; does nothing while 0 Sold Automation has no discount).
+            ->after(function (): void {
+                try {
+                    \Illuminate\Support\Facades\Artisan::call('mirakl:zero-sold-automation', ['channel' => 'bestbuy', '--removals-only' => true]);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('0 Sold take-off pass after an order sync failed', ['channel' => 'bestbuy', 'error' => $e->getMessage()]);
+                }
+            })
             ->appendOutputTo($log);
 
         $schedule->job(new \App\Jobs\SyncMarketplaceOrdersJob('macy', '', true, 7))
@@ -1181,6 +1189,14 @@ class Kernel extends ConsoleKernel
             ->timezone('Asia/Kolkata')
             ->name('macy-sync-orders')
             ->withoutOverlapping(55)
+            // A SKU that just sold gets its discount taken off right away (take-offs only; does nothing while 0 Sold Automation has no discount).
+            ->after(function (): void {
+                try {
+                    \Illuminate\Support\Facades\Artisan::call('mirakl:zero-sold-automation', ['channel' => 'macys', '--removals-only' => true]);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('0 Sold take-off pass after an order sync failed', ['channel' => 'macys', 'error' => $e->getMessage()]);
+                }
+            })
             ->appendOutputTo($log);
 
         $schedule->job(new \App\Jobs\SyncMarketplaceOrdersJob('doba', '', true, 7))
@@ -1906,6 +1922,20 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping(self::HF_MUTEX_EVERY_TEN)
             ->runInBackground()
             ->appendOutputTo($log);
+
+        // Best Buy + Macy's 0 Sold Automation (both run on Mirakl): no sale in 30 days (and INV > 0) gets a Mirakl discount price of the
+        // configured % with an end date a few days away (extended while the SKU stays 0 sold), a sale takes it off. The regular price
+        // comes from a live offer read, never from the uploaded price sheet. Every 10 min, one job per channel. It does NOTHING until
+        // the channel's switch is ON (default OFF: `php artisan mirakl:zero-sold-automation bestbuy --enable`); switching it OFF takes
+        // every discount of this automation off. Discounts that were not made by it are never touched.
+        foreach (['bestbuy' => '4-59/10', 'macys' => '7-59/10'] as $miraklZsChannel => $miraklZsCron) {
+            $schedule->command('mirakl:zero-sold-automation '.$miraklZsChannel)
+                ->cron($miraklZsCron.' * * * *')
+                ->name('mirakl-zero-sold-automation-'.$miraklZsChannel)
+                ->withoutOverlapping(self::HF_MUTEX_EVERY_TEN)
+                ->runInBackground()
+                ->appendOutputTo($log);
+        }
 
         // Shopify REAL coupons (B2C / PLS / B5C): strict L30 = 0 reconciliation, one INDEPENDENT job per account (so one failing
         // never delays another), every 10 min, 24/7, page closed. Per account: refresh that account's sales ledger, remove SKUs that

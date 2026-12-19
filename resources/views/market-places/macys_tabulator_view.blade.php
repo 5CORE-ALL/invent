@@ -271,6 +271,7 @@
                     <button id="sugg-amz-prc-btn" class="btn btn-sm btn-info" title="Sugg Amz Prc: set S PRC to the Amazon price for the ticked SKUs (use the left checkbox column)" aria-label="Sugg Amz Prc"><i class="fas fa-copy"></i> Sugg Amz Prc</button>
                     <button id="clear-sprice-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'macys'])
+                    @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'button', 'zsChannel' => 'macys'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'macys'])
                 </div>
             </div>
@@ -406,6 +407,7 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'macys'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'macys'])
+    @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'modal', 'zsChannel' => 'macys'])
 @endsection
 
 @section('script-bottom')
@@ -417,6 +419,7 @@
     window.CH_CLEARANCE_KEEPS_RULES = true;
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'script', 'channelPromoChannel' => 'macys'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'script', 'ebaySprcDilChannel' => 'macys'])
+    @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'script', 'zsChannel' => 'macys'])
     @include('partials.lmp-ignore', ['lmpIgnorePart' => 'script'])
     @include('partials.channel-clearance-badge', ['chClrPart' => 'script'])
     @include('partials.temu-rule-hover', ['temuRuleHoverKind' => 'macys', 'temuRuleLiveLabel' => 'MC Price'])
@@ -2328,6 +2331,21 @@
                         const tip = 'MC L30 ' + num + ' vs MC L60 ' + l60 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
                         return '<span style="white-space:nowrap;">' + num +
                             ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                    }
+                },
+                {
+                    title: "0 Sold",
+                    field: "zs_discount",
+                    hozAlign: "center",
+                    width: 78,
+                    headerSort: true,
+                    headerTooltip: "0 Sold Automation: green % OFF = a discount price is live on this SKU (no sale in 30 days; it is taken off when the SKU sells). 'queued' = 0 sold with stock, the next 10-minute run will discount it. Blank = no discount.",
+                    sorter: function(a, b, aRow, bRow) { return window.MZS ? window.MZS.sorter(a, b, aRow, bRow) : 0; },
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        if (!window.MZS) return '';
+                        const sku = String(rowData.sku || rowData['(Child) sku'] || '');
+                        return window.MZS.cellHtml(rowData, !!rowData.is_parent || /PARENT/i.test(sku));
                     }
                 },
                 {

@@ -316,6 +316,7 @@
                     </button>
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'bestbuy'])
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'bestbuy'])
+                    @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'button', 'zsChannel' => 'bestbuy'])
 
                     <div class="btn-group">
                         <button type="button" id="mode-toggle-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode"><i class="fas fa-percent"></i></button>
@@ -495,6 +496,7 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'bestbuy'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'bestbuy'])
+    @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'modal', 'zsChannel' => 'bestbuy'])
 @endsection
 
 @section('script-bottom')
@@ -508,6 +510,7 @@
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'script', 'channelPromoChannel' => 'bestbuy'])
     @include('partials.lmp-ignore', ['lmpIgnorePart' => 'script'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'script', 'ebaySprcDilChannel' => 'bestbuy'])
+    @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'script', 'zsChannel' => 'bestbuy'])
     @include('partials.channel-clearance-badge', ['chClrPart' => 'script'])
     @include('partials.temu-rule-hover', ['temuRuleHoverKind' => 'bestbuy', 'temuRuleLiveLabel' => 'Price'])
     let table = null;
@@ -2190,6 +2193,21 @@
                         const tip = 'BB L30 ' + num + ' vs BB L60 ' + l60 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
                         return '<span style="white-space:nowrap;">' + num +
                             ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                    }
+                },
+                {
+                    title: "0 Sold",
+                    field: "zs_discount",
+                    hozAlign: "center",
+                    width: 78,
+                    headerSort: true,
+                    headerTooltip: "0 Sold Automation: green % OFF = a discount price is live on this SKU (no sale in 30 days; it is taken off when the SKU sells). 'queued' = 0 sold with stock, the next 10-minute run will discount it. Blank = no discount.",
+                    sorter: function(a, b, aRow, bRow) { return window.MZS ? window.MZS.sorter(a, b, aRow, bRow) : 0; },
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        if (!window.MZS) return '';
+                        const sku = String(rowData.sku || rowData['(Child) sku'] || '');
+                        return window.MZS.cellHtml(rowData, !!rowData.is_parent || /PARENT/i.test(sku));
                     }
                 },
                 {
