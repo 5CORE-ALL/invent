@@ -9436,137 +9436,20 @@ PROMPT;
 
     private function pushToAmazon($sku, $data)
     {
-        try {
-            // Get ASIN from AmazonDatasheet
-            $amazonData = AmazonDatasheet::where('sku', $sku)->first();
-
-            if (! $amazonData || ! $amazonData->asin) {
-                Log::warning("Amazon ASIN not found for SKU: {$sku}");
-
-                return false;
-            }
-
-            $asin = $amazonData->asin;
-            $amazonService = new AmazonSpApiService;
-            $accessToken = $amazonService->getAccessToken();
-
-            if (! $accessToken) {
-                Log::error('Failed to get Amazon access token');
-
-                return false;
-            }
-
-            $sellerId = config('services.amazon_sp.seller_id');
-            $marketplaceId = config('services.amazon_sp.marketplace_id');
-
-            if (! $sellerId) {
-                Log::error('Amazon seller ID not configured');
-
-                return false;
-            }
-
-            // Build payload for Amazon SP API
-            // Amazon expects dimensions in inches and weight in pounds
-            $patches = [];
-
-            // Package dimensions
-            if (isset($data['l']) && $data['l'] !== null) {
-                $patches[] = [
-                    'op' => 'replace',
-                    'path' => '/attributes/item_package_dimensions/item_package_length',
-                    'value' => [
-                        [
-                            'value' => (float) $data['l'],
-                            'unit' => 'inches',
-                        ],
-                    ],
-                ];
-            }
-            if (isset($data['w']) && $data['w'] !== null) {
-                $patches[] = [
-                    'op' => 'replace',
-                    'path' => '/attributes/item_package_dimensions/item_package_width',
-                    'value' => [
-                        [
-                            'value' => (float) $data['w'],
-                            'unit' => 'inches',
-                        ],
-                    ],
-                ];
-            }
-            if (isset($data['h']) && $data['h'] !== null) {
-                $patches[] = [
-                    'op' => 'replace',
-                    'path' => '/attributes/item_package_dimensions/item_package_height',
-                    'value' => [
-                        [
-                            'value' => (float) $data['h'],
-                            'unit' => 'inches',
-                        ],
-                    ],
-                ];
-            }
-
-            // Package weight
-            if (isset($data['wt_act']) && $data['wt_act'] !== null) {
-                $patches[] = [
-                    'op' => 'replace',
-                    'path' => '/attributes/item_package_weight',
-                    'value' => [
-                        [
-                            'value' => (float) $data['wt_act'],
-                            'unit' => 'pounds',
-                        ],
-                    ],
-                ];
-            }
-
-            if (empty($patches)) {
-                Log::warning("No dimension/weight data to update for Amazon SKU: {$sku}");
-
-                return false;
-            }
-
-            // Get product type (required for Amazon SP API)
-            $productType = 'PRODUCT'; // Default, can be enhanced to get actual product type
-
-            $encodedSku = urlencode($asin);
-            $endpoint = "https://sellingpartnerapi-na.amazon.com/listings/2021-08-01/items/{$sellerId}/{$encodedSku}?marketplaceIds={$marketplaceId}";
-
-            $body = [
-                'productType' => $productType,
-                'patches' => $patches,
-            ];
-
-            $response = Http::withToken($accessToken)
-                ->withHeaders([
-                    'x-amz-access-token' => $accessToken,
-                    'content-type' => 'application/json',
-                    'accept' => 'application/json',
-                ])
-                ->timeout(30)
-                ->patch($endpoint, $body);
-
-            $responseData = $response->json();
-
-            // Amazon returns 202 (Accepted) for successful updates
-            if ($response->status() === 202 || $response->successful()) {
-                Log::info("Successfully updated Amazon dimensions/weight for SKU: {$sku}");
-
-                return true;
-            } else {
-                Log::error("Failed to update Amazon dimensions/weight for SKU: {$sku}", [
-                    'status' => $response->status(),
-                    'response' => $responseData,
-                ]);
-
-                return false;
-            }
-        } catch (\Exception $e) {
-            Log::error("Error pushing dim/wt to Amazon for SKU {$sku}: ".$e->getMessage());
-
-            return false;
+        // Same call as the Amz Data page: package size (in) and weight (lb) on the seller SKU (Listings Items PATCH).
+        $num = static fn ($key) => isset($data[$key]) && is_numeric($data[$key]) ? (float) $data[$key] : 0.0;
+        $result = (new AmazonSpApiService)->updateDimWt(
+            (string) $sku,
+            $num('l') ?: $num('l_decl'),
+            $num('w') ?: $num('w_decl'),
+            $num('h') ?: $num('h_decl'),
+            $num('wt_act') ?: $num('wt_decl')
+        );
+        if (! ($result['success'] ?? false)) {
+            Log::warning("Amazon dimensions/weight not updated for SKU: {$sku}", ['message' => $result['message'] ?? '']);
         }
+
+        return (bool) ($result['success'] ?? false);
     }
 
     private function pushToEbay($platform, $sku, $data)

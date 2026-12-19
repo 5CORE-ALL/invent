@@ -29,6 +29,9 @@ class Amz1DataService
     /** Browse category (shopper breadcrumb) of each SKU, read from the Amazon catalog. */
     public const BROWSE_TABLE = 'amz1_browse_categories';
 
+    /** Last Dim/Wt Master package size and weight sent to Amazon for each SKU. */
+    public const DIMWT_TABLE = 'amz1_dimwt_sync';
+
     /** Product type tabs created by hand (searched on Amazon): they stay on the page even while no SKU is in them. */
     public const TABS_TABLE = 'amz1_custom_tabs';
 
@@ -115,6 +118,17 @@ class Amz1DataService
                     $table->string('node_id', 40)->nullable();
                     $table->string('path', 500)->nullable();
                     $table->timestamp('fetched_at')->nullable();
+                    $table->timestamps();
+                });
+            }
+            // What the last Dim/Wt push sent to Amazon for each SKU (a hash of the sent values), to tell synced from changed.
+            if (! Schema::hasTable(self::DIMWT_TABLE)) {
+                Schema::create(self::DIMWT_TABLE, function (Blueprint $table) {
+                    $table->id();
+                    $table->string('sku', 191)->unique();
+                    $table->char('values_hash', 32);
+                    $table->string('sent', 255)->nullable();
+                    $table->timestamp('pushed_at')->nullable();
                     $table->timestamps();
                 });
             }
