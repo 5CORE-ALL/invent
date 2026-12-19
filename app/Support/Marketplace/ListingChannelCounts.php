@@ -218,6 +218,7 @@ class ListingChannelCounts
             'fbmarketplace',
             'facebookmarketplace',
             'instagramshop',
+            'aliexpress',
         ], true);
     }
 
