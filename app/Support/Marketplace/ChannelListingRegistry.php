@@ -703,7 +703,7 @@ class ChannelListingRegistry
 
         $index = self::miraklOfferIndex('macy');
         if (is_array($index)) {
-            return self::overlayPendingPublished('macy', $skus, self::listedFromMiraklOfferIndex($skus, $index));
+            return self::overlayPendingPublished('macy', $skus, self::overlayInactiveStatusRows('macy', $skus, self::listedFromMiraklOfferIndex($skus, $index), $index));
         }
 
         if (! \Illuminate\Support\Facades\Schema::hasTable('macy_products')) {
@@ -749,7 +749,7 @@ class ChannelListingRegistry
     {
         $index = $skus === [] ? null : self::miraklOfferIndex('bestbuy');
         if (is_array($index)) {
-            return self::overlayPendingPublished('bestbuy', $skus, self::listedFromMiraklOfferIndex($skus, $index));
+            return self::overlayPendingPublished('bestbuy', $skus, self::overlayInactiveStatusRows('bestbuy', $skus, self::listedFromMiraklOfferIndex($skus, $index), $index));
         }
 
         return self::overlayConnectCreated('bestbuy', $skus, ListingCountsEngine::listedIdsFromPrice(BestbuyUsaProduct::class, $skus, 'price'));
@@ -1757,6 +1757,67 @@ class ChannelListingRegistry
         return $map;
     }
 
+    /**
+     * Offers the marketplace reports as inactive (OF51 status sync, kept in macy_products / bestbuy_usa_products)
+     * that the OF21 offer list did not return are still pages created on the marketplace: they are neither Listed
+     * nor Missing L. Offers the offer list does know (for example rejected ones) keep the rule applied there.
+     *
+     * @param  list<string>  $skus
+     * @param  array<string, string>  $map
+     * @param  array{offers: list<array<string, mixed>>}  $index
+     * @return array<string, string>
+     */
+    private static function overlayInactiveStatusRows(string $channel, array $skus, array $map, array $index): array
+    {
+        $table = $channel === 'bestbuy' ? 'bestbuy_usa_products' : 'macy_products';
+        try {
+            $schema = \Illuminate\Support\Facades\Schema::class;
+            if ($skus === [] || ! $schema::hasTable($table) || ! $schema::hasColumn($table, 'listing_status')) {
+                return $map;
+            }
+            $keyMap = \App\Services\MarketplaceManager\MiraklMcmOfferIndex::skuKeyMap($index);
+            $wanted = [];
+            foreach ($skus as $raw) {
+                $sku = trim((string) $raw);
+                if ($sku === '' || isset($map[strtolower($sku)])) {
+                    continue;
+                }
+                foreach (ListingCountsEngine::skuLookupKeys($sku) as $key) {
+                    if (isset($keyMap[$key])) {
+                        continue 2;
+                    }
+                }
+                $wanted[ListingCountsEngine::skuLookupKeys($sku)[0] ?? strtoupper($sku)] = $sku;
+            }
+            if ($wanted === []) {
+                return $map;
+            }
+            $fresh = now()->subDays(3);
+            $inactive = \Illuminate\Support\Facades\DB::table($table)
+                ->where('listing_status', 'inactive')
+                ->where('updated_at', '>=', $fresh)
+                ->whereNotNull('sku')
+                ->pluck('sku');
+            $inactiveKeys = [];
+            foreach ($inactive as $s) {
+                foreach (ListingCountsEngine::skuLookupKeys((string) $s) as $key) {
+                    $inactiveKeys[$key] = true;
+                }
+            }
+            foreach ($wanted as $sku) {
+                foreach (ListingCountsEngine::skuLookupKeys($sku) as $key) {
+                    if (isset($inactiveKeys[$key])) {
+                        $map[strtolower($sku)] = ListingCountsEngine::pageCreatedId($sku);
+                        break;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            // the offer list alone still decides
+        }
+
+        return $map;
+    }
     private static function putListedId(array &$byNorm, array $wantedNorm, string $sku, string $id): void
     {
         ListingCountsEngine::putListedForSku($byNorm, $wantedNorm, $sku, $id);
