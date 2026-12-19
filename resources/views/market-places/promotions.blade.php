@@ -365,6 +365,11 @@
                         <strong>Cart discount only</strong>: a Shopify automatic discount that takes the % off in the cart / checkout; the product price is not changed.
                         SKUs that are out of stock, have no LP, or would sell below cost (LP + ship) are skipped unless you tick &ldquo;allow below cost&rdquo;.
                     </p>
+                    <p class="small mb-2">
+                        <span class="badge bg-secondary">Price Reduction</span> and <span class="badge bg-secondary">Cart discount</span> above are <strong>not coupons</strong> (no code).
+                        For a real discount <strong>code</strong> the customer types at checkout (B2C, PLS, B5C), use
+                        <a href="{{ route('shopify.coupons') }}"><span class="badge bg-success">Real Shopify Coupon</span> &rarr; Shopify Coupons</a>.
+                    </p>
                     <div class="row g-2 mb-2">
                         <div class="col-md-5">
                             <label class="form-label small mb-0" for="promo-b2c-skus">SKUs (one per line)</label>

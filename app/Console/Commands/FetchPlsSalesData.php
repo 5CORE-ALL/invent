@@ -50,6 +50,7 @@ class FetchPlsSalesData extends Command
         $pageInfo = null;
         $totalOrders = 0;
         $totalLineItems = 0;
+        $stopped = false;   // an API error ends the paging loop early: the run must then report failure (exit code 1)
 
         do {
             $queryParams = [
@@ -59,7 +60,8 @@ class FetchPlsSalesData extends Command
             ];
 
             if ($pageInfo) {
-                $queryParams['page_info'] = $pageInfo;
+                // Shopify rejects every filter next to page_info (only limit/fields are allowed): page 2+ carries the cursor alone.
+                $queryParams = ['limit' => 250, 'page_info' => $pageInfo];
             }
 
             $response = $requestBase->timeout(120)->retry(2, 500)->get($url, $queryParams);
@@ -70,10 +72,19 @@ class FetchPlsSalesData extends Command
                     'status' => $response->status(),
                     'body' => substr($response->body(), 0, 500),
                 ]);
+                $stopped = true;
                 break;
             }
 
-            $orders = $response->json()['orders'] ?? [];
+            $json = $response->json();
+            if (! is_array($json) || ! isset($json['orders']) || ! is_array($json['orders'])) {
+                // a 200 without an orders array is not "no orders": the page is unreadable, so the run is incomplete
+                $this->error('Unexpected Shopify response: no orders array.');
+                Log::error('ProLightSounds Shopify response without an orders array');
+                $stopped = true;
+                break;
+            }
+            $orders = $json['orders'];
             $totalOrders += count($orders);
 
             foreach ($orders as $order) {
@@ -82,6 +93,13 @@ class FetchPlsSalesData extends Command
                 $processedAt = isset($order['processed_at']) ? Carbon::parse($order['processed_at']) : null;
                 $cancelledAt = isset($order['cancelled_at']) ? Carbon::parse($order['cancelled_at']) : null;
 
+                if (! is_array($order['line_items'] ?? null)) {
+                    // an order without a line_items array cannot be counted: never treat it as "nothing sold"
+                    $this->error('Order '.($orderId ?? '?').' has no line_items array.');
+                    $stopped = true;
+
+                    continue;
+                }
                 foreach ($order['line_items'] as $lineItem) {
                     $lineItemId = $lineItem['id'] ?? null;
                     $sku = $lineItem['sku'] ?? null;
@@ -162,6 +180,13 @@ class FetchPlsSalesData extends Command
             }
 
         } while ($pageInfo);
+
+        if ($stopped) {
+            $this->error("❌ PLS sales fetch stopped before the last page ({$totalOrders} orders saved).");
+            Log::error('PLS sales data fetch stopped early', ['orders' => $totalOrders, 'line_items' => $totalLineItems]);
+
+            return 1;
+        }
 
         $this->info("✅ Successfully fetched PLS sales data!");
         $this->info("📦 Total orders: {$totalOrders}");

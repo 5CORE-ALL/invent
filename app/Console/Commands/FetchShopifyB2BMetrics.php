@@ -40,6 +40,7 @@ class FetchShopifyB2BMetrics extends Command
     private $totalFetched = 0;
     private $totalInserted = 0;
     private $totalUpdated = 0;
+    private $totalFailed = 0; // order lines that could not be saved: the run is then NOT complete (exit code 1)
     private $totalSkipped = 0; // Orders skipped (non-B2B)
 
     /**
@@ -147,11 +148,18 @@ class FetchShopifyB2BMetrics extends Command
 
             // Fetch orders from Shopify API
             $this->info('Step 1/3: Fetching orders from Shopify API...');
-            $this->fetchOrders($fromDate, $toDate);
+            $fetchedAll = $this->fetchOrders($fromDate, $toDate);
 
             // Update period labels (L30/L60)
             $this->info('Step 2/3: Updating period labels...');
             $this->updatePeriodLabels();
+
+            if (! $fetchedAll) {
+                // Same as the B2C command: relabel (so aged-out orders stop counting) but report that the fetch did not finish.
+                $this->error('Shopify B2B fetch stopped before the last page.');
+
+                return 1;
+            }
 
             // Debug summary
             $this->info('Step 3/3: Generating summary...');
@@ -237,7 +245,7 @@ class FetchShopifyB2BMetrics extends Command
         }
     }
 
-    private function fetchOrders($fromDate, $toDate)
+    private function fetchOrders($fromDate, $toDate): bool
     {
         Log::info('Starting fetchOrders for B2B', [
             'from' => $fromDate->format('Y-m-d'),
@@ -247,6 +255,7 @@ class FetchShopifyB2BMetrics extends Command
         $pageInfo = null;
         $hasMore = true;
         $pageCount = 0;
+        $completed = true;
 
         while ($hasMore) {
             $pageCount++;
@@ -275,10 +284,19 @@ class FetchShopifyB2BMetrics extends Command
                         'status' => $response->status(),
                         'body' => $response->body()
                     ]);
+                    $completed = false;
                     break;
                 }
 
-                $orders = $response->json()['orders'] ?? [];
+                $json = $response->json();
+                if (! is_array($json) || ! isset($json['orders']) || ! is_array($json['orders'])) {
+                    // a 200 without an orders array is not "no orders": the page is unreadable, so the run is incomplete
+                    $this->error("Unexpected Shopify response (Page {$pageCount}): no orders array");
+                    Log::error('Shopify orders response without an orders array', ['page' => $pageCount]);
+                    $completed = false;
+                    break;
+                }
+                $orders = $json['orders'];
                 $orderCount = count($orders);
                 $this->totalFetched += $orderCount;
 
@@ -308,6 +326,7 @@ class FetchShopifyB2BMetrics extends Command
                     'page' => $pageCount,
                     'error' => $e->getMessage()
                 ]);
+                $completed = false;
                 break;
             }
         }
@@ -315,6 +334,13 @@ class FetchShopifyB2BMetrics extends Command
         $this->info("✅ Fetched {$this->totalFetched} orders across {$pageCount} pages");
         $this->info("   Shopify B2B: Inserted: {$this->totalInserted} | Updated: {$this->totalUpdated}");
         $this->info("   Non-B2B Orders Skipped: {$this->totalSkipped}");
+
+        if ($this->totalFailed > 0) {
+            $this->error("{$this->totalFailed} order line(s) could not be saved: this run is NOT complete.");
+            $completed = false;
+        }
+
+        return $completed;
     }
 
     private function processOrder($order)
@@ -439,6 +465,19 @@ class FetchShopifyB2BMetrics extends Command
                     $this->totalInserted++;
                 }
             } catch (\Exception $e) {
+                // Two ingests racing on the same line hit the unique (order_id, line_item_id) key: the row exists, so update it.
+                if ($e instanceof \Illuminate\Database\QueryException && (string) $e->getCode() === '23000') {
+                    try {
+                        ShopifyB2BDailyData::where('order_id', $orderId)->where('line_item_id', $lineItemId)->update($data);
+                        $this->totalUpdated++;
+
+                        continue;
+                    } catch (\Exception $e2) {
+                        $e = $e2;
+                    }
+                }
+                // A line that cannot be saved means the ledger may be missing a sale: the run must not report success.
+                $this->totalFailed++;
                 Log::warning("Failed to save order item", [
                     'order_id' => $orderId,
                     'line_item_id' => $lineItemId,

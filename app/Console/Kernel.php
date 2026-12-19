@@ -1875,6 +1875,24 @@ class Kernel extends ConsoleKernel
                 ->appendOutputTo($log);
         }
 
+        // Shopify REAL coupons (B2C / PLS / B5C): strict L30 = 0 reconciliation, one INDEPENDENT job per account (so one failing
+        // never delays another), every 10 min, 24/7, page closed. Per account: refresh that account's sales ledger, remove SKUs that
+        // sold, re-enrol SKUs that are L30 = 0 again, read everything back from Shopify. It does NOTHING for an account until
+        // that account's switch is ON, and writes reach Shopify only while SHOPIFY_COUPONS_LIVE_WRITES=true (else it logs a dry
+        // run). It does not read Push on Reload or any eBay setting and never touches prices, inventory, MAP or listings.
+        // Slots are defined next to the job (ShopifyCouponAutomation::SCHEDULE: :3 / :6 / :9 of every 10 minutes).
+        foreach (\App\Services\ShopifyCoupons\ShopifyCouponAutomation::SCHEDULE as $shopifyCouponAccount => $shopifyCouponCron) {
+            if (! \App\Services\ShopifyCoupons\ShopifyCouponAccounts::isDeployed($shopifyCouponAccount)) {
+                continue;   // B5C is not part of this deployment: no job is registered for it
+            }
+            $schedule->command('shopify:coupon-automation '.$shopifyCouponAccount.' --execute')
+                ->cron($shopifyCouponCron.' * * * *')
+                ->name(\App\Services\ShopifyCoupons\ShopifyCouponAutomation::eventName($shopifyCouponAccount))
+                ->withoutOverlapping(self::HF_MUTEX_EVERY_TEN)
+                ->runInBackground()
+                ->appendOutputTo($log);
+        }
+
         // Headless Auto Push of the item specifics of /ebay1-data, /ebay2-data and /ebay3-data. The page's own Auto Push
         // only runs while the page is open in a browser and only sends cells edited there, so values filled by autofill,
         // Technical Specifications or another channel never reached eBay (eBay's Listing quality report then says

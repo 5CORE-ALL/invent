@@ -106,6 +106,146 @@ class B5cB2bOrderSyncService
     }
 
     /**
+     * Same order read + ledger flatten as sync(), and NOTHING else: no Shopify import is queued or run, no import setting is read.
+     * Used by the Shopify coupon automation's sales refresh so that refreshing the B5C sales ledger every few minutes can never
+     * create Shopify orders. sync() is unchanged.
+     *
+     * @return array{success: bool, message: string, upserted: int}
+     */
+    public function syncLedgerOnly(string $fromDate): array
+    {
+        if (! $this->api->isConfigured()) {
+            return ['success' => false, 'message' => 'Business 5 Core B2B API is not configured.', 'upserted' => 0];
+        }
+        if (! Schema::hasTable('b5c_b2b_orders')) {
+            return ['success' => false, 'message' => 'b5c_b2b_orders table missing.', 'upserted' => 0];
+        }
+
+        try {
+            $orders = $this->fetchOrdersSinceComplete(Carbon::parse($fromDate)->startOfDay()->toDateString());
+        } catch (\Throwable $e) {
+            return ['success' => false, 'message' => 'B5C order read failed: '.mb_substr($e->getMessage(), 0, 160), 'upserted' => 0];
+        }
+
+        $upserted = 0;
+        $incomplete = [];
+        foreach ($orders as $order) {
+            $id = (int) ($order['id'] ?? 0);
+            if ($id <= 0) {
+                // an order row without an id cannot be stored: the read is not complete
+                $incomplete[] = '(no id)';
+
+                continue;
+            }
+            $detail = $order;
+            try {
+                $detail = $this->api->fetchOrder($id);
+            } catch (\Throwable) {
+                // The detail call failed. The list row is only usable if it carries its own line items; otherwise the order's
+                // SKUs are unknown and the read is NOT complete (a missing sale must never look like "nothing sold").
+                if (! $this->hasLineItems($order)) {
+                    $incomplete[] = (string) $id;
+
+                    continue;
+                }
+            }
+            if (! $this->hasLineItems($detail)) {
+                if (! $this->hasLineItems($order)) {
+                    $incomplete[] = (string) $id;
+
+                    continue;
+                }
+                $detail = $order;   // the detail answer had no line list but the list row has one
+            }
+            $store = function () use ($id, $detail, $order): void {
+                $row = B5cB2bOrder::query()->updateOrCreate(
+                    ['store_order_id' => $id],
+                    [
+                        'status' => $detail['status'] ?? $order['status'] ?? null,
+                        'customer_email' => $detail['customer_email'] ?? $order['customer_email'] ?? null,
+                        'customer_name' => $detail['customer_name'] ?? $order['customer_name'] ?? null,
+                        'currency' => $detail['currency'] ?? $order['currency'] ?? 'USD',
+                        'total' => $detail['total'] ?? $order['total'] ?? null,
+                        'tracking_reference' => $detail['tracking_reference'] ?? $order['tracking_reference'] ?? null,
+                        'ordered_at' => $detail['created_at'] ?? $order['created_at'] ?? null,
+                        'payload' => $detail,
+                    ]
+                );
+                $this->dailyIngest->flattenOrder($row);
+            };
+            try {
+                try {
+                    $store();
+                } catch (\Illuminate\Database\QueryException $e) {
+                    // a full sync running at the same moment inserted the same row first (unique key): the row exists now, write once more
+                    if ((string) $e->getCode() !== '23000') {
+                        throw $e;
+                    }
+                    $store();
+                }
+                $upserted++;
+            } catch (\Throwable $e) {
+                $incomplete[] = (string) $id;
+                Log::warning('B5C ledger refresh could not store an order', ['order' => $id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+            }
+        }
+        $this->dailyIngest->refreshPeriodLabels();
+
+        if ($incomplete !== []) {
+            return ['success' => false, 'message' => 'B5C order lines unknown for '.count($incomplete).' order(s) ('.implode(', ', array_slice($incomplete, 0, 5)).'): the sales read is incomplete.', 'upserted' => $upserted];
+        }
+
+        return ['success' => true, 'message' => "Refreshed {$upserted} Business 5 Core B2B order(s) into the sales ledger.", 'upserted' => $upserted];
+    }
+
+    /** Does this API order carry its line-item list (an empty list is a real, empty order; a missing list is unknown)? @param  array<string, mixed>  $order */
+    private function hasLineItems(array $order): bool
+    {
+        foreach (['products', 'line_items', 'items', 'lines'] as $k) {
+            if (is_array($order[$k] ?? null)) {
+                return true;
+            }
+        }
+
+        return is_array($order['data']['products'] ?? null);
+    }
+
+    /**
+     * Orders created since $from with proof that every page was read (see Business5CoreB2bApiService::fetchAllOrdersComplete).
+     * Same two-step logic as fetchOrdersSince(): ask with the `since` filter; if that comes back empty and the API cannot say the
+     * total really is 0, read the whole list and filter by date. Never returns a partial read: any gap throws.
+     *
+     * @return list<array<string, mixed>>
+     */
+    protected function fetchOrdersSinceComplete(string $from): array
+    {
+        $r = $this->api->fetchAllOrdersComplete(['since' => $from]);
+        if ($r['orders'] !== [] || $r['total'] === 0) {
+            return $r['orders'];
+        }
+
+        $all = $this->api->fetchAllOrdersComplete()['orders'];
+        $fromTs = Carbon::parse($from)->startOfDay();
+        $kept = [];
+        foreach ($all as $order) {
+            $created = $order['created_at'] ?? $order['ordered_at'] ?? null;
+            if ($created === null || $created === '') {
+                $kept[] = $order;   // no date: cannot be excluded safely
+                continue;
+            }
+            try {
+                if (Carbon::parse($created)->gte($fromTs)) {
+                    $kept[] = $order;
+                }
+            } catch (\Throwable) {
+                $kept[] = $order;
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
      * Queue Shopify creates for orders that still have no shopify_order_id.
      */
     public function dispatchImportsForNewOrders(bool $force = false): int

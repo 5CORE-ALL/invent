@@ -44,6 +44,9 @@ return [
             'app:update-marketplace-daily-metrics',
             'app:aliexpress-sheet-sync',
             '*sync-link-map',
+            // every 10 minutes by design; a skipped tick is simply caught by the next one. cron:run-missed does not recognise the `a-b/10`
+            // cron form as high-frequency and would re-run it out of schedule.
+            'shopify:coupon-automation',
         ],
     ],
 

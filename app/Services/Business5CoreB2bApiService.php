@@ -164,6 +164,59 @@ class Business5CoreB2bApiService
     }
 
     /**
+     * Every page of /api/orders, with PROOF that nothing is missing (used where a silent truncation would be dangerous:
+     * the coupon sales refresh). paginate() trusts "no meta" as "last page"; this one does not:
+     *  - the page's data must be a list;
+     *  - every page must carry meta.last_page (a page without it is an error, however short: it could be a silently capped page size);
+     *  - when meta.total is present the number of rows collected must equal it;
+     *  - a hard page cap stops a server that keeps answering.
+     * Any problem throws, so a caller can never mistake a partial read for a complete one.
+     *
+     * @param  array<string, mixed>  $query
+     * @return array{orders: list<array<string, mixed>>, pages: int, total: ?int}
+     */
+    public function fetchAllOrdersComplete(array $query = [], int $perPage = 50, int $maxPages = 400): array
+    {
+        $perPage = min(200, max(1, $perPage));
+        $orders = [];
+        $page = 1;
+        $lastPage = 1;
+        $total = null;
+        do {
+            $payload = $this->get('/api/orders', array_merge($query, ['page' => $page, 'perPage' => $perPage]));
+            if (! is_array($payload['data'] ?? null)) {
+                throw new RuntimeException('Business 5 Core B2B API orders page '.$page.' has no data list.');
+            }
+            $data = $payload['data'];
+            foreach ($data as $row) {
+                if (is_array($row)) {
+                    $orders[] = $row;
+                }
+            }
+            $meta = is_array($payload['meta'] ?? null) ? $payload['meta'] : [];
+            if (isset($meta['last_page']) && is_numeric($meta['last_page'])) {
+                $lastPage = max(1, (int) $meta['last_page']);
+            } else {
+                // No metadata: a short page could be the end OR an API that silently caps its page size. Not provable, so not accepted.
+                throw new RuntimeException('Business 5 Core B2B API orders page '.$page.' has no pagination metadata (meta.last_page); the read cannot be proven complete.');
+            }
+            if (isset($meta['total']) && is_numeric($meta['total'])) {
+                $total = (int) $meta['total'];
+            }
+            $page++;
+            if ($page > $maxPages) {
+                throw new RuntimeException('Business 5 Core B2B API orders: more than '.$maxPages.' pages, stopped.');
+            }
+        } while ($page <= $lastPage);
+
+        if ($total !== null && count($orders) !== $total) {
+            throw new RuntimeException('Business 5 Core B2B API orders: read '.count($orders).' order(s) but the API reports '.$total.'; the read is incomplete.');
+        }
+
+        return ['orders' => $orders, 'pages' => $page - 1, 'total' => $total];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function fetchOrder(int $id): array

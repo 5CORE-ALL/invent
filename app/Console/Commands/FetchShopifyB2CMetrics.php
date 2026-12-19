@@ -35,6 +35,7 @@ class FetchShopifyB2CMetrics extends Command
     private $totalFetched = 0;
     private $totalInserted = 0;
     private $totalUpdated = 0;
+    private $totalFailed = 0; // order lines that could not be saved: the run is then NOT complete (exit code 1)
     private $totalSkipped = 0; // Orders skipped due to marketplace tags
     private $totalRemoved = 0; // Previously saved rows removed because the order is no longer pure B2C
     private $rejectedOrderIds = [];
@@ -221,7 +222,15 @@ class FetchShopifyB2CMetrics extends Command
                     break;
                 }
 
-                $orders = $response->json()['orders'] ?? [];
+                $json = $response->json();
+                if (! is_array($json) || ! isset($json['orders']) || ! is_array($json['orders'])) {
+                    // a 200 without an orders array is not "no orders": the page is unreadable, so the run is incomplete
+                    $this->error("Unexpected Shopify response (Page {$pageCount}): no orders array");
+                    Log::error('Shopify orders response without an orders array', ['page' => $pageCount]);
+                    $completed = false;
+                    break;
+                }
+                $orders = $json['orders'];
                 $orderCount = count($orders);
                 $this->totalFetched += $orderCount;
 
@@ -262,6 +271,11 @@ class FetchShopifyB2CMetrics extends Command
         $this->info("   Shopify B2C: Inserted: {$this->totalInserted} | Updated: {$this->totalUpdated}");
         $this->info("   Marketplace Orders Skipped: {$this->totalSkipped} (TikTok, Amazon, eBay, etc.)");
         $this->info("   Stale non-B2C rows removed: {$this->totalRemoved}");
+
+        if ($this->totalFailed > 0) {
+            $this->error("{$this->totalFailed} order line(s) could not be saved: this run is NOT complete.");
+            $completed = false;
+        }
 
         return $completed;
     }
@@ -438,6 +452,19 @@ class FetchShopifyB2CMetrics extends Command
                     $this->totalInserted++;
                 }
             } catch (\Exception $e) {
+                // Two ingests racing on the same line hit the unique (order_id, line_item_id) key: the row exists, so update it.
+                if ($e instanceof \Illuminate\Database\QueryException && (string) $e->getCode() === '23000') {
+                    try {
+                        ShopifyB2CDailyData::where('order_id', $orderId)->where('line_item_id', $lineItemId)->update($data);
+                        $this->totalUpdated++;
+
+                        continue;
+                    } catch (\Exception $e2) {
+                        $e = $e2;
+                    }
+                }
+                // A line that cannot be saved means the ledger may be missing a sale: the run must not report success.
+                $this->totalFailed++;
                 Log::warning("Failed to save order item", [
                     'order_id' => $orderId,
                     'line_item_id' => $lineItemId,

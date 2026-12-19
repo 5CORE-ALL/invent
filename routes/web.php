@@ -4867,6 +4867,25 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/promotions/shein/remove', [\App\Http\Controllers\MarketPlace\SheinPromotionsController::class, 'remove'])->name('promotions.shein.remove');
     Route::post('/promotions/tiktok/deactivate', [\App\Http\Controllers\MarketPlace\TikTokPromotionsController::class, 'deactivate'])->name('promotions.tiktok.deactivate');
 
+    // REAL Shopify discount codes (B2C / PLS / B5C). Account-specific; writes are dry runs unless shopify_coupons.live_writes is on.
+    Route::get('/shopify-coupons', [\App\Http\Controllers\MarketPlace\ShopifyCouponsController::class, 'page'])->name('shopify.coupons');
+    Route::prefix('/shopify-coupons/{account}')->where(['account' => 'shopify_b2c|pls|b5c', 'id' => '[0-9]+'])->group(function () {
+        Route::get('/scopes', [\App\Http\Controllers\MarketPlace\ShopifyCouponsController::class, 'scopes'])->name('shopify.coupons.scopes');
+        Route::get('/', [\App\Http\Controllers\MarketPlace\ShopifyCouponsController::class, 'index'])->name('shopify.coupons.index');
+        Route::post('/', [\App\Http\Controllers\MarketPlace\ShopifyCouponsController::class, 'store'])->name('shopify.coupons.store');
+        Route::post('/{id}/update', [\App\Http\Controllers\MarketPlace\ShopifyCouponsController::class, 'update'])->name('shopify.coupons.update');
+        Route::post('/{id}/add-items', [\App\Http\Controllers\MarketPlace\ShopifyCouponsController::class, 'addItems'])->name('shopify.coupons.add');
+        Route::post('/{id}/remove-items', [\App\Http\Controllers\MarketPlace\ShopifyCouponsController::class, 'removeItems'])->name('shopify.coupons.remove');
+        Route::post('/{id}/activate', [\App\Http\Controllers\MarketPlace\ShopifyCouponsController::class, 'activate'])->name('shopify.coupons.activate');
+        Route::post('/{id}/deactivate', [\App\Http\Controllers\MarketPlace\ShopifyCouponsController::class, 'deactivate'])->name('shopify.coupons.deactivate');
+        Route::post('/{id}/refresh', [\App\Http\Controllers\MarketPlace\ShopifyCouponsController::class, 'refresh'])->name('shopify.coupons.refresh');
+        Route::get('/{id}/eligibility', [\App\Http\Controllers\MarketPlace\ShopifyCouponsController::class, 'eligibility'])->name('shopify.coupons.eligibility');
+        Route::post('/{id}/sync-eligibility', [\App\Http\Controllers\MarketPlace\ShopifyCouponsController::class, 'syncEligibility'])->name('shopify.coupons.sync_eligibility');
+        // Per-account automation panel (status is read-only and local) and its ON/OFF switch.
+        Route::get('/automation', [\App\Http\Controllers\MarketPlace\ShopifyCouponsController::class, 'automation'])->name('shopify.coupons.automation');
+        Route::post('/automation', [\App\Http\Controllers\MarketPlace\ShopifyCouponsController::class, 'setAutomation'])->name('shopify.coupons.automation.set');
+    });
+
     // Payments Verification — active channels with PMT RECD, bank account and link
     Route::get('/payments-verification', [\App\Http\Controllers\MarketPlace\PaymentsVerificationController::class, 'index'])->name('payments.verification');
     Route::get('/payments-verification/data', [\App\Http\Controllers\MarketPlace\PaymentsVerificationController::class, 'data'])->name('payments.verification.data');
