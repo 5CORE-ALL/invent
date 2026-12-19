@@ -1784,6 +1784,163 @@ class Ebay1CouponService
     public function forgetLiveCouponCache(): void
     {
         Cache::forget($this->liveCouponCacheKey());
+        Cache::forget($this->runningCouponsCacheKey());
+    }
+
+    private function runningCouponsCacheKey(): string
+    {
+        return 'ebay-zs-running:'.$this->channelKey();
+    }
+
+    /**
+     * The 0-sold coupons that are RUNNING on this eBay account right now, and the listings / SKUs on each.
+     *
+     * READ-ONLY: only GET calls to eBay. Only campaigns whose code is a 0-sold code (SAVE05OFF, SAVE05OFF2, ...) are
+     * listed; the account's other coupons are not. A campaign that is paused, scheduled or ended is not "running".
+     * Cached for 5 minutes (and cleared whenever this service changes a coupon). A failed read is never cached.
+     *
+     * @return array{ok:bool,message:?string,channel:string,campaigns:list<array{promotion_id:string,name:string,code:string,pct:?int,start:?string,end:?string,listings:int,skus:int,items:list<array{item_id:string,url:string,skus:list<string>}>}>,warnings:list<string>}
+     */
+    public function runningZeroSoldCoupons(bool $fresh = false): array
+    {
+        $key = $this->runningCouponsCacheKey();
+        if (! $fresh) {
+            $cached = Cache::get($key);
+            if (is_array($cached)) {
+                return $cached;
+            }
+        }
+        $fail = fn (string $msg): array => ['ok' => false, 'message' => $msg, 'channel' => $this->channelKey(), 'campaigns' => [], 'warnings' => []];
+
+        try {
+            $token = $this->ebay->generateBearerToken();
+        } catch (\Throwable $e) {
+            return $fail('Could not get an eBay token: '.$e->getMessage());
+        }
+        if (! is_string($token) || $token === '') {
+            return $fail('Could not get an eBay token.');
+        }
+
+        $running = [];
+        $offset = 0;
+        $limit = 200;
+        for ($page = 0; $page < 20; $page++) {
+            try {
+                $resp = $this->http($token)->get('https://api.ebay.com/sell/marketing/v1/promotion', [
+                    'marketplace_id' => self::MARKETPLACE,
+                    'promotion_type' => 'CODED_COUPON',
+                    'limit' => $limit,
+                    'offset' => $offset,
+                ]);
+            } catch (\Throwable $e) {
+                return $fail('eBay could not be read: '.$e->getMessage());
+            }
+            if (! $resp->successful()) {
+                return $fail('eBay could not be read (HTTP '.$resp->status().').');
+            }
+            $json = $resp->json();
+            $promos = is_array($json) ? ($json['promotions'] ?? []) : [];
+            if (! is_array($promos) || $promos === []) {
+                break;
+            }
+            foreach ($promos as $p) {
+                if (is_array($p) && strtoupper((string) ($p['promotionStatus'] ?? '')) === 'RUNNING' && trim((string) ($p['promotionId'] ?? '')) !== '') {
+                    $running[] = $p;
+                }
+            }
+            $offset += $limit;
+            if ($offset >= (int) ($json['total'] ?? 0)) {
+                break;
+            }
+        }
+
+        $warnings = [];
+        $campaigns = [];
+        $allItemIds = [];
+        foreach ($running as $p) {
+            $id = trim((string) $p['promotionId']);
+            $detail = $this->getItemPromotion($token, $id);
+            if ($detail === null) {
+                $warnings[] = 'Could not read campaign '.$id.' (HTTP '.$this->lastPromotionStatus.').';
+
+                continue;
+            }
+            $code = $this->promotionCouponCode($detail);
+            if (! $this->isZeroSoldCouponCode($code)) {
+                continue; // one of the account's other coupons
+            }
+            $crit = $detail['inventoryCriterion'] ?? $detail['selectedInventoryDiscounts'][0]['inventoryCriterion'] ?? [];
+            $crit = is_array($crit) ? $crit : [];
+            $itemIds = array_map('strval', is_array($crit['listingIds'] ?? null) ? $crit['listingIds'] : []);
+            $itemIds = array_values(array_unique(array_merge($itemIds, $this->listingIdsFromCouponInventory($crit))));
+            $allItemIds = array_merge($allItemIds, $itemIds);
+            $campaigns[] = [
+                'promotion_id' => $id,
+                'name' => (string) ($p['name'] ?? $detail['name'] ?? ''),
+                'code' => $code,
+                'pct' => $this->couponPercent($detail),
+                'start' => $p['startDate'] ?? $detail['startDate'] ?? null,
+                'end' => $p['endDate'] ?? $detail['endDate'] ?? null,
+                '_item_ids' => $itemIds,
+            ];
+        }
+
+        $skuMap = $this->skusByItemId(array_values(array_unique($allItemIds)));
+        foreach ($campaigns as &$c) {
+            $items = [];
+            $skuSeen = [];
+            foreach ($c['_item_ids'] as $itemId) {
+                $skus = $skuMap[$itemId] ?? [];
+                foreach ($skus as $s) {
+                    $skuSeen[$s] = true;
+                }
+                $items[] = ['item_id' => $itemId, 'url' => 'https://www.ebay.com/itm/'.$itemId, 'skus' => $skus];
+            }
+            usort($items, static fn (array $a, array $b): int => strcasecmp($a['skus'][0] ?? 'zzzz'.$a['item_id'], $b['skus'][0] ?? 'zzzz'.$b['item_id']));
+            $c['items'] = $items;
+            $c['listings'] = count($items);
+            $c['skus'] = count($skuSeen);
+            unset($c['_item_ids']);
+        }
+        unset($c);
+
+        $out = ['ok' => true, 'message' => null, 'channel' => $this->channelKey(), 'campaigns' => $campaigns, 'warnings' => $warnings];
+        if ($warnings === []) {
+            Cache::put($key, $out, 300);
+        }
+
+        return $out;
+    }
+
+    /**
+     * SKUs of each eBay listing, from this account's metrics table (several SKUs can share one listing).
+     *
+     * @param  list<string>  $itemIds
+     * @return array<string, list<string>>
+     */
+    private function skusByItemId(array $itemIds): array
+    {
+        if ($itemIds === []) {
+            return [];
+        }
+        $model = $this->isEbay3() ? Ebay3Metric::class : ($this->isEbay2() ? Ebay2Metric::class : EbayMetric::class);
+        $map = [];
+        foreach (array_chunk($itemIds, 500) as $chunk) {
+            foreach ($model::query()->whereIn('item_id', $chunk)->get(['item_id', 'sku']) as $m) {
+                $sku = trim((string) $m->sku);
+                if ($sku !== '') {
+                    $map[(string) $m->item_id][$sku] = true;
+                }
+            }
+        }
+        $out = [];
+        foreach ($map as $itemId => $skus) {
+            $list = array_keys($skus);
+            sort($list, SORT_NATURAL | SORT_FLAG_CASE);
+            $out[(string) $itemId] = $list;
+        }
+
+        return $out;
     }
 
     private function liveCouponCacheKey(): string

@@ -5808,6 +5808,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/ebay-bundle-discount', [\App\Http\Controllers\MarketPlace\EbayBundleDiscountController::class, 'index'])->name('ebay.bundle-discount');
     Route::get('/ebay-bundle-discount/rule', [\App\Http\Controllers\MarketPlace\EbayBundleDiscountController::class, 'rule'])->name('ebay.bundle-discount.rule');
     Route::post('/ebay-bundle-discount/rule', [\App\Http\Controllers\MarketPlace\EbayBundleDiscountController::class, 'save'])->name('ebay.bundle-discount.rule.save');
+    Route::get('/ebay-zero-sold-coupon/running', [EbayController::class, 'ebayZeroSoldRunning'])->name('ebay.zero-sold-coupon.running');
     Route::get('/ebay-zero-sold-coupon', [EbayController::class, 'ebayZeroSoldCouponSetting'])->name('ebay.zero-sold-coupon.show');
     Route::post('/ebay-zero-sold-coupon', [EbayController::class, 'saveEbayZeroSoldCoupon'])->name('ebay.zero-sold-coupon.save');
     Route::get('/ebay2-zero-sold-coupon', [EbayController::class, 'ebayZeroSoldCouponSetting'])->defaults('channel', 'ebay2')->name('ebay2.zero-sold-coupon.show');

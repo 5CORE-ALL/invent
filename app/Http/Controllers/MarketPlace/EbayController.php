@@ -5648,6 +5648,27 @@ class EbayController extends Controller
         return response()->json($this->ebayZeroSoldCouponConfig($this->normalizeZeroSoldChannel($channel)));
     }
 
+    /**
+     * "Running coupons" section of the EL30 Dil % Coupons modal: the 0-sold coupons RUNNING on one eBay account,
+     * with the SKUs and eBay links on them. Read-only (eBay GET calls only), cached 5 minutes; ?refresh=1 re-reads eBay.
+     */
+    public function ebayZeroSoldRunning(Request $request)
+    {
+        $channel = strtolower(trim((string) $request->query('channel', 'ebay1')));
+        if (! in_array($channel, ['ebay1', 'ebay2', 'ebay3'], true)) {
+            return response()->json(['ok' => false, 'message' => 'channel must be ebay1, ebay2 or ebay3', 'campaigns' => []], 422);
+        }
+        try {
+            $data = Ebay1CouponService::for($channel)->runningZeroSoldCoupons($request->boolean('refresh'));
+        } catch (\Throwable $e) {
+            Log::warning('eBay running 0-sold coupons failed', ['channel' => $channel, 'error' => $e->getMessage()]);
+            $data = ['ok' => false, 'message' => 'Could not read the running coupons: '.$e->getMessage(), 'channel' => $channel, 'campaigns' => [], 'warnings' => []];
+        }
+        $data['generated_at'] = now()->toIso8601String();
+
+        return response()->json($data);
+    }
+
     public function saveEbayZeroSoldCoupon(Request $request, string $channel = 'ebay1')
     {
         $channel = $this->normalizeZeroSoldChannel($channel);

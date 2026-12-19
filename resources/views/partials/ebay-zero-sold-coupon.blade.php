@@ -11,6 +11,8 @@
     $ebayZeroSoldHistUrl = $ebayZeroSoldChannel === 'ebay1'
         ? '/ebay-el30-cpn-history'
         : '/'.$ebayZeroSoldChannel.'-el30-cpn-history';
+    // Read-only list of the 0-sold coupons RUNNING on eBay 1 / 2 / 3 (?channel=ebay1|ebay2|ebay3)
+    $ebayZeroSoldRunningUrl = '/ebay-zero-sold-coupon/running';
 @endphp
 
 @if($ebayZeroSoldPart === 'button')
@@ -116,6 +118,38 @@
     .el30cpn-paste { width: 100%; margin-top: 8px; border-radius: 10px; border: 2px solid #ede9fe; padding: 6px 10px; font-size: .8rem; min-height: 54px; }
     .el30cpn-scope-note { font-size: .74rem; color: #6b21a8; margin-top: 6px; }
     .el30cpn-empty { padding: 24px 0; text-align: center; color: #7c3aed; font-weight: 700; }
+    /* Running coupons: SKUs that have a 0-sold coupon RUNNING on eBay 1 / 2 / 3, with their eBay link */
+    .el30cpn-run { margin-top: 16px; border-radius: 18px; background: #fff; border: 2px solid #dcfce7; box-shadow: 0 6px 20px rgba(22, 163, 74, .10); overflow: hidden; }
+    .el30cpn-run-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; cursor: pointer; user-select: none; color: #14532d; background: linear-gradient(90deg, #f0fdf4, #fff); }
+    .el30cpn-run-head b { white-space: nowrap; }
+    .el30cpn-run-live { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #22c55e; margin-right: 6px; animation: el30cpnLive 1.8s infinite; }
+    @keyframes el30cpnLive { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,.6); } 70% { box-shadow: 0 0 0 7px rgba(34,197,94,0); } 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); } }
+    .el30cpn-run-sum { flex: 1 1 auto; min-width: 0; font-size: .74rem; font-weight: 700; color: #166534; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .el30cpn-run-caret { transition: transform .2s; color: #16a34a; }
+    .el30cpn-run.open .el30cpn-run-caret { transform: rotate(180deg); }
+    .el30cpn-run-body { padding: 4px 16px 14px; }
+    .el30cpn-run-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 10px; }
+    .el30cpn-run-tab { border: 2px solid #dcfce7; background: #fff; color: #14532d; border-radius: 999px; padding: 4px 14px; font-size: .8rem; font-weight: 800; cursor: pointer; transition: background .15s, transform .15s; }
+    .el30cpn-run-tab:hover { background: #f0fdf4; transform: translateY(-1px); }
+    .el30cpn-run-tab.active { color: #fff; border-color: #16a34a; background: linear-gradient(135deg, #16a34a, #22c55e); box-shadow: 0 3px 10px rgba(22, 163, 74, .35); }
+    .el30cpn-run-tab .n { margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: .7rem; background: rgba(0,0,0,.08); }
+    .el30cpn-run-tab.active .n { background: rgba(255,255,255,.28); }
+    .el30cpn-run-stamp { font-size: .7rem; color: #6b7280; margin-left: auto; }
+    .el30cpn-run-camp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 12px 0 6px; font-size: .78rem; font-weight: 800; color: #14532d; }
+    .el30cpn-run-camp .code { padding: 2px 10px; border-radius: 8px; color: #fff; letter-spacing: .05em; background: linear-gradient(135deg, #7c3aed, #db2777); }
+    .el30cpn-run-camp .pct { padding: 2px 10px; border-radius: 999px; background: #dcfce7; color: #166534; }
+    .el30cpn-run-camp .meta { font-weight: 600; color: #6b7280; }
+    .el30cpn-run-list { max-height: 300px; overflow: auto; border: 2px solid #dcfce7; border-radius: 12px; background: #f7fdf9; }
+    .el30cpn-run-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 12px; border-bottom: 1px solid #e7f5ec; font-size: .8rem; }
+    .el30cpn-run-row:last-child { border-bottom: 0; }
+    .el30cpn-run-row:hover { background: #ecfdf3; }
+    .el30cpn-run-skus { display: flex; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
+    .el30cpn-run-sku { padding: 1px 9px; border-radius: 999px; background: #fff; border: 1px solid #bbf7d0; font-weight: 700; color: #14532d; word-break: break-word; }
+    .el30cpn-run-sku.none { border-style: dashed; color: #9ca3af; font-weight: 600; }
+    .el30cpn-run-link { white-space: nowrap; font-weight: 800; font-size: .74rem; color: #4338ca; text-decoration: none; padding: 2px 10px; border-radius: 999px; background: #eef2ff; }
+    .el30cpn-run-link:hover { background: #e0e7ff; color: #3730a3; text-decoration: underline; }
+    .el30cpn-run-msg { padding: 18px 12px; text-align: center; font-size: .8rem; font-weight: 700; color: #166534; }
+    .el30cpn-run-msg.err { color: #b91c1c; }
 </style>
 <div class="modal fade el30cpn" id="{{ $ebayZeroSoldPrefix }}-modal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -190,6 +224,27 @@
                     <button type="button" class="el30cpn-add mt-2" id="{{ $ebayZeroSoldPrefix }}-scope-apply"><i class="fas fa-check me-1"></i> Apply</button>
                 </div>
                 @endunless
+                <div class="el30cpn-run" id="{{ $ebayZeroSoldPrefix }}-run">
+                    <div class="el30cpn-run-head" id="{{ $ebayZeroSoldPrefix }}-run-toggle" role="button" tabindex="0" aria-expanded="false">
+                        <b><span class="el30cpn-run-live"></span><i class="fas fa-ticket-alt me-1"></i> Running coupons</b>
+                        <span class="el30cpn-run-sum" id="{{ $ebayZeroSoldPrefix }}-run-sum">SKUs with a coupon live on eBay 1 · 2 · 3, with their eBay link</span>
+                        <i class="fas fa-chevron-down el30cpn-run-caret"></i>
+                    </div>
+                    <div class="el30cpn-run-body" id="{{ $ebayZeroSoldPrefix }}-run-body" style="display:none;">
+                        <div class="el30cpn-run-tabs" id="{{ $ebayZeroSoldPrefix }}-run-tabs">
+                            <button type="button" class="el30cpn-run-tab" data-ch="ebay1">eBay 1 <span class="n">…</span></button>
+                            <button type="button" class="el30cpn-run-tab" data-ch="ebay2">eBay 2 <span class="n">…</span></button>
+                            <button type="button" class="el30cpn-run-tab" data-ch="ebay3">eBay 3 <span class="n">…</span></button>
+                        </div>
+                        <div class="el30cpn-scope-tools">
+                            <input type="search" id="{{ $ebayZeroSoldPrefix }}-run-search" placeholder="Search SKU or eBay item id…" autocomplete="off">
+                            <button type="button" class="el30cpn-mini" id="{{ $ebayZeroSoldPrefix }}-run-refresh"><i class="fas fa-sync-alt me-1"></i> Refresh from eBay</button>
+                            <span class="el30cpn-run-stamp" id="{{ $ebayZeroSoldPrefix }}-run-stamp"></span>
+                        </div>
+                        <div id="{{ $ebayZeroSoldPrefix }}-run-list"></div>
+                        <div class="el30cpn-scope-note">Read live from eBay: only the 0-sold coupons (<b>SAVE…OFF</b> codes) that are <b>RUNNING</b> right now. Paused, scheduled and ended coupons, and the account's other coupons, are not listed. A listing with several SKUs (variations) shows all of them. Cached for up to 5 minutes; Refresh reads eBay again.</div>
+                    </div>
+                </div>
                 <div class="el30cpn-status" id="{{ $ebayZeroSoldPrefix }}-status"></div>
                 <div class="el30cpn-hist" id="{{ $ebayZeroSoldPrefix }}-hist">
                     <div class="el30cpn-hist-head">
@@ -239,6 +294,7 @@
     const prefix = @json($ebayZeroSoldPrefix);
     const url = @json($ebayZeroSoldUrl);
     const histUrl = @json($ebayZeroSoldHistUrl);
+    const runningUrl = @json($ebayZeroSoldRunningUrl);
     const SLAB_COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#06b6d4', '#6366f1', '#a855f7', '#ec4899'];
     const skipOffSync = @json(($ebayZeroSoldChannel ?? '') === 'ebay3');
     const snapshotMode = @json($ebayZeroSoldSnapshot);
@@ -1060,6 +1116,127 @@
         $('#' + prefix + '-hist').removeClass('show');
         scheduleHistReport();
     });
+    // ---- Running coupons: SKUs that have a 0-sold coupon RUNNING on eBay 1 / 2 / 3 (read-only) ----
+    const runChannels = ['ebay1', 'ebay2', 'ebay3'];
+    const runLabels = { ebay1: 'eBay 1', ebay2: 'eBay 2', ebay3: 'eBay 3' };
+    const run = { tab: @json($ebayZeroSoldChannel), data: {}, loading: {}, opened: false };
+    if (runChannels.indexOf(run.tab) < 0) run.tab = 'ebay1';
+    function runSkuCount(res) {
+        const seen = {};
+        let listingsNoSku = 0;
+        ((res && res.campaigns) || []).forEach(function(c) {
+            (c.items || []).forEach(function(it) {
+                if (it.skus && it.skus.length) it.skus.forEach(function(s) { seen[s] = true; });
+                else listingsNoSku++;
+            });
+        });
+        return Object.keys(seen).length + listingsNoSku;
+    }
+    function runDate(v) {
+        if (!v) return '';
+        const d = new Date(v);
+        return isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+    function paintRun() {
+        const pre = '#' + prefix + '-run';
+        let total = 0, known = 0;
+        runChannels.forEach(function(ch) {
+            const res = run.data[ch];
+            let n = '…';
+            if (run.loading[ch] && !res) n = '…';
+            else if (res && res.ok === false) n = '!';
+            else if (res) { const c = runSkuCount(res); n = String(c); total += c; known++; }
+            $(pre + '-tabs .el30cpn-run-tab[data-ch="' + ch + '"]').toggleClass('active', ch === run.tab).find('.n').text(n);
+        });
+        if (known === runChannels.length) {
+            $(pre + '-sum').text(total + ' SKU' + (total === 1 ? '' : 's') + ' with a coupon running now · eBay 1 · 2 · 3');
+        }
+        const res = run.data[run.tab];
+        const $list = $(pre + '-list');
+        const $stamp = $(pre + '-stamp');
+        if (!res) {
+            $stamp.text('');
+            $list.html('<div class="el30cpn-run-msg">Loading ' + escHtml(runLabels[run.tab]) + ' from eBay…</div>');
+            return;
+        }
+        $stamp.text(run.loading[run.tab] ? 'Refreshing…' : (res.generated_at ? 'Updated ' + new Date(res.generated_at).toLocaleTimeString() : ''));
+        if (res.ok === false) {
+            $list.html('<div class="el30cpn-run-msg err">' + escHtml(res.message || 'Could not read eBay.') + ' Nothing was changed.</div>');
+            return;
+        }
+        const q = String($(pre + '-search').val() || '').trim().toLowerCase();
+        const camps = res.campaigns || [];
+        if (!camps.length) {
+            $list.html('<div class="el30cpn-run-msg">No 0-sold coupon is running on ' + escHtml(runLabels[run.tab]) + ' right now.</div>');
+            return;
+        }
+        let html = '';
+        let shown = 0;
+        camps.forEach(function(c) {
+            const items = (c.items || []).filter(function(it) {
+                if (!q) return true;
+                return String(it.item_id).toLowerCase().indexOf(q) >= 0 || (it.skus || []).some(function(s) { return s.toLowerCase().indexOf(q) >= 0; });
+            });
+            if (q && !items.length) return;
+            const end = runDate(c.end);
+            html += '<div class="el30cpn-run-camp"><span class="code">' + escHtml(c.code || '') + '</span>'
+                + (c.pct != null ? '<span class="pct">' + escHtml(String(c.pct)) + '% off</span>' : '')
+                + '<span class="meta">' + escHtml(String(c.skus)) + ' SKUs · ' + escHtml(String(c.listings)) + ' listings'
+                + (end ? ' · ends ' + escHtml(end) : '') + (c.name ? ' · ' + escHtml(c.name) : '') + '</span></div>';
+            html += '<div class="el30cpn-run-list">';
+            items.forEach(function(it) {
+                shown++;
+                const skus = (it.skus && it.skus.length)
+                    ? it.skus.map(function(s) { return '<span class="el30cpn-run-sku">' + escHtml(s) + '</span>'; }).join('')
+                    : '<span class="el30cpn-run-sku none">SKU not found · item ' + escHtml(it.item_id) + '</span>';
+                html += '<div class="el30cpn-run-row"><div class="el30cpn-run-skus">' + skus + '</div>'
+                    + '<a class="el30cpn-run-link" href="' + escHtml(it.url) + '" target="_blank" rel="noopener noreferrer" title="Open listing ' + escHtml(it.item_id) + ' on eBay">'
+                    + escHtml(it.item_id) + ' <i class="fas fa-external-link-alt"></i></a></div>';
+            });
+            html += '</div>';
+        });
+        if (q && !shown) html = '<div class="el30cpn-run-msg">No running-coupon SKU matches “' + escHtml(q) + '”.</div>';
+        if (res.warnings && res.warnings.length) {
+            html += '<div class="el30cpn-run-msg err">Some campaigns could not be read, so this list may be incomplete: ' + escHtml(res.warnings.join(' ')) + '</div>';
+        }
+        $list.html(html);
+    }
+    function runLoad(ch, refresh) {
+        run.loading[ch] = true;
+        paintRun();
+        $.get(runningUrl, { channel: ch, refresh: refresh ? 1 : 0 }).done(function(res) {
+            run.data[ch] = res || { ok: false, message: 'Empty answer.', campaigns: [] };
+        }).fail(function(xhr) {
+            run.data[ch] = { ok: false, message: (xhr && xhr.responseJSON && xhr.responseJSON.message) || 'Could not load the running coupons.', campaigns: [] };
+        }).always(function() {
+            run.loading[ch] = false;
+            paintRun();
+        });
+    }
+    function runLoadAll(refresh) {
+        runChannels.forEach(function(ch) { runLoad(ch, refresh); });
+    }
+    function runToggle() {
+        const $box = $('#' + prefix + '-run');
+        const open = !$box.hasClass('open');
+        $box.toggleClass('open', open);
+        $('#' + prefix + '-run-toggle').attr('aria-expanded', open ? 'true' : 'false');
+        $('#' + prefix + '-run-body').toggle(open);
+        if (open && !run.opened) {
+            run.opened = true;
+            paintRun();
+            runLoadAll(false);
+        }
+    }
+    $('#' + prefix + '-run-toggle').on('click', runToggle).on('keydown', function(e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); runToggle(); }
+    });
+    $('#' + prefix + '-run-tabs').on('click', '.el30cpn-run-tab', function() {
+        run.tab = String($(this).attr('data-ch'));
+        paintRun();
+    });
+    $('#' + prefix + '-run-search').on('input', paintRun);
+    $('#' + prefix + '-run-refresh').on('click', function() { runLoadAll(true); });
     function bind() {
         const table = window.table;
         if (!table || typeof table.on !== 'function') {
