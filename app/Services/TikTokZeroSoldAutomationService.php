@@ -362,6 +362,19 @@ class TikTokZeroSoldAutomationService
         [$ours, $others] = $this->readActivities();
         $stats['activity_id'] = $this->activity['id'] ?? null;
 
+        // What the pricing page shows in its 0 Sold column: sku => pct, as TikTok has it right now (updated below
+        // after every successful write). A dry run refreshes it too, since it only reads.
+        $keyBySkuId = [];
+        foreach ($ids as $k => $hit) {
+            $keyBySkuId[$hit['sku_id']] = $k;
+        }
+        $members = [];
+        foreach ($ours as $skuId => $p) {
+            if (isset($keyBySkuId[$skuId])) {
+                $members[$keyBySkuId[$skuId]] = $p;
+            }
+        }
+
         $cooldown = [];
         if (! $dryRun) {
             $cooldown = (array) Cache::get('tiktok-zero-sold-automation:cooldown:'.$this->channel, []);
@@ -457,6 +470,8 @@ class TikTokZeroSoldAutomationService
         $stats['planned'] = array_merge($remove, $add);
 
         if ($dryRun) {
+            $this->saveMembers($members);
+
             return;
         }
 
@@ -471,6 +486,9 @@ class TikTokZeroSoldAutomationService
                 $res = $this->withRetry($attempts, fn () => $this->api()->removeSkus((string) $activityId, array_column($chunk, 'product_id'), array_column($chunk, 'sku_id')));
                 if ($res['success']) {
                     $stats['removed'] += count($chunk);
+                    foreach ($chunk as $a) {
+                        unset($members[self::key($a['sku'])]);
+                    }
                 } else {
                     $stats['failed'] += count($chunk);
                     $stats['errors'][] = 'remove: '.$res['message'];
@@ -489,6 +507,9 @@ class TikTokZeroSoldAutomationService
                     $res = $this->withRetry($attempts, fn () => $this->api()->setSkuDiscounts($act['id'], $payload));
                     if ($res['success']) {
                         $stats['enrolled'] += count($chunk);
+                        foreach ($chunk as $a) {
+                            $members[self::key($a['sku'])] = $pct;
+                        }
                     } else {
                         $stats['failed'] += count($chunk);
                         $stats['errors'][] = 'enrol: '.$res['message'];
@@ -500,10 +521,27 @@ class TikTokZeroSoldAutomationService
             }
         }
         Cache::put('tiktok-zero-sold-automation:cooldown:'.$this->channel, array_filter($cooldown, static fn ($t) => $t > $now), 86400);
+        $this->saveMembers($members);
 
         if ($stats['failed'] > 0) {
             $stats['status'] = ($stats['enrolled'] + $stats['removed']) > 0 ? 'partial' : 'failed';
         }
+    }
+
+    /** @param  array<string, float>  $members  normalised SKU => % off, for the pricing page column */
+    private function saveMembers(array $members): void
+    {
+        Cache::put(self::membersCacheKey($this->channel), [
+            'at' => now()->toIso8601String(),
+            'activity_id' => $this->activity['id'] ?? null,
+            'activity_end' => ! empty($this->activity['end']) ? date('c', (int) $this->activity['end']) : null,
+            'items' => $members,
+        ], 86400 * 14);
+    }
+
+    public static function membersCacheKey(string $channel): string
+    {
+        return 'tiktok-zero-sold-automation:members:'.$channel;
     }
 
     /**

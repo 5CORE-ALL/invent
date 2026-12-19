@@ -4551,6 +4551,11 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     // TikTok Pricing Routes (Tabulator)
     Route::get('/tiktok-pricing', [\App\Http\Controllers\MarketPlace\TikTokPricingController::class, 'tiktokTabulatorView'])->name('tiktok.pricing');
     Route::get('/tiktok-2-pricing', [\App\Http\Controllers\MarketPlace\TikTokPricingController::class, 'tiktok2TabulatorView'])->name('tiktok2.pricing');
+    // 0 Sold Automation (TikTok 1 / TikTok 2): switch + status + the SKUs in the "Zero sold" activity (pricing page column).
+    Route::get('/tiktok-zero-sold-automation', [\App\Http\Controllers\MarketPlace\TikTokPricingController::class, 'zeroSoldAutomationStatus'])->name('tiktok.zero-sold-automation.show');
+    Route::post('/tiktok-zero-sold-automation', [\App\Http\Controllers\MarketPlace\TikTokPricingController::class, 'saveZeroSoldAutomation'])->name('tiktok.zero-sold-automation.save');
+    Route::get('/tiktok2-zero-sold-automation', [\App\Http\Controllers\MarketPlace\TikTokPricingController::class, 'zeroSoldAutomationStatus'])->defaults('channel', 'tiktok2')->name('tiktok2.zero-sold-automation.show');
+    Route::post('/tiktok2-zero-sold-automation', [\App\Http\Controllers\MarketPlace\TikTokPricingController::class, 'saveZeroSoldAutomation'])->defaults('channel', 'tiktok2')->name('tiktok2.zero-sold-automation.save');
     Route::get('/tiktok-data-json', [\App\Http\Controllers\MarketPlace\TikTokPricingController::class, 'tiktokDataJson'])->name('tiktok.data.json');
     Route::get('/tiktok-2-data-json', [\App\Http\Controllers\MarketPlace\TikTokPricingController::class, 'tiktok2DataJson'])->name('tiktok2.data.json');
     Route::get('/tiktok-distinct-campaign-count', [\App\Http\Controllers\MarketPlace\TikTokPricingController::class, 'tiktokDistinctCampaignCount'])->name('tiktok.distinct.campaign.count');

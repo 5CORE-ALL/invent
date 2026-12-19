@@ -265,6 +265,19 @@ class TikTokZeroSoldAutomationTest extends TestCase
         $this->assertSame(1, $second['skipped_cooldown']);
     }
 
+    public function test_the_page_snapshot_follows_every_change_and_a_dry_run_only_refreshes_it(): void
+    {
+        $key = TikTokZeroSoldAutomationService::membersCacheKey('tiktok2');
+        $this->tt->seedOurs(['S-B' => 5.0]);
+
+        $this->service([self::row('A'), self::row('B')])->run(true);
+        $this->assertSame(['B' => 5.0], Cache::get($key)['items'], 'a dry run shows what TikTok has now, nothing planned');
+
+        $this->service([self::row('A'), self::row('B', 2)])->run();
+        $this->assertSame(['A' => 5.0], Cache::get($key)['items']);
+        $this->assertNotNull(Cache::get($key)['activity_id']);
+    }
+
     public function test_a_tiktok_read_failure_aborts_the_run_before_any_write(): void
     {
         $this->tt->failSearch = true;

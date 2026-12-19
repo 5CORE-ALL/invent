@@ -446,6 +446,7 @@
                     </div>
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => $tiktokPromoChannel])
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => $tiktokPromoChannel])
+                    @include('partials.tiktok-zero-sold-automation', ['zsPart' => 'buttons', 'zsChannel' => $tiktokPromoChannel])
 
                     <span class="badge bg-dark fs-6 p-2 text-nowrap" id="tt-rows-count-badge"
                         style="color: white; font-weight: bold;"
@@ -1024,6 +1025,7 @@
         @include('partials.channel-pef-promo', ['channelPromoPart' => 'script', 'channelPromoChannel' => $tiktokPromoChannel])
         @include('partials.lmp-ignore', ['lmpIgnorePart' => 'script'])
         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'script', 'ebaySprcDilChannel' => $tiktokPromoChannel])
+        @include('partials.tiktok-zero-sold-automation', ['zsPart' => 'script', 'zsChannel' => $tiktokPromoChannel])
         @include('partials.channel-clearance-badge', ['chClrPart' => 'script'])
         @include('partials.temu-rule-hover', ['temuRuleHoverKind' => 'tiktok', 'temuRuleLiveLabel' => 'Price'])
         const DEFAULT_TIKTOK_MARGIN_PERCENT = Number(@json($tiktokPercentage ?? 80));
@@ -3217,6 +3219,20 @@
                             const pct = l60 > 0 ? Math.round(((l30 - l60) / l60) * 100) : (l30 > 0 ? 100 : 0);
                             const tip = 'TT L30 ' + l30 + ' vs TT L60 ' + l60 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
                             return `<span style="font-weight: 700; white-space:nowrap;">${value} <i class="fas ${icon}" style="color:${color};font-size:11px;margin-left:2px;" title="${tip}"></i></span>`;
+                        }
+                    },
+                    {
+                        title: "0 Sold",
+                        field: "zs_discount",
+                        hozAlign: "center",
+                        width: 70,
+                        headerSort: true,
+                        headerTooltip: "0 Sold Automation: green % OFF = the SKU is in the TikTok 'Zero sold' discount right now (read from TikTok by the server job). 'queued' = 0 sold with stock, the next 10-minute run will add it. Blank = not in it.",
+                        sorter: function(a, b, aRow, bRow) { return window.TTZS ? window.TTZS.sorter(a, b, aRow, bRow) : 0; },
+                        formatter: function(cell) {
+                            const rowData = cell.getRow().getData();
+                            if (!window.TTZS) return '';
+                            return window.TTZS.cellHtml(rowData, ttIsParentRow(rowData));
                         }
                     },
                     {

@@ -56,6 +56,65 @@ class TikTokPricingController extends Controller
         ]);
     }
 
+    private function normalizeZeroSoldChannel(string $channel): string
+    {
+        return strtolower(trim($channel)) === 'tiktok2' ? 'tiktok2' : 'tiktok';
+    }
+
+    /**
+     * 0 Sold Automation status for the pricing page: the switch, the last scheduled run and the SKUs that are in the
+     * "Zero sold" discount activity (the page's 0 Sold column). With ?refresh=1 a dry run re-reads TikTok first (read-only,
+     * nothing is sent) and the answer also carries what the next run would do.
+     */
+    public function zeroSoldAutomationStatus(Request $request, string $channel = 'tiktok')
+    {
+        $channel = $this->normalizeZeroSoldChannel($channel);
+        $preview = null;
+        if ($request->boolean('refresh')) {
+            try {
+                $s = (new \App\Services\TikTokZeroSoldAutomationService($channel))->run(true);
+                $preview = array_intersect_key($s, array_flip([
+                    'status', 'message', 'eligible', 'in_sync', 'to_enrol', 'to_remove', 'deferred', 'orphans',
+                    'additions_blocked', 'order_data_age_hours', 'skipped_other_promo', 'skipped_below_cost', 'skipped_no_stock', 'errors',
+                ]));
+            } catch (\Throwable $e) {
+                $preview = ['status' => 'failed', 'message' => $e->getMessage()];
+            }
+        }
+        $last = \Illuminate\Support\Facades\Cache::get('tiktok-zero-sold-automation:last-run:'.$channel);
+        $members = \Illuminate\Support\Facades\Cache::get(\App\Services\TikTokZeroSoldAutomationService::membersCacheKey($channel));
+
+        return response()->json([
+            'channel' => $channel,
+            'enabled' => \App\Support\TikTokZeroSoldAutomation::isEnabled($channel),
+            'pct' => (float) config('tiktok_zero_sold_automation.discount_pct', 5),
+            'last_run' => is_array($last) ? array_intersect_key($last, array_flip([
+                'status', 'message', 'finished_at', 'enrolled', 'removed', 'failed', 'in_sync', 'eligible', 'deferred', 'orphans', 'additions_blocked', 'activity_id',
+            ])) : null,
+            'members' => [
+                'at' => is_array($members) ? ($members['at'] ?? null) : null,
+                'activity_id' => is_array($members) ? ($members['activity_id'] ?? null) : null,
+                'activity_end' => is_array($members) ? ($members['activity_end'] ?? null) : null,
+                'items' => is_array($members) ? (object) ($members['items'] ?? []) : (object) [],
+            ],
+            'preview' => $preview,
+        ]);
+    }
+
+    /**
+     * Turn 0 Sold Automation ON/OFF for ONE account. Changes only that account's switch row: nothing is sent to TikTok
+     * by this request (the scheduled job does the work, every 10 minutes).
+     */
+    public function saveZeroSoldAutomation(Request $request, string $channel = 'tiktok')
+    {
+        $channel = $this->normalizeZeroSoldChannel($channel);
+        $enabled = filter_var($request->input('enabled'), FILTER_VALIDATE_BOOLEAN);
+        \App\Support\TikTokZeroSoldAutomation::set($channel, $enabled);
+        Log::info('TikTok 0 Sold Automation switch changed', ['channel' => $channel, 'enabled' => $enabled, 'user' => \Illuminate\Support\Facades\Auth::user()?->name]);
+
+        return $this->zeroSoldAutomationStatus(new Request(), $channel);
+    }
+
     /**
      * Get TikTok Data JSON for Tabulator
      */
