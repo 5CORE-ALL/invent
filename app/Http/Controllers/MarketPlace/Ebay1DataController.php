@@ -252,7 +252,8 @@ class Ebay1DataController extends Controller
             $extras = $this->extraColumnsByCategory();
             $sources = $this->columnSourcesByCategory();
             $mainHeads = $this->mainHeads();
-            $techSpecs = ($extras === [] && $sources === [] && $mainHeads === null) ? [] : $this->technicalSpecValuesBySku();
+            $copyHeads = $this->ebay1CopyHeads($listing);
+            $techSpecs = ($extras === [] && $sources === [] && $mainHeads === null && $copyHeads === null) ? [] : $this->technicalSpecValuesBySku();
             $masterTitles = $this->masterTitlesBySku();
             $masterRow = $this->masterRowValues($listing);
 
@@ -368,6 +369,45 @@ class Ebay1DataController extends Controller
                             $mk = $this->aspectKey((string) $specName);
                             if (isset($mainVals[$mk])) {
                                 $specifics[$specName] = $mainVals[$mk];
+                            }
+                        }
+                    }
+                }
+
+                // Every other marketplace: the column heads eBay 1 has for this SKU (its eBay 1 category heads and its own
+                // eBay 1 specifics) are columns here too, blank cells filled with the eBay 1 value. The category of the SKU
+                // on this page is not changed, a value of this page is never replaced, a column deleted from this tab stays off.
+                if ($copyHeads !== null) {
+                    $copyTab = $this->categoryHash($category);
+                    $copyRemoved = $copyHeads['removed'][$copyTab] ?? [];
+                    $copyNames = [];
+                    foreach ($copyHeads['byCat'][$copyHeads['skuCat'][$key] ?? ''] ?? [] as $copyKey => $copyName) {
+                        $copyNames[$copyKey] = $copyName;
+                    }
+                    foreach ($copyHeads['skuNames'][$key] ?? [] as $copyKey => $copyName) {
+                        $copyNames[$copyKey] ??= $copyName;
+                    }
+                    if ($copyNames !== []) {
+                        $copyHave = [];
+                        foreach (array_keys($specifics) as $existingName) {
+                            if (! str_starts_with((string) $existingName, '__')) {
+                                $copyHave[$this->aspectKey((string) $existingName)] ??= (string) $existingName;
+                            }
+                        }
+                        $copyVals = $copyHeads['vals'][$key] ?? [];
+                        foreach ($copyNames as $copyKey => $copyName) {
+                            if (isset($copyRemoved[$copyKey]) && ! isset($extras[$copyTab][$copyKey])) {
+                                continue;
+                            }
+                            $copyValue = (string) ($copyVals[$copyKey] ?? '') !== '' ? (string) $copyVals[$copyKey] : (string) ($techSpecs[$key][$copyKey] ?? '');
+                            if (! isset($copyHave[$copyKey])) {
+                                $specifics[$copyName] = $copyValue;
+                                $copyHave[$copyKey] = $copyName;
+                            } elseif ($copyValue !== '') {
+                                $ownValue = $specifics[$copyHave[$copyKey]] ?? null;
+                                if ($ownValue === null || $ownValue === '' || (is_string($ownValue) && trim($ownValue) === '')) {
+                                    $specifics[$copyHave[$copyKey]] = $copyValue;
+                                }
                             }
                         }
                     }
@@ -584,6 +624,7 @@ class Ebay1DataController extends Controller
      */
     public function deleteSpecific(Request $request)
     {
+        $this->rememberCopyRemoved($request);
         $validated = $request->validate([
             'name' => 'nullable|string|max:191',
             'names' => 'nullable|array|max:500',
@@ -1545,16 +1586,31 @@ class Ebay1DataController extends Controller
      */
     protected function mainHeads(): ?array
     {
-        $from = $this->cfg()['heads_from'] ?? null;
-        if (! $from || ! Schema::hasTable($from.'_item_specifics')) {
+        return $this->headsFrom((string) ($this->cfg()['heads_from'] ?? ''));
+    }
+
+    /** @var array<string, array|null> */
+    private array $headsMemo = [];
+
+    /**
+     * Column heads and values of the page whose tables start with $from (ebay1, tiktok1 ...), see mainHeads().
+     * 'skuNames' = the item specific names each SKU itself has stored there.
+     */
+    protected function headsFrom(string $from): ?array
+    {
+        if ($from === '' || ! Schema::hasTable($from.'_item_specifics')) {
             return null;
         }
-        if ($this->mainHeadsMemo !== null) {
+        if ($from === (string) ($this->cfg()['heads_from'] ?? '') && $this->mainHeadsMemo !== null) {
             return $this->mainHeadsMemo;
+        }
+        if (isset($this->headsMemo[$from])) {
+            return $this->headsMemo[$from];
         }
 
         $byCat = [];
         $skuCat = [];
+        $skuNames = [];
         $vals = [];
         $sources = [];
         $list = [];
@@ -1572,6 +1628,7 @@ class Ebay1DataController extends Controller
                     if ($hash !== null && ! isset($byCat[$hash][$key])) {
                         $byCat[$hash][$key] = $name;
                     }
+                    $skuNames[$this->skuKey((string) $row->sku)][$key] ??= $name;
                     if (is_scalar($value) && trim((string) $value) !== '') {
                         $vals[$this->skuKey((string) $row->sku)][$key] = trim((string) $value);
                     }
@@ -1592,7 +1649,127 @@ class Ebay1DataController extends Controller
             }
         }
 
-        return $this->mainHeadsMemo = ['byCat' => $byCat, 'skuCat' => $skuCat, 'vals' => $vals, 'sources' => $sources, 'list' => $list];
+        $heads = ['byCat' => $byCat, 'skuCat' => $skuCat, 'skuNames' => $skuNames, 'vals' => $vals, 'sources' => $sources, 'list' => $list];
+        if ($from === (string) ($this->cfg()['heads_from'] ?? '')) {
+            $this->mainHeadsMemo = $heads;
+        }
+
+        return $this->headsMemo[$from] = $heads;
+    }
+
+    // ---- Copy of the eBay 1 column heads (item specifics) and their values onto every other marketplace's Item Data ----
+
+    /**
+     * True on every Item Data page except the eBay ones (eBay 2 / eBay 3 already mirror eBay 1 through heads_from).
+     * Each SKU gets, besides its own columns, every item specific column eBay 1 has for it (the heads of its eBay 1
+     * category and the specifics it has stored there), filled with the eBay 1 value where its own cell is blank.
+     * The category of the SKU on this page is never changed. Display only: nothing is stored or pushed.
+     */
+    protected function copiesEbay1Heads(): bool
+    {
+        return ! str_starts_with((string) ($this->cfg()['key'] ?? ''), 'ebay') && ($this->cfg()['copy_ebay1'] ?? true);
+    }
+
+    /**
+     * The category each SKU has on eBay 1 (the live category, else Category Master / CAT-5C / Product Master), by SKU key.
+     *
+     * @param  iterable<int, object>  $listing
+     * @return array<string, string>
+     */
+    public function ebay1CategoryPaths(iterable $listing): array
+    {
+        return $this->categoriesBySku($listing);
+    }
+
+    /** Columns deleted from a tab of this page after they were copied from eBay 1: category hash => name key => true. */
+    private function copyRemovedTable(): ?string
+    {
+        $table = 'item_data_ebay1_copy_removed';
+        try {
+            if (! Schema::hasTable($table)) {
+                Schema::create($table, function (\Illuminate\Database\Schema\Blueprint $blueprint) {
+                    $blueprint->id();
+                    $blueprint->string('prefix', 60);
+                    $blueprint->char('category_hash', 40);
+                    $blueprint->string('name_key', 191);
+                    $blueprint->timestamps();
+                    $blueprint->unique(['prefix', 'category_hash', 'name_key'], 'idcr_unique');
+                });
+            }
+
+            return Schema::hasTable($table) ? $table : null;
+        } catch (\Throwable $e) {
+            Log::warning('Item data: could not create the copy-removed table', ['error' => $e->getMessage()]);
+
+            return null;
+        }
+    }
+
+    /**
+     * Called by Delete Column: the columns deleted from a category tab stay off that tab even though eBay 1 has them.
+     */
+    protected function rememberCopyRemoved(Request $request): void
+    {
+        if (! $this->copiesEbay1Heads() || ! $request->filled('category')) {
+            return;
+        }
+        $table = $this->copyRemovedTable();
+        if ($table === null) {
+            return;
+        }
+        $hash = $this->categoryHash((string) $request->input('category'));
+        foreach (array_merge((array) $request->input('names', []), $request->filled('name') ? [$request->input('name')] : []) as $candidate) {
+            $key = $this->aspectKey(trim((string) $candidate));
+            if ($key === '') {
+                continue;
+            }
+            $exists = DB::table($table)->where('prefix', $this->cfg()['prefix'])->where('category_hash', $hash)->where('name_key', $key)->exists();
+            if (! $exists) {
+                DB::table($table)->insert([
+                    'prefix' => $this->cfg()['prefix'], 'category_hash' => $hash, 'name_key' => $key,
+                    'created_at' => now(), 'updated_at' => now(),
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Everything the rows answer needs for the eBay 1 copy, null when this page does not copy.
+     *
+     * @param  iterable<int, object>  $listing
+     * @return array{byCat: array, skuCat: array<string, string>, skuNames: array, vals: array, removed: array<string, array<string, true>>}|null
+     */
+    protected function ebay1CopyHeads(iterable $listing): ?array
+    {
+        if (! $this->copiesEbay1Heads()) {
+            return null;
+        }
+        try {
+            $heads = $this->headsFrom('ebay1');
+            if ($heads === null) {
+                return null;
+            }
+            // SKUs eBay 1 has no stored copy for: the category it would show them under.
+            $skuCat = $heads['skuCat'];
+            foreach (app(Ebay1DataController::class)->ebay1CategoryPaths($listing) as $skuKey => $path) {
+                if (! isset($skuCat[$skuKey]) && trim((string) $path) !== '') {
+                    $skuCat[$skuKey] = $this->categoryHash((string) $path);
+                }
+            }
+            $removed = [];
+            $table = Schema::hasTable('item_data_ebay1_copy_removed') ? 'item_data_ebay1_copy_removed' : null;
+            if ($table !== null) {
+                foreach (DB::table($table)->where('prefix', $this->cfg()['prefix'])->get(['category_hash', 'name_key']) as $row) {
+                    $removed[(string) $row->category_hash][(string) $row->name_key] = true;
+                }
+            }
+
+            return ['byCat' => $heads['byCat'], 'skuCat' => $skuCat, 'skuNames' => $heads['skuNames'], 'vals' => $heads['vals'], 'removed' => $removed];
+        } catch (\Throwable $e) {
+            Log::warning('Item data: could not read the eBay 1 column heads', ['page' => $this->cfg()['key'] ?? '', 'error' => $e->getMessage()]);
+
+            return null;
+        }
     }
 
     /**

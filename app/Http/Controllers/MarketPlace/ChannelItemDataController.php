@@ -507,6 +507,7 @@ class ChannelItemDataController extends Ebay1DataController
     public function deleteSpecific(Request $request)
     {
         $this->ensureTables();
+        $this->rememberCopyRemoved($request);
         $validated = $request->validate([
             'name' => 'nullable|string|max:191',
             'names' => 'nullable|array|max:500',
