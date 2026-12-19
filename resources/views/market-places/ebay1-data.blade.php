@@ -2545,8 +2545,9 @@
                 if (!todo.length) return 0;
                 const status = document.getElementById('e1dPullStatus');
                 const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-                let changed = 0, failed = 0;
+                let changed = 0, failed = 0, same = 0, notLeaf = 0;
                 const problems = [];
+                const notes = [];
                 const size = 5;
                 for (let i = 0; i < todo.length && autoPushOn; i += size) {
                     const chunk = todo.slice(i, i + size);
@@ -2562,7 +2563,9 @@
                         if (!res.ok || !json.success) throw new Error(json.message || 'Request failed');
                         (json.results || []).forEach(function (r) {
                             if (r.status === 'changed') changed++;
+                            else if (r.status === 'same') same++;
                             else if (r.status === 'failed') { failed++; problems.push(r.sku + ': ' + r.message); }
+                            else if (r.status === 'skipped' && !/^Not listed/.test(r.message || '')) { notLeaf++; notes.push(r.sku + ': ' + r.message); }
                         });
                     } catch (e) {
                         failed += chunk.length;
@@ -2571,7 +2574,10 @@
                 }
                 if (failed) rowToast('Category sync: ' + failed + ' failed. ' + problems.slice(0, 3).join(' | '), false);
                 else if (changed) rowToast('Category sync: ' + changed + ' listing' + (changed === 1 ? '' : 's') + ' moved to the category set in the app.', true);
-                status.textContent = 'Category sync: ' + changed + ' changed' + (failed ? ', ' + failed + ' failed' : '') + '.';
+                if (notLeaf) console.warn('Category sync skipped:', notes);
+                status.textContent = 'Category sync: ' + changed + ' changed, ' + same + ' already correct'
+                    + (notLeaf ? ', ' + notLeaf + ' with a category that is not an eBay category (' + notes.slice(0, 2).join(' | ') + ')' : '')
+                    + (failed ? ', ' + failed + ' failed' : '') + '.';
                 return changed;
             }
 
