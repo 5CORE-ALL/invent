@@ -703,7 +703,7 @@ class ChannelListingRegistry
 
         $index = self::miraklOfferIndex('macy');
         if (is_array($index)) {
-            return self::overlayPendingPublished('macy', $skus, self::overlayInactiveStatusRows('macy', $skus, self::listedFromMiraklOfferIndex($skus, $index), $index));
+            return self::overlayPendingPublished('macy', $skus, self::overlayConnectProductsMacy($skus, self::overlayInactiveStatusRows('macy', $skus, self::listedFromMiraklOfferIndex($skus, $index), $index), $index));
         }
 
         if (! \Illuminate\Support\Facades\Schema::hasTable('macy_products')) {
@@ -1810,6 +1810,46 @@ class ChannelListingRegistry
                         $map[strtolower($sku)] = ListingCountsEngine::pageCreatedId($sku);
                         break;
                     }
+                }
+            }
+        } catch (\Throwable $e) {
+            // the offer list alone still decides
+        }
+
+        return $map;
+    }
+
+    /**
+     * Macy's: a SKU that exists as a product in Mirakl Connect (the seller's catalog Macy's is fed from) but has no
+     * offer the MCM API returns is an inactive / not-yet-live page on Macy's, not a SKU that was never created.
+     * It counts as "page created" (neither Listed nor Missing L). Offers the offer list does know (for example
+     * rejected ones) keep the rule applied there.
+     *
+     * @param  list<string>  $skus
+     * @param  array<string, string>  $map
+     * @param  array{offers: list<array<string, mixed>>}  $index
+     * @return array<string, string>
+     */
+    private static function overlayConnectProductsMacy(array $skus, array $map, array $index): array
+    {
+        try {
+            $connect = app(\App\Services\MarketplaceManager\MiraklConnectProductIndex::class)->get('macy');
+            if (! is_array($connect) || ($connect['keys'] ?? []) === []) {
+                return $map;
+            }
+            $keyMap = \App\Services\MarketplaceManager\MiraklMcmOfferIndex::skuKeyMap($index);
+            foreach ($skus as $raw) {
+                $sku = trim((string) $raw);
+                if ($sku === '' || isset($map[strtolower($sku)])) {
+                    continue;
+                }
+                foreach (ListingCountsEngine::skuLookupKeys($sku) as $key) {
+                    if (isset($keyMap[$key])) {
+                        continue 2;
+                    }
+                }
+                if (\App\Services\MarketplaceManager\MiraklConnectProductIndex::contains($connect, $sku)) {
+                    $map[strtolower($sku)] = ListingCountsEngine::pageCreatedId($sku);
                 }
             }
         } catch (\Throwable $e) {
