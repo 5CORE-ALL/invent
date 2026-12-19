@@ -2,7 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\Services\MiraklZeroSoldAutomationService;
 use App\Support\MiraklZeroSoldAutomation as Mz;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
@@ -15,7 +14,7 @@ use Illuminate\Support\Facades\Cache;
 class MiraklZeroSoldAutomationCommand extends Command
 {
     protected $signature = 'mirakl:zero-sold-automation
-        {channel : bestbuy | macys}
+        {channel : bestbuy | macys | shein}
         {--dry-run : Compute and print the plan only. Nothing is sent and nothing is saved (works while the switch is OFF)}
         {--removals-only : Only take discounts off (sold SKUs). Never discounts a SKU}
         {--max= : Max SKUs changed per run (default from config, take-offs first)}
@@ -23,17 +22,22 @@ class MiraklZeroSoldAutomationCommand extends Command
         {--disable : Turn 0 Sold Automation OFF (settings only). The next run takes every discount of this automation off}
         {--status : Show the switch, the SKUs on a discount and the last scheduled run}';
 
-    protected $description = 'Best Buy / Macy\'s 0-sold automation (Mirakl discount price): no sale in 30 days gets a discount, a sale takes it off.';
+    protected $description = 'Best Buy / Macy\'s (Mirakl discount price) and Shein (sale price) 0-sold automation: no sale in 30 days gets a discount, a sale takes it off.';
+
+    protected function channelName(): string
+    {
+        return strtolower(trim((string) $this->argument('channel')));
+    }
 
     public function handle(): int
     {
         @ini_set('max_execution_time', '0');
         @set_time_limit(0);
 
-        $channel = strtolower(trim((string) $this->argument('channel')));
+        $channel = $this->channelName();
         $channel = ['macy' => 'macys', "macy's" => 'macys', 'bestbuyusa' => 'bestbuy'][$channel] ?? $channel;
         if (! Mz::known($channel)) {
-            $this->error('Unknown channel "'.$channel.'". Use bestbuy or macys.');
+            $this->error('Unknown channel "'.$channel.'". Use bestbuy, macys or shein.');
 
             return self::FAILURE;
         }
@@ -51,10 +55,10 @@ class MiraklZeroSoldAutomationCommand extends Command
             return self::SUCCESS;
         }
 
-        $service = new MiraklZeroSoldAutomationService($channel);
+        $service = Mz::service($channel);
 
         if ($this->option('status')) {
-            $last = Mz::snapshot($channel, 'last_run') ?? Cache::get(MiraklZeroSoldAutomationService::lastRunCacheKey($channel));
+            $last = Mz::snapshot($channel, 'last_run') ?? Cache::get($service::lastRunCacheKey($channel));
             $s = Mz::get($channel);
             $this->line(sprintf(
                 '%s: 0 Sold Automation %s (%d%%, scope %s) | SKUs on a discount: %d | last scheduled run: %s',

@@ -410,6 +410,71 @@ class SheinPromotionService
         ];
     }
 
+    /** The key this service uses for a SKU (upper case, spaces collapsed). */
+    public function normalizedSku(string $sku): string
+    {
+        return $this->norm($sku);
+    }
+
+    /** @return array{key: string, label: string, take_home: float} */
+    public function channelInfo(): array
+    {
+        return ['key' => 'shein', 'label' => 'Shein', 'take_home' => $this->takeHome()];
+    }
+
+    /**
+     * Forget these promotions WITHOUT sending anything to SHEIN: the PROMO_* keys go (and the hand-set flag, if the SKU was not
+     * hand-set before the promo). Used when somebody changed the price after the promo, so nothing may be pushed over it.
+     *
+     * @param  list<string>  $skus
+     */
+    public function forget(array $skus): int
+    {
+        $n = 0;
+        foreach ($skus as $input) {
+            $dv = $this->findView(trim($input));
+            $v = $this->valueOf($dv);
+            if (! $dv || ! isset($v['PROMO_PCT'], $v['PROMO_BASE'])) {
+                continue;
+            }
+            $after = $v;
+            foreach (self::PROMO_KEYS as $k) {
+                unset($after[$k]);
+            }
+            if (empty($v['PROMO_WAS_MANUAL'])) {
+                unset($after['SPRICE_MANUAL']);
+            }
+            $dv->value = $after;
+            $dv->save();
+            $n++;
+        }
+
+        return $n;
+    }
+
+    /**
+     * Move the end time of running promotions (nothing is sent to SHEIN: the price already is the promo price).
+     *
+     * @param  list<string>  $skus
+     */
+    public function extend(array $skus, int $endTs): int
+    {
+        $n = 0;
+        foreach ($skus as $input) {
+            $dv = $this->findView(trim($input));
+            $v = $this->valueOf($dv);
+            if (! $dv || ! isset($v['PROMO_PCT'], $v['PROMO_BASE'])) {
+                continue;
+            }
+            $v['PROMO_END'] = $endTs;
+            $dv->value = $v;
+            $dv->save();
+            $n++;
+        }
+
+        return $n;
+    }
+
     /**
      * Remove every promotion whose end time has passed.
      *

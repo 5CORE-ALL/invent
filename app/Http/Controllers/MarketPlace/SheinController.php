@@ -926,6 +926,7 @@ class SheinController extends Controller
                     'profit'       => round($profit, 2),
                     'sales'        => round($sales,  2),
                     'al30'         => (int) round($al30),
+                    'zs_l30'       => (int) round($al30),   // 0 Sold Automation: same units the server job counts
                     'Sh L7'        => \App\Support\Marketplace\SoldWindows::lookup($shL7Map, $productMaster->sku ?? null, (string) $normalizedSku),
                     'lp'           => round($lp,   2),
                     'ship'         => round($ship,  2),

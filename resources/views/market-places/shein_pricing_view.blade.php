@@ -294,6 +294,7 @@
                         </button>
                         @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'shein'])
                         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'shein'])
+                        @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'button', 'zsChannel' => 'shein'])
 
                         <button type="button" id="refresh-pricing-table" class="btn btn-sm btn-outline-primary pricing-filter-item" title="Reload table">
                             <i class="fa fa-refresh"></i>
@@ -547,6 +548,7 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'shein'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'shein'])
+    @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'modal', 'zsChannel' => 'shein'])
 @endsection
 
 @section('script-bottom')
@@ -564,6 +566,7 @@
         @include('partials.channel-pef-promo', ['channelPromoPart' => 'script', 'channelPromoChannel' => 'shein'])
         @include('partials.lmp-ignore', ['lmpIgnorePart' => 'script'])
         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'script', 'ebaySprcDilChannel' => 'shein'])
+        @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'script', 'zsChannel' => 'shein'])
         @include('partials.channel-clearance-badge', ['chClrPart' => 'script'])
         @include('partials.temu-rule-hover', ['temuRuleHoverKind' => 'shein', 'temuRuleLiveLabel' => 'Sp. Price'])
         let table = null;
@@ -2197,6 +2200,21 @@
                             const d = cell.getRow().getData();
                             const v = parseInt(cell.getValue(), 10) || 0;
                             return `<span style="font-weight:700;">${v}</span>`;
+                        }
+                    },
+                    {
+                        title: "0 Sold",
+                        field: "zs_discount",
+                        hozAlign: "center",
+                        width: 78,
+                        headerSort: true,
+                        headerTooltip: "0 Sold Automation: green % OFF = the SHEIN sale price of this SKU is cut right now (no sale in 30 days; the old price comes back when it sells). 'queued' = 0 sold with stock, the next 10-minute run will cut it. Blank = no cut.",
+                        sorter: function(a, b, aRow, bRow) { return window.MZS ? window.MZS.sorter(a, b, aRow, bRow) : 0; },
+                        formatter: function(cell) {
+                            const rowData = cell.getRow().getData() || {};
+                            if (!window.MZS) return '';
+                            const sku = String(rowData.sku || rowData['(Child) sku'] || '');
+                            return window.MZS.cellHtml(rowData, !!rowData.is_parent || /PARENT/i.test(sku));
                         }
                     },
                     {

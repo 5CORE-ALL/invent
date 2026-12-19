@@ -27,14 +27,31 @@ final class MiraklZeroSoldAutomation
     public const MAX_PCT = 80;
 
     /**
-     * label / orders (mirakl_daily_data.channel_name) / mcm (config('services.<mcm>')) / promo (service class)
+     * label / orders (mirakl_daily_data.channel_name) / mcm (config('services.<mcm>')) / promo (service class) /
+     * service (the automation service) / config (its config file). Shein is not a Mirakl channel: its discount is a SHEIN sale
+     * price (SheinPromotionService) and its orders come from shein_daily_data, but it shares this settings / UI / command layer.
      *
-     * @var array<string, array{label: string, orders: string, mcm: string, promo: class-string}>
+     * @var array<string, array{label: string, orders: string, mcm: string, promo: class-string, service: class-string, config: string}>
      */
     public const CHANNELS = [
-        'bestbuy' => ['label' => 'Best Buy', 'orders' => 'Best Buy USA', 'mcm' => 'bestbuy', 'promo' => \App\Services\BestBuyPromotionService::class],
-        'macys' => ['label' => "Macy's", 'orders' => "Macy's, Inc.", 'mcm' => 'macy', 'promo' => \App\Services\MacysPromotionService::class],
+        'bestbuy' => ['label' => 'Best Buy', 'orders' => 'Best Buy USA', 'mcm' => 'bestbuy', 'promo' => \App\Services\BestBuyPromotionService::class, 'service' => \App\Services\MiraklZeroSoldAutomationService::class, 'config' => 'mirakl_zero_sold_automation'],
+        'macys' => ['label' => "Macy's", 'orders' => "Macy's, Inc.", 'mcm' => 'macy', 'promo' => \App\Services\MacysPromotionService::class, 'service' => \App\Services\MiraklZeroSoldAutomationService::class, 'config' => 'mirakl_zero_sold_automation'],
+        'shein' => ['label' => 'Shein', 'orders' => '', 'mcm' => '', 'promo' => \App\Services\SheinPromotionService::class, 'service' => \App\Services\SheinZeroSoldAutomationService::class, 'config' => 'shein_zero_sold_automation'],
     ];
+
+    /** The automation service of a channel. */
+    public static function service(string $channel): object
+    {
+        $class = self::CHANNELS[$channel]['service'];
+
+        return $class === \App\Services\MiraklZeroSoldAutomationService::class ? new $class($channel) : new $class();
+    }
+
+    /** A value of the channel's config file. */
+    public static function cfg(string $channel, string $key, mixed $default = null): mixed
+    {
+        return config((self::CHANNELS[$channel]['config'] ?? 'mirakl_zero_sold_automation').'.'.$key, $default);
+    }
 
     public static function known(string $channel): bool
     {
@@ -63,7 +80,7 @@ final class MiraklZeroSoldAutomation
     {
         $default = [
             'enabled' => false,
-            'pct' => self::clampPct(config('mirakl_zero_sold_automation.discount_pct', 5)),
+            'pct' => self::clampPct(self::cfg($channel, 'discount_pct', 5)),
             'scope' => 'all',
             'selected_skus' => [],
         ];
@@ -184,6 +201,9 @@ final class MiraklZeroSoldAutomation
         if (! self::known($channel)) {
             return [];
         }
+        if ($channel === 'shein') {
+            return self::sheinSoldMap();
+        }
 
         return SoldWindows::miraklBySku(self::CHANNELS[$channel]['orders'], $days);
     }
@@ -199,11 +219,46 @@ final class MiraklZeroSoldAutomation
         if (! self::known($channel)) {
             return null;
         }
+        if ($channel === 'shein') {
+            $max = DB::table('shein_daily_data')->max('order_processed_on');
+
+            return $max ? max(0.0, round((time() - strtotime($max.' Asia/Shanghai')) / 3600, 2)) : null;
+        }
         $max = DB::table('mirakl_daily_data')->where('channel_name', self::CHANNELS[$channel]['orders'])->max('order_created_at');
         if (! $max) {
             return null;
         }
 
         return max(0.0, round((time() - strtotime($max.' UTC')) / 3600, 2));
+    }
+
+    /**
+     * Units sold per SKU on SHEIN: every line of shein_daily_data (the 30-day order sync) except refunded / returned / cancelled /
+     * closed / exchanged ones, counted the way the /shein-pricing page counts its "Sh L30".
+     *
+     * @return array<string, int> key() SKU => units
+     */
+    public static function sheinSoldMap(): array
+    {
+        $excluded = ['refund', 'return', 'cancel', 'closed', 'exchange'];
+        $rows = DB::table('shein_daily_data')
+            ->whereNotNull('seller_sku')->where('seller_sku', '!=', '')
+            ->where(function ($q) use ($excluded) {
+                foreach ($excluded as $s) {
+                    $q->whereRaw('LOWER(COALESCE(order_status, "")) NOT LIKE ?', ['%'.$s.'%']);
+                }
+            })
+            ->selectRaw('seller_sku, SUM(GREATEST(COALESCE(quantity, 0), 1)) as qty')
+            ->groupBy('seller_sku')
+            ->get();
+        $out = [];
+        foreach ($rows as $r) {
+            $k = self::key((string) $r->seller_sku);
+            if ($k !== '') {
+                $out[$k] = ($out[$k] ?? 0) + (int) $r->qty;
+            }
+        }
+
+        return $out;
     }
 }

@@ -4,14 +4,16 @@
   graph) and the "0 Sold" grid column. The server job (mirakl:zero-sold-automation, every 10 min) does the work; the page only
   changes the settings and shows what the server did. A 0-sold SKU gets a Mirakl discount price (strikethrough, with an end date
   a few days away that the server keeps extending); the discount is taken off when the SKU sells or the switch goes Off.
-  Include with ['zsPart' => 'button' | 'modal' | 'script', 'zsChannel' => 'bestbuy' | 'macys'].
+  Include with ['zsPart' => 'button' | 'modal' | 'script', 'zsChannel' => 'bestbuy' | 'macys' | 'shein'].
+  Shein has no Mirakl discount: its "discount" is a lower SHEIN sale price (the list price stays as the crossed-out price).
 --}}
 @php
     $zsPart = $zsPart ?? 'button';
     $zsChannel = $zsChannel ?? 'bestbuy';
     $zsCfgs = [
-        'bestbuy' => ['label' => 'Best Buy', 'price' => 'BB Price', 'missing' => 'is_missing_bb'],
-        'macys' => ['label' => "Macy's", 'price' => 'MC Price', 'missing' => 'is_missing_macy'],
+        'bestbuy' => ['label' => 'Best Buy', 'price' => 'BB Price', 'missing' => 'is_missing_bb', 'inv' => 'INV'],
+        'macys' => ['label' => "Macy's", 'price' => 'MC Price', 'missing' => 'is_missing_macy', 'inv' => 'INV'],
+        'shein' => ['label' => 'Shein', 'price' => 'special_offer', 'missing' => 'is_missing_shein', 'inv' => 'inv'],
     ];
     $zsCfg = $zsCfgs[$zsChannel] ?? $zsCfgs['bestbuy'];
     $zsLabel = $zsCfg['label'];
@@ -188,7 +190,11 @@
             <div class="modal-body">
                 <div class="mzs-note">
                     <i class="fas fa-lightbulb"></i>
-                    <div>{{ $zsLabel }} runs on Mirakl: the "discount" is a <b>discount price</b> (<b>1&ndash;80</b> % off the regular price, shown to buyers as a strikethrough) with a start and an end date. INV must be above 0. The end date is a few days away and the server keeps extending it while the SKU stays at 0 sold, so a stopped job can never leave a discount behind for long. The discount is taken off when the SKU sells, when INV runs out, or when you turn the switch Off. A SKU whose discount price would not cover LP + Ship, a SKU without LP, and a SKU that already has a discount made elsewhere are skipped. A discount somebody changed or removed in Seller Center is never overwritten. Changing the % updates the SKUs already discounted at the next run. Click the colored dot next to the SKUs count to see the daily history.</div>
+                    @if ($zsChannel === 'shein')
+                    <div>{{ $zsLabel }} has no seller coupon API, so the "discount" is a <b>lower sale price</b> (<b>1&ndash;80</b> % off the price the SKU sells at now; the list price stays as the crossed-out price). INV must be above 0. The cut runs a few days and the server keeps extending it while the SKU stays at 0 sold, and the old price is put back after that if the job ever stops. The price is put back when the SKU sells, when INV runs out, or when you turn the switch Off. A SKU whose cut price would not cover LP + Ship, a SKU without LP, and a SKU that is in a Slab / manual promotion are skipped. A price somebody saves after our cut is never overwritten. SHEIN reviews price changes, so the Price column only moves after the next live pull. Changing the % updates the SKUs already cut at the next run. Click the colored dot next to the SKUs count to see the daily history.</div>
+                    @else
+                                        <div>{{ $zsLabel }} runs on Mirakl: the "discount" is a <b>discount price</b> (<b>1&ndash;80</b> % off the regular price, shown to buyers as a strikethrough) with a start and an end date. INV must be above 0. The end date is a few days away and the server keeps extending it while the SKU stays at 0 sold, so a stopped job can never leave a discount behind for long. The discount is taken off when the SKU sells, when INV runs out, or when you turn the switch Off. A SKU whose discount price would not cover LP + Ship, a SKU without LP, and a SKU that already has a discount made elsewhere are skipped. A discount somebody changed or removed in Seller Center is never overwritten. Changing the % updates the SKUs already discounted at the next run. Click the colored dot next to the SKUs count to see the daily history.</div>
+                    @endif
                 </div>
                 <div class="table-responsive">
                     <table class="mzs-table">
@@ -244,7 +250,11 @@
                         <span class="mzs-auto-last" id="mzs-auto-last"></span>
                     </div>
                     <div class="mzs-prev" id="mzs-prev" style="display:none;"></div>
+                    @if ($zsChannel === 'shein')
+                    <div class="mzs-scope-note">Every 10 minutes (and right after each SHEIN order sync) the server cuts the price of SKUs with <b>no sale in 30 days</b> (and INV above 0) and puts the old price back on SKUs that <b>sold</b>, even with this page closed. Sales come from the SHEIN order lines this page uses for its L30 (synced 3 times a day, so a sale shows up after the next sync); if the newest order or the daily SHEIN price sync is too old, nothing new is cut. Turning the switch <b>Off</b> puts every cut price back. The S PRC of a cut SKU is held as hand-set, so the Sprc Dil pushes skip it. Default Off.</div>
+                    @else
                     <div class="mzs-scope-note">Every 10 minutes (and right after each 30-minute order sync) the server puts a discount on SKUs with <b>no sale in 30 days</b> (and INV above 0) and takes it off SKUs that <b>sold</b>, even with this page closed. Sales come from the {{ $zsLabel }} order lines this page uses for its L30 (synced every 30 minutes); if the newest order is too old, or the live offer read fails, nothing new is discounted. The regular price comes from a live read of the {{ $zsLabel }} offers, never from the uploaded sheet. Turning the switch <b>Off</b> takes every discount of this automation off. The S PRC of a discounted SKU is held as hand-set, so the Sprc Dil pushes skip it. Default Off.</div>
+                    @endif
                 </div>
                 <div class="mzs-run" id="mzs-run">
                     <div class="mzs-run-head" id="mzs-run-toggle" role="button" tabindex="0" aria-expanded="false">
@@ -339,7 +349,7 @@
     // uses). The server also skips SKUs that cannot be discounted (no stock on the marketplace, below cost, no LP, a discount
     // made elsewhere).
     function isListed(d) { return d && !d[CFG.missing] && (parseFloat(d[CFG.price]) || 0) > 0; }
-    function isZero(d) { return d && !isParent(d) && isListed(d) && (parseFloat(d.INV) || 0) > 0 && (parseFloat(d.zs_l30) || 0) <= 0; }
+    function isZero(d) { return d && !isParent(d) && isListed(d) && (parseFloat(d[CFG.inv]) || 0) > 0 && (parseFloat(d.zs_l30) || 0) <= 0; }
     function wanted(d) { return state.enabled && isZero(d) && inScope(d); }
     function liveItem(d) {
         const k = norm(rowSku(d));

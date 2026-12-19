@@ -3,14 +3,13 @@
 namespace App\Http\Controllers\MarketPlace;
 
 use App\Http\Controllers\Controller;
-use App\Services\MiraklZeroSoldAutomationService;
 use App\Support\MiraklZeroSoldAutomation as Mz;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Settings and live status of the 0 Sold Automation on /bestbuy-pricing and /macys-pricing (Mirakl discount price for SKUs
- * with no sale in 30 days). The server job (mirakl:zero-sold-automation, every 10 min) does the work; this only changes the
+ * Settings and live status of the 0 Sold Automation on /bestbuy-pricing, /macys-pricing (Mirakl discount price) and /shein-pricing (SHEIN sale price) for SKUs
+ * with no sale in 30 days. The server job (mirakl:zero-sold-automation, every 10 min) does the work; this only changes the
  * settings and shows what the server did.
  */
 class MiraklZeroSoldAutomationController extends Controller
@@ -36,7 +35,7 @@ class MiraklZeroSoldAutomationController extends Controller
 
         if (array_key_exists('report_eligible', $data) && count($data) === 1) {
             // The page reports today's 0-sold count so the graph fills even while the switch is OFF.
-            Mz::recordHistory($channel, (int) $data['report_eligible'], count((new MiraklZeroSoldAutomationService($channel))->members()));
+            Mz::recordHistory($channel, (int) $data['report_eligible'], count(Mz::service($channel)->members()));
         } else {
             Mz::save(
                 $channel,
@@ -53,11 +52,11 @@ class MiraklZeroSoldAutomationController extends Controller
     /** @return array<string, mixed> */
     private function payload(string $channel, bool $refresh): array
     {
-        $service = new MiraklZeroSoldAutomationService($channel);
+        $service = Mz::service($channel);
         $payload = Mz::get($channel) + [
             'channel' => $channel,
             'history' => Mz::history($channel),
-            'last_run' => Mz::snapshot($channel, 'last_run') ?? Cache::get(MiraklZeroSoldAutomationService::lastRunCacheKey($channel)),
+            'last_run' => Mz::snapshot($channel, 'last_run') ?? Cache::get($service::lastRunCacheKey($channel)),
             'members' => ['at' => null, 'items' => $service->members()],
             'preview' => null,
         ];

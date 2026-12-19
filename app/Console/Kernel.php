@@ -1440,6 +1440,14 @@ class Kernel extends ConsoleKernel
                 ->name('shein-fetch-orders-l30-'.str_replace(':', '', $slot))
                 ->withoutOverlapping(90)
                 ->runInBackground()
+                // A SKU that just sold gets its old price back right away (put-backs only; does nothing while 0 Sold Automation has no cut SKU).
+                ->after(function (): void {
+                    try {
+                        \Illuminate\Support\Facades\Artisan::call('shein:zero-sold-automation', ['--removals-only' => true]);
+                    } catch (\Throwable $e) {
+                        \Illuminate\Support\Facades\Log::warning('Shein 0 Sold put-back pass after an order sync failed', ['error' => $e->getMessage()]);
+                    }
+                })
                 ->appendOutputTo($log);
         }
 
@@ -1936,6 +1944,17 @@ class Kernel extends ConsoleKernel
                 ->runInBackground()
                 ->appendOutputTo($log);
         }
+
+        // Shein 0 Sold Automation: no sale in 30 days (and INV > 0) gets a lower SHEIN sale price of the configured % (product/price/save,
+        // through SheinPromotionService), a sale puts the old price back, and shein:promo-expire puts it back after the end time if this
+        // job ever stops. Every 10 min. It does NOTHING until its switch is ON (default OFF: `php artisan shein:zero-sold-automation --enable`);
+        // switching it OFF puts every cut price back. Promotions made elsewhere (Slab / manual) are never touched.
+        $schedule->command('shein:zero-sold-automation')
+            ->cron('2-59/10 * * * *')
+            ->name('shein-zero-sold-automation')
+            ->withoutOverlapping(self::HF_MUTEX_EVERY_TEN)
+            ->runInBackground()
+            ->appendOutputTo($log);
 
         // Shopify REAL coupons (B2C / PLS / B5C): strict L30 = 0 reconciliation, one INDEPENDENT job per account (so one failing
         // never delays another), every 10 min, 24/7, page closed. Per account: refresh that account's sales ledger, remove SKUs that
