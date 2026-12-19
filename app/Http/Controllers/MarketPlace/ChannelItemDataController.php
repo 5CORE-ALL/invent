@@ -104,7 +104,7 @@ class ChannelItemDataController extends Ebay1DataController
                 'report_date' => 'Synced on',
                 'category' => $c['site'].' category',
             ],
-            'hide' => ['ebay_l7', 'l7_views', 'l1_views', 'organic_clicks'],
+            'hide' => ['ebay_l7', 'ebay_l30', 'ebay_l60', 'l7_views', 'l1_views', 'organic_clicks'],
         ];
     }
 
