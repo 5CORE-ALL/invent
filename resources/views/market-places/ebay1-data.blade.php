@@ -373,6 +373,9 @@
                         <button type="button" class="btn btn-sm btn-outline-primary" id="e1dPushDw" title="Push Dim/Wt" aria-label="Push Dim/Wt" disabled>
                             <i class="fas fa-weight-hanging"></i> <span class="badge bg-primary" id="e1dPushDwLabel">0</span>
                         </button>
+                        <button type="button" class="btn btn-sm btn-outline-success" id="e1dExportDw" title="Export Dim/Wt CSV: download the item weight (lb, oz, kg) and size (in, cm) from Dim/Wt Master of the ticked SKUs, or of the open tab, to enter on {{ $ebayCfg['label'] }} yourself" aria-label="Export Dim/Wt CSV">
+                            <i class="fas fa-file-csv"></i> Dim/Wt
+                        </button>
                         @endif
                         @unless($isTemu)
                         <button type="button" class="btn btn-sm btn-outline-primary" id="e1dPushUpc" title="Push UPC to {{ $ebayCfg['label'] }}" aria-label="Push UPC" disabled>
@@ -2267,6 +2270,39 @@
                 document.getElementById('e1dPushDwLabel').textContent = String(scope.targets.length);
                 btn.title = 'Push Dim/Wt (' + scope.targets.length + (scope.selected ? ' ticked' : '') + '): send the item weight and size from Dim/Wt Master to the live ' + E1_LABEL + ' listings (' + E1_DW_NOTE + ')'
                     + (scope.selected ? '' : ' (only SKUs not sent yet or changed since)');
+            }
+
+            // Export Dim/Wt CSV: the Dim/Wt Master figures as a file (for marketplaces whose API takes none, e.g. Reverb).
+            function exportDimWtCsv() {
+                const selected = table && tableReady ? table.getSelectedData().filter(passesTab) : [];
+                const base = (selected.length ? selected : rows.filter(passesTab)).filter(function (row) {
+                    return row.dw_wt != null || row.dw_l != null || row.dw_w != null || row.dw_h != null;
+                });
+                if (!base.length) { rowToast('No SKU with a weight or size in Dim/Wt Master here.', false); return; }
+                const cell = function (v) {
+                    const s = v == null ? '' : String(v);
+                    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+                };
+                const num = function (v, mul, d) { return v == null ? '' : String(Math.round(Number(v) * mul * Math.pow(10, d)) / Math.pow(10, d)); };
+                const lines = [['SKU', 'Parent', 'Listing ID', 'Title', 'Weight (lb)', 'Weight (oz)', 'Weight (kg)', 'Length (in)', 'Width (in)', 'Height (in)', 'Length (cm)', 'Width (cm)', 'Height (cm)', 'Dim/Wt sync']];
+                base.forEach(function (row) {
+                    lines.push([
+                        row.sku, row.parent || '', row.item_id || '', row.ebay_title || '',
+                        num(row.dw_wt, 1, 3), num(row.dw_wt, 16, 2), num(row.dw_wt, 0.45359237, 3),
+                        num(row.dw_l, 1, 2), num(row.dw_w, 1, 2), num(row.dw_h, 1, 2),
+                        num(row.dw_l, 2.54, 1), num(row.dw_w, 2.54, 1), num(row.dw_h, 2.54, 1),
+                        row.dw_state === 'synced' ? 'Synced' : row.dw_state === 'changed' ? 'Changed' : 'Not sent',
+                    ].map(cell).join(','));
+                });
+                const text = lines.map(function (l) { return Array.isArray(l) ? l.map(cell).join(',') : l; }).join('\r\n');
+                const blob = new Blob(['\uFEFF' + text], { type: 'text/csv;charset=utf-8' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = '{{ $ebayCfg['key'] }}_dim_wt.csv';
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+                rowToast('Dim/Wt CSV: ' + base.length + ' SKU' + (base.length === 1 ? '' : 's') + '.', true);
             }
 
             let dwRunning = false;
@@ -5214,6 +5250,8 @@
                 document.getElementById('e1dPush').addEventListener('click', pushToEbay);
                 const dwBtn = document.getElementById('e1dPushDw');
                 if (dwBtn) dwBtn.addEventListener('click', pushDimWtToMarketplace);
+                const dwExp = document.getElementById('e1dExportDw');
+                if (dwExp) dwExp.addEventListener('click', exportDimWtCsv);
                 const upcBtn = document.getElementById('e1dPushUpc');
                 if (upcBtn) upcBtn.addEventListener('click', pushUpcToEbay);
                 document.getElementById('e1dAuto').addEventListener('click', toggleAutoPush);
