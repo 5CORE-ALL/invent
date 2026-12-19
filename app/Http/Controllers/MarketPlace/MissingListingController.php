@@ -395,6 +395,42 @@ class MissingListingController extends Controller
     /**
      * @return Collection<int, ChannelMaster>
      */
+
+    /**
+     * /missing-listing lists channel_master rows, so Alibaba needs an Active one. The migration that adds it may not
+     * have run on every server; create or re-activate the row here so the page never silently lacks Alibaba.
+     */
+    private function ensureAlibabaChannelRow(): void
+    {
+        static $done = false;
+        if ($done) {
+            return;
+        }
+        $done = true;
+        try {
+            $match = "LOWER(REPLACE(REPLACE(REPLACE(channel, ' ', ''), '-', ''), '_', '')) IN ('alibaba', 'alibabacom')";
+            $existing = \Illuminate\Support\Facades\DB::table('channel_master')->whereRaw($match)->first();
+            if ($existing) {
+                if (strtolower(trim((string) ($existing->status ?? ''))) !== 'active') {
+                    \Illuminate\Support\Facades\DB::table('channel_master')->where('id', $existing->id)->update(['status' => 'Active']);
+                }
+
+                return;
+            }
+            $row = array_filter([
+                'channel' => 'Alibaba',
+                'type' => 'B2B',
+                'status' => 'Active',
+                'channel_percentage' => 100,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ], fn ($key) => Schema::hasColumn('channel_master', $key), ARRAY_FILTER_USE_KEY);
+            \Illuminate\Support\Facades\DB::table('channel_master')->insert($row);
+        } catch (\Throwable $e) {
+            Log::warning('Missing Listing could not ensure the Alibaba channel row: '.$e->getMessage());
+        }
+    }
+
     private function loadMasterRows(): Collection
     {
         $hasLogo = Schema::hasTable('channel_master')
@@ -421,6 +457,8 @@ class MissingListingController extends Controller
         if (! Schema::hasTable('channel_master')) {
             return collect();
         }
+
+        $this->ensureAlibabaChannelRow();
 
         return ChannelMaster::whereNotNull('channel')
             ->where('channel', '!=', '')
