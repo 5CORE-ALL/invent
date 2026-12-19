@@ -1846,6 +1846,18 @@ class NeweggApiService
         if ($bullets !== []) {
             $basic .= '<BulletDescription>'.$cdata(implode('^^', array_slice($bullets, 0, 5))).'</BulletDescription>';
         }
+        // Item size (inches) and weight (pounds): the same elements a created item carries.
+        $dimL = trim((string) ($itemFields['ItemLength'] ?? ''));
+        $dimW = trim((string) ($itemFields['ItemWidth'] ?? ''));
+        $dimH = trim((string) ($itemFields['ItemHeight'] ?? ''));
+        if ($dimL !== '' && $dimW !== '' && $dimH !== '') {
+            $basic .= '<ItemDimension><ItemLength>'.htmlspecialchars($dimL, ENT_XML1).'</ItemLength><ItemWidth>'.htmlspecialchars($dimW, ENT_XML1)
+                .'</ItemWidth><ItemHeight>'.htmlspecialchars($dimH, ENT_XML1).'</ItemHeight></ItemDimension>';
+        }
+        $itemWeight = trim((string) ($itemFields['ItemWeight'] ?? ''));
+        if ($itemWeight !== '') {
+            $basic .= '<ItemWeight>'.htmlspecialchars($itemWeight, ENT_XML1).'</ItemWeight>';
+        }
 
         $items = '';
         if ($basic !== '') {
@@ -2040,6 +2052,30 @@ class NeweggApiService
         }
 
         return $this->submitItemBasicInfoFeed($sku, $fields, $platform);
+    }
+
+    /**
+     * Item size (inches) and weight (pounds) of a SKU from Dim/Wt Master, sent to the live Newegg item
+     * (ITEM_DATA feed, "Update Item": ItemDimension and ItemWeight).
+     *
+     * @return array{success: bool, message: string}
+     */
+    public function updateDimWt(string $sku, float $length, float $width, float $height, float $weightLb, string $platform = 'b2c'): array
+    {
+        $fields = ['FeedWaitSeconds' => 25];
+        if ($length > 0 && $width > 0 && $height > 0) {
+            $fields['ItemLength'] = $this->neweggDimension($length);
+            $fields['ItemWidth'] = $this->neweggDimension($width);
+            $fields['ItemHeight'] = $this->neweggDimension($height);
+        }
+        if ($weightLb > 0) {
+            $fields['ItemWeight'] = $this->neweggDimension($weightLb);
+        }
+        if (count($fields) === 1) {
+            return ['success' => false, 'message' => 'No dimensions or weight to send.'];
+        }
+
+        return $this->submitItemBasicInfoFeed(trim($sku), $fields, $platform === 'b2b' ? 'b2b' : 'b2c');
     }
 
     public function updateBulletPoints(string $identifier, string $bulletPoints): array

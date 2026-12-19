@@ -155,6 +155,38 @@ class ChannelItemDataController extends Ebay1DataController
         return '';
     }
 
+    // ---- Dim/Wt Master push (Reverb, Newegg B2C / B2B): the marketplace finds the listing by SKU ----
+
+    protected function dimWtEnabled(): bool
+    {
+        return in_array($this->cfg()['key'], ['reverb', 'neweggb2c', 'neweggb2b'], true);
+    }
+
+    protected function dimWtNeedsLiveId(): bool
+    {
+        return false;
+    }
+
+    protected function dimWtNote(): string
+    {
+        return str_starts_with($this->cfg()['key'], 'newegg') ? 'the item weight and size' : 'the package weight and size';
+    }
+
+    protected function pushDimWtOne(string $sku, string $itemId, array $dw): array
+    {
+        $hasDims = $dw['l'] !== null && $dw['w'] !== null && $dw['h'] !== null;
+        $l = (float) ($hasDims ? $dw['l'] : 0);
+        $w = (float) ($hasDims ? $dw['w'] : 0);
+        $h = (float) ($hasDims ? $dw['h'] : 0);
+        $wt = (float) ($dw['wt'] ?? 0);
+        $key = $this->cfg()['key'];
+        if ($key === 'reverb') {
+            return app(\App\Services\ReverbApiService::class)->updateDimWt($sku, $l, $w, $h, $wt);
+        }
+
+        return app(\App\Services\NeweggApiService::class)->updateDimWt($sku, $l, $w, $h, $wt, $key === 'neweggb2b' ? 'b2b' : 'b2c');
+    }
+
     private function metricModel(): ?string
     {
         $model = self::METRIC_MODELS[$this->cfg()['key']] ?? null;

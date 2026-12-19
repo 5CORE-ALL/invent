@@ -181,6 +181,17 @@ class TikTok1DataController extends Ebay1DataController
         ];
     }
 
+    /** TikTok 1 and 2: Push Dim/Wt sends the package weight and size (partial_edit). */
+    protected function dimWtEnabled(): bool
+    {
+        return true;
+    }
+
+    protected function dimWtNote(): string
+    {
+        return 'the package weight and size';
+    }
+
     protected function titleName(): string
     {
         return 'Product name';

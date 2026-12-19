@@ -230,7 +230,7 @@ class Ebay1DataController extends Controller
         return view('market-places.ebay1-data', [
             'mode' => $request->query('mode', ''),
             'demo' => $request->query('demo', ''),
-            'ebayCfg' => $cfg,
+            'ebayCfg' => $cfg + ['dimwt' => $this->dimWtEnabled(), 'dimwt_note' => $this->dimWtNote(), 'dimwt_noid' => ! $this->dimWtNeedsLiveId()],
         ]);
     }
 
@@ -468,7 +468,7 @@ class Ebay1DataController extends Controller
                     // The code itself is always given (a real code only): the Push UPC button and Auto Push send it
                     // even when the app thinks it was pushed before, and the server compares it with the live listing.
                     'upc_value' => ($this->hasUpcColumn() && preg_match('/^\d{8,14}$/', $upcDigits) === 1) ? $upcDigits : '',
-                ] + $this->extraRowFields($key);
+                ] + $this->extraRowFields($key) + ($this->dimWtEnabled() ? $this->dimWtRowFields($key) : []);
             }
 
             // Autofill rules, applied to every SKU of a category that has the column, missing listings included
@@ -2259,6 +2259,275 @@ class Ebay1DataController extends Controller
             'category_id' => $categoryId,
             'category_path' => $path,
         ]);
+    }
+
+    // ---- Item weight and size from Dim/Wt Master (Product Master Values), pushed to the live listings ----
+
+    /** True on a page that shows the Dim/Wt Master columns and offers Push Dim/Wt (eBay, Amazon, Temu, TikTok, Newegg, Reverb). */
+    protected function dimWtEnabled(): bool
+    {
+        return str_starts_with((string) ($this->cfg()['key'] ?? ''), 'ebay');
+    }
+
+    /** What the push changes on this marketplace, for the confirmation text. */
+    protected function dimWtNote(): string
+    {
+        return 'the shipping package weight and size';
+    }
+
+    /** True when a SKU needs a live item id on this page to be pushed (false where the marketplace is found by SKU). */
+    protected function dimWtNeedsLiveId(): bool
+    {
+        return true;
+    }
+
+    /** @var array<string, array{wt: ?float, l: ?float, w: ?float, h: ?float}>|null */
+    private ?array $dimWtMemo = null;
+
+    /** @var array<string, string>|null sku key => hash of the values last sent */
+    private ?array $dimWtSyncMemo = null;
+
+    protected function dimWtTable(): string
+    {
+        return $this->t('dimwt_sync');
+    }
+
+    /** What the last Dim/Wt push sent for each SKU (a hash of the sent values), to tell synced from changed. */
+    private function ensureDimWtTable(): void
+    {
+        static $done = [];
+        $table = $this->dimWtTable();
+        if (isset($done[$table])) {
+            return;
+        }
+        $done[$table] = true;
+        try {
+            if (! Schema::hasTable($table)) {
+                Schema::create($table, function (\Illuminate\Database\Schema\Blueprint $blueprint) {
+                    $blueprint->id();
+                    $blueprint->string('sku', 191)->unique();
+                    $blueprint->char('values_hash', 32);
+                    $blueprint->string('sent', 255)->nullable();
+                    $blueprint->timestamp('pushed_at')->nullable();
+                    $blueprint->timestamps();
+                });
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Dim/Wt sync table could not be created', ['table' => $table, 'error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Item weight (lb) and size (inches) of every SKU in Dim/Wt Master: Itm wt GW, Item L / W / H IN (the Decl value
+     * is used when the actual one is empty, a weight in kg is converted). A SKU with no figure at all is left out.
+     *
+     * @return array<string, array{wt: ?float, l: ?float, w: ?float, h: ?float}>
+     */
+    protected function dimWtMap(): array
+    {
+        if ($this->dimWtMemo !== null) {
+            return $this->dimWtMemo;
+        }
+        $this->dimWtMemo = [];
+        if (! Schema::hasTable('product_master') || ! Schema::hasColumn('product_master', 'Values')) {
+            return $this->dimWtMemo;
+        }
+        foreach (DB::table('product_master')->whereNotNull('sku')->select(['sku', 'Values'])->get() as $row) {
+            $dw = self::dimWtFromValues($row->Values ?? null);
+            if ($dw !== null) {
+                $this->dimWtMemo[$this->skuKey((string) $row->sku)] = $dw;
+            }
+        }
+
+        return $this->dimWtMemo;
+    }
+
+    /**
+     * @param  mixed  $raw  Product Master "Values" (json text or array)
+     * @return array{wt: ?float, l: ?float, w: ?float, h: ?float}|null
+     */
+    private static function dimWtFromValues(mixed $raw): ?array
+    {
+        $values = is_string($raw) ? json_decode($raw, true) : $raw;
+        if (! is_array($values)) {
+            return null;
+        }
+        $num = static function (array $keys) use ($values): ?float {
+            foreach ($keys as $key) {
+                $v = $values[$key] ?? null;
+                if (is_string($v)) {
+                    $v = str_replace(',', '', trim($v));
+                }
+                if ($v !== null && $v !== '' && is_numeric($v) && (float) $v > 0) {
+                    return round((float) $v, 3);
+                }
+            }
+
+            return null;
+        };
+        $wt = $num(['wt_act', 'wt_decl']);
+        if ($wt === null) {
+            $kg = $num(['wt_act_kg']);
+            $wt = $kg !== null ? round($kg * 2.20462, 3) : null;
+        }
+        $dw = ['wt' => $wt, 'l' => $num(['l', 'l_decl']), 'w' => $num(['w', 'w_decl']), 'h' => $num(['h', 'h_decl'])];
+        if ($dw['wt'] === null && $dw['l'] === null && $dw['w'] === null && $dw['h'] === null) {
+            return null;
+        }
+
+        return $dw;
+    }
+
+    /** @param array{wt: ?float, l: ?float, w: ?float, h: ?float} $dw */
+    private function dimWtHash(array $dw): string
+    {
+        return md5(implode('|', [number_format((float) ($dw['wt'] ?? 0), 3, '.', ''), number_format((float) ($dw['l'] ?? 0), 3, '.', ''),
+            number_format((float) ($dw['w'] ?? 0), 3, '.', ''), number_format((float) ($dw['h'] ?? 0), 3, '.', '')]));
+    }
+
+    /** @return array<string, string> */
+    private function dimWtSyncMap(): array
+    {
+        if ($this->dimWtSyncMemo === null) {
+            $this->dimWtSyncMemo = [];
+            $this->ensureDimWtTable();
+            if (Schema::hasTable($this->dimWtTable())) {
+                foreach (DB::table($this->dimWtTable())->select(['sku', 'values_hash'])->get() as $row) {
+                    $this->dimWtSyncMemo[(string) $row->sku] = (string) $row->values_hash;
+                }
+            }
+        }
+
+        return $this->dimWtSyncMemo;
+    }
+
+    /**
+     * The dw_* fields of a row: weight and size from Dim/Wt Master and whether they were sent
+     * ('' no figures, pending = never sent, changed = changed since the last push, synced).
+     *
+     * @return array<string, mixed>
+     */
+    protected function dimWtRowFields(string $skuKey): array
+    {
+        $dw = $this->dimWtMap()[$skuKey] ?? null;
+        $state = '';
+        if ($dw !== null) {
+            $stored = $this->dimWtSyncMap()[$skuKey] ?? null;
+            $state = $stored === null ? 'pending' : ($stored === $this->dimWtHash($dw) ? 'synced' : 'changed');
+        }
+
+        return [
+            'dw_wt' => $dw['wt'] ?? null,
+            'dw_l' => $dw['l'] ?? null,
+            'dw_w' => $dw['w'] ?? null,
+            'dw_h' => $dw['h'] ?? null,
+            'dw_state' => $state,
+        ];
+    }
+
+    /**
+     * Sends one SKU's figures to the marketplace. The default calls the service of the page: updateDimWt($sku ...) or
+     * updateShippingPackage($itemId ...) (eBay: weight and all three sides are needed together).
+     *
+     * @param  array{wt: ?float, l: ?float, w: ?float, h: ?float}  $dw
+     * @return array{success: bool, message?: string}
+     */
+    protected function pushDimWtOne(string $sku, string $itemId, array $dw): array
+    {
+        $service = app($this->cfg()['service']);
+        $hasDims = $dw['l'] !== null && $dw['w'] !== null && $dw['h'] !== null;
+        $l = (float) ($hasDims ? $dw['l'] : 0);
+        $w = (float) ($hasDims ? $dw['w'] : 0);
+        $h = (float) ($hasDims ? $dw['h'] : 0);
+        $wt = (float) ($dw['wt'] ?? 0);
+        if (method_exists($service, 'updateDimWt')) {
+            return $service->updateDimWt($sku, $l, $w, $h, $wt);
+        }
+        if (method_exists($service, 'updateShippingPackage')) {
+            if (! $hasDims || $wt <= 0) {
+                return ['success' => false, 'message' => $this->cfg()['label'].' needs the weight and the length, width and height together; Dim/Wt Master has only some of them.'];
+            }
+
+            return $service->updateShippingPackage($itemId, $l, $w, $h, $wt);
+        }
+
+        return ['success' => false, 'message' => 'Dim/Wt is not sent to '.$this->cfg()['label'].' yet.'];
+    }
+
+    /**
+     * POST /{page}/push-dimwt
+     * Sends the item weight (pounds) and size (inches) of Dim/Wt Master to the live listing of each SKU.
+     * "auto": only a SKU whose figures changed since the last push is sent; a SKU never pushed is left for the button.
+     */
+    public function pushDimWt(Request $request)
+    {
+        if (! $this->dimWtEnabled()) {
+            return response()->json(['success' => false, 'message' => 'Dim/Wt is not sent from this page.'], 404);
+        }
+        $validated = $request->validate([
+            'skus' => 'required|array|min:1|max:10',
+            'skus.*' => 'required|string|max:191',
+            'auto' => 'nullable|boolean',
+        ]);
+        @set_time_limit(300);
+        $this->ensureDimWtTable();
+        $auto = $request->boolean('auto');
+        $results = [];
+
+        foreach (array_values(array_unique(array_map('trim', $validated['skus']))) as $sku) {
+            $key = $this->skuKey($sku);
+            $itemId = $this->liveItemId($sku);
+            if ($this->dimWtNeedsLiveId() && $itemId === '') {
+                $results[] = ['sku' => $sku, 'status' => 'skipped', 'message' => 'Not listed on '.$this->cfg()['label'].'.'];
+
+                continue;
+            }
+            $dw = $this->dimWtMap()[$key] ?? null;
+            if ($dw === null) {
+                // A combo SKU takes its size and weight from its components (same rule as the listing publisher).
+                $pkg = \App\Support\Marketplace\ListingManagerAmazonHydrator::dimWtPackage($sku);
+                $wt = round((float) ($pkg['weight_lb'] ?? 0) + ((float) ($pkg['weight_oz'] ?? 0) / 16), 3);
+                $dw = ['wt' => $wt > 0 ? $wt : null, 'l' => (float) ($pkg['length'] ?? 0) ?: null, 'w' => (float) ($pkg['width'] ?? 0) ?: null, 'h' => (float) ($pkg['height'] ?? 0) ?: null];
+                if ($dw['wt'] === null && $dw['l'] === null && $dw['w'] === null && $dw['h'] === null) {
+                    $dw = null;
+                }
+            }
+            if ($dw === null) {
+                $results[] = ['sku' => $sku, 'status' => 'skipped', 'message' => 'No weight or size for this SKU in Dim/Wt Master.'];
+
+                continue;
+            }
+            $hash = $this->dimWtHash($dw);
+            $stored = $this->dimWtSyncMap()[$key] ?? null;
+            if ($auto && ($stored === null || $stored === $hash)) {
+                $results[] = ['sku' => $sku, 'status' => 'skipped', 'message' => $stored === null ? 'Not pushed yet: use Push Dim/Wt.' : 'Already up to date.'];
+
+                continue;
+            }
+            $hasDims = $dw['l'] !== null && $dw['w'] !== null && $dw['h'] !== null;
+            if (! $hasDims && $dw['wt'] === null) {
+                $results[] = ['sku' => $sku, 'status' => 'skipped', 'message' => 'Length, width and height are all needed (only some are in Dim/Wt Master).'];
+
+                continue;
+            }
+
+            try {
+                $r = $this->pushDimWtOne($sku, $itemId, $dw);
+            } catch (\Throwable $e) {
+                $r = ['success' => false, 'message' => $e->getMessage()];
+            }
+            if ($r['success'] ?? false) {
+                $sent = ($hasDims ? $dw['l'].' x '.$dw['w'].' x '.$dw['h'].' in' : 'no size').', '.($dw['wt'] !== null ? $dw['wt'].' lb' : 'no weight');
+                DB::table($this->dimWtTable())->updateOrInsert(['sku' => $key], ['values_hash' => $hash, 'sent' => $sent, 'pushed_at' => now(), 'updated_at' => now(), 'created_at' => now()]);
+                $this->dimWtSyncMemo[$key] = $hash;
+                $note = trim((string) ($r['message'] ?? ''));
+                $results[] = ['sku' => $sku, 'status' => 'pushed', 'message' => str_starts_with($note, 'Partly') ? $note : $this->cfg()['label'].' accepted '.$sent.'.'];
+            } else {
+                $results[] = ['sku' => $sku, 'status' => 'failed', 'message' => (string) ($r['message'] ?? $this->cfg()['label'].' rejected it.')];
+            }
+        }
+
+        return response()->json(['success' => true, 'results' => $results]);
     }
 
     // ---- Category sync: the eBay category in Category Master is pushed to the live listing when they differ. ----

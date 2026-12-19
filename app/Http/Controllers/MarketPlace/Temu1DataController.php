@@ -89,6 +89,17 @@ class Temu1DataController extends Ebay1DataController
         ];
     }
 
+    /** Temu 1, 2 and 3: Push Dim/Wt sends the package weight and size (skuList packageInfo). */
+    protected function dimWtEnabled(): bool
+    {
+        return true;
+    }
+
+    protected function dimWtNote(): string
+    {
+        return 'the package weight and size';
+    }
+
     protected function titleName(): string
     {
         return 'Product name';

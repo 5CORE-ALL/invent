@@ -5330,6 +5330,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/ebay1-data/category-suggestions', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'categorySuggestions'])->name('ebay1.data.category.suggestions');
     Route::post('/ebay1-data/change-category', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'changeCategory'])->name('ebay1.data.change.category');
     Route::post('/ebay1-data/sync-category', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'syncCategories'])->name('ebay1.data.sync.category');
+    Route::post('/ebay1-data/push-dimwt', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'pushDimWt'])->name('ebay1.data.push.dimwt');
     Route::get('/ebay1-data/missing-history', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'missingHistory'])->name('ebay1.data.missing.history');
     Route::post('/ebay1-data/missing-history', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'saveMissingHistory'])->name('ebay1.data.missing.history.save');
     Route::post('/ebay1-data/auto-push', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'setAutoPush'])->name('ebay1.data.auto.push');
@@ -5354,6 +5355,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get($ebayBase.'/ebay-categories', [$ebayCtl, 'ebayCategories'])->name($ebayName.'.ebay.categories');
         Route::post($ebayBase.'/change-category', [$ebayCtl, 'changeCategory'])->name($ebayName.'.change.category');
         Route::post($ebayBase.'/sync-category', [$ebayCtl, 'syncCategories'])->name($ebayName.'.sync.category');
+        Route::post($ebayBase.'/push-dimwt', [$ebayCtl, 'pushDimWt'])->name($ebayName.'.push.dimwt');
         Route::get($ebayBase.'/missing-history', [$ebayCtl, 'missingHistory'])->name($ebayName.'.missing.history');
         Route::post($ebayBase.'/missing-history', [$ebayCtl, 'saveMissingHistory'])->name($ebayName.'.missing.history.save');
         Route::post($ebayBase.'/auto-push', [$ebayCtl, 'setAutoPush'])->name($ebayName.'.auto.push');
@@ -5400,7 +5402,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
 
             '/nr-req' => 'saveNrReq', '/save-source' => 'saveSource', '/edit-column' => 'editColumn',
 
-            '/column-groups' => 'saveColumnGroups', '/delete-specific' => 'deleteSpecific',
+            '/column-groups' => 'saveColumnGroups', '/delete-specific' => 'deleteSpecific', '/push-dimwt' => 'pushDimWt',
 
         ] as $temuPath => $temuMethod) {
 
@@ -5427,7 +5429,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
             '/add-column' => 'addColumn', '/push' => 'pushSpecifics', '/pull' => 'pullFromTikTok', '/load-attributes' => 'loadAttributes', '/cell-styles' => 'saveCellStyles',
             '/change-category' => 'changeCategory', '/missing-history' => 'saveMissingHistory', '/auto-push' => 'setAutoPush',
             '/nr-req' => 'saveNrReq', '/save-source' => 'saveSource', '/edit-column' => 'editColumn',
-            '/column-groups' => 'saveColumnGroups', '/delete-specific' => 'deleteSpecific',
+            '/column-groups' => 'saveColumnGroups', '/delete-specific' => 'deleteSpecific', '/push-dimwt' => 'pushDimWt',
         ] as $ttPath => $ttMethod) {
             Route::post($ttBase.$ttPath, [$ttCtl, $ttMethod])->name('tiktok'.$ttNo.'.item.data.post'.str_replace('/', '.', $ttPath));
         }
@@ -5471,7 +5473,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
             '/add-column' => 'addColumn', '/push' => 'pushSpecifics', '/cell-styles' => 'saveCellStyles',
             '/change-category' => 'changeCategory', '/missing-history' => 'saveMissingHistory', '/auto-push' => 'setAutoPush',
             '/nr-req' => 'saveNrReq', '/save-source' => 'saveSource', '/edit-column' => 'editColumn',
-            '/column-groups' => 'saveColumnGroups', '/delete-specific' => 'deleteSpecific', '/import-csv' => 'importCsv',
+            '/column-groups' => 'saveColumnGroups', '/delete-specific' => 'deleteSpecific', '/import-csv' => 'importCsv', '/push-dimwt' => 'pushDimWt',
         ] as $cidPath => $cidMethod) {
             Route::post($cid['base'].$cidPath, [$cidCtl, $cidMethod])->defaults('channel', $cidKey)->name($cid['route'].'.post'.str_replace('/', '.', $cidPath));
         }

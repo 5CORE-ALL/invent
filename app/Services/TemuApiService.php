@@ -3224,6 +3224,133 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
         }
     }
 
+    /** One signed call to this account's Temu router (Temu 2 / Temu 3 sign with their own keys through the same hooks). */
+    protected function temuPostRaw(array $requestBody): array
+    {
+        $request = Http::withHeaders(['Content-Type' => 'application/json'])->timeout(40);
+        if (config('filesystems.default') === 'local') {
+            $request = $request->withoutVerifying();
+        }
+        $response = $request->post($this->openApiRouterUrl(), $this->generateSignValue($requestBody));
+        $json = $response->json();
+
+        return is_array($json) ? $json : [];
+    }
+
+    /**
+     * Package size (inches) and weight (pounds) of a SKU from Dim/Wt Master, sent to the live Temu product
+     * (bg.local.goods.partial.update, skuList[].packageInfo). Temu wants weight and the three sides together, so a value
+     * Dim/Wt Master lacks is taken from the live product. Units are Temu's integer codes (2 = inch / lb); when Temu
+     * refuses them the same figures are sent in cm / g (1 / 1).
+     *
+     * @return array{success: bool, message: string}
+     */
+    public function updateDimWt(string $sku, float $length, float $width, float $height, float $weightLb): array
+    {
+        $sku = trim($sku);
+        if ($sku === '') {
+            return ['success' => false, 'message' => 'SKU is required.'];
+        }
+        if (! ($length > 0 && $width > 0 && $height > 0) && $weightLb <= 0) {
+            return ['success' => false, 'message' => 'No dimensions or weight to send.'];
+        }
+        $goodsId = $this->getGoodsIdBySku($sku);
+        if (! $goodsId) {
+            return ['success' => false, 'message' => 'Temu goodsId not found for this SKU. Sync the Temu listings first.'];
+        }
+        $skuId = $this->getSkuIdBySku($sku);
+        if (! $skuId) {
+            return ['success' => false, 'message' => 'Temu skuId not found for this SKU. Sync the Temu listings first.'];
+        }
+
+        // Anything Dim/Wt Master does not hold comes from the live product so the four numbers always travel together.
+        $live = [];
+        if (! ($length > 0 && $width > 0 && $height > 0) || $weightLb <= 0) {
+            $live = $this->temuLivePackage((string) $goodsId, (string) $skuId);
+            $toInch = static fn ($v, $unit) => (float) $v * (in_array((string) $unit, ['2', 'inch', 'in'], true) ? 1 : 0.393701);
+            if (! ($length > 0 && $width > 0 && $height > 0) && $live !== []) {
+                $length = $toInch($live['length'] ?? 0, $live['volumeUnit'] ?? 1);
+                $width = $toInch($live['width'] ?? 0, $live['volumeUnit'] ?? 1);
+                $height = $toInch($live['height'] ?? 0, $live['volumeUnit'] ?? 1);
+            }
+            if ($weightLb <= 0 && $live !== []) {
+                $weightLb = (float) ($live['weight'] ?? 0) * (in_array((string) ($live['weightUnit'] ?? 1), ['2', 'lb'], true) ? 1 : 0.00220462);
+            }
+        }
+        if (! ($length > 0 && $width > 0 && $height > 0) || $weightLb <= 0) {
+            return ['success' => false, 'message' => 'Temu needs weight, length, width and height together; Dim/Wt Master has only some of them and the live product has no package size to fill the rest.'];
+        }
+
+        $apiType = (string) $this->temuCfg('goods_update_type', 'bg.local.goods.partial.update');
+        $skuListField = (string) $this->temuCfg('update_sku_list_field', 'skuList');
+        $skuIdField = (string) $this->temuCfg('sku_id_field', 'skuId');
+        $skuCodeField = (string) $this->temuCfg('sku_code_field', 'outSkuSn');
+        $fmt = static fn (float $v, int $d = 2): string => rtrim(rtrim(number_format($v, $d, '.', ''), '0'), '.');
+
+        $variants = [
+            ['weight' => $fmt($weightLb), 'length' => $fmt($length), 'width' => $fmt($width), 'height' => $fmt($height), 'weightUnit' => 2, 'volumeUnit' => 2],
+            ['weight' => (string) max(1, (int) round($weightLb * 453.592)), 'length' => $fmt($length * 2.54), 'width' => $fmt($width * 2.54), 'height' => $fmt($height * 2.54), 'weightUnit' => 1, 'volumeUnit' => 1],
+        ];
+        $lastError = 'Temu did not accept the package size and weight.';
+        foreach ($variants as $i => $package) {
+            $body = [
+                'type' => $apiType,
+                'goodsId' => (int) $goodsId,
+                $skuListField => [[$skuIdField => (int) $skuId, $skuCodeField => $sku, 'packageInfo' => $package]],
+            ];
+            try {
+                $data = $this->temuPostRaw($body);
+            } catch (\Throwable $e) {
+                $lastError = $e->getMessage();
+
+                continue;
+            }
+            $outcome = $this->temuWriteOutcome($data, 'Temu package size and weight updated for '.$sku.'.');
+            if ($outcome['success']) {
+                return ['success' => true, 'message' => $outcome['message']];
+            }
+            $lastError = $outcome['message'];
+            Log::warning('Temu updateDimWt rejected', ['sku' => $sku, 'goodsId' => $goodsId, 'attempt' => $i + 1, 'error' => $lastError]);
+        }
+
+        return ['success' => false, 'message' => $lastError];
+    }
+
+    /**
+     * The package figures the live Temu product holds for one SKU ([] when they cannot be read).
+     *
+     * @return array<string, mixed>
+     */
+    protected function temuLivePackage(string $goodsId, string $skuId): array
+    {
+        foreach (['bg.local.goods.detail.query', 'temu.local.goods.detail.retrieve'] as $type) {
+            try {
+                $data = $this->temuPostRaw(['type' => $type, 'goodsId' => (int) $goodsId]);
+            } catch (\Throwable) {
+                continue;
+            }
+            $result = is_array($data['result'] ?? null) ? $data['result'] : [];
+            $list = $result['skuList'] ?? $result['skuInfoList'] ?? [];
+            foreach (is_array($list) ? $list : [] as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $rowId = trim((string) ($row['skuId'] ?? $row['sku_id'] ?? ''));
+                if ($rowId !== $skuId && count($list) !== 1) {
+                    continue;
+                }
+                $pkg = is_array($row['packageInfo'] ?? null) ? $row['packageInfo'] : $row;
+
+                return [
+                    'weight' => $pkg['weight'] ?? null, 'length' => $pkg['length'] ?? null, 'width' => $pkg['width'] ?? null, 'height' => $pkg['height'] ?? null,
+                    'weightUnit' => $pkg['weightUnit'] ?? 1, 'volumeUnit' => $pkg['volumeUnit'] ?? 1,
+                ];
+            }
+        }
+
+        return [];
+    }
+
     /**
      * Long-form description via `goodsDesc` (text only — images go to the gallery carousel after upload).
      *

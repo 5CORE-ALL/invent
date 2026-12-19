@@ -1641,6 +1641,88 @@ class ReverbApiService
     }
 
     /**
+     * Package size (inches) and weight (pounds) of a SKU from Dim/Wt Master, sent to the live Reverb listing.
+     * Only the size / weight fields the listing itself carries (package_*, weight, length, width, height, at the top
+     * or inside shipping / package / dimensions) are written, in the shape Reverb returned them.
+     *
+     * @return array{success: bool, message: string}
+     */
+    public function updateDimWt(string $sku, float $length, float $width, float $height, float $weightLb): array
+    {
+        $token = self::getReverbBearerToken();
+        if (! $token) {
+            return ['success' => false, 'message' => 'Reverb API token not configured (set REVERB_CLIENT_ID + REVERB_CLIENT_SECRET or REVERB_TOKEN).'];
+        }
+        if (! ($length > 0 && $width > 0 && $height > 0) && $weightLb <= 0) {
+            return ['success' => false, 'message' => 'No dimensions or weight to send.'];
+        }
+        $listingId = $this->resolveReverbListingId($sku);
+        if ($listingId === null) {
+            return ['success' => false, 'message' => "No Reverb listing found for SKU: {$sku}."];
+        }
+
+        $listing = $this->getListing($listingId);
+        $want = ['length' => $length, 'width' => $width, 'height' => $height, 'weight' => $weightLb];
+        $payload = [];
+        $found = [];
+        $walk = function (array $node, array $path, int $depth) use (&$walk, &$payload, &$found, $want): void {
+            foreach ($node as $key => $value) {
+                $name = strtolower((string) $key);
+                $bare = preg_replace('/^(package_|item_|shipping_)/', '', $name);
+                if (isset($want[$bare]) && $want[$bare] > 0 && ! isset($found[$bare])) {
+                    $new = null;
+                    if (is_scalar($value) || $value === null) {
+                        $new = number_format($want[$bare], 2, '.', '');
+                    } elseif (is_array($value) && (isset($value['amount']) || isset($value['value']))) {
+                        $inner = isset($value['amount']) ? 'amount' : 'value';
+                        $unit = strtolower((string) ($value['unit'] ?? $value['units'] ?? ''));
+                        $n = $want[$bare];
+                        if ($bare === 'weight') {
+                            $n = str_contains($unit, 'kg') || str_contains($unit, 'kilo') ? $n * 0.453592 : (($unit === 'g' || str_contains($unit, 'gram')) ? $n * 453.592 : (str_contains($unit, 'oz') || str_contains($unit, 'ounce') ? $n * 16 : $n));
+                        } else {
+                            $n = str_contains($unit, 'cm') || str_contains($unit, 'centi') ? $n * 2.54 : $n;
+                        }
+                        $new = $value;
+                        $new[$inner] = number_format($n, 2, '.', '');
+                    }
+                    if ($new !== null) {
+                        $ref = &$payload;
+                        foreach ($path as $p) {
+                            $ref[$p] ??= [];
+                            $ref = &$ref[$p];
+                        }
+                        $ref[$key] = $new;
+                        unset($ref);
+                        $found[$bare] = true;
+
+                        continue;
+                    }
+                }
+                if (is_array($value) && $depth < 2 && in_array($name, ['shipping', 'package', 'package_dimensions', 'dimensions', 'package_weight'], true)) {
+                    $walk($value, array_merge($path, [$key]), $depth + 1);
+                }
+            }
+        };
+        $walk($listing, [], 0);
+
+        if ($payload === []) {
+            return ['success' => false, 'message' => 'This Reverb listing carries no package size / weight fields the API can set. Set them in Reverb Seller Hub (shipping profile).'];
+        }
+
+        try {
+            $response = $this->reverbPutListingWithRetry($token, $listingId, $payload);
+            if ($response->successful()) {
+                return ['success' => true, 'message' => 'Reverb package size / weight updated for '.$sku.' ('.implode(', ', array_keys($found)).').'];
+            }
+            Log::warning('Reverb updateDimWt failed', ['sku' => $sku, 'listing_id' => $listingId, 'status' => $response->status(), 'body' => $response->body()]);
+
+            return ['success' => false, 'message' => 'Reverb API error (HTTP '.$response->status().'): '.mb_substr($response->body(), 0, 300)];
+        } catch (\Throwable $e) {
+            return ['success' => false, 'message' => 'Exception: '.$e->getMessage()];
+        }
+    }
+
+    /**
      * Full listing update for the View Listing modal (PUT /api/listings/{id}).
      *
      * @param  array<string, mixed>  $fields  Editor-shaped fields from the modal

@@ -6688,6 +6688,38 @@ class TikTokShopService
         return $this->updateTikTokProductFields($productId, $fields);
     }
 
+    /**
+     * Package size (inches) and weight (pounds) of a SKU from Dim/Wt Master, sent to the live TikTok Shop product
+     * (partial_edit: package_dimensions and package_weight).
+     *
+     * @return array{success: bool, message: string}
+     */
+    public function updateDimWt(string $sku, float $length, float $width, float $height, float $weightLb): array
+    {
+        $sku = trim($sku);
+        if ($sku === '') {
+            return ['success' => false, 'message' => 'SKU is required.'];
+        }
+        $fmt = static fn (float $v): string => number_format($v, 2, '.', '');
+        $fields = [];
+        if ($length > 0 && $width > 0 && $height > 0) {
+            $fields['package_dimensions'] = ['length' => $fmt($length), 'width' => $fmt($width), 'height' => $fmt($height), 'unit' => 'INCH'];
+        }
+        if ($weightLb > 0) {
+            $fields['package_weight'] = ['value' => $fmt($weightLb), 'unit' => 'POUND'];
+        }
+        if ($fields === []) {
+            return ['success' => false, 'message' => 'No dimensions or weight to send.'];
+        }
+
+        $result = $this->updateTikTokProductFields($sku, $fields);
+        if ($result['success'] ?? false) {
+            $result['message'] = 'TikTok package size and weight updated for '.$sku.'.';
+        }
+
+        return $result;
+    }
+
     public function isConfigured(): bool
     {
         return trim((string) $this->clientKey) !== ''

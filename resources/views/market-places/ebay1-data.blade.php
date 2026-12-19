@@ -369,7 +369,7 @@
                         <button type="button" class="btn btn-sm btn-primary{{ $noLive ? ' d-none' : '' }}" id="e1dPush" title="Push the item specifics of the ticked rows, or of the whole open tab, to the live {{ $ebayCfg['label'] }} listings" disabled>
                             <i class="fas fa-cloud-upload-alt"></i> <span id="e1dPushLabel">0</span>
                         </button>
-                        @if($isAmazon)
+                        @if(! empty($ebayCfg['dimwt']))
                         <button type="button" class="btn btn-sm btn-outline-primary" id="e1dPushDw" title="Push Dim/Wt" aria-label="Push Dim/Wt" disabled>
                             <i class="fas fa-weight-hanging"></i> <span class="badge bg-primary" id="e1dPushDwLabel">0</span>
                         </button>
@@ -681,6 +681,10 @@
             // E1_TEMU is true for every channel that shows the marketplace's own categories and fields (Temu, Amazon).
             const E1_TEMU = @json($isTemu);
             const E1_AMAZON = @json($isAmazon);
+            // Dim/Wt Master columns + Push Dim/Wt (eBay, Amazon, Temu, TikTok, Newegg, Reverb); generic pages find the listing by SKU.
+            const E1_DIMWT = @json(! empty($ebayCfg['dimwt']));
+            const E1_DW_NOID = @json(! empty($ebayCfg['dimwt_noid']));
+            const E1_DW_NOTE = @json((string) ($ebayCfg['dimwt_note'] ?? 'the package weight and size'));
             // A category / product type change is also sent to the live listing (eBay, Amazon); Temu and TikTok Shop: app only.
             const E1_CAT_LIVE = !E1_TEMU || E1_AMAZON;
             const E1_CAT_WORD = E1_AMAZON ? 'product type' : 'category';
@@ -2243,13 +2247,13 @@
                 await loadData();
             }
 
-            // ---- Push Dim/Wt (Amazon): the item weight and size of Dim/Wt Master go to the live listings (package weight / size). ----
+            // ---- Push Dim/Wt: the item weight and size of Dim/Wt Master go to the live listings (E1_DW_NOTE says which fields). ----
             // Ticked rows: every ticked listed SKU that has figures. Nothing ticked: the SKUs of the open tab not sent yet, or changed since.
             function dwScope() {
                 const selected = table && tableReady ? table.getSelectedData().filter(passesTab) : [];
                 const base = selected.length ? selected : rows.filter(passesTab);
                 const targets = base.filter(function (row) {
-                    if (!E1_ID_RE.test(String(row.item_id || '').trim()) || !row.dw_state) return false;
+                    if ((!E1_DW_NOID && !E1_ID_RE.test(String(row.item_id || '').trim())) || !row.dw_state) return false;
                     return selected.length ? true : row.dw_state !== 'synced';
                 });
                 return { selected: selected.length > 0, targets: targets };
@@ -2261,12 +2265,12 @@
                 const scope = dwScope();
                 btn.disabled = scope.targets.length === 0;
                 document.getElementById('e1dPushDwLabel').textContent = String(scope.targets.length);
-                btn.title = 'Push Dim/Wt (' + scope.targets.length + (scope.selected ? ' ticked' : '') + '): send the item weight and size from Dim/Wt Master to the live Amazon listings (package and item fields)'
+                btn.title = 'Push Dim/Wt (' + scope.targets.length + (scope.selected ? ' ticked' : '') + '): send the item weight and size from Dim/Wt Master to the live ' + E1_LABEL + ' listings (' + E1_DW_NOTE + ')'
                     + (scope.selected ? '' : ' (only SKUs not sent yet or changed since)');
             }
 
             let dwRunning = false;
-            async function pushDimWtToAmazon() {
+            async function pushDimWtToMarketplace() {
                 if (dwRunning) return;
                 const scope = dwScope();
                 const todo = scope.targets;
@@ -2274,7 +2278,7 @@
                 const where = scope.selected
                     ? todo.length + ' ticked SKU' + (todo.length === 1 ? '' : 's')
                     : todo.length + ' SKU' + (todo.length === 1 ? '' : 's') + ' of ' + (activeTab === ALL ? 'every category' : '"' + catLabel(activeTab) + '"') + ' not sent yet or changed';
-                if (!window.confirm('Push the item weight (lb) and size (in) of ' + where + ' from Dim/Wt Master to the live Amazon listings?\n\nThe package weight / dimensions and the item weight / dimensions are changed. Amazon\'s answer is shown per SKU.')) return;
+                if (!window.confirm('Push the item weight (lb) and size (in) of ' + where + ' from Dim/Wt Master to the live ' + E1_LABEL + ' listings?\n\nChanged on ' + E1_SITE + ': ' + E1_DW_NOTE + '. The answer is shown per SKU.')) return;
                 const btn = document.getElementById('e1dPushDw');
                 const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
                 dwRunning = true;
@@ -2285,7 +2289,7 @@
                 const size = 3;
                 for (let i = 0; i < todo.length; i += size) {
                     const chunk = todo.slice(i, i + size).map(function (row) { return String(row.sku); });
-                    jobShow('Pushing Dim/Wt to Amazon…', todo.length, pushed, failed, true, problems);
+                    jobShow('Pushing Dim/Wt to ' + E1_LABEL + '…', todo.length, pushed, failed, true, problems);
                     try {
                         const res = await fetch(E1_BASE + '/push-dimwt', {
                             method: 'POST',
@@ -2657,12 +2661,12 @@
                 return changed;
             }
 
-            // Amazon: a SKU whose Dim/Wt Master figures changed after they were sent to Amazon is sent again (never-sent SKUs wait for Push Dim/Wt).
+            // A SKU whose Dim/Wt Master figures changed after they were sent is sent again (never-sent SKUs wait for Push Dim/Wt).
             const dwSeen = new Set();
             async function autoDimWtSync() {
-                if (!E1_AMAZON) return 0;
+                if (!E1_DIMWT) return 0;
                 const todo = rows.filter(function (row) {
-                    return row.dw_state === 'changed' && E1_ID_RE.test(String(row.item_id || '').trim()) && !dwSeen.has(String(row.sku));
+                    return row.dw_state === 'changed' && (E1_DW_NOID || E1_ID_RE.test(String(row.item_id || '').trim())) && !dwSeen.has(String(row.sku));
                 }).map(function (row) { return String(row.sku); });
                 if (!todo.length) return 0;
                 const status = document.getElementById('e1dPullStatus');
@@ -2692,14 +2696,14 @@
                     }
                 }
                 if (failed) rowToast('Dim/Wt sync: ' + failed + ' failed. ' + problems.slice(0, 3).join(' | '), false);
-                else if (pushed) rowToast('Dim/Wt sync: ' + pushed + ' listing' + (pushed === 1 ? '' : 's') + ' updated on Amazon.', true);
+                else if (pushed) rowToast('Dim/Wt sync: ' + pushed + ' listing' + (pushed === 1 ? '' : 's') + ' updated on ' + E1_LABEL + '.', true);
                 status.textContent = 'Dim/Wt sync: ' + pushed + ' updated' + (failed ? ', ' + failed + ' failed' : '') + '.';
                 return pushed;
             }
 
             async function runAutoPush() {
                 if (!autoPushOn || autoPushBusy) return;
-                if (E1_AMAZON && rows.some(function (row) { return row.dw_state === 'changed' && !dwSeen.has(String(row.sku)); })) {
+                if (E1_DIMWT && rows.some(function (row) { return row.dw_state === 'changed' && !dwSeen.has(String(row.sku)); })) {
                     autoPushBusy = true;
                     let sent = 0;
                     try { sent = await autoDimWtSync(); } catch (e) {}
@@ -4283,7 +4287,8 @@
             // The column heads of the channel: Temu renames some heads (Goods ID, Product name, Base price ...) and hides those it has no figure for.
             function baseColumns() {
                 return baseColumnDefs().filter(function (col) {
-                    if ((col.field === 'browse_category' || String(col.field || '').indexOf('dw_') === 0) && !E1_AMAZON) return false;
+                    if (col.field === 'browse_category' && !E1_AMAZON) return false;
+                    if (String(col.field || '').indexOf('dw_') === 0 && !E1_DIMWT) return false;
                     return !(col.field && E1_COL_HIDE.indexOf(col.field) !== -1);
                 }).map(function (col) {
                     if (col.field && E1_COL_TITLES[col.field]) col.title = E1_COL_TITLES[col.field];
@@ -4381,18 +4386,18 @@
                                 return '<span title="' + esc(v) + '">' + esc(leaf) + '</span>';
                             },
                         },
-                        // Amz Data: item weight and size from Dim/Wt Master (the values Push Dim/Wt sends to Amazon).
+                        // Item weight and size from Dim/Wt Master (the values Push Dim/Wt sends to the marketplace).
                         { title: 'Item Wt (lb)', field: 'dw_wt', hozAlign: 'right', headerTooltip: 'Item weight GW (lb) from Dim/Wt Master', formatter: numberFormatter(2) },
                         { title: 'Item L (in)', field: 'dw_l', hozAlign: 'right', headerTooltip: 'Item length (in) from Dim/Wt Master', formatter: numberFormatter(2) },
                         { title: 'Item W (in)', field: 'dw_w', hozAlign: 'right', headerTooltip: 'Item width (in) from Dim/Wt Master', formatter: numberFormatter(2) },
                         { title: 'Item H (in)', field: 'dw_h', hozAlign: 'right', headerTooltip: 'Item height (in) from Dim/Wt Master', formatter: numberFormatter(2) },
                         {
-                            title: 'Dim/Wt sync', field: 'dw_state', headerTooltip: 'Whether the Dim/Wt Master weight and size were sent to Amazon',
+                            title: 'Dim/Wt sync', field: 'dw_state', headerTooltip: 'Whether the Dim/Wt Master weight and size were sent to ' + E1_LABEL,
                             formatter: function (cell) {
                                 const s = String(cell.getValue() || '');
-                                if (s === 'synced') return '<span class="e1d-pill green" title="Sent to Amazon and unchanged since">Synced</span>';
-                                if (s === 'changed') return '<span class="e1d-pill red" title="Dim/Wt Master changed since it was sent to Amazon">Changed</span>';
-                                if (s === 'pending') return '<span class="e1d-pill amber" title="Not sent to Amazon yet">Not sent</span>';
+                                if (s === 'synced') return '<span class="e1d-pill green" title="Sent and unchanged since">Synced</span>';
+                                if (s === 'changed') return '<span class="e1d-pill red" title="Dim/Wt Master changed since it was sent">Changed</span>';
+                                if (s === 'pending') return '<span class="e1d-pill amber" title="Not sent yet">Not sent</span>';
                                 return '<span class="e1d-muted" title="No weight or size in Dim/Wt Master">—</span>';
                             },
                         },
@@ -5203,7 +5208,7 @@
                 document.getElementById('e1dRefresh').addEventListener('click', loadData);
                 document.getElementById('e1dPush').addEventListener('click', pushToEbay);
                 const dwBtn = document.getElementById('e1dPushDw');
-                if (dwBtn) dwBtn.addEventListener('click', pushDimWtToAmazon);
+                if (dwBtn) dwBtn.addEventListener('click', pushDimWtToMarketplace);
                 const upcBtn = document.getElementById('e1dPushUpc');
                 if (upcBtn) upcBtn.addEventListener('click', pushUpcToEbay);
                 document.getElementById('e1dAuto').addEventListener('click', toggleAutoPush);
