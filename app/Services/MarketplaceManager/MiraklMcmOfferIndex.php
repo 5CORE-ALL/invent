@@ -191,6 +191,11 @@ class MiraklMcmOfferIndex
             return null;
         }
 
+        // OF21 does not always return every inactive offer; the OF51 export does. Add the offers only OF51 knows
+        // about so inactive offers show as "page created" instead of Missing L.
+        if ($offers !== []) {
+            $offers = $this->mergeOf51Offers($offers, $apiKey, $baseUrl, $shopId);
+        }
         if ($offers === []) {
             $this->lastError = 'OF21 returned no offers';
 
@@ -203,6 +208,93 @@ class MiraklMcmOfferIndex
         return $index;
     }
 
+    /**
+     * @param  list<array<string, mixed>>  $offers
+     * @return list<array<string, mixed>>
+     */
+    private function mergeOf51Offers(array $offers, string $apiKey, string $baseUrl, mixed $shopId): array
+    {
+        try {
+            $params = ['include_inactive_offers' => 'true'];
+            if ($shopId !== null && $shopId !== '') {
+                $params['shop_id'] = (int) $shopId;
+            }
+            $response = Http::withoutVerifying()
+                ->withHeaders(['Authorization' => $apiKey, 'Accept' => 'text/csv, application/json, */*'])
+                ->timeout(120)
+                ->get($baseUrl.'/api/offers/export', $params);
+            $body = (string) $response->body();
+            if (! $response->successful() || $body === '' || str_starts_with(ltrim($body), '{') || str_starts_with(ltrim($body), '[')) {
+                return $offers;
+            }
+
+            $lines = preg_split('/\r\n|\r|\n/', $body) ?: [];
+            $headerLine = (string) array_shift($lines);
+            $delimiter = substr_count($headerLine, ';') > substr_count($headerLine, ',') ? ';' : ',';
+            $headers = array_map(static fn ($h) => strtolower(str_replace([' ', '_'], '-', trim((string) $h))), str_getcsv($headerLine, $delimiter));
+            $col = static function (array $aliases) use ($headers): ?int {
+                foreach ($headers as $i => $h) {
+                    if (in_array($h, $aliases, true)) {
+                        return (int) $i;
+                    }
+                }
+
+                return null;
+            };
+            $skuIdx = $col(['shop-sku', 'shopsku', 'sku', 'offer-sku']);
+            $activeIdx = $col(['active', 'activated']);
+            if ($skuIdx === null) {
+                return $offers;
+            }
+            $productIdx = $col(['product-sku', 'product-id', 'productsku']);
+            $upcIdx = $col(['upc', 'ean', 'gtin', 'product-reference', 'product-references']);
+            $reasonIdx = $col(['inactivity-reasons', 'inactive-reasons', 'inactivity-reason']);
+            $stateIdx = $col(['state-code', 'offer-state-code', 'offer-state']);
+
+            $known = [];
+            foreach ($offers as $o) {
+                $known[strtoupper((string) ($o['shop_sku'] ?? ''))] = true;
+            }
+            $added = 0;
+            foreach ($lines as $line) {
+                if (trim((string) $line) === '') {
+                    continue;
+                }
+                $cols = str_getcsv((string) $line, $delimiter);
+                $sku = trim((string) ($cols[$skuIdx] ?? ''));
+                if ($sku === '' || isset($known[strtoupper($sku)])) {
+                    continue;
+                }
+                $rawActive = strtolower(trim((string) ($activeIdx !== null ? ($cols[$activeIdx] ?? '') : '')));
+                $reasons = [];
+                if ($reasonIdx !== null) {
+                    foreach (preg_split('/[|,]/', (string) ($cols[$reasonIdx] ?? '')) ?: [] as $r) {
+                        $r = strtoupper(trim((string) $r));
+                        if ($r !== '') {
+                            $reasons[] = $r;
+                        }
+                    }
+                }
+                $known[strtoupper($sku)] = true;
+                $offers[] = [
+                    'shop_sku' => $sku,
+                    'product_sku' => $productIdx !== null ? trim((string) ($cols[$productIdx] ?? '')) : '',
+                    'upc' => $upcIdx !== null ? trim((string) ($cols[$upcIdx] ?? '')) : '',
+                    'active' => in_array($rawActive, ['true', '1', 'yes', 'active', 'y'], true),
+                    'state' => $stateIdx !== null ? trim((string) ($cols[$stateIdx] ?? '')) : '',
+                    'reasons' => $reasons,
+                ];
+                $added++;
+            }
+            if ($added > 0) {
+                Log::info('MiraklMcmOfferIndex: OF51 added offers missing from OF21', ['count' => $added]);
+            }
+        } catch (\Throwable $e) {
+            Log::debug('MiraklMcmOfferIndex: OF51 merge failed', ['error' => $e->getMessage()]);
+        }
+
+        return $offers;
+    }
     /**
      * Active offers first, so a key shared by an active and an inactive offer maps to the active one.
      *
