@@ -218,7 +218,6 @@ class ListingChannelCounts
             'fbmarketplace',
             'facebookmarketplace',
             'instagramshop',
-            'aliexpress',
         ], true);
     }
 
@@ -918,8 +917,9 @@ class ListingChannelCounts
                 'REQ' => (int) ($c['REQ'] ?? 0),
                 'NRL' => (int) ($c['NRL'] ?? 0),
                 'Listed' => (int) ($c['Listed'] ?? 0),
-                'Pending' => (int) ($c['Pending'] ?? $c['MissingL'] ?? 0),
-                'PendingInv' => (int) ($c['PendingInv'] ?? 0),
+                // Missing L for AliExpress is deliberately held at 0 (not counted on /missing-listing or in its totals).
+                'Pending' => 0,
+                'PendingInv' => 0,
             ];
         }
 
