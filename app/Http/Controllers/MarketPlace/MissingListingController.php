@@ -85,6 +85,7 @@ class MissingListingController extends Controller
                 }
             }
             if (is_array($cached) && ! empty($cached['data'])) {
+                $cached = $this->withNewChannels($cached);
                 try {
                     $cached['data'] = $this->overlayListingModes($cached['data']);
                     $cached['data'] = $this->overlayListingUrls($cached['data']);
@@ -138,6 +139,38 @@ class MissingListingController extends Controller
 
             return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
         }
+    }
+
+    /**
+     * A channel added to Channel Master after the cached table was built (e.g. Alibaba) would stay invisible until the
+     * next full rebuild. Add its placeholder row right away; the page then counts it live like every other channel.
+     *
+     * @param  array<string, mixed>  $cached
+     * @return array<string, mixed>
+     */
+    private function withNewChannels(array $cached): array
+    {
+        try {
+            $have = [];
+            foreach ($cached['data'] as $row) {
+                $have[(int) ($row['id'] ?? 0)] = true;
+            }
+            $skeleton = $this->buildSkeletonPagePayload();
+            $extra = array_values(array_filter(
+                $skeleton['data'] ?? [],
+                fn ($row) => ! isset($have[(int) ($row['id'] ?? 0)])
+            ));
+            if ($extra === []) {
+                return $cached;
+            }
+            $cached['data'] = array_merge(array_values($cached['data']), $extra);
+            Cache::put(self::PAGE_CACHE_KEY, $cached, now()->addDays(self::PAGE_CACHE_TTL_DAYS));
+            $this->storeDurablePayload($cached);
+        } catch (\Throwable $e) {
+            Log::warning('Missing Listing new channels merge failed: '.$e->getMessage());
+        }
+
+        return $cached;
     }
 
     /**
