@@ -73,6 +73,15 @@ return [
             'replace_placeholders' => true,
         ],
 
+        // 0-sold (EL30 Dil %) eBay coupon: eligibility changes, removal requests and eBay's answers.
+        'ebay_zero_sold_coupon' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/ebay-zero-sold-coupon.log'),
+            'level' => 'info',
+            'days' => 60,
+            'replace_placeholders' => true,
+        ],
+
         'slack' => [
             'driver' => 'slack',
             'url' => env('LOG_SLACK_WEBHOOK_URL'),

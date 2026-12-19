@@ -89,6 +89,43 @@ class EbayDilCouponTest extends TestCase
         $this->assertSame('selected', EbayDilCoupon::effectiveScope('selected', ['A']));
     }
 
+    public function test_zero_sold_codes_keep_the_base_code_first_and_add_a_generation_number_on_renewal(): void
+    {
+        $this->assertSame('SAVE05OFF', EbayDilCoupon::zeroSoldCode(5));
+        $this->assertSame('SAVE05OFF', EbayDilCoupon::zeroSoldCode(5, 1));
+        $this->assertSame('SAVE05OFF2', EbayDilCoupon::zeroSoldCode(5, 2));
+        $this->assertSame('SAVE12OFF3', EbayDilCoupon::zeroSoldCode(12, 3));
+        // eBay: 8-15 letters and digits only
+        foreach ([5, 12, 80] as $pct) {
+            foreach ([1, 2, 9, 99] as $gen) {
+                $this->assertMatchesRegularExpression('/^[A-Z0-9]{8,15}$/', EbayDilCoupon::zeroSoldCode($pct, $gen));
+            }
+        }
+    }
+
+    public function test_only_zero_sold_codes_are_recognised_so_other_campaigns_are_never_touched(): void
+    {
+        $this->assertSame(5, EbayDilCoupon::zeroSoldCodePercent('SAVE05OFF'));
+        $this->assertSame(5, EbayDilCoupon::zeroSoldCodePercent(' save05off2 '));
+        $this->assertSame(12, EbayDilCoupon::zeroSoldCodePercent('SAVE12OFF7'));
+        foreach (['SAVE05PCT', 'CORE5SAVE09', '5CORE10PCTOCT', 'SAVE07033E5', 'SAVE05OFFX', 'SAVE05', '', null] as $other) {
+            $this->assertNull(EbayDilCoupon::zeroSoldCodePercent($other), (string) $other);
+            $this->assertFalse(EbayDilCoupon::isZeroSoldCode($other));
+        }
+    }
+
+    public function test_a_renewed_code_is_the_same_coupon_but_another_percent_is_not(): void
+    {
+        $this->assertTrue(EbayDilCoupon::sameZeroSoldCoupon('SAVE05OFF', 'SAVE05OFF'));
+        $this->assertTrue(EbayDilCoupon::sameZeroSoldCoupon('SAVE05OFF', 'save05off2'));
+        $this->assertTrue(EbayDilCoupon::sameZeroSoldCoupon('', ''));
+        $this->assertTrue(EbayDilCoupon::sameZeroSoldCoupon(null, ''));
+        $this->assertFalse(EbayDilCoupon::sameZeroSoldCoupon('SAVE05OFF', ''));
+        $this->assertFalse(EbayDilCoupon::sameZeroSoldCoupon('', 'SAVE05OFF2'));
+        $this->assertFalse(EbayDilCoupon::sameZeroSoldCoupon('SAVE05OFF', 'SAVE08OFF'));
+        $this->assertFalse(EbayDilCoupon::sameZeroSoldCoupon('SAVE05OFF', 'SAVE05PCT'));
+    }
+
     public function test_the_coupon_runs_on_every_sku_in_scope_all_and_only_chosen_ones_in_scope_selected(): void
     {
         $set = EbayDilCoupon::skuSet(['Sku One', 'sku-two']);

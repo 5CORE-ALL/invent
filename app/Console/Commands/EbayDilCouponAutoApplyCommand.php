@@ -19,6 +19,7 @@ class EbayDilCouponAutoApplyCommand extends Command
         {--dry-run : Compute only. Do NOT call eBay}
         {--max= : Max SKUs sent to eBay per channel per run (default 120)}
         {--strip-stacked : Also REMOVE the coupon from SKUs that are on a PRMT sale (default: leave their coupon alone)}
+        {--removals-only : Only take SKUs OFF the coupon (a SKU that now has sales). Never adds a SKU. Run after sales data updates}
         {--respect-switch : Skip the run when the page Push on reload switch is off}';
 
     protected $description = 'Push the EL30 Dil % coupon for eBay 1/2/3 (saved switch + slabs, no stacking with PRMT) without the page open.';
@@ -50,7 +51,7 @@ class EbayDilCouponAutoApplyCommand extends Command
                 continue;
             }
 
-            $stats = $service->run($channel, $dryRun, fn (string $msg) => $this->line($msg), $max, (bool) $this->option('strip-stacked'));
+            $stats = $service->run($channel, $dryRun, fn (string $msg) => $this->line($msg), $max, (bool) $this->option('strip-stacked'), (bool) $this->option('removals-only'));
             foreach (array_slice($stats['errors'], 0, 10) as $err) {
                 $this->warn('  · '.$err);
             }

@@ -42,7 +42,7 @@ class EbayDilCouponAutoApplyService
      * @return array{skus:int,wanted_on:int,wanted_off:int,in_sync:int,sent:int,ok:int,failed:int,skipped_prmt:int,
      *     skipped_no_listing:int,kept_stacked:int,throttled:int,deferred:int,out_of_scope:int,switch_off:bool,errors:list<string>}
      */
-    public function run(string $channel, bool $dryRun = false, ?callable $logger = null, ?int $max = null, bool $stripStacked = false): array
+    public function run(string $channel, bool $dryRun = false, ?callable $logger = null, ?int $max = null, bool $stripStacked = false, bool $removalsOnly = false): array
     {
         $channel = strtolower(trim($channel));
         if (! in_array($channel, EbayRuleSprice::CHANNELS, true)) {
@@ -91,9 +91,8 @@ class EbayDilCouponAutoApplyService
             $selectedSet = EbayDilCoupon::skuSet($cfg['selected_skus']);
             $service = Ebay1CouponService::for($channel);
 
-            /** @var array<string, list<array{sku:string,on:bool}>> $groups keyed by wanted coupon %, or "off" */
-            $groups = [];
-            $planned = 0;
+            /** @var list<array<string, mixed>> $plan every SKU whose coupon has to change */
+            $plan = [];
             foreach ($children as $row) {
                 if ($this->isEnded($row)) {
                     continue;
@@ -136,7 +135,8 @@ class EbayDilCouponAutoApplyService
                 }
 
                 $want = $pct >= 5 ? $service->zeroSoldCouponCode($pct) : '';
-                if (strtoupper($want) === $stored) {
+                // A renewed campaign has a new code (SAVE05OFF -> SAVE05OFF2) but it is still the same 5% coupon.
+                if (EbayDilCoupon::sameZeroSoldCoupon($want, $stored)) {
                     $stats['in_sync']++;
 
                     continue;
@@ -147,17 +147,54 @@ class EbayDilCouponAutoApplyService
 
                     continue;
                 }
+                $on = $pct >= 5;
+                if ($on && $removalsOnly) {
+                    continue; // the sales-update pass only takes SKUs OFF the coupon; adding is left to the regular job
+                }
+                $plan[] = [
+                    'sku' => $sku,
+                    'pct' => $pct,
+                    'on' => $on,
+                    'want' => $want,
+                    'stored' => $stored,
+                    'el30' => $el30,
+                    'inv' => $inv,
+                    'prmt' => $prmt,
+                    'in_scope' => EbayDilCoupon::skuInScope($cfg['scope'], $selectedSet, $sku),
+                ];
+            }
+
+            // Take-offs go first: a SKU that just sold must leave the coupon even when the per-run cap is reached.
+            usort($plan, static fn (array $a, array $b): int => ((int) $a['on']) <=> ((int) $b['on']));
+
+            /** @var array<string, list<array{sku:string,on:bool}>> $groups keyed by wanted coupon %, or "off" */
+            $groups = [];
+            $planned = 0;
+            foreach ($plan as $p) {
                 if ($planned >= $max) {
                     $stats['deferred']++;
 
                     continue;
                 }
                 $planned++;
-                $key = $pct >= 5 ? (string) $pct : 'off';
-                $groups[$key][] = ['sku' => $sku, 'on' => $pct >= 5];
-                $pct >= 5 ? $stats['wanted_on']++ : $stats['wanted_off']++;
+                $key = $p['on'] ? (string) $p['pct'] : 'off';
+                $groups[$key][] = ['sku' => $p['sku'], 'on' => $p['on']];
+                $p['on'] ? $stats['wanted_on']++ : $stats['wanted_off']++;
+                $service->zsLog('info', 'eligibility_change', [
+                    'sku' => $p['sku'],
+                    'action' => $p['on'] ? 'enrol' : 'remove',
+                    'reason' => $this->reasonFor($p),
+                    'el30' => $p['el30'],
+                    'inv' => $p['inv'],
+                    'prmt_pct' => $p['prmt'],
+                    'saved_code' => $p['stored'] !== '' ? $p['stored'] : null,
+                    'wanted_code' => $p['want'] !== '' ? $p['want'] : null,
+                    'scope' => $cfg['scope'],
+                    'dry_run' => $dryRun,
+                    'removals_only' => $removalsOnly,
+                ]);
                 if ($dryRun) {
-                    $log(sprintf('  DRY %s coupon %s → %s', $sku, $stored !== '' ? $stored : 'none', $want !== '' ? $want : 'none'));
+                    $log(sprintf('  DRY %s coupon %s → %s (%s)', $p['sku'], $p['stored'] !== '' ? $p['stored'] : 'none', $p['want'] !== '' ? $p['want'] : 'none', $this->reasonFor($p)));
                 }
             }
 
@@ -187,8 +224,11 @@ class EbayDilCouponAutoApplyService
                         if ($results === []) {
                             $stats['failed'] += count($chunk);
                             $stats['errors'][] = 'coupon '.($key === 'off' ? 'remove' : $key.'%').': '.($result['message'] ?? 'no result');
-                            foreach ($chunk as $item) {
-                                $this->markFailed($channel, $item['sku'], $key === 'off' ? '' : $service->zeroSoldCouponCode($pct));
+                            // Another coupon change held the lock the whole time: nothing was tried, so retry next run.
+                            if (empty($result['busy'])) {
+                                foreach ($chunk as $item) {
+                                    $this->markFailed($channel, $item['sku'], $key === 'off' ? '' : $service->zeroSoldCouponCode($pct));
+                                }
                             }
 
                             continue;
@@ -230,6 +270,29 @@ class EbayDilCouponAutoApplyService
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Why a SKU's 0-sold coupon changes, in words, for the log.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    private function reasonFor(array $p): string
+    {
+        if ($p['on']) {
+            return sprintf('EL30 = %s with INV %s: 0 sold in the last 30 days, slab coupon %d%%', (float) $p['el30'] + 0, (float) $p['inv'] + 0, $p['pct']);
+        }
+        if ($p['stored'] !== '' && ! $p['in_scope']) {
+            return 'SKU is no longer in the selected SKUs';
+        }
+        if ($p['stored'] !== '' && (float) $p['el30'] > 0) {
+            return sprintf('SKU sold: EL30 went from 0 to %s, so it leaves the 0-sold coupon', (float) $p['el30'] + 0);
+        }
+        if ($p['stored'] !== '') {
+            return 'slab gives no coupon for this EL30 / INV any more';
+        }
+
+        return 'no coupon wanted';
     }
 
     private function markFailed(string $channel, string $sku, string $want): void

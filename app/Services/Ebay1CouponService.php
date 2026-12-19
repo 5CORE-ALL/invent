@@ -8,6 +8,7 @@ use App\Models\EbayDataView;
 use App\Models\EbayMetric;
 use App\Models\EbayThreeDataView;
 use App\Models\EbayTwoDataView;
+use App\Support\EbayDilCoupon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
@@ -39,6 +40,9 @@ class Ebay1CouponService
 
     /** @var object */
     private $ebay;
+
+    /** HTTP status of the last getItemPromotion() call (404 = campaign gone, anything else = eBay not readable). */
+    private int $lastPromotionStatus = 0;
 
     private readonly string $channel;
 
@@ -319,28 +323,109 @@ class Ebay1CouponService
      */
     public function zeroSoldCouponCode(int $percent): string
     {
-        $pct = max(5, min(80, $percent));
-
-        return substr('SAVE'.str_pad((string) $pct, 2, '0', STR_PAD_LEFT).'OFF', 0, 15);
+        return EbayDilCoupon::zeroSoldCode($percent, 1);
     }
 
-    public function zeroSoldCampaignName(int $percent): string
+    public function zeroSoldCampaignName(int $percent, ?string $code = null): string
     {
-        return 'Dil '.$this->zeroSoldCouponCode($percent);
+        $code = $code !== null && trim($code) !== '' ? trim($code) : $this->zeroSoldCouponCode($percent);
+
+        return 'Dil '.$code;
     }
+
+    /** Most renewal codes tried for one percent in a single call (SAVE05OFF, SAVE05OFF2 ... SAVE05OFF7). */
+    private const ZERO_SOLD_MAX_CODE_GENERATIONS = 7;
+
+    /** Seconds one 0-sold coupon change may wait for another one on the same eBay account to finish. */
+    private const ZERO_SOLD_LOCK_WAIT = 150;
 
     /**
      * Add or remove SKUs on the 0-sold public coded coupon only.
-     * Does not touch PEF CPN campaigns (SAVE{nn}PCT).
+     * Does not touch PEF CPN campaigns (SAVE{nn}PCT) or any other campaign: only campaigns whose code is a 0-sold
+     * code (SAVE05OFF, SAVE05OFF2, ...) are ever edited.
+     *
+     * Every change of a 0-sold campaign's SKU list is a read, change, write of the WHOLE list. The page (4 SKUs per
+     * request) and the scheduled job can run at the same time, so one lock per eBay account makes them take turns.
+     * Otherwise two writers could overwrite each other and silently drop SKUs from the campaign.
      *
      * @param  list<array{sku?:string,on?:bool}>  $items
-     * @return array{success:bool,message?:string,coupon_code:string,promotion_id:?string,results:list<array<string,mixed>>}
+     * @return array{success:bool,message?:string,coupon_code:string,promotion_id:?string,results:list<array<string,mixed>>,busy?:bool}
      */
     public function syncZeroSoldCoupons(array $items, int $percent, ?string $knownPromoId = null): array
     {
+        $store = Cache::getStore();
+        if (! $store instanceof \Illuminate\Contracts\Cache\LockProvider) {
+            return $this->syncZeroSoldCouponsLocked($items, $percent, $knownPromoId);
+        }
+
+        $lock = Cache::lock('ebay-zero-sold-coupon-edit:'.$this->channelKey(), 300);
+        try {
+            $lock->block(self::ZERO_SOLD_LOCK_WAIT);
+        } catch (\Illuminate\Contracts\Cache\LockTimeoutException $e) {
+            $this->zsLog('warning', 'lock_busy', ['percent' => $percent, 'skus' => $this->skusOf($items)]);
+
+            return [
+                'success' => false,
+                'busy' => true,
+                'message' => 'coupon update busy, try again',
+                'coupon_code' => $percent >= 5 ? $this->zeroSoldCouponCode($percent) : '',
+                'promotion_id' => $knownPromoId !== null && trim($knownPromoId) !== '' ? trim($knownPromoId) : null,
+                'results' => [],
+            ];
+        }
+
+        try {
+            return $this->syncZeroSoldCouponsLocked($items, $percent, $knownPromoId);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * @param  list<mixed>  $items
+     * @return list<string>
+     */
+    private function skusOf(array $items): array
+    {
+        $out = [];
+        foreach ($items as $item) {
+            if (is_array($item) && trim((string) ($item['sku'] ?? '')) !== '') {
+                $out[] = trim((string) $item['sku']);
+            }
+        }
+
+        return $out;
+    }
+
+    private function channelKey(): string
+    {
+        return $this->isEbay3() ? 'ebay3' : ($this->isEbay2() ? 'ebay2' : 'ebay1');
+    }
+
+    /**
+     * One log line for the 0-sold coupon: eligibility changes, removal requests, eBay answers.
+     * Written to storage/logs/ebay-zero-sold-coupon-YYYY-MM-DD.log (channel "ebay_zero_sold_coupon").
+     *
+     * @param  array<string, mixed>  $context
+     */
+    public function zsLog(string $level, string $event, array $context = []): void
+    {
+        $context = ['channel' => $this->channelKey()] + $context;
+        try {
+            Log::channel('ebay_zero_sold_coupon')->{$level}('[0-sold coupon] '.$event, $context);
+        } catch (\Throwable $e) {
+            // A missing / unwritable log channel must never stop a coupon change.
+            try {
+                Log::{$level}('[0-sold coupon] '.$event, $context);
+            } catch (\Throwable) {
+            }
+        }
+    }
+
+    private function syncZeroSoldCouponsLocked(array $items, int $percent, ?string $knownPromoId = null): array
+    {
         $pctInt = max(0, min(80, (int) $percent));
         $code = $pctInt >= 5 ? $this->zeroSoldCouponCode($pctInt) : '';
-        $wantCode = strtoupper($code);
         $promoId = trim((string) $knownPromoId);
         $results = [];
 
@@ -379,24 +464,38 @@ class Ebay1CouponService
             ];
         }
 
+        // Look for the live campaign only when a SKU is being ADDED. A removal reads the campaign the SKU is on
+        // itself, so it needs no lookup (and no extra eBay calls).
+        $anyOn = false;
+        foreach ($clean as $row) {
+            if ($row['on']) {
+                $anyOn = true;
+                break;
+            }
+        }
+
         $campaignDetail = null;
-        if ($promoId !== '' && $wantCode !== '') {
+        if ($anyOn && $promoId !== '') {
             $detail = $this->getItemPromotion($token, $promoId);
-            $liveCode = $this->promotionCouponCode($detail);
-            $status = (string) ($detail['promotionStatus'] ?? '');
-            if ($detail !== null && $liveCode === $wantCode && in_array($status, ['RUNNING', 'SCHEDULED', 'PAUSED'], true)) {
+            $status = strtoupper((string) ($detail['promotionStatus'] ?? ''));
+            // Same percent counts: a renewed campaign has a new code (SAVE05OFF2) but is still the 5% coupon.
+            if ($detail !== null
+                && EbayDilCoupon::zeroSoldCodePercent($this->promotionCouponCode($detail)) === $pctInt
+                && in_array($status, ['RUNNING', 'SCHEDULED', 'PAUSED'], true)) {
                 $campaignDetail = $detail;
             } else {
                 $promoId = '';
             }
         }
-        if ($campaignDetail === null && $wantCode !== '') {
-            $found = $this->findZeroSoldCouponByCode($token, $wantCode);
+        if ($anyOn && $campaignDetail === null) {
+            $found = $this->findLiveZeroSoldCouponForPercent($token, $pctInt);
             if ($found !== null) {
                 $promoId = $found['promotion_id'];
                 $campaignDetail = $found['detail'];
             }
         }
+        // The code of the campaign the SKUs are on (SAVE05OFF, or SAVE05OFF2 after a renewal).
+        $activeCode = $campaignDetail !== null ? ($this->promotionCouponCode($campaignDetail) ?: $code) : $code;
 
         $createFailed = null;
         foreach ($clean as $row) {
@@ -442,43 +541,26 @@ class Ebay1CouponService
 
                     continue;
                 }
-                $created = $this->createCodedCoupon(
-                    $token,
-                    $apiSku,
-                    $itemId,
-                    $pctInt,
-                    $imageUrl,
-                    $code,
-                    $this->zeroSoldCampaignName($pctInt)
-                );
+                $created = $this->createZeroSoldCampaign($token, $apiSku, $itemId, $pctInt, $imageUrl);
                 if (empty($created['success'])) {
-                    if (! empty($created['code_taken'])) {
-                        $found = $this->findZeroSoldCouponByCode($token, $wantCode);
-                        if ($found !== null) {
-                            $promoId = $found['promotion_id'];
-                            $campaignDetail = $found['detail'];
-                        }
+                    $createFailedMsg = (string) ($created['message'] ?? 'Could not create coupon');
+                    $results[] = ['sku' => $sku, 'success' => false, 'on' => false, 'message' => $createFailedMsg];
+                    // One ended listing is invalid. Keep trying the next SKU.
+                    if (! str_contains(strtolower($createFailedMsg), 'listing id is invalid')) {
+                        $createFailed = $createFailedMsg;
                     }
-                    if ($campaignDetail === null) {
-                        $createFailedMsg = (string) ($created['message'] ?? 'Could not create coupon');
-                        $results[] = ['sku' => $sku, 'success' => false, 'on' => false, 'message' => $createFailedMsg];
-                        // One ended listing is invalid. Keep trying the next SKU.
-                        if (! str_contains(strtolower($createFailedMsg), 'listing id is invalid')) {
-                            $createFailed = $createFailedMsg;
-                        }
 
-                        continue;
-                    }
-                } else {
-                    $promoId = (string) ($created['promotion_id'] ?? '');
-                    $campaignDetail = $promoId !== '' ? $this->getItemPromotion($token, $promoId) : null;
-                    if ($campaignDetail === null) {
-                        $createFailed = 'Coupon created but campaign could not be read';
-                        $results[] = ['sku' => $sku, 'success' => false, 'on' => false, 'message' => $createFailed];
-
-                        continue;
-                    }
+                    continue;
                 }
+                $promoId = (string) ($created['promotion_id'] ?? '');
+                $campaignDetail = $promoId !== '' ? $this->getItemPromotion($token, $promoId) : null;
+                if ($campaignDetail === null) {
+                    $createFailed = 'Coupon created but campaign could not be read';
+                    $results[] = ['sku' => $sku, 'success' => false, 'on' => false, 'message' => $createFailed];
+
+                    continue;
+                }
+                $activeCode = $this->promotionCouponCode($campaignDetail) ?: (string) ($created['coupon_code'] ?? $code);
             }
 
             $storedPromo = trim((string) ($val['PEF_ZERO_SOLD_COUPON_PROMO_ID'] ?? ''));
@@ -488,21 +570,31 @@ class Ebay1CouponService
             }
 
             if ($this->couponContainsSku($campaignDetail, $apiSku, $itemId)) {
-                $this->persistZeroSold($dv, $val, $promoId, $pctInt, $code, true);
+                // A campaign paused after its last SKU left still lists that SKU. Resume it, or the SKU would be
+                // saved as "on the coupon" while eBay gives no discount.
+                if (strtoupper((string) ($campaignDetail['promotionStatus'] ?? '')) === 'PAUSED') {
+                    $this->resumeCoupon($token, $promoId);
+                    $campaignDetail = $this->getItemPromotion($token, $promoId) ?? $campaignDetail;
+                    $this->zsLog('info', 'campaign_resumed', ['promotion_id' => $promoId, 'sku' => $sku]);
+                }
+                $this->persistZeroSold($dv, $val, $promoId, $pctInt, $activeCode, true);
+                $this->zsLog('info', 'enrolled', ['sku' => $sku, 'item_id' => $itemId, 'promotion_id' => $promoId, 'coupon_code' => $activeCode, 'how' => 'already on campaign']);
                 $results[] = [
                     'sku' => $sku,
                     'success' => true,
                     'on' => true,
-                    'coupon_code' => $code,
-                    'message' => 'already on '.$code,
+                    'coupon_code' => $activeCode,
+                    'message' => 'already on '.$activeCode,
                 ];
 
                 continue;
             }
 
             $imageUrl = $this->resolvePromotionImageUrl($itemId);
+            $before = $this->couponMembers($campaignDetail);
             $added = $this->addSkuToCodedCoupon($token, $promoId, $apiSku, $itemId, $imageUrl);
             if (empty($added['success'])) {
+                $this->zsLog('error', 'enroll_failed', ['sku' => $sku, 'item_id' => $itemId, 'promotion_id' => $promoId, 'message' => (string) ($added['message'] ?? 'add failed')]);
                 $results[] = [
                     'sku' => $sku,
                     'success' => false,
@@ -514,13 +606,21 @@ class Ebay1CouponService
             }
 
             $campaignDetail = $this->getItemPromotion($token, $promoId) ?? $campaignDetail;
-            $this->persistZeroSold($dv, $val, $promoId, $pctInt, $code, true);
+            $this->persistZeroSold($dv, $val, $promoId, $pctInt, $activeCode, true);
+            $this->zsLog('info', 'enrolled', [
+                'sku' => $sku,
+                'item_id' => $itemId,
+                'promotion_id' => $promoId,
+                'coupon_code' => $activeCode,
+                'listings_before' => count($before),
+                'listings_after' => count($this->couponMembers($campaignDetail)),
+            ]);
             $results[] = [
                 'sku' => $sku,
                 'success' => true,
                 'on' => true,
-                'coupon_code' => $code,
-                'message' => 'added to '.$code,
+                'coupon_code' => $activeCode,
+                'message' => 'added to '.$activeCode,
             ];
         }
 
@@ -529,10 +629,132 @@ class Ebay1CouponService
 
         return [
             'success' => $failed === 0,
-            'coupon_code' => $code,
+            'coupon_code' => $activeCode,
             'promotion_id' => $promoId !== '' ? $promoId : null,
             'results' => $results,
         ];
+    }
+
+    /**
+     * Create the 0-sold campaign for a percent. eBay reserves a coupon code for good, even after the campaign ENDED
+     * (error 345145). So when SAVE05OFF is taken by an ended campaign the campaign is created with the next free
+     * renewal code (SAVE05OFF2, SAVE05OFF3, ...). A code is only ever created, never re-used or edited, so no other
+     * campaign (live or ended) is touched.
+     *
+     * @return array{success:bool,message:string,promotion_id:?string,coupon_code?:string}
+     */
+    private function createZeroSoldCampaign(string $token, string $sku, string $itemId, int $pctInt, string $imageUrl): array
+    {
+        // Start at the newest generation used before, so the codes that eBay already refused are not tried again.
+        $genKey = 'ebay-zero-sold-code-gen:'.$this->channelKey().':'.$pctInt;
+        $gen = max(1, (int) Cache::get($genKey, 1));
+        $last = ['success' => false, 'message' => 'Could not create coupon', 'promotion_id' => null];
+
+        for ($tries = 0; $tries < self::ZERO_SOLD_MAX_CODE_GENERATIONS && $gen <= 99; $tries++, $gen++) {
+            $code = EbayDilCoupon::zeroSoldCode($pctInt, $gen);
+            $created = $this->createCodedCoupon(
+                $token,
+                $sku,
+                $itemId,
+                $pctInt,
+                $imageUrl,
+                $code,
+                $this->zeroSoldCampaignName($pctInt, $code)
+            );
+            if (! empty($created['success'])) {
+                Cache::forever($genKey, $gen);
+                $this->zsLog('info', 'campaign_created', [
+                    'coupon_code' => $code,
+                    'generation' => $gen,
+                    'promotion_id' => $created['promotion_id'] ?? null,
+                    'first_sku' => $sku,
+                    'percent' => $pctInt,
+                ]);
+
+                return $created + ['coupon_code' => $code];
+            }
+            $last = $created;
+            if (empty($created['code_taken'])) {
+                break;
+            }
+            // Taken: by an ENDED campaign (reserved for good) or by a live one created a moment ago.
+            $found = $this->findLiveZeroSoldCouponForPercent($token, $pctInt);
+            if ($found !== null) {
+                return [
+                    'success' => true,
+                    'message' => 'live campaign found',
+                    'promotion_id' => $found['promotion_id'],
+                    'coupon_code' => $this->promotionCouponCode($found['detail']),
+                ];
+            }
+            $this->zsLog('warning', 'code_reserved_by_ended_campaign', ['coupon_code' => $code, 'generation' => $gen, 'next' => EbayDilCoupon::zeroSoldCode($pctInt, $gen + 1)]);
+        }
+
+        $this->zsLog('error', 'campaign_create_failed', ['percent' => $pctInt, 'message' => (string) ($last['message'] ?? '')]);
+
+        return $last;
+    }
+
+    /**
+     * The live (RUNNING / SCHEDULED / PAUSED) 0-sold campaign of a percent, whatever generation its code is.
+     * Other campaigns (SAVE05PCT, CORE5SAVE09, ...) never match.
+     *
+     * @return array{promotion_id:string,detail:array<string,mixed>}|null
+     */
+    private function findLiveZeroSoldCouponForPercent(string $token, int $pctInt): ?array
+    {
+        $fallback = null;
+        foreach ($this->listCodedCouponIds($token) as $promoId) {
+            $detail = $this->getItemPromotion($token, $promoId);
+            if ($detail === null) {
+                continue;
+            }
+            $status = strtoupper((string) ($detail['promotionStatus'] ?? ''));
+            if (! in_array($status, ['RUNNING', 'SCHEDULED', 'PAUSED'], true)) {
+                continue;
+            }
+            if (EbayDilCoupon::zeroSoldCodePercent($this->promotionCouponCode($detail)) !== $pctInt) {
+                continue;
+            }
+            $hit = ['promotion_id' => $promoId, 'detail' => $detail];
+            if ($status === 'RUNNING') {
+                return $hit;
+            }
+            $fallback ??= $hit;
+        }
+
+        return $fallback;
+    }
+
+    /**
+     * Who is on a coupon: listing ids ("L:123") and SKU references ("S:ABC"), so a removal can be checked.
+     *
+     * @param  array<string, mixed>  $detail
+     * @return array<string, true>
+     */
+    private function couponMembers(array $detail): array
+    {
+        $crit = $detail['inventoryCriterion']
+            ?? $detail['selectedInventoryDiscounts'][0]['inventoryCriterion']
+            ?? [];
+        $out = [];
+        if (! is_array($crit)) {
+            return $out;
+        }
+        foreach (is_array($crit['listingIds'] ?? null) ? $crit['listingIds'] : [] as $lid) {
+            $lid = $this->couponListingId((string) $lid);
+            if ($lid !== '') {
+                $out['L:'.$lid] = true;
+            }
+        }
+        foreach (is_array($crit['inventoryItems'] ?? null) ? $crit['inventoryItems'] : [] as $it) {
+            $ref = is_array($it) ? strtoupper(trim((string) ($it['inventoryReferenceId'] ?? ''))) : '';
+            if ($ref !== '') {
+                $out['S:'.$ref] = true;
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -743,6 +965,7 @@ class Ebay1CouponService
     {
         $resp = $this->http($token)
             ->get('https://api.ebay.com/sell/marketing/v1/item_promotion/'.rawurlencode($this->couponApiId($promoId)));
+        $this->lastPromotionStatus = $resp->status();
         if (! $resp->successful()) {
             return null;
         }
@@ -1859,37 +2082,19 @@ class Ebay1CouponService
 
     private function isZeroSoldCouponCode(string $code): bool
     {
-        return (bool) preg_match('/^SAVE\d+OFF$/', strtoupper(trim($code)));
+        return EbayDilCoupon::isZeroSoldCode($code);
     }
 
     /**
-     * @return array{promotion_id:string,detail:array<string,mixed>}|null
-     */
-    private function findZeroSoldCouponByCode(string $token, string $wantCode): ?array
-    {
-        $want = strtoupper(trim($wantCode));
-        if ($want === '') {
-            return null;
-        }
-        foreach ($this->listCodedCouponIds($token) as $promoId) {
-            $detail = $this->getItemPromotion($token, $promoId);
-            if ($detail === null) {
-                continue;
-            }
-            $status = (string) ($detail['promotionStatus'] ?? '');
-            if (! in_array($status, ['RUNNING', 'SCHEDULED', 'PAUSED'], true)) {
-                continue;
-            }
-            if ($this->promotionCouponCode($detail) === $want) {
-                return ['promotion_id' => $promoId, 'detail' => $detail];
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * Remove a SKU only from 0-sold coded coupons (SAVE{n}OFF), not other coupon campaigns.
+     * Remove ONE SKU from the 0-sold coupon it is on, and nothing else.
+     *
+     * - Only campaigns whose code is a 0-sold code (SAVE05OFF, SAVE05OFF2, ...) are edited. Any other campaign is skipped.
+     * - The campaign is re-read from eBay right before the change, so the list that is written back is current.
+     * - Afterwards the campaign is read again: the SKU must be gone AND every other listing must still be there.
+     * - The campaign is never ended. When the last SKU leaves, it is only paused (and resumed on the next enrolment).
+     * - eBay cannot be read -> the removal FAILS (the saved coupon code is kept and the job retries). It is never
+     *   reported as "not on the coupon" just because a read failed.
+     * - No promotion id saved for the SKU but a coupon code is -> the live 0-sold campaigns are searched for it.
      *
      * @param  array<string, mixed>  $val
      * @return array{success:bool,message:string}
@@ -1901,22 +2106,39 @@ class Ebay1CouponService
         array $val,
         string $knownPromoId
     ): array {
+        $storedCode = trim((string) ($val['PEF_ZERO_SOLD_COUPON_CODE'] ?? ''));
         $ids = [];
         foreach ([$knownPromoId, trim((string) ($val['PEF_ZERO_SOLD_COUPON_PROMO_ID'] ?? ''))] as $id) {
             if ($id !== '' && ! in_array($id, $ids, true)) {
                 $ids[] = $id;
             }
         }
+        $searched = false;
         if ($ids === []) {
-            return ['success' => true, 'message' => 'not on 0-sold coupon'];
+            if ($storedCode === '') {
+                return ['success' => true, 'message' => 'not on 0-sold coupon'];
+            }
+            // A saved coupon code without its campaign id: find the campaign the SKU is really on.
+            $searched = true;
+            $ids = $this->listCodedCouponIds($token);
+            $this->zsLog('warning', 'removal_searching_campaigns', ['sku' => $sku, 'stored_code' => $storedCode, 'campaigns' => count($ids)]);
         }
 
         $errors = [];
         $removed = 0;
         foreach ($ids as $promoId) {
             $detail = $this->getItemPromotion($token, $promoId);
-            if ($detail === null || ! $this->isZeroSoldCouponCode($this->promotionCouponCode($detail))) {
+            if ($detail === null) {
+                // 404 = the campaign is gone, nothing to remove. Any other answer means eBay could not be read.
+                if ($this->lastPromotionStatus === 404 || $searched) {
+                    continue;
+                }
+                $errors[] = 'could not read campaign '.$promoId.' (HTTP '.$this->lastPromotionStatus.')';
+
                 continue;
+            }
+            if (! $this->isZeroSoldCouponCode($this->promotionCouponCode($detail))) {
+                continue; // some other campaign: never touched
             }
             // An ended coupon cannot be edited ("You cannot update a promotion that has ended"),
             // and the SKU is no longer discounted by it. Treat it as already removed.
@@ -1926,12 +2148,31 @@ class Ebay1CouponService
             if (! $this->couponContainsSku($detail, $sku, $itemId)) {
                 continue;
             }
+
+            $before = $this->couponMembers($detail);
+            $this->zsLog('info', 'removal_requested', [
+                'sku' => $sku,
+                'item_id' => $itemId,
+                'promotion_id' => $promoId,
+                'coupon_code' => $this->promotionCouponCode($detail),
+                'status' => $detail['promotionStatus'] ?? null,
+                'listings_before' => count($before),
+            ]);
             $rm = $this->removeSkuFromCodedCoupon($token, $promoId, $sku, $itemId, $detail);
-            if (! empty($rm['success'])) {
-                $removed++;
-            } else {
+            if (empty($rm['success'])) {
+                $this->zsLog('error', 'removal_failed', ['sku' => $sku, 'promotion_id' => $promoId, 'ebay_message' => (string) ($rm['message'] ?? '')]);
                 $errors[] = (string) ($rm['message'] ?? 'remove failed');
+
+                continue;
             }
+
+            $check = $this->verifyRemoval($token, $promoId, $sku, $itemId, $before);
+            if ($check !== null) {
+                $errors[] = $check;
+
+                continue;
+            }
+            $removed++;
         }
         if ($errors !== []) {
             return ['success' => false, 'message' => implode(' | ', $errors)];
@@ -1941,6 +2182,76 @@ class Ebay1CouponService
             'success' => true,
             'message' => $removed > 0 ? 'removed from 0-sold coupon' : 'not on 0-sold coupon',
         ];
+    }
+
+    /**
+     * After a removal: read the campaign again. Null = fine. A string = what went wrong.
+     * The SKU must be gone, every other listing must still be there, and the campaign must not have ended.
+     *
+     * @param  array<string, true>  $before  couponMembers() read before the removal
+     */
+    private function verifyRemoval(string $token, string $promoId, string $sku, string $itemId, array $before): ?string
+    {
+        $target = ['S:'.strtoupper(trim($sku)) => true];
+        $lid = $this->couponListingId($itemId);
+        if ($lid !== '') {
+            $target['L:'.$lid] = true;
+        }
+        $expected = array_diff_key($before, $target);
+
+        $after = null;
+        $detail = null;
+        for ($i = 0; $i < 3; $i++) {
+            $detail = $this->getItemPromotion($token, $promoId);
+            if ($detail === null) {
+                break;
+            }
+            $after = $this->couponMembers($detail);
+            if (array_intersect_key($after, $target) === []) {
+                break; // the SKU is gone
+            }
+            if ($i < 2) {
+                usleep(600000); // eBay can answer from a slightly old copy for a moment
+            }
+        }
+        if ($detail === null || $after === null) {
+            $this->zsLog('error', 'removal_unverified', ['sku' => $sku, 'promotion_id' => $promoId, 'http' => $this->lastPromotionStatus]);
+
+            return 'removal not verified: could not read campaign '.$promoId.' afterwards';
+        }
+
+        $status = strtoupper((string) ($detail['promotionStatus'] ?? ''));
+        if (in_array($status, ['ENDED', 'EXPIRED'], true)) {
+            $this->zsLog('error', 'removal_ended_campaign', ['sku' => $sku, 'promotion_id' => $promoId, 'status' => $status]);
+
+            return 'campaign '.$promoId.' is '.$status.' after the removal';
+        }
+        // Last SKU leaving: the campaign is only PAUSED (never ended), and eBay keeps that one SKU listed while it is
+        // paused. A paused campaign gives no discount, so the SKU is off the coupon. The next enrolment resumes it.
+        $lastSkuPaused = $status === 'PAUSED' && $expected === [];
+        if (array_intersect_key($after, $target) !== [] && ! $lastSkuPaused) {
+            $this->zsLog('error', 'removal_not_applied', ['sku' => $sku, 'promotion_id' => $promoId]);
+
+            return 'SKU still on campaign '.$promoId.' after the removal';
+        }
+        $lost = array_keys(array_diff_key($expected, $after));
+        if ($lost !== []) {
+            $this->zsLog('critical', 'removal_dropped_other_skus', ['sku' => $sku, 'promotion_id' => $promoId, 'lost' => $lost]);
+
+            return 'removal dropped other SKUs from '.$promoId.': '.implode(', ', array_slice($lost, 0, 10));
+        }
+
+        $this->zsLog('info', 'removal_done', [
+            'sku' => $sku,
+            'item_id' => $itemId,
+            'promotion_id' => $promoId,
+            'campaign_status' => $status,
+            'listings_before' => count($before),
+            'listings_after' => count($after),
+            'others_kept' => count($expected),
+        ]);
+
+        return null;
     }
 
     /**

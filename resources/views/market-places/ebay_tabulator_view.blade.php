@@ -5272,10 +5272,13 @@
                             const code = (typeof window.ebayZeroSoldColumnCode === 'function') ? window.ebayZeroSoldColumnCode(data) : '';
                             if (!code) return '';
                             const live = String(data.zero_sold_coupon_code || '').trim().toUpperCase();
-                            const pending = live !== code.toUpperCase();
+                            // A renewed campaign has a new code (SAVE05OFF -> SAVE05OFF2): still the same coupon.
+                            const same = (typeof window.ebayZeroSoldSameCoupon === 'function') ? window.ebayZeroSoldSameCoupon(live, code) : (live === code.toUpperCase());
+                            const pending = !same;
+                            const shown = (!pending && live) ? live : code;
                             const color = pending ? '#6c757d' : '#0d6efd';
-                            const title = pending ? 'Sending ' + code + ' to eBay' : code + ' is live on eBay';
-                            return '<span style="color:' + color + ';font-weight:600;font-size:11px;" title="' + title + '">' + code + '</span>';
+                            const title = pending ? 'Sending ' + code + ' to eBay' : shown + ' is live on eBay';
+                            return '<span style="color:' + color + ';font-weight:600;font-size:11px;" title="' + title + '">' + shown + '</span>';
                         }
                     },
                     {

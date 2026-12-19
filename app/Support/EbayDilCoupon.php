@@ -80,6 +80,55 @@ class EbayDilCoupon
         return $out;
     }
 
+    /**
+     * eBay keeps a coupon code reserved for good, even after its campaign ENDED ("couponCode ... must be unique
+     * across eBay", error 345145). The 0-sold campaign lasts 30 days, so every renewal needs a new code.
+     * The base code (SAVE05OFF) is used first. A renewal adds a generation number: SAVE05OFF2, SAVE05OFF3 ...
+     * (8-15 letters and digits, so up to 15 characters).
+     */
+    public static function zeroSoldCode(int $pct, int $generation = 1): string
+    {
+        $pct = max(5, min(80, $pct));
+        $base = 'SAVE'.str_pad((string) $pct, 2, '0', STR_PAD_LEFT).'OFF';
+
+        return $generation <= 1 ? $base : substr($base.$generation, 0, 15);
+    }
+
+    /**
+     * Percent of a 0-sold coupon code (SAVE05OFF, SAVE05OFF2, ...). Null when the code is not a 0-sold coupon code,
+     * so other campaigns (PEF CPN SAVE05PCT, CORE5SAVE09, ...) are never touched by the 0-sold automation.
+     */
+    public static function zeroSoldCodePercent(?string $code): ?int
+    {
+        if (preg_match('/^SAVE(\d{1,2})OFF(\d{0,3})$/', strtoupper(trim((string) $code)), $m) !== 1) {
+            return null;
+        }
+
+        return (int) $m[1];
+    }
+
+    public static function isZeroSoldCode(?string $code): bool
+    {
+        return self::zeroSoldCodePercent($code) !== null;
+    }
+
+    /**
+     * True when two saved/wanted codes are the same coupon: both empty, or the same 0-sold percent.
+     * A renewed campaign changes the code string (SAVE05OFF -> SAVE05OFF2) but not the coupon the SKU is on.
+     */
+    public static function sameZeroSoldCoupon(?string $a, ?string $b): bool
+    {
+        $a = strtoupper(trim((string) $a));
+        $b = strtoupper(trim((string) $b));
+        if ($a === '' || $b === '') {
+            return $a === $b;
+        }
+        $pa = self::zeroSoldCodePercent($a);
+        $pb = self::zeroSoldCodePercent($b);
+
+        return $pa !== null && $pa === $pb;
+    }
+
     public static function couponPercent(mixed $pct): int
     {
         if (! is_numeric($pct)) {

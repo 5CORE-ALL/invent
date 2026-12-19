@@ -212,6 +212,30 @@ class Kernel extends ConsoleKernel
     protected const HF_MUTEX_EVERY_TEN = 30;
 
     protected const HF_MUTEX_HOURLY = 55;
+
+    /**
+     * After a sales-data refresh (eBay orders / metrics, which feed E L30): take every SKU that now has sales off the
+     * 0-sold coupon. "--removals-only" never adds a SKU, and with the coupon switch Off the command does nothing, so
+     * this is cheap. The regular 10-minute coupon job stays as the safety net.
+     */
+    protected function ebayCouponRemovalsAfterSales(string $channel): \Closure
+    {
+        return function () use ($channel): void {
+            try {
+                \Illuminate\Support\Facades\Artisan::call('ebay:dil-coupon-auto-apply', [
+                    'channel' => $channel,
+                    '--removals-only' => true,
+                    '--respect-switch' => true,
+                ]);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('eBay 0-sold coupon removal pass after a sales update failed', [
+                    'channel' => $channel,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        };
+    }
+
     /**
      * Boot the Kernel – set up scheduler log path once.
      */
@@ -717,6 +741,7 @@ class Kernel extends ConsoleKernel
             ->name('fetch-ebay-reports')
             ->withoutOverlapping(180)
             ->runInBackground()
+            ->after($this->ebayCouponRemovalsAfterSales('ebay1'))
             ->appendOutputTo($log));
 
         // eBay 1 Active / Unsold pull: keeps Missing L current when listings are ended or deleted
@@ -831,6 +856,7 @@ class Kernel extends ConsoleKernel
             ->name('fetch-ebay-two-metrics')
             ->withoutOverlapping()
             ->runInBackground()
+            ->after($this->ebayCouponRemovalsAfterSales('ebay2'))
             ->appendOutputTo($log));
 
         $ist($schedule->command('app:fetch-ebay-three-metrics')
@@ -839,6 +865,7 @@ class Kernel extends ConsoleKernel
             ->name('fetch-ebay-three-metrics')
             ->withoutOverlapping()
             ->runInBackground()
+            ->after($this->ebayCouponRemovalsAfterSales('ebay3'))
             ->appendOutputTo($log));
 
         $ist($schedule->command('ebay:collect-metrics')
@@ -1146,6 +1173,8 @@ class Kernel extends ConsoleKernel
             ->timezone('Asia/Kolkata')
             ->name('ebay1-sync-orders')
             ->withoutOverlapping(55)
+            // eBay 1's E L30 reads the live orders: a SKU that just sold leaves the 0-sold coupon right away.
+            ->after($this->ebayCouponRemovalsAfterSales('ebay1'))
             ->appendOutputTo($log);
 
         $schedule->job(new \App\Jobs\SyncMarketplaceOrdersJob('ebay2', '', true, 7))

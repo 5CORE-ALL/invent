@@ -223,10 +223,13 @@
         const code = (typeof window.ebayZeroSoldColumnCode === 'function') ? window.ebayZeroSoldColumnCode(data) : '';
         if (!code) return '';
         const live = String(data.zero_sold_coupon_code || '').trim().toUpperCase();
-        const pending = live !== code.toUpperCase();
+        // A renewed campaign has a new code (SAVE05OFF -> SAVE05OFF2): still the same coupon, not "sending".
+        const same = (typeof window.ebayZeroSoldSameCoupon === 'function') ? window.ebayZeroSoldSameCoupon(live, code) : (live === code.toUpperCase());
+        const pending = !same;
+        const shown = (!pending && live) ? live : code;
         const color = pending ? '#6c757d' : '#0d6efd';
-        const title = pending ? ('Sending ' + code + ' to eBay') : (code + ' is live on eBay');
-        return '<span style="color:' + color + ';font-weight:600;font-size:11px;" title="' + title + '">' + code + '</span>';
+        const title = pending ? ('Sending ' + code + ' to eBay') : (shown + ' is live on eBay');
+        return '<span style="color:' + color + ';font-weight:600;font-size:11px;" title="' + title + '">' + shown + '</span>';
     }
 },
 @endif
@@ -272,6 +275,12 @@
         const n = couponPct(pct);
         return n >= 5 ? ('SAVE' + String(n).padStart(2, '0') + 'OFF') : '';
     }
+    // eBay keeps a code reserved after its campaign ends, so a renewal gets a generation number:
+    // SAVE05OFF, SAVE05OFF2, SAVE05OFF3 ... All of them are the same 5% coupon.
+    function codeKey(code) {
+        return String(code || '').trim().toUpperCase().replace(/^(SAVE\d+OFF)\d{0,3}$/, '$1');
+    }
+    window.ebayZeroSoldSameCoupon = function(a, b) { return codeKey(a) === codeKey(b); };
     function rowSku(data) {
         return String((data && (data['(Child) sku'] || data.sku)) || '').trim();
     }
@@ -724,7 +733,8 @@
             if (Object.prototype.hasOwnProperty.call(data, 'eBay_item_id') && !String(data.eBay_item_id || '').trim()) return;
             const stored = String(data.zero_sold_coupon_code || '').trim().toUpperCase();
             const want = columnCode(data).toUpperCase();
-            if (want && stored === want) return;
+            // Same coupon even when the campaign was renewed under a new code (SAVE05OFF -> SAVE05OFF2).
+            if (want && codeKey(stored) === codeKey(want)) return;
             if (!want && stored === '') return;
             const job = { sku: sku, on: !!want, pct: want ? couponPct(want.replace(/\D/g, '')) : 0, el30: rowMetrics(data).ov };
             if (perParent) {
