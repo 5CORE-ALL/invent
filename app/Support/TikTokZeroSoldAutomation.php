@@ -110,6 +110,33 @@ final class TikTokZeroSoldAutomation
         self::save($channel, $enabled);
     }
 
+    /**
+     * Durable copy of what the page shows (the SKUs in the Zero sold activity, the last run). Kept in the settings table
+     * so a cache clear does not wipe it. kind: members | last_run
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function snapshot(string $channel, string $kind): ?array
+    {
+        try {
+            $row = ChannelTabulatorColumnSetting::query()->where('channel_name', strtolower(trim($channel)).'_zero_sold_'.$kind)->first();
+        } catch (\Throwable) {
+            return null;
+        }
+        $vis = $row?->visibility;
+
+        return is_array($vis) && $vis !== [] ? $vis : null;
+    }
+
+    /** @param  array<string, mixed>  $data */
+    public static function saveSnapshot(string $channel, string $kind, array $data): void
+    {
+        ChannelTabulatorColumnSetting::query()->updateOrCreate(
+            ['channel_name' => strtolower(trim($channel)).'_zero_sold_'.$kind],
+            ['visibility' => $data, 'column_order' => []]
+        );
+    }
+
     /** Today's date in California (the same day boundary the page's L30 uses). */
     public static function today(): string
     {

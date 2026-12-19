@@ -92,6 +92,25 @@ class TikTokZeroSoldAutomationService
         return (float) TikTokZeroSoldAutomation::clampPct($this->settings()['pct'] ?? config('tiktok_zero_sold_automation.discount_pct', 5));
     }
 
+    /** @param  array<string, mixed>  $data */
+    protected function persistSnapshot(string $kind, array $data): void
+    {
+        try {
+            TikTokZeroSoldAutomation::saveSnapshot($this->channel, $kind, $data);
+        } catch (Throwable $e) {
+            Log::warning('[TikTok 0-sold] snapshot not saved', ['kind' => $kind, 'error' => $e->getMessage()]);
+        }
+    }
+
+    /** Minutes since the page snapshot was last read from TikTok (null = never). */
+    protected function snapshotAgeMinutes(): ?float
+    {
+        $m = TikTokZeroSoldAutomation::snapshot($this->channel, 'members') ?? Cache::get(self::membersCacheKey($this->channel));
+        $at = is_array($m) ? ($m['at'] ?? null) : null;
+
+        return $at ? max(0.0, (now()->timestamp - \Carbon\Carbon::parse($at)->timestamp) / 60) : null;
+    }
+
     /** One point per day for the page graph: 0-sold SKUs with stock, and SKUs on the discount. */
     protected function recordHistory(int $eligible, int $on): void
     {
@@ -295,6 +314,13 @@ class TikTokZeroSoldAutomationService
         if (! $dryRun && ! $this->isEnabled()) {
             $stats['status'] = 'skipped';
             $stats['message'] = '0 Sold Automation is OFF for '.$this->channel.'.';
+            // OFF changes nothing on TikTok, but the page still shows what is on the discount: refresh that snapshot
+            // (read-only) when it is missing or an hour old, e.g. after a cache clear.
+            $age = $this->snapshotAgeMinutes();
+            if ($age === null || $age > 60) {
+                $this->run(true, true, null, $say);
+                $stats['message'] .= ' Page snapshot refreshed (read-only).';
+            }
             $say($this->label().': '.$stats['message']);
 
             return $stats;
@@ -323,7 +349,9 @@ class TikTokZeroSoldAutomationService
 
         $stats['finished_at'] = now()->toIso8601String();
         if (! $dryRun) {
-            Cache::put('tiktok-zero-sold-automation:last-run:'.$this->channel, array_diff_key($stats, ['planned' => 1]), 86400 * 7);
+            $lastRun = array_diff_key($stats, ['planned' => 1]);
+            Cache::put('tiktok-zero-sold-automation:last-run:'.$this->channel, $lastRun, 86400 * 7);
+            $this->persistSnapshot('last_run', $lastRun);
         }
         Log::info('[TikTok 0-sold] '.$this->label().' run', array_diff_key($stats, ['planned' => 1]));
         $say(sprintf(
@@ -561,12 +589,14 @@ class TikTokZeroSoldAutomationService
     /** @param  array<string, float>  $members  normalised SKU => % off, for the pricing page column */
     private function saveMembers(array $members): void
     {
-        Cache::put(self::membersCacheKey($this->channel), [
+        $snap = [
             'at' => now()->toIso8601String(),
             'activity_id' => $this->activity['id'] ?? null,
             'activity_end' => ! empty($this->activity['end']) ? date('c', (int) $this->activity['end']) : null,
             'items' => $members,
-        ], 86400 * 14);
+        ];
+        Cache::put(self::membersCacheKey($this->channel), $snap, 86400 * 14);
+        $this->persistSnapshot('members', $snap);
     }
 
     public static function membersCacheKey(string $channel): string

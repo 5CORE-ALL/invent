@@ -63,6 +63,15 @@ class TikTokZeroSoldAutomationTest extends TestCase
                 ];
             }
 
+            protected function persistSnapshot(string $kind, array $data): void
+            {
+            }
+
+            protected function snapshotAgeMinutes(): ?float
+            {
+                return array_key_exists('snapAge', $this->o) ? $this->o['snapAge'] : 5.0;
+            }
+
             protected function recordHistory(int $eligible, int $on): void
             {
                 $GLOBALS['tt_zs_history'][] = [$eligible, $on];
@@ -177,6 +186,21 @@ class TikTokZeroSoldAutomationTest extends TestCase
         $this->assertSame('skipped', $off['status']);
 
         $this->assertSame([], $this->tt->writes, 'no write may reach TikTok');
+    }
+
+    public function test_switch_off_refreshes_only_the_page_snapshot_when_it_is_missing_or_old(): void
+    {
+        $this->tt->seedOurs(['S-B' => 5.0]);
+        $key = TikTokZeroSoldAutomationService::membersCacheKey('tiktok2');
+
+        $fresh = $this->service([self::row('A'), self::row('B', 2)], ['enabled' => false, 'snapAge' => 10.0])->run();
+        $this->assertSame('skipped', $fresh['status']);
+        $this->assertNull(Cache::get($key), 'a fresh snapshot is not read again');
+
+        $old = $this->service([self::row('A'), self::row('B', 2)], ['enabled' => false, 'snapAge' => null])->run();
+        $this->assertSame('skipped', $old['status']);
+        $this->assertSame(['B' => 5.0], Cache::get($key)['items']);
+        $this->assertSame([], $this->tt->writes, 'OFF never writes to TikTok');
     }
 
     public function test_additions_are_blocked_when_the_live_read_fails_but_removals_still_run(): void

@@ -81,8 +81,10 @@ class TikTokPricingController extends Controller
                 $preview = ['status' => 'failed', 'message' => $e->getMessage()];
             }
         }
-        $last = \Illuminate\Support\Facades\Cache::get('tiktok-zero-sold-automation:last-run:'.$channel);
-        $members = \Illuminate\Support\Facades\Cache::get(\App\Services\TikTokZeroSoldAutomationService::membersCacheKey($channel));
+        $last = \App\Support\TikTokZeroSoldAutomation::snapshot($channel, 'last_run')
+            ?? \Illuminate\Support\Facades\Cache::get('tiktok-zero-sold-automation:last-run:'.$channel);
+        $members = \App\Support\TikTokZeroSoldAutomation::snapshot($channel, 'members')
+            ?? \Illuminate\Support\Facades\Cache::get(\App\Services\TikTokZeroSoldAutomationService::membersCacheKey($channel));
 
         $cfg = \App\Support\TikTokZeroSoldAutomation::get($channel);
 
@@ -115,7 +117,8 @@ class TikTokPricingController extends Controller
         $channel = $this->normalizeZeroSoldChannel($channel);
         if ($request->has('report_eligible')) {
             // The page reports today's count of 0-sold SKUs with stock (graph point). Changes no setting.
-            $members = \Illuminate\Support\Facades\Cache::get(\App\Services\TikTokZeroSoldAutomationService::membersCacheKey($channel));
+            $members = \App\Support\TikTokZeroSoldAutomation::snapshot($channel, 'members')
+                ?? \Illuminate\Support\Facades\Cache::get(\App\Services\TikTokZeroSoldAutomationService::membersCacheKey($channel));
             \App\Support\TikTokZeroSoldAutomation::recordHistory($channel, max(0, (int) $request->input('report_eligible')), is_array($members) ? count((array) ($members['items'] ?? [])) : 0);
 
             return response()->json(['ok' => true]);

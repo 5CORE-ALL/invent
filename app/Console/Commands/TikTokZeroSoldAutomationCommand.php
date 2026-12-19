@@ -54,7 +54,7 @@ class TikTokZeroSoldAutomationCommand extends Command
 
         if ($this->option('status')) {
             foreach ($channels as $c) {
-                $last = Cache::get('tiktok-zero-sold-automation:last-run:'.$c);
+                $last = TikTokZeroSoldAutomation::snapshot($c, 'last_run') ?? Cache::get('tiktok-zero-sold-automation:last-run:'.$c);
                 $this->line(sprintf(
                     '%s: 0 Sold Automation %s | last scheduled run: %s',
                     $c,
