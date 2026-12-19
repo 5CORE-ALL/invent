@@ -44,6 +44,7 @@ class AlibabaCategoryIds extends Command
 
         $this->info('Reading '.$rows->count().' listed Alibaba product(s)...');
         $byCategory = [];
+        $productMap = [];
         foreach ($rows as $row) {
             try {
                 $info = $api->getProductInfo((string) $row->product_id);
@@ -54,11 +55,18 @@ class AlibabaCategoryIds extends Command
                 }
                 $name = trim((string) ($data['categoryName'] ?? $data['category_name'] ?? ''));
                 $byCategory[$id]['name'] = $byCategory[$id]['name'] ?? $name;
+                $productMap[$id] ??= (string) $row->product_id;
                 $byCategory[$id]['items'][] = trim((string) $row->sku).' — '.mb_substr((string) $row->product_name, 0, 60);
             } catch (\Throwable $e) {
                 // skip products Alibaba cannot return
             }
             usleep(200000);
+        }
+
+        if ($productMap !== []) {
+            // Used by the Alibaba publish: a new SKU in one of these categories clones this live product's schema.
+            $old = \Illuminate\Support\Facades\Cache::get('alibaba.catid_to_product.v1', []);
+            \Illuminate\Support\Facades\Cache::put('alibaba.catid_to_product.v1', array_merge(is_array($old) ? $old : [], $productMap), now()->addDays(14));
         }
 
         if ($byCategory === []) {

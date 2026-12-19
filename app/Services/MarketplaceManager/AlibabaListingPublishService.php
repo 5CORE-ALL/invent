@@ -148,6 +148,24 @@ class AlibabaListingPublishService
         }
         if (empty($schema['success']) && $catId !== '') {
             $schema = $this->api->renderCategorySchema($catId);
+            if (empty($schema['success'])) {
+                // Alibaba's category-schema "render" call answers "The specified API Path is invalid" for this app.
+                // A category the account already sells in has live products, and a live product's schema is the same
+                // template: clone that one instead.
+                $renderMessage = (string) ($schema['message'] ?? '');
+                $sameCategoryId = $this->listedProductInCategory($catId);
+                if ($sameCategoryId !== '') {
+                    $schema = $this->api->productSchemaXml($sameCategoryId);
+                    if (! empty($schema['success'])) {
+                        $templateId = $sameCategoryId;
+                    }
+                }
+                if (empty($schema['success']) && $renderMessage !== '') {
+                    $schema['message'] = $renderMessage.($sameCategoryId === ''
+                        ? ' (No product of your account in category '.$catId.' could be found to copy; run "php artisan alibaba:category-ids --limit=200" once, then try again.)'
+                        : '');
+                }
+            }
         }
         if ($catId === '' ) {
             return [
@@ -208,6 +226,54 @@ class AlibabaListingPublishService
             'sku_id' => $productId,
             'skus' => [$sku],
         ];
+    }
+
+    /**
+     * A listed Alibaba product of this account that sits in the given category (its schema is cloned for a new
+     * SKU). The category -> product map is filled by `php artisan alibaba:category-ids`; if the category is not in it
+     * yet, a few listed products are read now.
+     */
+    private function listedProductInCategory(string $catId): string
+    {
+        $cacheKey = 'alibaba.catid_to_product.v1';
+        $map = \Illuminate\Support\Facades\Cache::get($cacheKey, []);
+        $map = is_array($map) ? $map : [];
+        if (! empty($map[$catId])) {
+            return (string) $map[$catId];
+        }
+
+        try {
+            $seen = array_flip(array_values(array_filter($map, 'is_string')));
+            $deadline = microtime(true) + 35;
+            $rows = AlibabaMetric::query()
+                ->whereNotNull('product_id')->where('product_id', '!=', '')
+                ->orderByDesc('id')
+                ->limit(60)
+                ->pluck('product_id');
+            foreach ($rows as $productId) {
+                $productId = trim((string) $productId);
+                if ($productId === '' || isset($seen[$productId])) {
+                    continue;
+                }
+                if (microtime(true) > $deadline) {
+                    break;
+                }
+                $info = $this->api->getProductInfo($productId);
+                $data = is_array($info['data'] ?? null) ? $info['data'] : [];
+                $id = AlibabaProductSchema::categoryIdFromProduct($data);
+                if ($id !== '' && empty($map[$id])) {
+                    $map[$id] = $productId;
+                }
+                if ($id === $catId) {
+                    break;
+                }
+            }
+            \Illuminate\Support\Facades\Cache::put($cacheKey, $map, now()->addDays(14));
+        } catch (\Throwable $e) {
+            // fall through
+        }
+
+        return (string) ($map[$catId] ?? '');
     }
 
     /**
