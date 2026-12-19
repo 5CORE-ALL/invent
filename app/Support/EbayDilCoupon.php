@@ -165,6 +165,39 @@ class EbayDilCoupon
     }
 
     /**
+     * Coupon percent of the 0–0 slab (E L30 = 0) = this account's 0-sold coupon %. 0 when there is no such slab or
+     * its percent is off. This is the ONLY percent the strict 0-sold automation ever uses.
+     *
+     * @param  list<array{min:float,max:float,pct:int}>  $slabs
+     */
+    public static function zeroSoldSlabPercent(array $slabs): int
+    {
+        foreach ($slabs as $slab) {
+            if (abs((float) ($slab['min'] ?? 0)) < 0.0000001 && abs((float) ($slab['max'] ?? 0)) < 0.0000001) {
+                return self::couponPercent($slab['pct'] ?? 0);
+            }
+        }
+
+        return 0;
+    }
+
+    /**
+     * STRICT 0-sold rule (Coupon Automation): a SKU is eligible only while its E L30 is exactly 0.
+     * E L30 >= 1 is never eligible, whatever percent an above-zero slab offers (eBay 2's 0.01–5% slab, every
+     * eBay 3 slab ...). INV <= 0 is still "no coupon", as in percentFor(). Returns 0 = not eligible / no coupon.
+     *
+     * @param  list<array{min:float,max:float,pct:int}>  $slabs
+     */
+    public static function strictZeroPercent(float $el30, float $inv, array $slabs): int
+    {
+        if ($inv <= 0 || $el30 > 0.0000001) {
+            return 0;
+        }
+
+        return self::zeroSoldSlabPercent($slabs);
+    }
+
+    /**
      * @param  array{min?:float,max?:float,pct?:int}  $slab
      */
     public static function contains(float $dil, float $el30, array $slab, ?float $prevMax): bool

@@ -498,6 +498,7 @@ class Ebay1CouponService
         $activeCode = $campaignDetail !== null ? ($this->promotionCouponCode($campaignDetail) ?: $code) : $code;
 
         $createFailed = null;
+        $createdNow = false;
         foreach ($clean as $row) {
             $sku = $row['sku'];
             $metric = $this->findMetric($sku);
@@ -561,6 +562,7 @@ class Ebay1CouponService
                     continue;
                 }
                 $activeCode = $this->promotionCouponCode($campaignDetail) ?: (string) ($created['coupon_code'] ?? $code);
+                $createdNow = true; // this SKU started the campaign: it is a new enrolment, not an "already on"
             }
 
             $storedPromo = trim((string) ($val['PEF_ZERO_SOLD_COUPON_PROMO_ID'] ?? ''));
@@ -572,20 +574,24 @@ class Ebay1CouponService
             if ($this->couponContainsSku($campaignDetail, $apiSku, $itemId)) {
                 // A campaign paused after its last SKU left still lists that SKU. Resume it, or the SKU would be
                 // saved as "on the coupon" while eBay gives no discount.
+                $resumed = false;
                 if (strtoupper((string) ($campaignDetail['promotionStatus'] ?? '')) === 'PAUSED') {
                     $this->resumeCoupon($token, $promoId);
                     $campaignDetail = $this->getItemPromotion($token, $promoId) ?? $campaignDetail;
                     $this->zsLog('info', 'campaign_resumed', ['promotion_id' => $promoId, 'sku' => $sku]);
+                    $resumed = true;
                 }
                 $this->persistZeroSold($dv, $val, $promoId, $pctInt, $activeCode, true);
-                $this->zsLog('info', 'enrolled', ['sku' => $sku, 'item_id' => $itemId, 'promotion_id' => $promoId, 'coupon_code' => $activeCode, 'how' => 'already on campaign']);
+                $how = $createdNow ? 'new campaign' : ($resumed ? 'campaign resumed' : 'already on campaign');
+                $this->zsLog('info', 'enrolled', ['sku' => $sku, 'item_id' => $itemId, 'promotion_id' => $promoId, 'coupon_code' => $activeCode, 'how' => $how]);
                 $results[] = [
                     'sku' => $sku,
                     'success' => true,
                     'on' => true,
                     'coupon_code' => $activeCode,
-                    'message' => 'already on '.$activeCode,
+                    'message' => $createdNow || $resumed ? 'added to '.$activeCode.' ('.$how.')' : 'already on '.$activeCode,
                 ];
+                $createdNow = false;
 
                 continue;
             }
@@ -605,7 +611,17 @@ class Ebay1CouponService
                 continue;
             }
 
-            $campaignDetail = $this->getItemPromotion($token, $promoId) ?? $campaignDetail;
+            // Re-read the campaign and check it: the SKU must be on it and every listing that was there before must
+            // still be there. An unverified add is reported as failed (the next run sees "already on" and saves it).
+            $reread = $this->getItemPromotion($token, $promoId);
+            $problem = $this->verifyEnrolment($reread, $before, $apiSku, $itemId);
+            if ($problem !== null) {
+                $this->zsLog('error', 'enrol_unverified', ['sku' => $sku, 'item_id' => $itemId, 'promotion_id' => $promoId, 'problem' => $problem]);
+                $results[] = ['sku' => $sku, 'success' => false, 'on' => false, 'message' => $problem];
+
+                continue;
+            }
+            $campaignDetail = $reread;
             $this->persistZeroSold($dv, $val, $promoId, $pctInt, $activeCode, true);
             $this->zsLog('info', 'enrolled', [
                 'sku' => $sku,
@@ -614,6 +630,7 @@ class Ebay1CouponService
                 'coupon_code' => $activeCode,
                 'listings_before' => count($before),
                 'listings_after' => count($this->couponMembers($campaignDetail)),
+                'others_kept' => count($before),
             ]);
             $results[] = [
                 'sku' => $sku,
@@ -1913,6 +1930,85 @@ class Ebay1CouponService
     }
 
     /**
+     * Live membership of this account's 0-sold campaigns, read fresh from eBay (GET only, never cached).
+     * Used by the Coupon Automation to see what is REALLY on eBay: a listing that is on a RUNNING 0-sold campaign but
+     * has no saved coupon code is an "orphan", and a saved coupon code whose listing is not on any RUNNING campaign
+     * is a "ghost". Only campaigns whose code is a 0-sold code are listed; every other coupon (KCUBEXMAS26 ...) is
+     * skipped. A campaign that cannot be read makes the whole answer ok=false: callers must then not act on it.
+     *
+     * @return array{ok:bool,message:?string,campaigns:list<array{promotion_id:string,code:string,pct:?int,status:string,item_ids:list<string>}>}
+     */
+    public function liveZeroSoldCampaigns(): array
+    {
+        $fail = static fn (string $msg): array => ['ok' => false, 'message' => $msg, 'campaigns' => []];
+        try {
+            $token = $this->ebay->generateBearerToken();
+        } catch (\Throwable $e) {
+            return $fail('eBay token: '.$e->getMessage());
+        }
+        if (! is_string($token) || $token === '') {
+            return $fail('eBay token missing');
+        }
+
+        $campaigns = [];
+        $offset = 0;
+        $limit = 200;
+        for ($page = 0; $page < 20; $page++) {
+            try {
+                $resp = $this->http($token)->get('https://api.ebay.com/sell/marketing/v1/promotion', [
+                    'marketplace_id' => self::MARKETPLACE,
+                    'promotion_type' => 'CODED_COUPON',
+                    'limit' => $limit,
+                    'offset' => $offset,
+                ]);
+            } catch (\Throwable $e) {
+                return $fail('eBay campaigns could not be read: '.$e->getMessage());
+            }
+            if (! $resp->successful()) {
+                return $fail('eBay campaigns could not be read (HTTP '.$resp->status().')');
+            }
+            $json = $resp->json();
+            $promos = is_array($json) ? ($json['promotions'] ?? []) : [];
+            if (! is_array($promos) || $promos === []) {
+                break;
+            }
+            foreach ($promos as $p) {
+                if (! is_array($p) || ! in_array(strtoupper((string) ($p['promotionStatus'] ?? '')), ['RUNNING', 'SCHEDULED', 'PAUSED'], true)) {
+                    continue;
+                }
+                $id = trim((string) ($p['promotionId'] ?? ''));
+                if ($id === '') {
+                    continue;
+                }
+                $detail = $this->getItemPromotion($token, $id);
+                if ($detail === null) {
+                    return $fail('campaign '.$id.' could not be read (HTTP '.$this->lastPromotionStatus.')');
+                }
+                $code = $this->promotionCouponCode($detail);
+                if (! $this->isZeroSoldCouponCode($code)) {
+                    continue;
+                }
+                $crit = $detail['inventoryCriterion'] ?? $detail['selectedInventoryDiscounts'][0]['inventoryCriterion'] ?? [];
+                $crit = is_array($crit) ? $crit : [];
+                $itemIds = array_map('strval', is_array($crit['listingIds'] ?? null) ? $crit['listingIds'] : []);
+                $campaigns[] = [
+                    'promotion_id' => $id,
+                    'code' => $code,
+                    'pct' => $this->couponPercent($detail),
+                    'status' => strtoupper((string) ($detail['promotionStatus'] ?? $p['promotionStatus'] ?? '')),
+                    'item_ids' => array_values(array_unique(array_merge($itemIds, $this->listingIdsFromCouponInventory($crit)))),
+                ];
+            }
+            $offset += $limit;
+            if ($offset >= (int) ($json['total'] ?? 0)) {
+                break;
+            }
+        }
+
+        return ['ok' => true, 'message' => null, 'campaigns' => $campaigns];
+    }
+
+    /**
      * SKUs of each eBay listing, from this account's metrics table (several SKUs can share one listing).
      *
      * @param  list<string>  $itemIds
@@ -2342,6 +2438,37 @@ class Ebay1CouponService
     }
 
     /**
+     * After an enrolment: the campaign read again must list the SKU and still list everything it listed before.
+     * Null = fine. A string = what went wrong.
+     *
+     * @param  array<string, mixed>|null  $detail  the campaign read AFTER the add (null = could not be read)
+     * @param  array<string, true>  $before  couponMembers() read before the add
+     */
+    private function verifyEnrolment(?array $detail, array $before, string $sku, string $itemId): ?string
+    {
+        if ($detail === null) {
+            return 'enrolment not verified: could not read the campaign afterwards (HTTP '.$this->lastPromotionStatus.')';
+        }
+        $after = $this->couponMembers($detail);
+        $target = ['S:'.strtoupper(trim($sku)) => true];
+        $lid = $this->couponListingId($itemId);
+        if ($lid !== '') {
+            $target['L:'.$lid] = true;
+        }
+        if (array_intersect_key($after, $target) === []) {
+            return 'enrolment not applied: the SKU is not on the campaign afterwards';
+        }
+        $lost = array_keys(array_diff_key($before, $after));
+        if ($lost !== []) {
+            $this->zsLog('critical', 'enrol_dropped_other_skus', ['sku' => $sku, 'lost' => array_slice($lost, 0, 20)]);
+
+            return 'enrolment dropped other listings: '.implode(', ', array_slice($lost, 0, 10));
+        }
+
+        return null;
+    }
+
+    /**
      * After a removal: read the campaign again. Null = fine. A string = what went wrong.
      * The SKU must be gone, every other listing must still be there, and the campaign must not have ended.
      *
@@ -2409,6 +2536,44 @@ class Ebay1CouponService
         ]);
 
         return null;
+    }
+
+    /**
+     * Orphan adoption: a SKU that is on a RUNNING 0-sold campaign on eBay but has no saved coupon code in our data.
+     * Reads the campaign live and only when ALL of these hold does it save the coupon state (database only, nothing is
+     * sent to eBay): the campaign's code is a 0-sold code, it is RUNNING, and it really lists this SKU / listing.
+     *
+     * @return array{success:bool,message:string}
+     */
+    public function adoptVerifiedEnrolment(string $sku, string $promoId): array
+    {
+        $promoId = trim($promoId);
+        $metric = $this->findMetric($sku);
+        $itemId = $metric?->item_id ? trim((string) $metric->item_id) : '';
+        if ($promoId === '' || $itemId === '') {
+            return ['success' => false, 'message' => 'no campaign id or no eBay item id'];
+        }
+        try {
+            $token = $this->ebay->generateBearerToken();
+        } catch (\Throwable $e) {
+            return ['success' => false, 'message' => $this->label.' token: '.$e->getMessage()];
+        }
+        $detail = is_string($token) && $token !== '' ? $this->getItemPromotion($token, $promoId) : null;
+        if ($detail === null) {
+            return ['success' => false, 'message' => 'campaign '.$promoId.' could not be read (HTTP '.$this->lastPromotionStatus.')'];
+        }
+        $code = $this->promotionCouponCode($detail);
+        $status = strtoupper((string) ($detail['promotionStatus'] ?? ''));
+        $apiSku = trim((string) ($metric?->sku ?: $sku));
+        if (! $this->isZeroSoldCouponCode($code) || $status !== 'RUNNING' || ! $this->couponContainsSku($detail, $apiSku, $itemId)) {
+            return ['success' => false, 'message' => 'not verified: campaign '.$promoId.' is '.$status.' / code '.$code.' / SKU listed: '.($this->couponContainsSku($detail, $apiSku, $itemId) ? 'yes' : 'no')];
+        }
+        $pct = (int) ($this->couponPercent($detail) ?? EbayDilCoupon::zeroSoldCodePercent($code) ?? 0);
+        $dv = $this->findOrNewDataView($sku);
+        $this->persistZeroSold($dv, is_array($dv->value) ? $dv->value : [], $promoId, $pct, $code, true);
+        $this->zsLog('info', 'orphan_adopted', ['sku' => $sku, 'item_id' => $itemId, 'promotion_id' => $promoId, 'coupon_code' => $code, 'pct' => $pct]);
+
+        return ['success' => true, 'message' => 'saved as on '.$code];
     }
 
     /**

@@ -221,6 +221,20 @@ class Kernel extends ConsoleKernel
     protected function ebayCouponRemovalsAfterSales(string $channel): \Closure
     {
         return function () use ($channel): void {
+            // Coupon Automation accounts: strict removals (does nothing while that account's switch is OFF).
+            // Independent of Push on Reload; never starts a price push or a PRMT job.
+            try {
+                \Illuminate\Support\Facades\Artisan::call('ebay:coupon-automation', [
+                    'channel' => $channel,
+                    '--removals-only' => true,
+                ]);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('eBay Coupon Automation removal pass after a sales update failed', [
+                    'channel' => $channel,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+            // Legacy slab job (Push on Reload accounts). It skips any account that is on Coupon Automation.
             try {
                 \Illuminate\Support\Facades\Artisan::call('ebay:dil-coupon-auto-apply', [
                     'channel' => $channel,
@@ -1841,6 +1855,21 @@ class Kernel extends ConsoleKernel
             $schedule->command('ebay:dil-coupon-auto-apply '.$ebayAccount.' --respect-switch')
                 ->cron($ebayMinutes.' * * * *')
                 ->name($ebayAccount.'-dil-coupon-auto-apply')
+                ->withoutOverlapping(self::HF_MUTEX_EVERY_TEN)
+                ->runInBackground()
+                ->appendOutputTo($log);
+        }
+
+        // Coupon Automation: the strict 0-sold coupon (E L30 = 0 enrols, E L30 >= 1 removes, back to 0 re-enrols), one
+        // independent job per account, every 10 min, 24/7, page closed. It needs ONLY that account's "Coupon Automation"
+        // switch (default OFF: until an account is switched on the job does nothing) and the page's coupon switch.
+        // It does not read Push on Reload and never starts a price push or a PRMT job. It reads the account's recent
+        // orders live (read-only) so a sale is seen within one run. Same minute slots as the legacy coupon job above,
+        // which skips an account that is on Coupon Automation, so the two never both work on one account.
+        foreach (['ebay1' => '2-59/10', 'ebay2' => '5-59/10', 'ebay3' => '8-59/10'] as $ebayAccount => $ebayMinutes) {
+            $schedule->command('ebay:coupon-automation '.$ebayAccount)
+                ->cron($ebayMinutes.' * * * *')
+                ->name($ebayAccount.'-coupon-automation')
                 ->withoutOverlapping(self::HF_MUTEX_EVERY_TEN)
                 ->runInBackground()
                 ->appendOutputTo($log);

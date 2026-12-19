@@ -13,6 +13,11 @@
         : '/'.$ebayZeroSoldChannel.'-el30-cpn-history';
     // Read-only list of the 0-sold coupons RUNNING on eBay 1 / 2 / 3 (?channel=ebay1|ebay2|ebay3)
     $ebayZeroSoldRunningUrl = '/ebay-zero-sold-coupon/running';
+    // Coupon Automation switch (per account, default OFF): the server runs the strict 0-sold coupon every 10 minutes
+    $ebayZeroSoldChannelLabel = 'eBay '.substr($ebayZeroSoldChannel, 4); // e.g. "eBay 3"
+    $ebayZeroSoldAutoUrl = $ebayZeroSoldChannel === 'ebay1'
+        ? '/ebay-coupon-automation'
+        : '/'.$ebayZeroSoldChannel.'-coupon-automation';
 @endphp
 
 @if($ebayZeroSoldPart === 'button')
@@ -118,6 +123,13 @@
     .el30cpn-paste { width: 100%; margin-top: 8px; border-radius: 10px; border: 2px solid #ede9fe; padding: 6px 10px; font-size: .8rem; min-height: 54px; }
     .el30cpn-scope-note { font-size: .74rem; color: #6b21a8; margin-top: 6px; }
     .el30cpn-empty { padding: 24px 0; text-align: center; color: #7c3aed; font-weight: 700; }
+    /* Coupon Automation switch: strict 0-sold coupon run by the server, separate from the coupon switch above */
+    .el30cpn-auto { margin-top: 16px; padding: 12px 16px; border-radius: 18px; background: #fff; border: 2px solid #fde68a; box-shadow: 0 6px 20px rgba(217, 119, 6, .10); }
+    .el30cpn-auto-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .el30cpn-auto-row b { color: #92400e; }
+    .el30cpn-auto-state { font-size: .72rem; font-weight: 800; padding: 2px 10px; border-radius: 999px; background: #f3f4f6; color: #374151; }
+    .el30cpn-auto-state.on { background: #dcfce7; color: #166534; }
+    .el30cpn-auto-last { font-size: .72rem; color: #6b7280; margin-left: auto; }
     /* Running coupons: SKUs that have a 0-sold coupon RUNNING on eBay 1 / 2 / 3, with their eBay link */
     .el30cpn-run { margin-top: 16px; border-radius: 18px; background: #fff; border: 2px solid #dcfce7; box-shadow: 0 6px 20px rgba(22, 163, 74, .10); overflow: hidden; }
     .el30cpn-run-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; cursor: pointer; user-select: none; color: #14532d; background: linear-gradient(90deg, #f0fdf4, #fff); }
@@ -224,6 +236,17 @@
                     <button type="button" class="el30cpn-add mt-2" id="{{ $ebayZeroSoldPrefix }}-scope-apply"><i class="fas fa-check me-1"></i> Apply</button>
                 </div>
                 @endunless
+                <div class="el30cpn-auto" id="{{ $ebayZeroSoldPrefix }}-auto">
+                    <div class="el30cpn-auto-row">
+                        <b><i class="fas fa-robot me-1"></i> Coupon Automation</b>
+                        <div class="form-check form-switch m-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="{{ $ebayZeroSoldPrefix }}-auto-switch" aria-label="Coupon Automation">
+                        </div>
+                        <span class="el30cpn-auto-state" id="{{ $ebayZeroSoldPrefix }}-auto-state">Loading…</span>
+                        <span class="el30cpn-auto-last" id="{{ $ebayZeroSoldPrefix }}-auto-last"></span>
+                    </div>
+                    <div class="el30cpn-scope-note">Every 10 minutes the server enrols SKUs whose EL30 is <b>0</b> and removes SKUs whose EL30 is <b>1 or more</b> (never moved to another coupon), even with this page closed. Independent of Push on Reload: it never starts a price push or a PRMT job. Needs the coupon switch above to be On. While this is On the page no longer pushes coupons itself. Default Off.</div>
+                </div>
                 <div class="el30cpn-run" id="{{ $ebayZeroSoldPrefix }}-run">
                     <div class="el30cpn-run-head" id="{{ $ebayZeroSoldPrefix }}-run-toggle" role="button" tabindex="0" aria-expanded="false">
                         <b><span class="el30cpn-run-live"></span><i class="fas fa-ticket-alt me-1"></i> Running coupons</b>
@@ -295,12 +318,16 @@
     const url = @json($ebayZeroSoldUrl);
     const histUrl = @json($ebayZeroSoldHistUrl);
     const runningUrl = @json($ebayZeroSoldRunningUrl);
+    const autoUrl = @json($ebayZeroSoldAutoUrl);
+    const channelLabel = @json($ebayZeroSoldChannelLabel);
     const SLAB_COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#06b6d4', '#6366f1', '#a855f7', '#ec4899'];
     const skipOffSync = @json(($ebayZeroSoldChannel ?? '') === 'ebay3');
     const snapshotMode = @json($ebayZeroSoldSnapshot);
     const perParent = @json(($ebayZeroSoldChannel ?? '') === 'ebay2');
     const state = {
         enabled: false,
+        // Coupon Automation is ON for this account: the server job owns the coupon, the page must not push it.
+        automation: false,
         slabs: [
             { min: 0, max: 0, pct: 5 },
             { min: 0.01, max: 10, pct: 0 },
@@ -804,6 +831,12 @@
     }
     function sync() {
         if (!state.ready) return;
+        if (state.automation) {
+            // The server job (strict 0-sold rule) owns this coupon. The page never pushes it, so it can never put a SKU
+            // that has sold back on the coupon because an above-zero slab offers a percent.
+            $('#' + prefix + '-status').text('Coupon Automation is On: the server manages this coupon every 10 minutes.');
+            return;
+        }
         if (state.saving) { state.pending = true; return; }
         const list = jobs();
         if (!list.length) {
@@ -1040,6 +1073,7 @@
         $.get(url, function(res) {
             state.loading = false;
             state.enabled = !!(res && (res.enabled === true || res.enabled === 1 || res.enabled === '1'));
+            state.automation = !!(res && (res.automation === true || res.automation === 1 || res.automation === '1'));
             if (res && Array.isArray(res.slabs) && res.slabs.length) state.slabs = res.slabs;
             setApplied(res && res.scope, res && res.selected_skus);
             state.ready = true;
@@ -1068,6 +1102,7 @@
         histOpenIdx = null;
         $('#' + prefix + '-hist').removeClass('show');
         loadHist();
+        loadAuto();
         paintSlabs();
         const modalEl = document.getElementById(prefix + '-modal');
         if (modalEl && window.bootstrap) bootstrap.Modal.getOrCreateInstance(modalEl).show();
@@ -1116,6 +1151,46 @@
         $('#' + prefix + '-hist').removeClass('show');
         scheduleHistReport();
     });
+    // ---- Coupon Automation switch (per account, default Off). Changes only this switch: nothing is sent to eBay. ----
+    function paintAuto(res) {
+        const on = !!(res && res.enabled);
+        state.automation = on;
+        $('#' + prefix + '-auto-switch').prop('checked', on);
+        $('#' + prefix + '-auto-state').text(on ? 'ON · server runs every 10 min' : 'OFF').toggleClass('on', on);
+        let last = '';
+        const lr = res && res.last_run;
+        if (on && !res.coupon_switch) {
+            last = 'Waiting: the coupon switch above is Off';
+        } else if (lr && lr.finished_at) {
+            last = 'Last run ' + new Date(lr.finished_at).toLocaleString() + ': ' + (lr.status || '?')
+                + (lr.status === 'skipped' ? ' (' + (lr.skipped_reason || '') + ')' : ' · enrolled ' + (lr.enrolled || 0) + ' · removed ' + (lr.removed || 0) + ' · failed ' + (lr.failed || 0))
+                + (lr.stale_metrics ? ' · sales data not fresh, nothing added' : '');
+        } else if (on) {
+            last = 'No run yet';
+        }
+        $('#' + prefix + '-auto-last').text(last);
+    }
+    function loadAuto() {
+        $.get(autoUrl).done(paintAuto).fail(function() { $('#' + prefix + '-auto-state').text('unavailable'); });
+    }
+    $('#' + prefix + '-auto-switch').on('change', function() {
+        const want = $(this).is(':checked');
+        const msg = want
+            ? 'Turn Coupon Automation ON for ' + channelLabel + '?\n\nEvery 10 minutes the server will enrol SKUs with EL30 = 0 and remove SKUs with EL30 of 1 or more from the 0-sold coupon, with this page closed. It does not use Push on Reload and starts no price push.'
+            : 'Turn Coupon Automation OFF for ' + channelLabel + '? Coupons already on eBay stay as they are.';
+        if (!window.confirm(msg)) { $(this).prop('checked', !want); return; }
+        $.ajax({
+            url: autoUrl,
+            method: 'POST',
+            contentType: 'application/json',
+            headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+            data: JSON.stringify({ enabled: want })
+        }).done(paintAuto).fail(function() {
+            $('#' + prefix + '-auto-switch').prop('checked', !want);
+            $('#' + prefix + '-auto-state').text('could not save');
+        });
+    });
+
     // ---- Running coupons: SKUs that have a 0-sold coupon RUNNING on eBay 1 / 2 / 3 (read-only) ----
     const runChannels = ['ebay1', 'ebay2', 'ebay3'];
     const runLabels = { ebay1: 'eBay 1', ebay2: 'eBay 2', ebay3: 'eBay 3' };

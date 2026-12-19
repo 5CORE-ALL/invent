@@ -5704,6 +5704,11 @@ class EbayController extends Controller
         $this->persistZeroSoldCouponSetting($channel, $enabled, $slabs, $promos, $scope, $selected);
 
         $payload = $this->dilCouponPayload($items, $enabled, $slabs, $channel, $scope, $selected);
+        // Coupon Automation owns enrolment for this account (strict EL30 = 0). The browser may still send removals,
+        // but never an enrolment: a slab above 0 could otherwise put a SKU that has sold back on the 0-sold coupon.
+        if (\App\Support\EbayCouponAutomation::isEnabled($channel)) {
+            $payload = array_values(array_filter($payload, static fn (array $row): bool => ! $row['on']));
+        }
         $results = [];
         $ok = true;
         $message = null;
@@ -6032,6 +6037,40 @@ class EbayController extends Controller
             'promotions' => $promos,
             'scope' => $scope,
             'selected_skus' => $selectedSkus,
+            // Coupon Automation (its own switch, default OFF). When ON the server job owns the coupon: the page no
+            // longer pushes it, so the browser can never enrol an SKU the strict 0-sold rule would remove.
+            'automation' => \App\Support\EbayCouponAutomation::isEnabled($channel),
         ];
+    }
+
+    /** The per-account Coupon Automation switch + its last scheduled run (read-only). */
+    public function ebayCouponAutomationSetting(string $channel = 'ebay1')
+    {
+        $channel = $this->normalizeZeroSoldChannel($channel);
+        $last = \Illuminate\Support\Facades\Cache::get('ebay-coupon-automation:last-run:'.$channel);
+        $cfg = $this->ebayZeroSoldCouponConfig($channel);
+
+        return response()->json([
+            'channel' => $channel,
+            'enabled' => \App\Support\EbayCouponAutomation::isEnabled($channel),
+            'coupon_switch' => $cfg['enabled'],
+            'last_run' => is_array($last) ? array_intersect_key($last, array_flip([
+                'status', 'skipped_reason', 'finished_at', 'enrolled', 'removed', 'failed', 'in_sync', 'eligible', 'orphans', 'stale_metrics', 'blocked_stale', 'sales_probe_ok',
+            ])) : null,
+        ]);
+    }
+
+    /**
+     * Turn Coupon Automation ON/OFF for ONE account. It changes only that account's switch row: no coupon is sent to eBay
+     * by this request, and Push on Reload / the coupon slabs / the page coupon switch are not touched.
+     */
+    public function saveEbayCouponAutomation(Request $request, string $channel = 'ebay1')
+    {
+        $channel = $this->normalizeZeroSoldChannel($channel);
+        $enabled = filter_var($request->input('enabled'), FILTER_VALIDATE_BOOLEAN);
+        \App\Support\EbayCouponAutomation::set($channel, $enabled);
+        Log::info('eBay Coupon Automation switch changed', ['channel' => $channel, 'enabled' => $enabled, 'user' => Auth::user()?->name]);
+
+        return $this->ebayCouponAutomationSetting($channel);
     }
 }

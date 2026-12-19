@@ -5809,6 +5809,13 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/ebay-bundle-discount/rule', [\App\Http\Controllers\MarketPlace\EbayBundleDiscountController::class, 'rule'])->name('ebay.bundle-discount.rule');
     Route::post('/ebay-bundle-discount/rule', [\App\Http\Controllers\MarketPlace\EbayBundleDiscountController::class, 'save'])->name('ebay.bundle-discount.rule.save');
     Route::get('/ebay-zero-sold-coupon/running', [EbayController::class, 'ebayZeroSoldRunning'])->name('ebay.zero-sold-coupon.running');
+    // Coupon Automation switch per account (default OFF): strict 0-sold coupon run by the server, independent of Push on Reload
+    Route::get('/ebay-coupon-automation', [EbayController::class, 'ebayCouponAutomationSetting'])->name('ebay.coupon-automation.show');
+    Route::post('/ebay-coupon-automation', [EbayController::class, 'saveEbayCouponAutomation'])->name('ebay.coupon-automation.save');
+    Route::get('/ebay2-coupon-automation', [EbayController::class, 'ebayCouponAutomationSetting'])->defaults('channel', 'ebay2')->name('ebay2.coupon-automation.show');
+    Route::post('/ebay2-coupon-automation', [EbayController::class, 'saveEbayCouponAutomation'])->defaults('channel', 'ebay2')->name('ebay2.coupon-automation.save');
+    Route::get('/ebay3-coupon-automation', [EbayController::class, 'ebayCouponAutomationSetting'])->defaults('channel', 'ebay3')->name('ebay3.coupon-automation.show');
+    Route::post('/ebay3-coupon-automation', [EbayController::class, 'saveEbayCouponAutomation'])->defaults('channel', 'ebay3')->name('ebay3.coupon-automation.save');
     Route::get('/ebay-zero-sold-coupon', [EbayController::class, 'ebayZeroSoldCouponSetting'])->name('ebay.zero-sold-coupon.show');
     Route::post('/ebay-zero-sold-coupon', [EbayController::class, 'saveEbayZeroSoldCoupon'])->name('ebay.zero-sold-coupon.save');
     Route::get('/ebay2-zero-sold-coupon', [EbayController::class, 'ebayZeroSoldCouponSetting'])->defaults('channel', 'ebay2')->name('ebay2.zero-sold-coupon.show');

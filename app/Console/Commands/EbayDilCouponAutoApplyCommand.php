@@ -45,6 +45,13 @@ class EbayDilCouponAutoApplyCommand extends Command
         $failed = false;
 
         foreach ($channels as $channel) {
+            // An account on Coupon Automation uses the strict 0-sold rule (ebay:coupon-automation). Running the slab
+            // rules as well would add SKUs the strict rule removes, so this job leaves such an account alone.
+            if (! $dryRun && \App\Support\EbayCouponAutomation::isEnabled($channel)) {
+                $this->warn('Coupon Automation is ON for '.$channel.' - the strict 0-sold job (ebay:coupon-automation) manages its coupons. Skipped.');
+
+                continue;
+            }
             if ($this->option('respect-switch') && ! ChannelPromoPricingController::isPageReloadPushEnabled($channel)) {
                 $this->warn('Push on reload is off for '.$channel.' — skipped.');
 

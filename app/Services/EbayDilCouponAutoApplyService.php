@@ -312,7 +312,7 @@ class EbayDilCouponAutoApplyService
      *
      * @return array{enabled:bool,slabs:list<array{min:float,max:float,pct:int}>,promotions:array<string,string>,scope:string,selected_skus:list<string>}
      */
-    private function config(string $channel): array
+    public function config(string $channel): array
     {
         $row = ChannelTabulatorColumnSetting::query()->where('channel_name', $channel.'_zero_sold_coupon')->first();
         $vis = is_array($row?->visibility) ? $row->visibility : [];
@@ -347,7 +347,7 @@ class EbayDilCouponAutoApplyService
      *
      * @param  array<string,string>  $promos
      */
-    private function savePromotions(string $channel, array $promos): void
+    public function savePromotions(string $channel, array $promos): void
     {
         $row = ChannelTabulatorColumnSetting::query()->where('channel_name', $channel.'_zero_sold_coupon')->first();
         if (! $row) {
@@ -368,7 +368,7 @@ class EbayDilCouponAutoApplyService
      * @param  list<array<string, mixed>>  $rows
      * @return list<array<string, mixed>>
      */
-    private function childRows(array $rows): array
+    public function childRows(array $rows): array
     {
         $out = [];
         $seen = [];
@@ -395,7 +395,7 @@ class EbayDilCouponAutoApplyService
      * @param  list<array<string, mixed>>  $children
      * @return array<string, array{inv:float,l30:float}>
      */
-    private function familyTotals(array $children): array
+    public function familyTotals(array $children): array
     {
         $map = [];
         foreach ($children as $row) {
@@ -408,7 +408,7 @@ class EbayDilCouponAutoApplyService
         return $map;
     }
 
-    private function familyKey(array $row): string
+    public function familyKey(array $row): string
     {
         $raw = isset($row['Parent']) && trim((string) $row['Parent']) !== '' ? $row['Parent'] : ($row['parent'] ?? '');
         $p = strtoupper(trim((string) preg_replace('/^PARENT\s+/i', '', trim((string) $raw))));
@@ -417,29 +417,29 @@ class EbayDilCouponAutoApplyService
     }
 
     /** E L30 = the "eBay L30" column (what the page's rowMetrics() reads). */
-    private function el30Of(array $row): float
+    public function el30Of(array $row): float
     {
         return max(0.0, (float) ($row['eBay L30'] ?? 0));
     }
 
-    private function invOf(array $row): float
+    public function invOf(array $row): float
     {
         return (float) ($row['INV'] ?? 0);
     }
 
-    private function skuOf(array $row): string
+    public function skuOf(array $row): string
     {
         return trim((string) ($row['(Child) sku'] ?? $row['sku'] ?? ''));
     }
 
-    private function itemIdOf(array $row): string
+    public function itemIdOf(array $row): string
     {
         $id = trim((string) ($row['eBay_item_id'] ?? $row['item_id'] ?? $row['ebay_item_id'] ?? ''));
 
         return $id === '0' ? '' : $id;
     }
 
-    private function isEnded(array $row): bool
+    public function isEnded(array $row): bool
     {
         if (! empty($row['listing_ended'])) {
             return true;
