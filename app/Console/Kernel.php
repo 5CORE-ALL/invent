@@ -3486,6 +3486,22 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log));
 
+        // Macy's / Best Buy / Purchasing Power Listed vs Missing L come from the saved MCM offer list. It was only
+        // re-read once a day, so offers that went live (or were activated) during the day stayed Missing L until the
+        // next morning. Re-read it every hour (OF21 is a few paged calls per marketplace).
+        $schedule->call(function () {
+            foreach (['macy', 'bestbuy', 'purchasingpower'] as $channel) {
+                try {
+                    app(\App\Services\MarketplaceManager\MiraklMcmOfferIndex::class)->refresh($channel);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Hourly Mirakl offer index refresh failed', ['channel' => $channel, 'error' => $e->getMessage()]);
+                }
+            }
+        })
+            ->hourlyAt(50)
+            ->name('mirakl-offer-index-hourly')
+            ->withoutOverlapping(30);
+
         // Every 30 minutes: the /missing-listing page serves this cached table (opening the page never recounts),
         // so the Missing L = 0 / Missing L > 0 badges follow the data at most half an hour behind.
         $ist($schedule->command('missing-listing:warm-page')
