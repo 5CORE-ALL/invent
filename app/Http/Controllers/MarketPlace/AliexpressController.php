@@ -2179,11 +2179,108 @@ class AliexpressController extends Controller
                 return $cmp !== 0 ? $cmp : strnatcasecmp($a['sku'], $b['sku']);
             });
 
+            // Units sold in the last 30 days from the stored AliExpress orders (refreshed every 30 minutes), for the
+            // 0 Sold column. Not the AL30 column above: that one comes from an uploaded sheet and can be weeks old.
+            try {
+                $zsSold = \App\Support\AliexpressZeroSoldAutomation::soldByRowKey(
+                    array_map(static fn ($r) => ['sku' => $r['sku'] ?? '', 'ae_product_id' => $r['ae_product_id'] ?? ''], $rows),
+                    \App\Support\AliexpressZeroSoldAutomation::storedSales()
+                );
+                foreach ($rows as $i => $r) {
+                    $rows[$i]['zs_l30'] = (int) ($zsSold[\App\Support\AliexpressZeroSoldAutomation::key((string) ($r['sku'] ?? ''))] ?? 0);
+                }
+            } catch (\Throwable $e) {
+                Log::warning('AliExpress 0 Sold: order sales not attached to the pricing rows: '.$e->getMessage());
+            }
+
             if ($includeParents) {
                 $rows = $this->insertAeParentRows($rows);
             }
 
             return $rows;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    //  0 Sold Automation (price cut for SKUs with no sale in 30 days) - settings and live status for the page
+    // ---------------------------------------------------------------------------------------------------------------
+
+    public function zeroSoldAutomationStatus(Request $request)
+    {
+        $s = \App\Support\AliexpressZeroSoldAutomation::get();
+        $payload = $s + [
+            'channel' => 'aliexpress',
+            'history' => \App\Support\AliexpressZeroSoldAutomation::history(),
+            'last_run' => $this->zeroSoldLastRun(),
+            'members' => $this->zeroSoldMembersPayload(),
+            'preview' => null,
+        ];
+        if ($request->boolean('refresh')) {
+            // Read-only: orders are read, nothing is sent to AliExpress and nothing is saved.
+            try {
+                $stats = (new \App\Services\AliexpressZeroSoldAutomationService())->run(true);
+                $payload['preview'] = array_diff_key($stats, ['planned' => 1]);
+            } catch (\Throwable $e) {
+                $payload['preview'] = ['status' => 'failed', 'message' => $e->getMessage()];
+            }
+        }
+
+        return response()->json($payload);
+    }
+
+    public function saveZeroSoldAutomation(Request $request)
+    {
+        $data = $request->validate([
+            'enabled' => 'sometimes|boolean',
+            'pct' => 'sometimes|numeric|min:'.\App\Support\AliexpressZeroSoldAutomation::MIN_PCT.'|max:'.\App\Support\AliexpressZeroSoldAutomation::MAX_PCT,
+            'scope' => 'sometimes|in:all,selected',
+            'selected_skus' => 'sometimes|array',
+            'selected_skus.*' => 'nullable|string|max:190',
+            'report_eligible' => 'sometimes|integer|min:0|max:100000',
+        ]);
+
+        if (array_key_exists('report_eligible', $data) && count($data) === 1) {
+            // The page reports today's 0-sold count so the graph fills even while the switch is OFF.
+            $members = \App\Support\AliexpressZeroSoldAutomation::members();
+            \App\Support\AliexpressZeroSoldAutomation::recordHistory((int) $data['report_eligible'], count($members));
+        } else {
+            \App\Support\AliexpressZeroSoldAutomation::save(
+                array_key_exists('enabled', $data) ? (bool) $data['enabled'] : null,
+                array_key_exists('pct', $data) ? (int) round((float) $data['pct']) : null,
+                $data['scope'] ?? null,
+                array_key_exists('selected_skus', $data) ? array_values((array) $data['selected_skus']) : null
+            );
+        }
+
+        return $this->zeroSoldAutomationStatus(new Request());
+    }
+
+    /** @return array<string, mixed>|null */
+    private function zeroSoldLastRun(): ?array
+    {
+        return \App\Support\AliexpressZeroSoldAutomation::snapshot('last_run')
+            ?? \Illuminate\Support\Facades\Cache::get(\App\Services\AliexpressZeroSoldAutomationService::lastRunCacheKey());
+    }
+
+    /**
+     * What the page shows: the SKUs whose price is cut now, with the old and the cut price.
+     *
+     * @return array{at: ?string, items: array<string, array<string, mixed>>}
+     */
+    private function zeroSoldMembersPayload(): array
+    {
+        $snap = \App\Support\AliexpressZeroSoldAutomation::snapshot('members');
+        $items = [];
+        foreach (\App\Support\AliexpressZeroSoldAutomation::members() as $k => $m) {
+            $items[$k] = [
+                'sku' => (string) ($m['sku'] ?? $k),
+                'pct' => (float) ($m['pct'] ?? 0),
+                'orig' => (float) ($m['orig'] ?? 0),
+                'cut' => (float) ($m['cut'] ?? 0),
+                'at' => $m['at'] ?? null,
+            ];
+        }
+
+        return ['at' => $snap['at'] ?? null, 'items' => $items];
     }
 
     /**

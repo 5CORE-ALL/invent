@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Http\Controllers\MarketPlace\AliexpressController;
 use App\Models\AliexpressDataView;
 use App\Models\ChannelTabulatorColumnSetting;
+use App\Support\AliexpressZeroSoldAutomation;
 use App\Support\AmazonDilGroiRule;
 use App\Support\EbayRuleSprice;
 use App\Support\PushedListingPrice;
@@ -457,6 +458,9 @@ class AliexpressSprcDilAutoPushService
         }
 
         $pageRows = app(AliexpressController::class)->buildPricingRows(false);
+        // SKUs the 0 Sold Automation has cut stay at their cut price. Pushing S PRC / the rule price now would put the old
+        // price straight back (the automation puts it back itself when the SKU sells). A SKU asked for by name is still pushed.
+        $zeroSoldCut = $want === null ? AliexpressZeroSoldAutomation::memberKeys() : [];
 
         $out = [];
         $seen = [];
@@ -470,6 +474,9 @@ class AliexpressSprcDilAutoPushService
                 continue;
             }
             if ($want !== null && ! isset($want[$key])) {
+                continue;
+            }
+            if ($zeroSoldCut !== [] && isset($zeroSoldCut[AliexpressZeroSoldAutomation::key($sku)])) {
                 continue;
             }
             $inv = (float) ($r['inv'] ?? 0);

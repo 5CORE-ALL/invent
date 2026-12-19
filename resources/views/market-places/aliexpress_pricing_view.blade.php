@@ -353,6 +353,7 @@
                         </button>
                         @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'aliexpress'])
                         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'aliexpress'])
+                        @include('partials.aliexpress-zero-sold-automation', ['zsPart' => 'button'])
                         <a href="{{ route('aliexpress.lmp') }}" class="btn btn-sm btn-outline-info">
                             <i class="fas fa-table"></i> LMP sheet
                         </a>
@@ -674,6 +675,7 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'aliexpress'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'aliexpress'])
+    @include('partials.aliexpress-zero-sold-automation', ['zsPart' => 'modal'])
 @endsection
 
 @section('script-bottom')
@@ -693,6 +695,7 @@
         // AliExpress has no "Stop < N%" control on this page and the server job has no SGROI stop, so Sprc Dil must not skip SKUs for it.
         window.aeStopLowSgroi = false;
         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'script', 'ebaySprcDilChannel' => 'aliexpress'])
+        @include('partials.aliexpress-zero-sold-automation', ['zsPart' => 'script'])
         @include('partials.channel-clearance-badge', ['chClrPart' => 'script'])
         @include('partials.temu-rule-hover', ['temuRuleHoverKind' => 'aliexpress', 'temuRuleLiveLabel' => 'Price'])
         let table = null;
@@ -2574,6 +2577,20 @@
                             const d = cell.getRow().getData();
                             const v = parseInt(cell.getValue(), 10) || 0;
                             return `<span style="font-weight:700;">${v}</span>`;
+                        }
+                    },
+                    {
+                        title: "0 Sold",
+                        field: "zs_discount",
+                        hozAlign: "center",
+                        width: 78,
+                        headerSort: true,
+                        headerTooltip: "0 Sold Automation: green % OFF = the price of this SKU is cut right now (no sale in 30 days; the old price comes back when it sells). 'queued' = 0 sold with stock, the next 10-minute run will cut it. Blank = no cut.",
+                        sorter: function(a, b, aRow, bRow) { return window.AEZS ? window.AEZS.sorter(a, b, aRow, bRow) : 0; },
+                        formatter: function(cell) {
+                            const rowData = cell.getRow().getData();
+                            if (!window.AEZS) return '';
+                            return window.AEZS.cellHtml(rowData, !!rowData.is_parent);
                         }
                     },
                     {

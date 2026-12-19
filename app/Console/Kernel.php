@@ -1062,6 +1062,14 @@ class Kernel extends ConsoleKernel
             ->timezone('Asia/Kolkata')
             ->name('aliexpress-sync-orders')
             ->withoutOverlapping(55)
+            // A SKU that just sold gets its old price back right away (put-backs only; does nothing while 0 Sold Automation has no cut SKU).
+            ->after(function (): void {
+                try {
+                    \Illuminate\Support\Facades\Artisan::call('aliexpress:zero-sold-automation', ['--removals-only' => true]);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('AliExpress 0 Sold put-back pass after an order sync failed', ['error' => $e->getMessage()]);
+                }
+            })
             ->appendOutputTo($log);
 
         $schedule->job(new \App\Jobs\SyncMarketplaceOrdersJob('alibaba', '', true, 7))
@@ -1887,6 +1895,17 @@ class Kernel extends ConsoleKernel
                 ->runInBackground()
                 ->appendOutputTo($log);
         }
+
+        // AliExpress 0 Sold Automation: no sale in 30 days (and INV > 0) cuts the SKU's price by the configured %, a sale puts the old
+        // price back. AliExpress has no coupon API, so this is a price cut through the pricing page's price push. Every 10 min. It does
+        // NOTHING until its switch is ON (default OFF: `php artisan aliexpress:zero-sold-automation --enable`); switching it OFF puts
+        // every cut price back. The other AliExpress price pushers skip SKUs that are cut.
+        $schedule->command('aliexpress:zero-sold-automation')
+            ->cron('8-59/10 * * * *')
+            ->name('aliexpress-zero-sold-automation')
+            ->withoutOverlapping(self::HF_MUTEX_EVERY_TEN)
+            ->runInBackground()
+            ->appendOutputTo($log);
 
         // Shopify REAL coupons (B2C / PLS / B5C): strict L30 = 0 reconciliation, one INDEPENDENT job per account (so one failing
         // never delays another), every 10 min, 24/7, page closed. Per account: refresh that account's sales ledger, remove SKUs that
