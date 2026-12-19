@@ -162,13 +162,22 @@ class AlibabaListingPublishService
             ];
         }
 
+        // The SKU's own description and photos (draft values first, then the masters), so the new product does not
+        // keep the copied sibling's description and images.
         $images = is_array($overrides['images'] ?? null) ? array_values(array_filter(array_map(static fn ($u) => trim((string) $u), $overrides['images']))) : [];
+        if ($images === []) {
+            $images = $this->productImages($product, $sku);
+        }
+        $description = trim((string) ($overrides['description'] ?? ''));
+        if ($description === '') {
+            $description = $this->resolveDescription($product, $title);
+        }
         $xml = AlibabaProductSchema::rewrite(
             (string) $schema['xml'],
             $title,
             $sku,
             number_format($price, 2, '.', ''),
-            trim((string) ($overrides['description'] ?? '')) ?: null,
+            $description !== '' ? $description : null,
             $images
         );
         $added = $this->api->addProductSchema($catId, $xml);
@@ -352,6 +361,104 @@ class AlibabaListingPublishService
                 ->whereNull('deleted_at')
                 ->whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper($sku)])
                 ->first();
+    }
+
+    /**
+     * Description from the masters: variation content, then the HTML / text description columns, then the bullets.
+     */
+    private function resolveDescription(ProductMaster $product, string $title): string
+    {
+        $fromVariation = \App\Support\Marketplace\VariationListingContent::descriptionFor($product);
+        if ($fromVariation !== null && trim($fromVariation) !== '') {
+            return trim($fromVariation);
+        }
+        $html = trim((string) ($product->description_html ?? ''));
+        if ($html !== '') {
+            return $html;
+        }
+        foreach (['description_1500', 'description_1000', 'description_800', 'description_600', 'product_description'] as $col) {
+            $text = trim((string) ($product->{$col} ?? ''));
+            if ($text !== '') {
+                return $text;
+            }
+        }
+        $lines = [];
+        for ($i = 1; $i <= 5; $i++) {
+            $bullet = trim((string) ($product->{'bullet'.$i} ?? ''));
+            if ($bullet !== '') {
+                $lines[] = '- '.$bullet;
+            }
+        }
+
+        return $lines !== [] ? $title."\n\n".implode("\n", $lines) : '';
+    }
+
+    /**
+     * Photos of the SKU: color / variation images, else the Image Master slots of the SKU and its parent, else the
+     * Shopify photo. Public https URLs only (Alibaba reads them itself); at most 6 main images.
+     *
+     * @return list<string>
+     */
+    private function productImages(ProductMaster $product, string $sku): array
+    {
+        try {
+            if (\App\Support\Marketplace\VariationListingContent::active()) {
+                return array_values(array_filter(\App\Support\Marketplace\ListingManagerAmazonHydrator::variationSkuImageUrls($sku, 6), fn ($u) => preg_match('#^https?://#i', (string) $u) === 1));
+            }
+            $color = \App\Support\Marketplace\ListingManagerAmazonHydrator::colorImageUrls($sku, trim((string) ($product->parent ?? '')), 6);
+            if ($color !== []) {
+                return array_slice(array_values(array_filter($color, fn ($u) => preg_match('#^https?://#i', (string) $u) === 1)), 0, 6);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Alibaba listing images (color) failed', ['sku' => $sku, 'error' => $e->getMessage()]);
+        }
+
+        $urls = [];
+        $push = function (?string $value) use (&$urls): void {
+            $value = trim((string) $value);
+            if ($value === '') {
+                return;
+            }
+            if (str_starts_with($value, '//')) {
+                $value = 'https:'.$value;
+            } elseif (! preg_match('#^https?://#i', $value)) {
+                $base = rtrim((string) config('app.url'), '/');
+                if ($base === '') {
+                    return;
+                }
+                $value = $base.'/'.ltrim($value, '/');
+            }
+            if (! in_array($value, $urls, true)) {
+                $urls[] = $value;
+            }
+        };
+        $gallery = function (ProductMaster $p) use ($push): void {
+            $any = false;
+            for ($i = 1; $i <= 20; $i++) {
+                $v = trim((string) ($p->{'image'.$i} ?? ''));
+                if ($v !== '') {
+                    $any = true;
+                    $push($v);
+                }
+            }
+            if (! $any) {
+                $push((string) ($p->main_image ?? ''));
+            }
+        };
+        $gallery($product);
+        $parentSku = trim((string) ($product->parent ?? ''));
+        if ($parentSku !== '' && strcasecmp($parentSku, $sku) !== 0) {
+            $parent = ProductMaster::query()->whereNull('deleted_at')->whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper($parentSku)])->first();
+            if ($parent) {
+                $gallery($parent);
+            }
+        }
+        if ($urls === []) {
+            $shopify = ShopifySku::mapByProductSkus([$sku])->get($sku);
+            $push((string) ($shopify?->image_src ?? ''));
+        }
+
+        return array_slice($urls, 0, 6);
     }
 
     private function resolveTitle(ProductMaster $product, string $sku): string
