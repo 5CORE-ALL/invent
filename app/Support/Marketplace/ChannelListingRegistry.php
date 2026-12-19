@@ -703,7 +703,7 @@ class ChannelListingRegistry
 
         $index = self::miraklOfferIndex('macy');
         if (is_array($index)) {
-            return self::overlayPendingPublished('macy', $skus, self::overlayConnectProductsMacy($skus, self::overlayInactiveStatusRows('macy', $skus, self::listedFromMiraklOfferIndex($skus, $index), $index), $index));
+            return self::overlayPendingPublished('macy', $skus, self::overlayConnectProductsMacy($skus, self::overlayInactiveStatusRows('macy', $skus, self::listedFromMiraklOfferIndex($skus, $index, false), $index), $index));
         }
 
         if (! \Illuminate\Support\Facades\Schema::hasTable('macy_products')) {
@@ -782,7 +782,7 @@ class ChannelListingRegistry
      * @param  array{offers: list<array<string, mixed>>}  $index
      * @return array<string, string>
      */
-    public static function listedFromMiraklOfferIndex(array $skus, array $index): array
+    public static function listedFromMiraklOfferIndex(array $skus, array $index, bool $rejectedAsMissing = true): array
     {
         $keyMap = \App\Services\MarketplaceManager\MiraklMcmOfferIndex::skuKeyMap($index);
         $upcMap = \App\Services\MarketplaceManager\MiraklMcmOfferIndex::upcMap($index);
@@ -822,7 +822,7 @@ class ChannelListingRegistry
             }
             if ($hit !== '') {
                 $hitKey = strtoupper($hit);
-                if (! isset($activeShopSkus[$hitKey]) && isset($rejectedShopSkus[$hitKey])) {
+                if ($rejectedAsMissing && ! isset($activeShopSkus[$hitKey]) && isset($rejectedShopSkus[$hitKey])) {
                     continue;
                 }
                 $map[strtolower($sku)] = isset($activeShopSkus[$hitKey])
