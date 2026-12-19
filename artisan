@@ -3,6 +3,14 @@
 
 define('LARAVEL_START', microtime(true));
 
+// An artisan command run as root (e.g. `php artisan optimize:clear` in an SSH session) creates cache folders and
+// files owned by root. With the default umask (022) the web / scheduler user cannot write there, so cache writes and
+// cache locks fail silently and scheduled jobs (e.g. the 10-minute eBay Coupon Automation) are skipped. Making what
+// root creates group-writable keeps the app user able to use it (storage folders are setgid to the app user's group).
+if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+    umask(0002);
+}
+
 /*
 |--------------------------------------------------------------------------
 | Register The Auto Loader
