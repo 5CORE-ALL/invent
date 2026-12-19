@@ -128,7 +128,8 @@ class AlibabaListingPublishService
             return ['success' => false, 'message' => $sku.': title is missing on CP Master.'];
         }
 
-        $price = LmpStdPrice::forSku($sku);
+        // The price typed on the draft wins; otherwise the LMP Overall Std Prc.
+        $price = isset($overrides['price']) && (float) $overrides['price'] > 0 ? (float) $overrides['price'] : LmpStdPrice::forSku($sku);
         if ($price === null || $price <= 0) {
             return ['success' => false, 'message' => $sku.': set Std Prc on LMP Overall before adding it to Alibaba.'];
         }
@@ -161,7 +162,15 @@ class AlibabaListingPublishService
             ];
         }
 
-        $xml = AlibabaProductSchema::rewrite((string) $schema['xml'], $title, $sku, number_format($price, 2, '.', ''));
+        $images = is_array($overrides['images'] ?? null) ? array_values(array_filter(array_map(static fn ($u) => trim((string) $u), $overrides['images']))) : [];
+        $xml = AlibabaProductSchema::rewrite(
+            (string) $schema['xml'],
+            $title,
+            $sku,
+            number_format($price, 2, '.', ''),
+            trim((string) ($overrides['description'] ?? '')) ?: null,
+            $images
+        );
         $added = $this->api->addProductSchema($catId, $xml);
         if (empty($added['success']) || trim((string) ($added['product_id'] ?? '')) === '') {
             Log::warning('Alibaba listing add failed', [
@@ -190,6 +199,37 @@ class AlibabaListingPublishService
             'sku_id' => $productId,
             'skus' => [$sku],
         ];
+    }
+
+    /**
+     * Category of a listed SKU of the same parent (the one a new SKU is copied from), for the category box.
+     *
+     * @return array{id?: string, path?: string, name?: string}
+     */
+    public function suggestCategoryForSku(string $sku): array
+    {
+        try {
+            $product = $this->findProduct($sku);
+            if (! $product || ! $this->api->isConfigured()) {
+                return [];
+            }
+            $templateId = $this->templateProductId($product, $sku, '');
+            if ($templateId === '') {
+                return [];
+            }
+            $info = $this->api->getProductInfo($templateId);
+            $data = is_array($info['data'] ?? null) ? $info['data'] : [];
+            $id = AlibabaProductSchema::categoryIdFromProduct($data);
+            if ($id === '') {
+                return [];
+            }
+            $name = trim((string) ($data['categoryName'] ?? $data['category_name'] ?? ''));
+            $path = ($name !== '' ? $name : 'Category '.$id).' (copied from listed product '.$templateId.')';
+
+            return ['id' => $id, 'path' => $path, 'name' => $name !== '' ? $name : $path];
+        } catch (\Throwable) {
+            return [];
+        }
     }
 
     private function persistListed(string $sku, string $productId, string $title, float $price): void

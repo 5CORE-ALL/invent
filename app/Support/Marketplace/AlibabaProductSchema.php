@@ -8,7 +8,11 @@ namespace App\Support\Marketplace;
  */
 class AlibabaProductSchema
 {
-    public static function rewrite(string $xml, string $title, string $sku, string $price): string
+    /**
+     * @param  string|null  $description  Listing description (HTML or plain); left as the template's when empty
+     * @param  list<string>  $images  Main image URLs; left as the template's when empty
+     */
+    public static function rewrite(string $xml, string $title, string $sku, string $price, ?string $description = null, array $images = []): string
     {
         $xml = trim($xml);
         $title = trim($title);
@@ -66,9 +70,157 @@ class AlibabaProductSchema
             }
         }
 
+        if ($description !== null && trim($description) !== '') {
+            $target = self::findTextField($xp, self::DESCRIPTION_IDS, '/description|detail/');
+            if ($target instanceof \DOMElement) {
+                self::setFieldText($target, $description);
+            }
+        }
+
+        $images = array_values(array_filter(array_map('trim', $images), fn ($u) => $u !== ''));
+        if ($images !== []) {
+            $target = self::findFieldById($xp, self::MAIN_IMAGE_IDS);
+            if ($target instanceof \DOMElement && $target->parentNode !== null) {
+                $built = self::imageFieldNode(new \DOMDocument(), $xp, $target, array_slice($images, 0, 6));
+                if ($built !== null) {
+                    $target->parentNode->replaceChild($dom->importNode($built, true), $target);
+                }
+            }
+        }
+
         $out = $dom->saveXML($dom->documentElement);
 
         return is_string($out) ? $out : $xml;
+    }
+
+    /** Field ids (lower case, no _ or -) Alibaba uses for the listing title. */
+    public const TITLE_IDS = ['producttitle', 'subject', 'title', 'productname'];
+
+    /** Field ids (lower case, no _ or -) Alibaba uses for the listing description. */
+    public const DESCRIPTION_IDS = ['description', 'productdescription', 'detaildescription', 'detail', 'richtextdescription'];
+
+    public const MAIN_IMAGE_IDS = ['mainimage', 'mainimages', 'mainpicture', 'mainpictures', 'productimage', 'productimages', 'images'];
+
+    /**
+     * Incremental schema XML that sets one text field (title or description) of an existing listing.
+     * The field is found in the listing's own schema, so each listing keeps its layout.
+     *
+     * @param  list<string>  $ids  normalized candidate field ids
+     * @return array{xml?: string, error?: string, field?: string}
+     */
+    public static function textFieldUpdateXml(string $schemaXml, array $ids, string $text, ?string $fuzzy, string $what): array
+    {
+        $dom = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $loaded = $dom->loadXML(trim($schemaXml));
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        if (! $loaded || $dom->documentElement === null) {
+            return ['error' => 'Alibaba returned a product schema that could not be read.'];
+        }
+
+        $xp = new \DOMXPath($dom);
+        $target = self::findTextField($xp, $ids, $fuzzy);
+        if (! $target instanceof \DOMElement) {
+            return ['error' => 'This Alibaba listing has no '.$what.' field in its product schema, so the '.$what.' cannot be pushed.'];
+        }
+
+        $out = new \DOMDocument();
+        $root = $out->createElement('itemSchema');
+        $out->appendChild($root);
+        $field = $out->createElement('field');
+        $field->setAttribute('id', (string) $target->getAttribute('id'));
+        $field->setAttribute('type', (string) $target->getAttribute('type'));
+        $value = $out->createElement('value');
+        // A title is sent as typed (it may hold < or &); only a description is converted to the field's text format.
+        $value->appendChild($out->createTextNode($what === 'description' ? self::textFor($target, $text) : trim($text)));
+        $field->appendChild($value);
+        $root->appendChild($field);
+        $xml = $out->saveXML($root);
+
+        return is_string($xml) && $xml !== ''
+            ? ['xml' => $xml, 'field' => (string) $target->getAttribute('id')]
+            : ['error' => 'Could not build the Alibaba '.$what.' update.'];
+    }
+
+    private static function normalizedId(\DOMElement $field): string
+    {
+        return strtolower(str_replace(['_', '-'], '', (string) $field->getAttribute('id')));
+    }
+
+    /**
+     * @param  list<string>  $ids
+     */
+    private static function findFieldById(\DOMXPath $xp, array $ids): ?\DOMElement
+    {
+        foreach ($xp->query('//field') as $field) {
+            if ($field instanceof \DOMElement && in_array(self::normalizedId($field), $ids, true)) {
+                return $field;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * A single-value text field: an exact id first, then (optionally) a field whose id matches the pattern.
+     *
+     * @param  list<string>  $ids
+     */
+    private static function findTextField(\DOMXPath $xp, array $ids, ?string $fuzzy): ?\DOMElement
+    {
+        $isText = static fn (\DOMElement $f): bool => in_array(strtolower((string) $f->getAttribute('type')), ['input', 'richtext', 'textarea'], true);
+        foreach ($ids as $id) {
+            foreach ($xp->query('//field') as $field) {
+                if ($field instanceof \DOMElement && self::normalizedId($field) === $id && $isText($field)) {
+                    return $field;
+                }
+            }
+        }
+        if ($fuzzy !== null) {
+            foreach ($xp->query('//field') as $field) {
+                if (! $field instanceof \DOMElement || ! $isText($field)) {
+                    continue;
+                }
+                $id = self::normalizedId($field);
+                if (preg_match($fuzzy, $id) === 1 && preg_match('/image|picture|video|photo|url|link/', $id) !== 1) {
+                    return $field;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** HTML for a rich text field, plain text for a plain one. */
+    private static function textFor(\DOMElement $field, string $text): string
+    {
+        $type = strtolower((string) $field->getAttribute('type'));
+        $isRich = $type === 'richtext' || str_contains(strtolower((string) $field->getAttribute('id')), 'rich');
+        $text = trim($text);
+        if ($isRich) {
+            return preg_match('#</?(p|br|ul|ol|li|div|h[1-6]|strong|b|em|span|table)\b#i', $text) === 1
+                ? $text
+                : nl2br(htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), false);
+        }
+
+        $plain = preg_replace('#<\s*br\s*/?>|</\s*(p|div|li|h[1-6])\s*>#i', "\n", $text) ?? $text;
+        $plain = html_entity_decode(strip_tags($plain), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        return trim(preg_replace("/\n{3,}/", "\n\n", $plain) ?? $plain);
+    }
+
+    private static function setFieldText(\DOMElement $field, string $text): void
+    {
+        $values = $field->getElementsByTagName('value');
+        if ($values->length > 0) {
+            self::setText($values->item(0), self::textFor($field, $text));
+
+            return;
+        }
+        $value = $field->ownerDocument->createElement('value');
+        self::setText($value, self::textFor($field, $text));
+        $field->appendChild($value);
     }
 
     public static function xmlFromPayload(array $payload): string

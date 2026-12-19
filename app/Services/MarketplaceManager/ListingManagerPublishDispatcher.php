@@ -93,6 +93,15 @@ class ListingManagerPublishDispatcher
                     'category_name' => $categoryName,
                 ];
             }
+            if ($key === 'alibaba') {
+                $images = is_array($details['images'] ?? null) ? $details['images'] : [];
+                $overrides = [
+                    'title' => trim((string) $draft->title),
+                    'description' => trim((string) ($details['description'] ?? '')),
+                    'price' => $draft->price !== null ? (float) $draft->price : null,
+                    'images' => array_values(array_filter(array_map(static fn ($url) => trim((string) $url), $images))),
+                ];
+            }
             if ($key === 'aliexpress') {
                 $images = is_array($details['images'] ?? null) ? $details['images'] : [];
                 $overrides = [
@@ -229,6 +238,7 @@ class ListingManagerPublishDispatcher
             'reverb', 'reverbcom',
             'wayfair',
             'aliexpress',
+            'alibaba',
             'tiktok', 'tiktokshop', 'tiktok1',
             'tiktok2', 'tiktokshop2', 'tiktoktwo',
             'shein',

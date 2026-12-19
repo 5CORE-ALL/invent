@@ -25,6 +25,7 @@ class ListingManagerEditorProfile
      *   topdawg: bool,
      *   shein: bool,
      *   aliexpress: bool,
+     *   alibaba: bool,
      *   category_search: bool,
      *   category_manual: bool,
      *   category_placeholder: string,
@@ -304,6 +305,27 @@ class ListingManagerEditorProfile
                 'category_help' => 'Search AliExpress leaf categories by keyword (same as Seller Center forecast). Pick a path such as Sports & Entertainment > Musical Instruments > Guitar Parts, or type a category ID.',
                 'policies_help' => 'Package size and weight come from Dim/Wt Master and are required to create the listing.',
             ],
+            'alibaba' => [
+                'tabs' => [
+                    ['id' => 'identifiers', 'label' => 'Product Identifiers'],
+                    ['id' => 'variations', 'label' => 'Variations'],
+                    ['id' => 'title', 'label' => 'Title & Description'],
+                    ['id' => 'images', 'label' => 'Images'],
+                    ['id' => 'pricing', 'label' => 'Price & Stock'],
+                    ['id' => 'category', 'label' => 'Alibaba Category'],
+                ],
+                'identifier_fields' => ['sku', 'asin', 'brand', 'manufacturer', 'upc'],
+                'category_placeholder' => 'Alibaba category ID (optional)',
+                'optimize_label' => 'Optimize Description for Alibaba',
+                'header_quick' => 'Quick/Auto List to Alibaba',
+                'header_import' => 'Import from Alibaba',
+                'pricing_title' => 'Price & Stock',
+                'title_heading' => 'Title & Description',
+                'identifier_help' => 'Brand is always 5 Core. Model/MPN is the SKU. Condition is New.',
+                'images_help' => 'Load photos from Image Master. First image is Primary. Alibaba uses HTTPS images (up to 6 main images).',
+                'category_help' => 'A new SKU copies the category and required attributes of a listed Alibaba SKU of the same parent. Type an Alibaba category ID only when no SKU of this parent is listed yet. The title is cut to 128 characters.',
+                'policies_help' => '',
+            ],
             'default' => [
                 'tabs' => [
                     ['id' => 'identifiers', 'label' => 'Product Identifiers'],
@@ -347,8 +369,9 @@ class ListingManagerEditorProfile
             'topdawg' => $family === 'topdawg',
             'shein' => $family === 'shein',
             'aliexpress' => $family === 'aliexpress',
+            'alibaba' => $family === 'alibaba',
             'category_search' => $family !== 'wayfair',
-            'category_manual' => in_array($family, ['temu', 'newegg', 'aliexpress', 'default'], true),
+            'category_manual' => in_array($family, ['temu', 'newegg', 'aliexpress', 'alibaba', 'default'], true),
             'category_placeholder' => $base['category_placeholder'],
             'optimize_label' => $base['optimize_label'],
             'header_quick' => $base['header_quick'],
@@ -388,6 +411,9 @@ class ListingManagerEditorProfile
         }
         if ($normalizedKey === 'shein') {
             return 'shein';
+        }
+        if ($normalizedKey === 'alibaba' || $normalizedKey === 'alibabacom') {
+            return 'alibaba';
         }
         if (str_contains($normalizedKey, 'aliexpress') || in_array($normalizedKey, ['ae', 'ali', 'aliexpresscom'], true)) {
             return 'aliexpress';

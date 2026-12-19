@@ -2430,6 +2430,12 @@ class ListingManagerController extends Controller
             return response()->json($result, ($result['success'] ?? false) ? 200 : 422);
         }
 
+        if ($family === 'alibaba') {
+            $result = app(\App\Services\AlibabaApiService::class)->searchListingCategories($q, $title);
+
+            return response()->json($result, ($result['success'] ?? false) ? 200 : 422);
+        }
+
         if ($family === 'aliexpress') {
             $result = app(AliExpressApiService::class)->searchListingCategories($q, $title);
 

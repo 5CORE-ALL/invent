@@ -110,6 +110,12 @@ class ListingVariationPreviewService
             }
             $payload['suggested_package'] = $this->aliexpress->suggestPackageForSkus($previewSkus);
         }
+        if ($channel === 'alibaba' && $seedList !== []) {
+            $suggested = $this->alibaba->suggestCategoryForSku($seedList[0]);
+            if ($suggested !== []) {
+                $payload['suggested_category'] = $suggested;
+            }
+        }
         if ($channel === 'wayfair' && $seedList !== []) {
             $payload['suggested_category'] = $this->wayfair->suggestClassForSku($seedList[0]);
         }
@@ -143,7 +149,7 @@ class ListingVariationPreviewService
     private function suggestCategoriesPerSku(array $groups, string $channel): array
     {
         $isReverb = in_array($channel, ['reverb', 'reverbcom'], true);
-        $supported = $isReverb || $channel === 'aliexpress' || $channel === 'wayfair'
+        $supported = $isReverb || $channel === 'aliexpress' || $channel === 'alibaba' || $channel === 'wayfair'
             || $this->isEbayChannel($channel) || $this->isTiktokChannel($channel) || $this->isSheinChannel($channel)
             || $this->isMiraklChannel($channel);
         if (! $supported) {
@@ -224,6 +230,8 @@ class ListingVariationPreviewService
                 $row = $this->reverb->suggestCategoryForSku($sku);
             } elseif ($channel === 'aliexpress') {
                 $row = $this->aliexpress->suggestCategoryForSku($sku);
+            } elseif ($channel === 'alibaba') {
+                $row = $this->alibaba->suggestCategoryForSku($sku);
             } elseif ($channel === 'wayfair') {
                 $row = $this->wayfair->suggestClassForSku($sku);
             } elseif ($this->isEbayChannel($channel)) {
@@ -871,6 +879,7 @@ class ListingVariationPreviewService
             'shein' => 'Shein',
             'amazon' => 'Amazon',
             'aliexpress' => 'AliExpress',
+            'alibaba' => 'Alibaba',
             'wayfair' => 'Wayfair',
             'walmart' => 'Walmart',
             'macys' => "Macy's",

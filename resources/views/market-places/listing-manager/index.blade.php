@@ -1531,7 +1531,7 @@
                     <input class="form-check-input" type="checkbox" id="lm-include-siblings">
                     <label class="form-check-label" for="lm-include-siblings">Also add sibling SKUs from the same parent</label>
                 </div>
-                <div class="lm-info-box mx-0">Every marketplace with a listing API is shown: Amazon, eBay 1/2/3, Temu 1/2, TikTok 1/2, Reverb, Faire, Wayfair, AliExpress, Shein, Newegg, TopDawg, Macy's, Best Buy, Purchasing Power, PLS, Business 5 Core (B2B), and Doba (update only). Select the ones you want. Products go to <strong>Drafts</strong>. Then open Channel Listings and Save &amp; Publish.</div>
+                <div class="lm-info-box mx-0">Every marketplace with a listing API is shown: Amazon, eBay 1/2/3, Temu 1/2, TikTok 1/2, Reverb, Faire, Wayfair, AliExpress, Alibaba, Shein, Newegg, TopDawg, Macy's, Best Buy, Purchasing Power, PLS, Business 5 Core (B2B), and Doba (update only). Select the ones you want. Products go to <strong>Drafts</strong>. Then open Channel Listings and Save &amp; Publish.</div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn-lc btn-lc-ghost" data-bs-dismiss="modal">Cancel</button>
@@ -1549,7 +1549,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <p class="text-muted small mb-3">Choose which listing APIs appear when you add drafts. Only marketplaces with a listing API are listed: Amazon, eBay, Temu, TikTok, Reverb, Faire, Wayfair, AliExpress, Shein, Newegg, TopDawg, Macy's, Best Buy, and Purchasing Power.</p>
+                <p class="text-muted small mb-3">Choose which listing APIs appear when you add drafts. Only marketplaces with a listing API are listed: Amazon, eBay, Temu, TikTok, Reverb, Faire, Wayfair, AliExpress, Alibaba, Shein, Newegg, TopDawg, Macy's, Best Buy, and Purchasing Power.</p>
                 <div class="lm-channel-list" id="lm-manage-channel-list"></div>
             </div>
             <div class="modal-footer">
@@ -3945,6 +3945,7 @@
 
     function editorFamilyFromChannel(channel, fallback) {
         const ch = String(channel || '').toLowerCase().replace(/[\s\-_&./']/g, '');
+        if (ch.includes('alibaba')) return 'alibaba';
         if (ch.includes('aliexpress') || ch === 'ae' || ch === 'ali') return 'aliexpress';
         if (ch.includes('shein')) return 'shein';
         if (ch.includes('newegg')) return 'newegg';
@@ -4141,9 +4142,11 @@
         $('.lc-category-star').toggleClass('d-none', !hasCatSearch);
         $('.lc-weight-req').toggle(!!(ed.tiktok || ed.temu || ed.amazon || ed.wayfair || ed.topdawg));
         $('#lc-asin-label').text(ed.ebay ? 'ASIN / Source' : 'Source ASIN');
-        $('#lc-category-heading').text(ed.amazon ? 'Amazon Product Type' : (ed.faire ? 'Faire Product Type' : (ed.wayfair ? 'Wayfair Class' : (ed.tiktok ? 'TikTok Category' : (ed.temu ? 'Temu Category' : (ed.newegg ? 'Newegg Subcategory' : (ed.reverb ? 'Reverb Category' : (ed.topdawg ? 'TopDawg Category' : (ed.shein ? 'Shein Category' : (ed.aliexpress ? 'AliExpress Category' : 'Category'))))))))));
+        $('#lc-category-heading').text(ed.amazon ? 'Amazon Product Type' : (ed.faire ? 'Faire Product Type' : (ed.wayfair ? 'Wayfair Class' : (ed.tiktok ? 'TikTok Category' : (ed.temu ? 'Temu Category' : (ed.newegg ? 'Newegg Subcategory' : (ed.reverb ? 'Reverb Category' : (ed.topdawg ? 'TopDawg Category' : (ed.shein ? 'Shein Category' : (ed.aliexpress ? 'AliExpress Category' : (ed.alibaba ? 'Alibaba Category' : 'Category')))))))))));
         $('#lc-category-id-visible').attr('placeholder', ed.category_placeholder || 'Category ID');
-        $('#lc-category-manual-id-label').html('Category ID <span class="lc-req">*</span>');
+        $('#lc-category-manual-id-label').html(ed.alibaba
+            ? 'Category ID <span class="text-muted small">(optional: copied from a listed Alibaba SKU of this parent when empty)</span>'
+            : 'Category ID <span class="lc-req">*</span>');
         $('#lc-category-manual-path-label').text('Category path / name');
         $('#lc-category-path-visible').attr('placeholder', 'Optional category name');
         $('#lc-category-search').attr('placeholder', ed.category_placeholder || 'Search categories');
@@ -4161,6 +4164,9 @@
             : (ed.topdawg ? 'Search TopDawg categories'
             : 'Search marketplace categories'))))))))))
         );
+        if (ed.alibaba) {
+            $('#lc-category-search-label').text('Alibaba category ID');
+        }
         $('#lc-optimize-desc-label').text(ed.optimize_label || 'Optimize Description');
         $('#lc-policies-title').text(
             ed.amazon ? 'Packaging' : (ed.ebay ? 'Business Policies' : (ed.tiktok ? 'Warehouse & Package' : (ed.temu || ed.wayfair || ed.topdawg ? 'Package' : (ed.reverb ? 'Shipping & Package' : 'Shipping'))))

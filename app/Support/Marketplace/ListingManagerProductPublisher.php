@@ -705,7 +705,7 @@ class ListingManagerProductPublisher
             if (! method_exists($service, $method)) {
                 return ['success' => false, 'message' => 'Description update is not supported on this marketplace.'];
             }
-            $twoArgOnly = in_array($marketplace, ['ebay', 'ebay2', 'ebay3', 'doba', 'walmart', 'faire', 'shein', 'aliexpress'], true);
+            $twoArgOnly = in_array($marketplace, ['ebay', 'ebay2', 'ebay3', 'doba', 'walmart', 'faire', 'shein', 'aliexpress', 'alibaba'], true);
             $result = $twoArgOnly
                 ? $service->{$method}($sku, $html)
                 : $service->{$method}($sku, $html, []);

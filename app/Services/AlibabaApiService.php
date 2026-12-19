@@ -2596,6 +2596,185 @@ class AlibabaApiService extends AliExpressApiService
     }
 
     /**
+     * Alibaba product id of a SKU (a product id typed as the identifier is used as it is). A stored id that is
+     * only the SKU again (a stale metrics row) does not count.
+     */
+    public function alibabaProductIdFor(string $identifier): string
+    {
+        $trim = trim($identifier);
+        if ($trim === '') {
+            return '';
+        }
+        $id = trim((string) $this->resolveProductIdBySku($trim));
+        if ($id !== '' && strcasecmp($id, $trim) !== 0) {
+            return $id;
+        }
+
+        return preg_match('/^\d{6,}$/', $trim) === 1 ? $trim : '';
+    }
+
+    /**
+     * Change one part of a live listing through /icbu/product/schema/update. $build gets the listing's own schema
+     * XML and returns ['xml' => incremental schema] or ['error' => message].
+     *
+     * @param  callable(string): array{xml?: string, error?: string}  $build
+     * @return array{success: bool, message: string, product_id?: string}
+     */
+    protected function pushSchemaPart(string $identifier, callable $build, string $okMessage): array
+    {
+        if (! $this->isConfigured()) {
+            return ['success' => false, 'message' => 'Alibaba API credentials missing. Set ALIBABA_APP_KEY, ALIBABA_APP_SECRET, and ALIBABA_ACCESS_TOKEN.'];
+        }
+        $productId = $this->alibabaProductIdFor($identifier);
+        if ($productId === '') {
+            return ['success' => false, 'message' => 'Alibaba product_id not found for this SKU. Sync Alibaba listings first.'];
+        }
+
+        $info = $this->getProductInfo($productId);
+        if (empty($info['success'])) {
+            return ['success' => false, 'message' => (string) ($info['message'] ?? 'Alibaba product lookup failed.')];
+        }
+        $product = is_array($info['data'] ?? null) ? $info['data'] : [];
+        $catId = \App\Support\Marketplace\AlibabaProductSchema::categoryIdFromProduct($product);
+        if ($catId === '') {
+            return ['success' => false, 'message' => 'Alibaba has no product for id '.$productId.' or its category id is missing. Sync or relist the product on Alibaba.'];
+        }
+
+        $schema = $this->productSchemaXml($productId);
+        if (empty($schema['success']) || empty($schema['xml'])) {
+            return ['success' => false, 'message' => (string) ($schema['message'] ?? 'Alibaba did not return the product schema.')];
+        }
+        $built = $build((string) $schema['xml']);
+        if (empty($built['xml'])) {
+            return ['success' => false, 'message' => (string) ($built['error'] ?? 'Could not build the Alibaba update.')];
+        }
+
+        $this->useIcbuRest();
+        $raw = $this->callRestGateway('/icbu/product/schema/update', [
+            'xml' => $built['xml'],
+            'product_id' => $productId,
+            'cat_id' => $catId,
+            'language' => 'en_US',
+        ]);
+        if (empty($raw['success'])) {
+            return ['success' => false, 'message' => $this->icbuErrorMessage($raw)];
+        }
+
+        return ['success' => true, 'message' => $okMessage, 'product_id' => $productId];
+    }
+
+    /** Listing Manager: title push (Alibaba allows 128 characters). */
+    public function updateTitle(string $productId, string $title, ?string $language = 'en'): array
+    {
+        $title = mb_substr(trim($title), 0, 128);
+        if (trim($productId) === '' || $title === '') {
+            return ['success' => false, 'message' => 'SKU (or Alibaba product_id) and title are required.'];
+        }
+
+        $res = $this->pushSchemaPart(
+            $productId,
+            fn (string $xml): array => \App\Support\Marketplace\AlibabaProductSchema::textFieldUpdateXml(
+                $xml,
+                \App\Support\Marketplace\AlibabaProductSchema::TITLE_IDS,
+                $title,
+                '/^(product)?(title|subject|name)$/',
+                'title'
+            ),
+            'Alibaba title updated.'
+        );
+        if (! empty($res['success'])) {
+            $this->saveMetricField($productId, 'product_name', $title);
+        }
+
+        return $res;
+    }
+
+    /** Listing Manager: long description push (HTML for a rich text field, plain text otherwise). */
+    public function updateProductDescription(string $identifier, string $description, mixed $language = null): array
+    {
+        $description = trim($description);
+        if (trim($identifier) === '' || $description === '') {
+            return ['success' => false, 'message' => 'SKU (or Alibaba product_id) and description are required.'];
+        }
+
+        return $this->pushSchemaPart(
+            $identifier,
+            fn (string $xml): array => \App\Support\Marketplace\AlibabaProductSchema::textFieldUpdateXml(
+                $xml,
+                \App\Support\Marketplace\AlibabaProductSchema::DESCRIPTION_IDS,
+                $description,
+                '/description|detail/',
+                'description'
+            ),
+            'Alibaba description updated.'
+        );
+    }
+
+    /** Listing Manager: unit price push (same route as the price push of the analytics page). */
+    public function updatePrice(string $sku, float $price): array
+    {
+        if (! $this->isConfigured()) {
+            return ['success' => false, 'message' => 'Alibaba API credentials missing. Set ALIBABA_APP_KEY, ALIBABA_APP_SECRET, and ALIBABA_ACCESS_TOKEN.'];
+        }
+        $productId = $this->alibabaProductIdFor($sku);
+        if ($productId === '') {
+            return ['success' => false, 'message' => 'Alibaba product_id not found for this SKU. Sync Alibaba listings first.'];
+        }
+
+        $res = $this->pushListedPrice($productId, $price, preg_match('/^\d{6,}$/', trim($sku)) === 1 ? null : trim($sku));
+        if (! empty($res['success'])) {
+            $this->saveMetricField($sku, 'price', round($price, 2));
+
+            return ['success' => true, 'message' => 'Alibaba price updated to $'.number_format($price, 2).'.', 'product_id' => $productId];
+        }
+
+        return ['success' => false, 'message' => (string) ($res['message'] ?? 'Alibaba price update failed.')];
+    }
+
+    /** Alibaba.com listings have no bullet point field; the bullets travel inside the description. */
+    public function updateBulletPoints(string $identifier, string $bulletPoints, ?string $language = 'en'): array
+    {
+        return ['success' => false, 'message' => 'Alibaba.com has no bullet points field. Bullets are not pushed; put them in the description.'];
+    }
+
+    public function updateVideos(string $identifier, array $videos, string $mode = 'replace'): array
+    {
+        return ['success' => false, 'message' => 'Alibaba video update is not supported from the app yet. Upload the video in the Alibaba.com product editor.'];
+    }
+
+    /**
+     * Listing Manager category box: Alibaba has no keyword category search for the app, so a typed id is accepted
+     * as it is; an empty id copies the category of a listed SKU of the same parent at publish.
+     *
+     * @return array{success: bool, categories: list<array{id: string, path: string, name: string}>, message?: string}
+     */
+    public function searchListingCategories(string $query, string $title = ''): array
+    {
+        $q = trim($query);
+        if ($q !== '' && preg_match('/^\d+$/', $q) === 1) {
+            return ['success' => true, 'categories' => [self::listingCategoryRow((int) $q, 'Alibaba category '.$q)]];
+        }
+
+        return [
+            'success' => true,
+            'categories' => [],
+            'message' => 'Alibaba has no keyword category search here. Type the Alibaba category ID, or leave it empty to copy the category of a listed SKU of the same parent.',
+        ];
+    }
+
+    private function saveMetricField(string $identifier, string $column, mixed $value): void
+    {
+        try {
+            $row = $this->findChannelMetricRow(trim($identifier));
+            if ($row && isset($row->sku) && \Illuminate\Support\Facades\Schema::hasColumn('alibaba_metrics', $column)) {
+                \Illuminate\Support\Facades\DB::table('alibaba_metrics')->where('sku', $row->sku)->update([$column => $value]);
+            }
+        } catch (\Throwable) {
+            // the live listing is already changed; a local cache miss must not turn that into a failure
+        }
+    }
+
+    /**
      * Incremental schema XML that sets the buyer-facing unit price.
      * Range (FOB) listings are pushed as SKU pricing, not range_min / range_max.
      * Ladder listings change only the MOQ tier.
