@@ -2533,8 +2533,57 @@
                 autoPushTimer = setTimeout(runAutoPush, 1200);
             }
 
+            // eBay pages: a SKU whose eBay category in Category Master is not the live listing's category is moved on eBay.
+            const E1_CAT_SYNC = /^\/ebay\d/.test(E1_BASE);
+            const catSeen = new Set(); // SKUs checked in this page session
+
+            async function autoCategorySync() {
+                if (!E1_CAT_SYNC) return 0;
+                const todo = rows.filter(function (row) {
+                    return row.cat_sync && E1_ID_RE.test(String(row.item_id || '').trim()) && !catSeen.has(String(row.sku));
+                }).map(function (row) { return String(row.sku); });
+                if (!todo.length) return 0;
+                const status = document.getElementById('e1dPullStatus');
+                const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                let changed = 0, failed = 0;
+                const problems = [];
+                const size = 5;
+                for (let i = 0; i < todo.length && autoPushOn; i += size) {
+                    const chunk = todo.slice(i, i + size);
+                    chunk.forEach(function (sku) { catSeen.add(sku); });
+                    status.textContent = 'Checking categories ' + Math.min(i + size, todo.length) + ' / ' + todo.length + '…';
+                    try {
+                        const res = await fetch(E1_BASE + '/sync-category', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+                            body: JSON.stringify({ skus: chunk }),
+                        });
+                        const json = await res.json();
+                        if (!res.ok || !json.success) throw new Error(json.message || 'Request failed');
+                        (json.results || []).forEach(function (r) {
+                            if (r.status === 'changed') changed++;
+                            else if (r.status === 'failed') { failed++; problems.push(r.sku + ': ' + r.message); }
+                        });
+                    } catch (e) {
+                        failed += chunk.length;
+                        problems.push(e.message || 'Request failed');
+                    }
+                }
+                if (failed) rowToast('Category sync: ' + failed + ' failed. ' + problems.slice(0, 3).join(' | '), false);
+                else if (changed) rowToast('Category sync: ' + changed + ' listing' + (changed === 1 ? '' : 's') + ' moved to the category set in the app.', true);
+                status.textContent = 'Category sync: ' + changed + ' changed' + (failed ? ', ' + failed + ' failed' : '') + '.';
+                return changed;
+            }
+
             async function runAutoPush() {
                 if (!autoPushOn || autoPushBusy) return;
+                if (E1_CAT_SYNC && rows.some(function (row) { return row.cat_sync && !catSeen.has(String(row.sku)); })) {
+                    autoPushBusy = true;
+                    let moved = 0;
+                    try { moved = await autoCategorySync(); } catch (e) {}
+                    autoPushBusy = false;
+                    if (moved) await loadData();
+                }
                 const items = autoItems(false);
                 if (!items.length) return;
                 const status = document.getElementById('e1dPullStatus');
@@ -2600,6 +2649,7 @@
                     if (!res.ok || !json.success) throw new Error(json.message || 'Could not save');
                     autoPushOn = !!json.enabled;
                     autoSeen.clear();
+                    catSeen.clear();
                     clearTimeout(autoPushTimer);
                     renderAutoButton();
                     document.getElementById('e1dPullStatus').textContent = autoPushOn ? 'Auto Push is ON.' : 'Auto Push is OFF.';

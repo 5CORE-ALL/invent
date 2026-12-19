@@ -247,6 +247,7 @@ class Ebay1DataController extends Controller
             $metrics = $this->metricsBySku();
             $pulled = $this->pulledSpecificsBySku();
             $categories = $this->categoriesBySku($listing);
+            $catSync = $this->categorySyncMap();
             $extras = $this->extraColumnsByCategory();
             $sources = $this->columnSourcesByCategory();
             $mainHeads = $this->mainHeads();
@@ -459,6 +460,7 @@ class Ebay1DataController extends Controller
                     'inactive_reason' => (string) ($metric['inactive_reason'] ?? ''),
                     'report_date' => (string) ($metric['report_date'] ?? ''),
                     'category' => $category,
+                    'cat_sync' => (bool) ($catSync[$key] ?? false),
                     'specs_pulled' => $live !== null,
                     'specifics' => $specifics,
                     'upc_pending' => $upcPending,
@@ -2256,6 +2258,193 @@ class Ebay1DataController extends Controller
             'category_id' => $categoryId,
             'category_path' => $path,
         ]);
+    }
+
+    // ---- Category sync: the eBay category in Category Master is pushed to the live listing when they differ. ----
+
+    /**
+     * SKU key => true when the SKU has an eBay category in Category Master that is not known to match the live
+     * listing (the stored category id of the last pull is missing or different). Auto Push verifies / fixes those.
+     *
+     * @return array<string, bool>
+     */
+    protected function categorySyncMap(): array
+    {
+        $out = [];
+        if (! str_starts_with((string) ($this->cfg()['key'] ?? ''), 'ebay') || ! Schema::hasTable('category_masters')) {
+            return $out;
+        }
+        $col = $this->categoryMasterColumn();
+        if (! Schema::hasColumn('category_masters', 'sku') || ! Schema::hasColumn('category_masters', $col)) {
+            return $out;
+        }
+        $idCol = Schema::hasColumn('category_masters', $col.'_id') ? $col.'_id' : null;
+        $live = [];
+        $table = $this->t('item_specifics');
+        if (Schema::hasTable($table) && Schema::hasColumn($table, 'category_id')) {
+            $live = DB::table($table)->whereNotNull('category_id')->pluck('category_id', 'sku')->all();
+        }
+        foreach (DB::table('category_masters')->select(array_values(array_filter(['sku', $col, $idCol])))->get() as $row) {
+            $path = trim((string) ($row->{$col} ?? ''));
+            $id = $idCol !== null ? trim((string) ($row->{$idCol} ?? '')) : '';
+            if ($path === '' && $id === '') {
+                continue;
+            }
+            $key = $this->skuKey((string) $row->sku);
+            $liveId = trim((string) ($live[$key] ?? ''));
+            $out[$key] = ! ($id !== '' && $liveId !== '' && $liveId === $id);
+        }
+
+        return $out;
+    }
+
+    /**
+     * The eBay leaf category Category Master holds for each SKU: sku key => {id, path}.
+     *
+     * @param  list<string>  $skus
+     * @return array<string, array{id: string, path: string}>
+     */
+    protected function desiredEbayCategories(array $skus): array
+    {
+        $out = [];
+        if (! Schema::hasTable('category_masters')) {
+            return $out;
+        }
+        $col = $this->categoryMasterColumn();
+        if (! Schema::hasColumn('category_masters', $col)) {
+            return $out;
+        }
+        $idCol = Schema::hasColumn('category_masters', $col.'_id') ? $col.'_id' : null;
+        foreach (DB::table('category_masters')->whereIn('sku', array_values($skus))->select(array_values(array_filter(['sku', $col, $idCol])))->get() as $row) {
+            $path = trim((string) ($row->{$col} ?? ''));
+            $id = $idCol !== null ? trim((string) ($row->{$idCol} ?? '')) : '';
+            $leaf = null;
+            if ($id !== '') {
+                $leaf = EbayCategoryTree::byId($id) ?? ($path !== '' ? ['id' => $id, 'path' => $path] : null);
+            } elseif ($path !== '') {
+                $leaf = EbayCategoryTree::byPath($path);
+            }
+            if ($leaf !== null) {
+                $out[$this->skuKey((string) $row->sku)] = ['id' => (string) $leaf['id'], 'path' => (string) $leaf['path']];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * POST /ebay1-data/sync-category
+     * For each SKU with a live listing: reads the category eBay has now and, when it is not the eBay category held in
+     * Category Master, moves the live listing there (ReviseFixedPriceItem). Used by Auto Push, so a category changed in
+     * the app reaches eBay by itself. A category eBay refuses is reported and left as it is.
+     */
+    public function syncCategories(Request $request)
+    {
+        $data = $request->validate([
+            'skus' => 'required|array|min:1|max:5',
+            'skus.*' => 'required|string|max:191',
+        ]);
+        @set_time_limit(180);
+        $skus = array_values(array_unique(array_filter(array_map('trim', $data['skus']))));
+        $desired = $this->desiredEbayCategories($skus);
+        $service = null;
+        $results = [];
+
+        foreach ($skus as $sku) {
+            $key = $this->skuKey($sku);
+            $want = $desired[$key] ?? null;
+            if ($want === null) {
+                $results[] = ['sku' => $sku, 'status' => 'skipped', 'message' => 'No eBay category (leaf) in Category Master.'];
+
+                continue;
+            }
+            $itemId = $this->liveItemId($sku);
+            if (! preg_match('/^\d{9,15}$/', $itemId)) {
+                $results[] = ['sku' => $sku, 'status' => 'skipped', 'message' => 'Not listed on '.$this->cfg()['label'].'.'];
+
+                continue;
+            }
+            // Already confirmed to match: no eBay call for a week (a change in Category Master gives a new key).
+            $cacheKey = 'ebay_cat_sync:'.$this->cfg()['key'].':'.md5($key.'|'.$want['id'].'|'.$itemId);
+            if (Cache::has($cacheKey)) {
+                $results[] = ['sku' => $sku, 'status' => 'same', 'message' => 'Category already matches.'];
+
+                continue;
+            }
+            try {
+                $service ??= app($this->cfg()['service']);
+                $response = $service->getItem($itemId);
+            } catch (\Throwable $e) {
+                $results[] = ['sku' => $sku, 'status' => 'failed', 'message' => $e->getMessage()];
+
+                continue;
+            }
+            $item = is_array($response) ? ($response['Item'] ?? null) : null;
+            if (! is_array($item)) {
+                $why = trim((string) ($service->lastGetItemError ?? ''));
+                $results[] = ['sku' => $sku, 'status' => 'failed', 'message' => $why !== '' ? $why : 'eBay did not return the listing.'];
+
+                continue;
+            }
+            $liveId = trim((string) ($item['PrimaryCategory']['CategoryID'] ?? ''));
+            if ($liveId !== '' && $liveId === $want['id']) {
+                Cache::put($cacheKey, 1, now()->addDays(7));
+                $this->storeSyncedCategory($sku, $want, false);
+                $results[] = ['sku' => $sku, 'status' => 'same', 'message' => 'Category already matches.'];
+
+                continue;
+            }
+
+            try {
+                $pushed = $service->updateCategory($itemId, $want['id']);
+            } catch (\Throwable $e) {
+                $pushed = ['success' => false, 'message' => $e->getMessage()];
+            }
+            Log::info('Ebay Data category sync', [
+                'page' => $this->cfg()['key'], 'sku' => $sku, 'item_id' => $itemId, 'from' => $liveId, 'to' => $want['id'], 'ok' => (bool) ($pushed['success'] ?? false),
+            ]);
+            if ($pushed['success'] ?? false) {
+                Cache::put($cacheKey, 1, now()->addDays(7));
+                $this->storeSyncedCategory($sku, $want, true);
+                $results[] = ['sku' => $sku, 'status' => 'changed', 'from' => $liveId, 'to' => $want['id'], 'message' => 'Moved to '.$want['path'].'.'];
+            } else {
+                $results[] = ['sku' => $sku, 'status' => 'failed', 'message' => (string) ($pushed['message'] ?? 'eBay rejected the category change.')];
+            }
+        }
+
+        return response()->json(['success' => true, 'results' => $results]);
+    }
+
+    /** Keeps the stored pull of a SKU on the category eBay now has. A real change also drops the old category's specifics. */
+    protected function storeSyncedCategory(string $sku, array $want, bool $changed): void
+    {
+        $table = $this->t('item_specifics');
+        if (! Schema::hasTable($table)) {
+            return;
+        }
+        $key = $this->skuKey($sku);
+        $row = DB::table($table)->where('sku', $key)->first(['id', 'specifics']);
+        if (! $row) {
+            return;
+        }
+        $payload = ['category_path' => $want['path'], 'updated_at' => now()];
+        if (Schema::hasColumn($table, 'category_id')) {
+            $payload['category_id'] = $want['id'];
+        }
+        if ($changed) {
+            $kept = [];
+            $decoded = json_decode((string) $row->specifics, true);
+            foreach (is_array($decoded) ? $decoded : [] as $name => $value) {
+                if (str_starts_with((string) $name, '__')) {
+                    $kept[$name] = $value;
+                }
+            }
+            $payload['specifics'] = json_encode($kept, JSON_UNESCAPED_UNICODE);
+            if (Schema::hasTable($this->t('pending_specifics'))) {
+                DB::table($this->t('pending_specifics'))->where('sku', $key)->delete();
+            }
+        }
+        DB::table($table)->where('id', $row->id)->update($payload);
     }
 
     // ---- CSV: Export CSV takes every row, category and item specific out; Import CSV puts them back (or enters them). ----
