@@ -1875,6 +1875,19 @@ class Kernel extends ConsoleKernel
                 ->appendOutputTo($log);
         }
 
+        // TikTok 0 Sold Automation (TikTok 1 / TikTok 2): TT L30 = 0 puts the SKU in the "Zero sold" Product Discount activity,
+        // TT L30 >= 1 takes it out. One independent job per account, every 10 min. It does NOTHING for an account until that
+        // account's own switch is ON (default OFF: `php artisan tiktok:zero-sold-automation tiktok2 --enable`). It reads recent
+        // orders live (read-only) and touches only its own "Zero sold" activity, never prices, inventory or other promotions.
+        foreach (['tiktok' => '4-59/10', 'tiktok2' => '7-59/10'] as $ttAccount => $ttMinutes) {
+            $schedule->command('tiktok:zero-sold-automation '.$ttAccount)
+                ->cron($ttMinutes.' * * * *')
+                ->name($ttAccount.'-zero-sold-automation')
+                ->withoutOverlapping(self::HF_MUTEX_EVERY_TEN)
+                ->runInBackground()
+                ->appendOutputTo($log);
+        }
+
         // Shopify REAL coupons (B2C / PLS / B5C): strict L30 = 0 reconciliation, one INDEPENDENT job per account (so one failing
         // never delays another), every 10 min, 24/7, page closed. Per account: refresh that account's sales ledger, remove SKUs that
         // sold, re-enrol SKUs that are L30 = 0 again, read everything back from Shopify. It does NOTHING for an account until
