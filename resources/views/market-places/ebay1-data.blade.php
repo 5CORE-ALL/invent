@@ -311,7 +311,7 @@
                 <div class="card-body">
                     <div class="e1d-toolbar">
                         <div class="e1d-row">
-                        <button type="button" class="btn btn-sm btn-outline-secondary{{ $noLive ? ' d-none' : '' }}" id="e1dAuto" aria-pressed="false" aria-label="Auto Push" title="Auto Push: when ON, the cells you edit and the cells autofill changes are pushed to the live {{ $ebayCfg['label'] }} listings by themselves (only those cells)">
+                        <button type="button" class="btn btn-sm btn-outline-secondary{{ ($noLive && empty($ebayCfg['dimwt'])) ? ' d-none' : '' }}" id="e1dAuto" aria-pressed="false" aria-label="Auto Push" title="{{ $noLive ? 'Auto Push: when ON, a SKU whose Dim/Wt Master weight or size changed after it was sent is sent again to the live '.$ebayCfg['label'].' listing by itself' : 'Auto Push: when ON, the cells you edit and the cells autofill changes are pushed to the live '.$ebayCfg['label'].' listings by themselves (only those cells)' }}">
                             <i class="fas fa-bolt"></i> <b id="e1dAutoState">OFF</b>
                         </button>
                         <div class="btn-group btn-group-sm e1d-fmt" role="group" aria-label="Cell text colour">
@@ -2717,6 +2717,7 @@
                     autoPushBusy = false;
                     if (moved) await loadData();
                 }
+                if (!E1_CAN_PUSH) return; // pages without a live attribute push: only the Dim/Wt sync above is automatic
                 const items = autoItems(false);
                 if (!items.length) return;
                 const status = document.getElementById('e1dPullStatus');
@@ -2761,7 +2762,9 @@
                 const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
                 if (turnOn) {
                     const waiting = autoItems(true).length;
-                    if (!window.confirm('Turn Auto Push ON?\n' + (E1_AMAZON
+                    if (!window.confirm('Turn Auto Push ON?\n' + (!E1_CAN_PUSH
+                        ? 'On ' + E1_LABEL + ', Auto Push re-sends the Dim/Wt Master weight and size of SKUs that changed after they were sent. SKUs never sent wait for the Push Dim/Wt button.'
+                        : E1_AMAZON
                         ? 'On Amazon, Auto Push sends edited Amazon titles only (' + waiting + ' waiting now). Item specifics are never auto pushed: tick the SKUs and press Push.'
                         : E1_TEMU
                         ? 'On ' + E1_LABEL + ', Auto Push sends edited product names and base prices only (' + waiting + ' waiting now). Item specifics are a test and are never auto pushed: tick the SKUs and press Push.'
