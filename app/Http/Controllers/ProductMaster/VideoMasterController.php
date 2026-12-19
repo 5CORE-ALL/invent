@@ -363,17 +363,33 @@ class VideoMasterController extends Controller
         }
 
         $limit = $this->marketplaceVideoLimit($mp);
-        $videos = array_slice($videos, 0, $limit);
-        $truncatedNote = $originalCount > $limit
-            ? " Truncated from {$originalCount} to {$limit} video(s) ({$mp} limit)."
-            : '';
 
         $effectiveMode = $mode;
         $addModeNote = '';
         if ($mode === 'add' && ! in_array($mp, $this->marketplacesSupportingAddMode(), true)) {
+            // These marketplace APIs only take the full video list, so "add" = the videos last pushed from this
+            // app (video_master_json) + the new ones, de-duplicated, sent as one replace.
+            $existing = $this->loadExistingMarketplaceVideos($mp, $sku);
+            $seen = [];
+            $merged = [];
+            foreach (array_merge($existing, $videos) as $u) {
+                $key = $this->rewriteLocalStorageUrlsToPublic([$u])[0] ?? $u;
+                if (isset($seen[$key])) {
+                    continue;
+                }
+                $seen[$key] = true;
+                $merged[] = $u;
+            }
+            $videos = $merged;
+            $originalCount = count($merged);
             $effectiveMode = 'replace';
-            $addModeNote = ' Add mode is not supported for this marketplace; used replace instead.';
+            $addModeNote = ' Added to '.count($existing).' existing video(s) last pushed from this app.';
         }
+
+        $videos = array_slice($videos, 0, $limit);
+        $truncatedNote = $originalCount > $limit
+            ? " Truncated from {$originalCount} to {$limit} video(s) ({$mp} limit)."
+            : '';
 
         $videosForPush = in_array($mp, ['shopify_main', 'shopify_pls'], true)
             ? $videos
@@ -1231,8 +1247,8 @@ class VideoMasterController extends Controller
     }
 
     /**
-     * Load the last-pushed image URLs for a marketplace/sku from the metrics table.
-     * Used in "add" mode to append new images to whatever is already on the marketplace.
+     * Load the last-pushed video URLs for a marketplace/sku from the metrics table.
+     * Used in "add" mode to append new videos to what this app last pushed to the marketplace.
      *
      * @return list<string>
      */
@@ -1243,13 +1259,13 @@ class VideoMasterController extends Controller
             return [];
         }
 
-        $hasMasterJson = Schema::hasColumn($table, 'video_master_json');
-        $hasImageUrls  = Schema::hasColumn($table, 'image_urls');
-        if (! $hasMasterJson && ! $hasImageUrls) {
+        // Video columns only (never image_urls, which would append pictures to the video list).
+        $col = Schema::hasColumn($table, 'video_master_json') ? 'video_master_json'
+            : (Schema::hasColumn($table, 'video_urls') ? 'video_urls' : null);
+        if ($col === null) {
             return [];
         }
 
-        $col = $hasMasterJson ? 'video_master_json' : 'image_urls';
         $row = DB::table($table)->where('sku', $sku)->first();
         if (! $row) {
             return [];

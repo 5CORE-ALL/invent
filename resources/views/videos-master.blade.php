@@ -460,7 +460,7 @@
                             <label class="form-check-label" for="vpModeAdd"><strong>Add</strong> &mdash; keep existing, append the checked videos</label>
                         </div>
                     </div>
-                    <div class="small text-warning mb-2" id="vpAddHint" style="display:none;">Add is only available when every selected marketplace is Shopify Main, Shopify PLS or Reverb; the others use Replace.</div>
+                    <div class="small text-muted mb-2" id="vpAddHint" style="display:none;">Shopify Main, Shopify PLS and Reverb append to the videos on the listing. The other marketplaces get the videos last pushed from this app plus the checked ones (duplicates removed, marketplace video limit applies).</div>
                     <div class="small text-muted mb-3">Marketplaces need a direct video file. Uploaded videos work; a Dropbox, Drive or YouTube page link may be refused by the marketplace.</div>
 
                     <div id="vpProgress" class="alert alert-info py-2 px-3 mb-0" style="display:none; word-break:break-word;">
@@ -471,7 +471,7 @@
                         <div class="progress my-2" style="height:14px;">
                             <div class="progress-bar progress-bar-striped progress-bar-animated bg-info" id="vpProgressBar" style="width:100%">Queued&hellip;</div>
                         </div>
-                        <div id="vpProgressLog" class="small font-monospace" style="max-height:220px; overflow:auto;"></div>
+                        <div id="vpProgressLog" class="small font-monospace" style="max-height:260px; overflow:auto; white-space:pre-wrap;"></div>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -1696,10 +1696,11 @@
                 el('vpVideoCount').textContent = String(plan.reduce(function (n, p) { return n + p.videos.length; }, 0));
                 el('vpSkuCount').textContent = String(plan.length);
                 el('vpMpCount').textContent = String(mps.length);
-                const addOk = mps.length > 0 && mps.every(function (mp) { return ADD_MODE.indexOf(mp) !== -1; });
-                el('vpModeAdd').disabled = !addOk;
-                el('vpAddHint').style.display = (!addOk && mps.length) ? 'block' : 'none';
-                if (!addOk && el('vpModeAdd').checked) el('vpModeReplace').checked = true;
+                // Add works for every marketplace: Shopify Main / PLS / Reverb append natively, the others get the
+                // videos last pushed from this app + the new ones.
+                const nonNative = mps.filter(function (mp) { return ADD_MODE.indexOf(mp) === -1; });
+                el('vpModeAdd').disabled = false;
+                el('vpAddHint').style.display = (el('vpModeAdd').checked && nonNative.length) ? 'block' : 'none';
             }
 
             function renderMarketplaces() {
@@ -1829,7 +1830,14 @@
                     showProgress(j, null, label);
                     const failedMsgs = ((j.job && j.job.messages) || []).filter(function (m) { return m.ok === false; }).map(function (m) { return m.message; });
                     const ok = j.success !== false && failedMsgs.length === 0;
-                    return { ok: ok, text: ok ? ((j.job && j.job.last_message) || 'Done.') : (failedMsgs.slice(0, 3).join(' | ') || (j.message || 'Push failed.')) };
+                    // Result of every selected marketplace for this SKU.
+                    const raw = (j.results && Object.keys(j.results).length ? j.results : (j.job && j.job.results)) || {};
+                    const perMp = mps.map(function (mp) {
+                        const r = raw[mp];
+                        if (!r) return { mp: mp, ok: false, text: 'No result returned (push did not reach this marketplace).' };
+                        return { mp: mp, ok: r.success === true, text: String(r.message || (r.success ? 'OK' : 'Failed')) };
+                    });
+                    return { ok: ok, perMp: perMp, text: ok ? ((j.job && j.job.last_message) || 'Done.') : (failedMsgs.slice(0, 3).join(' | ') || (j.message || 'Push failed.')) };
                 }
                 return { ok: false, text: 'Another push kept running; try again in a moment.' };
             }
@@ -1841,7 +1849,7 @@
                 if (!plan.length) { alert('Tick at least one video that the SKU has.'); return; }
                 if (!mps.length) { alert('Select at least one marketplace.'); return; }
                 if (mps.indexOf('ebay3') !== -1 && !window.confirm('eBay3 has different listing structure. Please verify videos before pushing.')) return;
-                const mode = el('vpModeAdd').checked && !el('vpModeAdd').disabled ? 'add' : 'replace';
+                const mode = el('vpModeAdd').checked ? 'add' : 'replace';
                 if (mode === 'replace' && !window.confirm('Push videos for ' + plan.length + ' SKU(s) to ' + mps.length + ' marketplace(s)?\n\nThis replaces the videos already on those listings.')) return;
 
                 pushing = true;
@@ -1849,6 +1857,8 @@
                 el('vpProgressLog').innerHTML = '';
                 let okCount = 0;
                 let failCount = 0;
+                let mpOk = 0;
+                let mpFail = 0;
                 try {
                     for (let n = 0; n < plan.length; n++) {
                         const p = plan[n];
@@ -1861,9 +1871,19 @@
                             r = { ok: false, text: err.message || 'Push failed.' };
                         }
                         if (r.ok) okCount++; else failCount++;
-                        logLine((r.ok ? '✔ ' : '✘ ') + p.sku + ' — ' + r.text, r.ok);
+                        if (r.perMp && r.perMp.length) {
+                            logLine((r.ok ? '✔ ' : '✘ ') + p.sku, r.ok);
+                            r.perMp.forEach(function (m) {
+                                if (m.ok) mpOk++; else mpFail++;
+                                logLine('    ' + (m.ok ? '✔ SUCCESS ' : '✘ FAILED  ') + (LABELS[m.mp] || m.mp) + ' — ' + m.text, m.ok);
+                            });
+                        } else {
+                            mps.forEach(function () { mpFail++; });
+                            logLine('✘ ' + p.sku + ' — ' + r.text, false);
+                        }
                     }
-                    showProgress({ success: failCount === 0, job: { status: 'done', last_message: 'Finished: ' + okCount + ' SKU(s) pushed' + (failCount ? ', ' + failCount + ' failed' : '') + '.', current_index: plan.length, total: plan.length } });
+                    logLine('Marketplaces: ' + mpOk + ' succeeded, ' + mpFail + ' failed (across ' + plan.length + ' SKU(s) × ' + mps.length + ' marketplace(s)).', mpFail === 0);
+                    showProgress({ success: failCount === 0, job: { status: 'done', last_message: 'Finished: ' + mpOk + ' marketplace push(es) succeeded' + (mpFail ? ', ' + mpFail + ' failed' : '') + '.', current_index: plan.length, total: plan.length } });
                 } finally {
                     pushing = false;
                     el('vpPushBtn').disabled = false;
