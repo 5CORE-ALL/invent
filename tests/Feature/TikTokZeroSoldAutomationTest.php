@@ -53,9 +53,19 @@ class TikTokZeroSoldAutomationTest extends TestCase
                 return $this->fake;
             }
 
-            protected function isEnabled(): bool
+            protected function settings(): array
             {
-                return $this->o['enabled'] ?? true;
+                return [
+                    'enabled' => $this->o['enabled'] ?? true,
+                    'pct' => $this->o['pct'] ?? 5,
+                    'scope' => ! empty($this->o['selected']) ? 'selected' : 'all',
+                    'selected_skus' => $this->o['selected'] ?? [],
+                ];
+            }
+
+            protected function recordHistory(int $eligible, int $on): void
+            {
+                $GLOBALS['tt_zs_history'][] = [$eligible, $on];
             }
 
             protected function loadRows(): array
@@ -276,6 +286,38 @@ class TikTokZeroSoldAutomationTest extends TestCase
         $this->service([self::row('A'), self::row('B', 2)])->run();
         $this->assertSame(['A' => 5.0], Cache::get($key)['items']);
         $this->assertNotNull(Cache::get($key)['activity_id']);
+    }
+
+    public function test_selected_scope_only_enrols_the_chosen_skus_and_removes_the_others(): void
+    {
+        $this->tt->seedOurs(['S-C' => 5.0]);
+
+        $stats = $this->service([self::row('A'), self::row('B'), self::row('C')], ['selected' => ['a']])->run();
+
+        $this->assertSame(['S-A' => 5.0], $this->tt->skusInOurs());   // B not chosen, C was on it and is now out of scope
+        $this->assertSame(1, $stats['enrolled']);
+        $this->assertSame(1, $stats['removed']);
+        $this->assertSame('selected', $stats['scope']);
+    }
+
+    public function test_the_percent_comes_from_the_saved_setting(): void
+    {
+        $this->tt->seedOurs(['S-A' => 5.0]);
+
+        $this->service([self::row('A'), self::row('B')], ['pct' => 12])->run();
+
+        $this->assertEqualsCanonicalizing(['S-A' => 12.0, 'S-B' => 12.0], $this->tt->skusInOurs());
+    }
+
+    public function test_a_real_run_records_the_daily_history_point_and_a_dry_run_does_not(): void
+    {
+        $GLOBALS['tt_zs_history'] = [];
+
+        $this->service([self::row('A'), self::row('B', 2)])->run(true);
+        $this->assertSame([], $GLOBALS['tt_zs_history']);
+
+        $this->service([self::row('A'), self::row('B', 2)])->run();
+        $this->assertSame([[1, 1]], $GLOBALS['tt_zs_history']);   // 0-sold SKUs with stock, SKUs on the discount
     }
 
     public function test_a_tiktok_read_failure_aborts_the_run_before_any_write(): void

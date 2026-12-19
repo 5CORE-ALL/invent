@@ -76,14 +76,30 @@ class TikTokZeroSoldAutomationService
         return $this->api ??= new TikTokPromotionApiService($this->shop());
     }
 
+    /** @return array{enabled: bool, pct: int, scope: string, selected_skus: list<string>} */
+    protected function settings(): array
+    {
+        return TikTokZeroSoldAutomation::get($this->channel);
+    }
+
     protected function isEnabled(): bool
     {
-        return TikTokZeroSoldAutomation::isEnabled($this->channel);
+        return (bool) $this->settings()['enabled'];
     }
 
     protected function pct(): float
     {
-        return max(0.01, min(90.0, (float) config('tiktok_zero_sold_automation.discount_pct', 5)));
+        return (float) TikTokZeroSoldAutomation::clampPct($this->settings()['pct'] ?? config('tiktok_zero_sold_automation.discount_pct', 5));
+    }
+
+    /** One point per day for the page graph: 0-sold SKUs with stock, and SKUs on the discount. */
+    protected function recordHistory(int $eligible, int $on): void
+    {
+        try {
+            TikTokZeroSoldAutomation::recordHistory($this->channel, $eligible, $on);
+        } catch (Throwable $e) {
+            Log::warning('[TikTok 0-sold] history not saved', ['error' => $e->getMessage()]);
+        }
     }
 
     /**
@@ -267,7 +283,7 @@ class TikTokZeroSoldAutomationService
         $stats = [
             'channel' => $this->channel, 'status' => 'ok', 'dry_run' => $dryRun, 'removals_only' => $removalsOnly,
             'started_at' => now()->toIso8601String(), 'finished_at' => null,
-            'rows' => 0, 'eligible' => 0, 'in_sync' => 0, 'enrolled' => 0, 'removed' => 0, 'failed' => 0,
+            'rows' => 0, 'eligible' => 0, 'zero_sold_total' => 0, 'in_sync' => 0, 'enrolled' => 0, 'removed' => 0, 'failed' => 0,
             'to_enrol' => 0, 'to_remove' => 0, 'deferred' => 0,
             'skipped_other_promo' => 0, 'skipped_no_listing' => 0, 'skipped_no_stock' => 0, 'skipped_no_price' => 0,
             'skipped_below_cost' => 0, 'skipped_cooldown' => 0, 'orphans' => 0,
@@ -375,6 +391,15 @@ class TikTokZeroSoldAutomationService
             }
         }
 
+        $settings = $this->settings();
+        $selSet = [];
+        if (($settings['scope'] ?? 'all') === 'selected') {
+            foreach ((array) ($settings['selected_skus'] ?? []) as $sel) {
+                $selSet[self::key((string) $sel)] = true;
+            }
+        }
+        $stats['scope'] = $selSet === [] ? 'all' : 'selected';
+
         $cooldown = [];
         if (! $dryRun) {
             $cooldown = (array) Cache::get('tiktok-zero-sold-automation:cooldown:'.$this->channel, []);
@@ -397,7 +422,11 @@ class TikTokZeroSoldAutomationService
             $seenSkuIds[$skuId] = true;
             $live = max((int) ($sales['by_sku'][$k] ?? 0), (int) ($sales['by_sku_id'][$skuId] ?? 0));
             $l30 = max($r['tt_l30'], (float) $live);
-            $eligible = $r['inv'] > 0 && $l30 <= 0;
+            $inScope = $selSet === [] || isset($selSet[$k]);
+            if ($r['inv'] > 0 && $l30 <= 0) {
+                $stats['zero_sold_total']++;
+            }
+            $eligible = $r['inv'] > 0 && $l30 <= 0 && $inScope;
             $enrolled = $ours[$skuId] ?? null;
             if ($eligible) {
                 $stats['eligible']++;
@@ -406,7 +435,7 @@ class TikTokZeroSoldAutomationService
 
             if (! $eligible) {
                 if ($enrolled !== null) {
-                    $remove[] = $base + ['action' => 'remove', 'reason' => $r['inv'] <= 0 ? 'INV is 0' : 'sold (TT L30 '.($l30 + 0).')'];
+                    $remove[] = $base + ['action' => 'remove', 'reason' => ! $inScope ? 'not in the selected SKUs' : ($r['inv'] <= 0 ? 'INV is 0' : 'sold (TT L30 '.($l30 + 0).')')];
                 } else {
                     $stats['in_sync']++;
                 }
@@ -522,6 +551,7 @@ class TikTokZeroSoldAutomationService
         }
         Cache::put('tiktok-zero-sold-automation:cooldown:'.$this->channel, array_filter($cooldown, static fn ($t) => $t > $now), 86400);
         $this->saveMembers($members);
+        $this->recordHistory((int) $stats['zero_sold_total'], count($members));
 
         if ($stats['failed'] > 0) {
             $stats['status'] = ($stats['enrolled'] + $stats['removed']) > 0 ? 'partial' : 'failed';

@@ -446,7 +446,7 @@
                     </div>
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => $tiktokPromoChannel])
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => $tiktokPromoChannel])
-                    @include('partials.tiktok-zero-sold-automation', ['zsPart' => 'buttons', 'zsChannel' => $tiktokPromoChannel])
+                    @include('partials.tiktok-zero-sold-automation', ['zsPart' => 'button', 'zsChannel' => $tiktokPromoChannel])
 
                     <span class="badge bg-dark fs-6 p-2 text-nowrap" id="tt-rows-count-badge"
                         style="color: white; font-weight: bold;"
@@ -991,6 +991,7 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => $tiktokPromoChannel])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => $tiktokPromoChannel])
+    @include('partials.tiktok-zero-sold-automation', ['zsPart' => 'modal', 'zsChannel' => $tiktokPromoChannel])
 
 @endsection
 

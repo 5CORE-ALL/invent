@@ -84,10 +84,15 @@ class TikTokPricingController extends Controller
         $last = \Illuminate\Support\Facades\Cache::get('tiktok-zero-sold-automation:last-run:'.$channel);
         $members = \Illuminate\Support\Facades\Cache::get(\App\Services\TikTokZeroSoldAutomationService::membersCacheKey($channel));
 
+        $cfg = \App\Support\TikTokZeroSoldAutomation::get($channel);
+
         return response()->json([
             'channel' => $channel,
-            'enabled' => \App\Support\TikTokZeroSoldAutomation::isEnabled($channel),
-            'pct' => (float) config('tiktok_zero_sold_automation.discount_pct', 5),
+            'enabled' => $cfg['enabled'],
+            'pct' => $cfg['pct'],
+            'scope' => $cfg['scope'],
+            'selected_skus' => $cfg['selected_skus'],
+            'history' => \App\Support\TikTokZeroSoldAutomation::history($channel),
             'last_run' => is_array($last) ? array_intersect_key($last, array_flip([
                 'status', 'message', 'finished_at', 'enrolled', 'removed', 'failed', 'in_sync', 'eligible', 'deferred', 'orphans', 'additions_blocked', 'activity_id',
             ])) : null,
@@ -102,15 +107,28 @@ class TikTokPricingController extends Controller
     }
 
     /**
-     * Turn 0 Sold Automation ON/OFF for ONE account. Changes only that account's switch row: nothing is sent to TikTok
-     * by this request (the scheduled job does the work, every 10 minutes).
+     * Change 0 Sold Automation settings (switch, percent, SKU scope) for ONE account. Changes only that account's settings
+     * row: nothing is sent to TikTok by this request (the scheduled job does the work, every 10 minutes).
      */
     public function saveZeroSoldAutomation(Request $request, string $channel = 'tiktok')
     {
         $channel = $this->normalizeZeroSoldChannel($channel);
-        $enabled = filter_var($request->input('enabled'), FILTER_VALIDATE_BOOLEAN);
-        \App\Support\TikTokZeroSoldAutomation::set($channel, $enabled);
-        Log::info('TikTok 0 Sold Automation switch changed', ['channel' => $channel, 'enabled' => $enabled, 'user' => \Illuminate\Support\Facades\Auth::user()?->name]);
+        if ($request->has('report_eligible')) {
+            // The page reports today's count of 0-sold SKUs with stock (graph point). Changes no setting.
+            $members = \Illuminate\Support\Facades\Cache::get(\App\Services\TikTokZeroSoldAutomationService::membersCacheKey($channel));
+            \App\Support\TikTokZeroSoldAutomation::recordHistory($channel, max(0, (int) $request->input('report_eligible')), is_array($members) ? count((array) ($members['items'] ?? [])) : 0);
+
+            return response()->json(['ok' => true]);
+        }
+        $enabled = $request->has('enabled') ? filter_var($request->input('enabled'), FILTER_VALIDATE_BOOLEAN) : null;
+        $pct = $request->filled('pct') ? \App\Support\TikTokZeroSoldAutomation::clampPct($request->input('pct')) : null;
+        $scope = $request->has('scope') ? ($request->input('scope') === 'selected' ? 'selected' : 'all') : null;
+        $skus = $request->has('selected_skus') ? array_slice(array_map('strval', (array) $request->input('selected_skus')), 0, 5000) : null;
+        \App\Support\TikTokZeroSoldAutomation::save($channel, $enabled, $pct, $scope, $skus);
+        Log::info('TikTok 0 Sold Automation settings changed', [
+            'channel' => $channel, 'enabled' => $enabled, 'pct' => $pct, 'scope' => $scope, 'selected' => $skus === null ? null : count($skus),
+            'user' => \Illuminate\Support\Facades\Auth::user()?->name,
+        ]);
 
         return $this->zeroSoldAutomationStatus(new Request(), $channel);
     }
