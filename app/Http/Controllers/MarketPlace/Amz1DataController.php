@@ -452,7 +452,8 @@ class Amz1DataController extends Ebay1DataController
                 $sent = ($hasDims ? $dw['l'].' x '.$dw['w'].' x '.$dw['h'].' in' : 'no size').', '.($dw['wt'] !== null ? $dw['wt'].' lb' : 'no weight');
                 DB::table(Amz1DataService::DIMWT_TABLE)->updateOrInsert(['sku' => $key], ['values_hash' => $hash, 'sent' => $sent, 'pushed_at' => now(), 'updated_at' => now(), 'created_at' => now()]);
                 $this->dimWtSyncMemo[$key] = $hash;
-                $results[] = ['sku' => $sku, 'status' => 'pushed', 'message' => 'Amazon accepted '.$sent.'.'];
+                $note = trim((string) ($r['message'] ?? ''));
+                $results[] = ['sku' => $sku, 'status' => 'pushed', 'message' => str_starts_with($note, 'Partly') ? $note : 'Amazon accepted '.$sent.' (package and item).'];
             } else {
                 $results[] = ['sku' => $sku, 'status' => 'failed', 'message' => (string) ($r['message'] ?? 'Amazon rejected it.')];
             }

@@ -2261,7 +2261,7 @@
                 const scope = dwScope();
                 btn.disabled = scope.targets.length === 0;
                 document.getElementById('e1dPushDwLabel').textContent = String(scope.targets.length);
-                btn.title = 'Push Dim/Wt (' + scope.targets.length + (scope.selected ? ' ticked' : '') + '): send the item weight and size from Dim/Wt Master to the live Amazon listings'
+                btn.title = 'Push Dim/Wt (' + scope.targets.length + (scope.selected ? ' ticked' : '') + '): send the item weight and size from Dim/Wt Master to the live Amazon listings (package and item fields)'
                     + (scope.selected ? '' : ' (only SKUs not sent yet or changed since)');
             }
 
@@ -2274,7 +2274,7 @@
                 const where = scope.selected
                     ? todo.length + ' ticked SKU' + (todo.length === 1 ? '' : 's')
                     : todo.length + ' SKU' + (todo.length === 1 ? '' : 's') + ' of ' + (activeTab === ALL ? 'every category' : '"' + catLabel(activeTab) + '"') + ' not sent yet or changed';
-                if (!window.confirm('Push the item weight (lb) and size (in) of ' + where + ' from Dim/Wt Master to the live Amazon listings?\n\nOnly the package weight and package dimensions are changed. Amazon\'s answer is shown per SKU.')) return;
+                if (!window.confirm('Push the item weight (lb) and size (in) of ' + where + ' from Dim/Wt Master to the live Amazon listings?\n\nThe package weight / dimensions and the item weight / dimensions are changed. Amazon\'s answer is shown per SKU.')) return;
                 const btn = document.getElementById('e1dPushDw');
                 const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
                 dwRunning = true;
@@ -2295,7 +2295,7 @@
                         const json = await res.json().catch(function () { return {}; });
                         if (!res.ok || json.success === false) throw new Error(json.message || ('HTTP ' + res.status));
                         (json.results || []).forEach(function (r) {
-                            if (r.status === 'pushed') pushed++;
+                            if (r.status === 'pushed') { pushed++; if (/^Partly/.test(String(r.message || ''))) problems.push(r.sku + ': ' + r.message); }
                             else if (r.status === 'failed') { failed++; problems.push(r.sku + ': ' + r.message); }
                             else { skipped++; problems.push(r.sku + ': ' + r.message); }
                         });

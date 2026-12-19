@@ -1335,9 +1335,9 @@ class AmazonSpApiService
     }
 
     /**
-     * Update the package size (inches) and package weight (pounds) of a live listing from Dim/Wt Master.
-     * Listings Items PATCH on the seller SKU; the whole item_package_dimensions object is replaced so the
-     * three sides always travel together.
+     * Update the package AND item size (inches) and weight (pounds) of a live listing from Dim/Wt Master.
+     * Listings Items PATCH on the seller SKU; the whole dimensions object is replaced so the three sides always
+     * travel together. A refusal of the item fields (or the package fields) is reported without stopping the other.
      *
      * @return array{success: bool, message: string}
      */
@@ -1372,66 +1372,81 @@ class AmazonSpApiService
             }
 
             $marketplaceId = 'ATVPDKIKX0DER';
-            $patches = [];
-            if ($hasDims) {
-                $patches[] = [
-                    'op' => 'replace',
-                    'path' => '/attributes/item_package_dimensions',
-                    'value' => [[
-                        'length' => ['value' => round($length, 2), 'unit' => 'inches'],
-                        'width' => ['value' => round($width, 2), 'unit' => 'inches'],
-                        'height' => ['value' => round($height, 2), 'unit' => 'inches'],
-                        'marketplace_id' => $marketplaceId,
-                    ]],
-                ];
+            $dims = $hasDims ? [
+                'length' => ['value' => round($length, 2), 'unit' => 'inches'],
+                'width' => ['value' => round($width, 2), 'unit' => 'inches'],
+                'height' => ['value' => round($height, 2), 'unit' => 'inches'],
+                'marketplace_id' => $marketplaceId,
+            ] : null;
+            $weight = $weightLb > 0 ? ['value' => round($weightLb, 3), 'unit' => 'pounds', 'marketplace_id' => $marketplaceId] : null;
+
+            // Package size / weight (what Amazon ships and bills by) and the item's own size / weight.
+            $groups = ['package' => [], 'item' => []];
+            if ($dims !== null) {
+                $groups['package'][] = ['op' => 'replace', 'path' => '/attributes/item_package_dimensions', 'value' => [$dims]];
+                $groups['item'][] = ['op' => 'replace', 'path' => '/attributes/item_dimensions', 'value' => [$dims]];
             }
-            if ($weightLb > 0) {
-                $patches[] = [
-                    'op' => 'replace',
-                    'path' => '/attributes/item_package_weight',
-                    'value' => [[
-                        'value' => round($weightLb, 3),
-                        'unit' => 'pounds',
-                        'marketplace_id' => $marketplaceId,
-                    ]],
-                ];
+            if ($weight !== null) {
+                $groups['package'][] = ['op' => 'replace', 'path' => '/attributes/item_package_weight', 'value' => [$weight]];
+                $groups['item'][] = ['op' => 'replace', 'path' => '/attributes/item_weight', 'value' => [$weight]];
             }
 
             $endpoint = 'https://sellingpartnerapi-na.amazon.com/listings/2021-08-01/items/'.$sellerId.'/'.rawurlencode($amazonSku).'?marketplaceIds='.$marketplaceId;
-            $request = Http::withHeaders([
-                'x-amz-access-token' => $accessToken,
-                'Content-Type' => 'application/json',
-                'Accept' => 'application/json',
-            ])->timeout(30);
-            if (config('filesystems.default') === 'local') {
-                $request = $request->withoutVerifying();
+            $send = function (array $patches) use ($endpoint, $accessToken, $productType, $sku): array {
+                $request = Http::withHeaders([
+                    'x-amz-access-token' => $accessToken,
+                    'Content-Type' => 'application/json',
+                    'Accept' => 'application/json',
+                ])->timeout(30);
+                if (config('filesystems.default') === 'local') {
+                    $request = $request->withoutVerifying();
+                }
+                $response = $request->patch($endpoint, ['productType' => $productType, 'patches' => $patches]);
+                $body = $response->json();
+                $body = is_array($body) ? $body : [];
+                if ($response->failed()) {
+                    $msg = trim((string) ($body['errors'][0]['message'] ?? '')) ?: 'HTTP '.$response->status();
+                    Log::warning('Amazon dim/wt update failed', ['sku' => $sku, 'status' => $response->status(), 'response' => $body]);
+
+                    return ['ok' => false, 'message' => $msg];
+                }
+                $issues = [];
+                foreach ((array) ($body['issues'] ?? []) as $issue) {
+                    if (is_array($issue) && strtoupper((string) ($issue['severity'] ?? '')) === 'ERROR') {
+                        $issues[] = trim((string) ($issue['message'] ?? 'Amazon reported an error for this update.'));
+                    }
+                }
+                $status = strtoupper((string) ($body['status'] ?? 'ACCEPTED'));
+                if ($status !== 'ACCEPTED' || $issues !== []) {
+                    Log::warning('Amazon dim/wt update not accepted', ['sku' => $sku, 'response' => $body]);
+
+                    return ['ok' => false, 'message' => $issues !== [] ? implode(' ', array_slice($issues, 0, 2)) : 'Amazon did not accept the update (status: '.$status.').'];
+                }
+
+                return ['ok' => true, 'message' => ''];
+            };
+
+            // Everything in one request; when Amazon refuses it (a product type without the item fields, for example),
+            // the package group and the item group are tried alone so one refusal does not stop the other.
+            $all = $send(array_merge($groups['package'], $groups['item']));
+            if ($all['ok']) {
+                return ['success' => true, 'message' => 'Package and item dimensions and weight updated.'];
             }
-            $response = $request->patch($endpoint, ['productType' => $productType, 'patches' => $patches]);
-            $body = $response->json();
-            $body = is_array($body) ? $body : [];
-
-            if ($response->failed()) {
-                $msg = trim((string) ($body['errors'][0]['message'] ?? '')) ?: 'HTTP '.$response->status();
-                Log::warning('Amazon dim/wt update failed', ['sku' => $sku, 'status' => $response->status(), 'response' => $body]);
-
-                return ['success' => false, 'message' => $msg];
-            }
-
-            $issues = [];
-            foreach ((array) ($body['issues'] ?? []) as $issue) {
-                if (is_array($issue) && strtoupper((string) ($issue['severity'] ?? '')) === 'ERROR') {
-                    $issues[] = trim((string) ($issue['message'] ?? 'Amazon reported an error for this update.'));
+            $done = [];
+            $failed = [];
+            foreach ($groups as $name => $patches) {
+                $one = $send($patches);
+                if ($one['ok']) {
+                    $done[] = $name;
+                } else {
+                    $failed[] = $name.': '.$one['message'];
                 }
             }
-            $status = strtoupper((string) ($body['status'] ?? 'ACCEPTED'));
-            if ($status !== 'ACCEPTED' || $issues !== []) {
-                $msg = $issues !== [] ? implode(' ', array_slice($issues, 0, 2)) : 'Amazon did not accept the update (status: '.$status.').';
-                Log::warning('Amazon dim/wt update not accepted', ['sku' => $sku, 'response' => $body]);
-
-                return ['success' => false, 'message' => $msg];
+            if ($done === []) {
+                return ['success' => false, 'message' => implode(' | ', $failed)];
             }
 
-            return ['success' => true, 'message' => 'Package dimensions and weight updated.'];
+            return ['success' => true, 'message' => 'Partly: '.implode(' and ', $done).' dimensions and weight updated; '.implode(' | ', $failed)];
         } catch (\Throwable $e) {
             Log::warning('Amazon dim/wt update exception', ['sku' => $sku, 'error' => $e->getMessage()]);
 
