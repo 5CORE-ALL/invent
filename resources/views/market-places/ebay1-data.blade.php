@@ -311,7 +311,7 @@
                 <div class="card-body">
                     <div class="e1d-toolbar">
                         <div class="e1d-row">
-                        <button type="button" class="btn btn-sm btn-outline-secondary{{ ($noLive && empty($ebayCfg['dimwt'])) ? ' d-none' : '' }}" id="e1dAuto" aria-pressed="false" aria-label="Auto Push" title="{{ $noLive ? 'Auto Push: when ON, a SKU whose Dim/Wt Master weight or size changed after it was sent is sent again to the live '.$ebayCfg['label'].' listing by itself' : 'Auto Push: when ON, the cells you edit and the cells autofill changes are pushed to the live '.$ebayCfg['label'].' listings by themselves (only those cells)' }}">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="e1dAuto" aria-pressed="false" aria-label="Auto Push" title="{{ $noLive ? (! empty($ebayCfg['dimwt']) ? 'Auto Push: when ON, a SKU whose Dim/Wt Master weight or size changed after it was sent is sent again to the live '.$ebayCfg['label'].' listing by itself' : 'Auto Push: '.$ebayCfg['label'].' has no live push from this page yet, so nothing is sent automatically') : 'Auto Push: when ON, the cells you edit and the cells autofill changes are pushed to the live '.$ebayCfg['label'].' listings by themselves (only those cells)' }}">
                             <i class="fas fa-bolt"></i> <b id="e1dAutoState">OFF</b>
                         </button>
                         <div class="btn-group btn-group-sm e1d-fmt" role="group" aria-label="Cell text colour">
@@ -366,7 +366,7 @@
                                 <i class="fas fa-cloud-download-alt"></i>
                             </button>
                         @endif
-                        <button type="button" class="btn btn-sm btn-primary{{ $noLive ? ' d-none' : '' }}" id="e1dPush" title="Push the item specifics of the ticked rows, or of the whole open tab, to the live {{ $ebayCfg['label'] }} listings" disabled>
+                        <button type="button" class="btn btn-sm btn-primary" id="e1dPush" title="Push the item specifics of the ticked rows, or of the whole open tab, to the live {{ $ebayCfg['label'] }} listings" disabled>
                             <i class="fas fa-cloud-upload-alt"></i> <span id="e1dPushLabel">0</span>
                         </button>
                         @if(! empty($ebayCfg['dimwt']))
@@ -2763,7 +2763,9 @@
                 if (turnOn) {
                     const waiting = autoItems(true).length;
                     if (!window.confirm('Turn Auto Push ON?\n' + (!E1_CAN_PUSH
-                        ? 'On ' + E1_LABEL + ', Auto Push re-sends the Dim/Wt Master weight and size of SKUs that changed after they were sent. SKUs never sent wait for the Push Dim/Wt button.'
+                        ? (E1_DIMWT
+                            ? 'On ' + E1_LABEL + ', Auto Push re-sends the Dim/Wt Master weight and size of SKUs that changed after they were sent. SKUs never sent wait for the Push Dim/Wt button.'
+                            : E1_LABEL + ' has no live push from this page yet, so Auto Push has nothing to send automatically.')
                         : E1_AMAZON
                         ? 'On Amazon, Auto Push sends edited Amazon titles only (' + waiting + ' waiting now). Item specifics are never auto pushed: tick the SKUs and press Push.'
                         : E1_TEMU
