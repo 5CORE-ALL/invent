@@ -742,6 +742,7 @@
                     <button id="clear-sprice-btn" class="btn btn-sm btn-danger flex-shrink-0" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
 
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'reverb'])
+                    @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'button', 'zsChannel' => 'reverb'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'reverb'])
 
                     <div class="btn-group flex-shrink-0">
@@ -934,6 +935,7 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'reverb'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'reverb'])
+    @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'modal', 'zsChannel' => 'reverb'])
 
     <div class="modal fade" id="reverbDilVsSBumpModal" tabindex="-1" aria-labelledby="reverbDilVsSBumpModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-md">
@@ -1078,6 +1080,7 @@
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'script', 'channelPromoChannel' => 'reverb'])
     @include('partials.lmp-ignore', ['lmpIgnorePart' => 'script'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'script', 'ebaySprcDilChannel' => 'reverb'])
+    @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'script', 'zsChannel' => 'reverb'])
     @include('partials.channel-clearance-badge', ['chClrPart' => 'script'])
     @include('partials.temu-rule-hover', ['temuRuleHoverKind' => 'reverb', 'temuRuleLiveLabel' => 'RV Price'])
 
@@ -3082,6 +3085,21 @@
                         const tip = 'RV L30 ' + num + ' vs RV L60 ' + l60 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
                         return '<span style="white-space:nowrap;">' + num +
                             ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                    }
+                },
+                {
+                    title: "0 Sold",
+                    field: "zs_discount",
+                    hozAlign: "center",
+                    width: 78,
+                    headerSort: true,
+                    headerTooltip: "0 Sold Automation: green % OFF = the price of this SKU is cut right now (no sale in 30 days; the old price comes back when it sells). 'queued' = 0 sold with stock, the next 10-minute run will cut it. Blank = no cut.",
+                    sorter: function(a, b, aRow, bRow) { return window.MZS ? window.MZS.sorter(a, b, aRow, bRow) : 0; },
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        if (!window.MZS) return '';
+                        const sku = String(rowData.sku || rowData['(Child) sku'] || '');
+                        return window.MZS.cellHtml(rowData, !!rowData.is_parent || /PARENT/i.test(sku));
                     }
                 },
                 {

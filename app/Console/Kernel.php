@@ -1084,6 +1084,14 @@ class Kernel extends ConsoleKernel
             ->timezone('Asia/Kolkata')
             ->name('reverb-manager-sync-orders')
             ->withoutOverlapping(55)
+            // A SKU that just sold gets its old price back right away (put-backs only; does nothing while 0 Sold Automation has no cut SKU).
+            ->after(function (): void {
+                try {
+                    \Illuminate\Support\Facades\Artisan::call('reverb:zero-sold-automation', ['--removals-only' => true]);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Reverb 0 Sold put-back pass after an order sync failed', ['error' => $e->getMessage()]);
+                }
+            })
             ->appendOutputTo($log);
 
         $schedule->job(new \App\Jobs\SyncMarketplaceOrdersJob('newegg', '', true, 14))
@@ -1952,6 +1960,17 @@ class Kernel extends ConsoleKernel
         $schedule->command('shein:zero-sold-automation')
             ->cron('2-59/10 * * * *')
             ->name('shein-zero-sold-automation')
+            ->withoutOverlapping(self::HF_MUTEX_EVERY_TEN)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
+        // Reverb 0 Sold Automation: no sale in 30 days (and INV > 0) on a live listing cuts the listing price by the configured % (the
+        // proven ReverbApiService::updatePrice call; the old price is remembered, a Reverb price has no end date), a sale puts the old
+        // price back. Every 10 min. It does NOTHING until its switch is ON (default OFF: `php artisan reverb:zero-sold-automation --enable`);
+        // switching it OFF puts every cut price back. The S PRC of a cut SKU is held as hand-set so the Sprc Dil pushes skip it.
+        $schedule->command('reverb:zero-sold-automation')
+            ->cron('9-59/10 * * * *')
+            ->name('reverb-zero-sold-automation')
             ->withoutOverlapping(self::HF_MUTEX_EVERY_TEN)
             ->runInBackground()
             ->appendOutputTo($log);

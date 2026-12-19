@@ -36,6 +36,7 @@ final class MiraklZeroSoldAutomation
     public const CHANNELS = [
         'bestbuy' => ['label' => 'Best Buy', 'orders' => 'Best Buy USA', 'mcm' => 'bestbuy', 'promo' => \App\Services\BestBuyPromotionService::class, 'service' => \App\Services\MiraklZeroSoldAutomationService::class, 'config' => 'mirakl_zero_sold_automation'],
         'macys' => ['label' => "Macy's", 'orders' => "Macy's, Inc.", 'mcm' => 'macy', 'promo' => \App\Services\MacysPromotionService::class, 'service' => \App\Services\MiraklZeroSoldAutomationService::class, 'config' => 'mirakl_zero_sold_automation'],
+        'reverb' => ['label' => 'Reverb', 'orders' => '', 'mcm' => '', 'promo' => '', 'service' => \App\Services\ReverbZeroSoldAutomationService::class, 'config' => 'reverb_zero_sold_automation'],
         'shein' => ['label' => 'Shein', 'orders' => '', 'mcm' => '', 'promo' => \App\Services\SheinPromotionService::class, 'service' => \App\Services\SheinZeroSoldAutomationService::class, 'config' => 'shein_zero_sold_automation'],
     ];
 
@@ -204,6 +205,9 @@ final class MiraklZeroSoldAutomation
         if ($channel === 'shein') {
             return self::sheinSoldMap();
         }
+        if ($channel === 'reverb') {
+            return self::reverbSoldMap($days);
+        }
 
         return SoldWindows::miraklBySku(self::CHANNELS[$channel]['orders'], $days);
     }
@@ -260,5 +264,28 @@ final class MiraklZeroSoldAutomation
         }
 
         return $out;
+    }
+
+    /**
+     * Units on Reverb order lines of the last $days days (reverb_order_metrics, cancelled / refunded ones left out), by
+     * SoldWindows::key() SKU. The page's "RV L30" (reverb_products.r_l30) is the other source; a SKU counts as sold when either shows a sale.
+     *
+     * @return array<string, int>
+     */
+    public static function reverbSoldMap(int $days = 30): array
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('reverb_order_metrics')) {
+            return [];
+        }
+        [$from, $to] = SoldWindows::localBounds($days, 0);
+
+        return SoldWindows::sumBySku(
+            DB::table('reverb_order_metrics')
+                ->whereBetween('order_date', [$from, $to])
+                ->whereNotIn(DB::raw('LOWER(COALESCE(status, \'\'))'), ['cancelled', 'canceled', 'refunded'])
+                ->whereNotNull('sku')->where('sku', '!=', ''),
+            'sku',
+            'quantity'
+        );
     }
 }

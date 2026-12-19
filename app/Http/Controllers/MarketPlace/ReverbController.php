@@ -1175,6 +1175,13 @@ class ReverbController extends Controller
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('Reverb RV L7 lookup failed: ' . $e->getMessage());
         }
+        // 0 Sold Automation: units on order lines of the last 30 days (the server job counts these and RV L30).
+        $rvZsMap = [];
+        try {
+            $rvZsMap = \App\Support\MiraklZeroSoldAutomation::reverbSoldMap(30);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Reverb 0 Sold units lookup failed: ' . $e->getMessage());
+        }
         $reverbViewData = ReverbProduct::buildModelLookupByNormalizedSku(ReverbViewData::class, $skus);
         $reverbListingStatus = [];
         foreach (ReverbListingStatus::whereNotNull('sku')->where('sku', '!=', '')->orderBy('updated_at', 'desc')->get() as $statusRow) {
@@ -1273,6 +1280,9 @@ class ReverbController extends Controller
             // CVR = RV L30 ÷ (bump impressions ÷ 1000) × 100.
             $views = (float) $processedItem["Views"];
             $rvL30 = $processedItem["RV L30"];
+            $processedItem["zs_l30"] = max((int) $rvL30, \App\Support\Marketplace\SoldWindows::lookup($rvZsMap, $sku));
+            $zsState = strtolower(trim((string) ($processedItem["listing_state"] ?? '')));
+            $processedItem["zs_live"] = in_array($zsState, ['', 'live', 'active'], true);
             $processedItem["CVR"] = $views > 0 ? round(($rvL30 / $views) * 100, 0) : 0;
 
             // Amazon Price

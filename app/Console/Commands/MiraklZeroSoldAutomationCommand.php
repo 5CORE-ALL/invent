@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Cache;
 class MiraklZeroSoldAutomationCommand extends Command
 {
     protected $signature = 'mirakl:zero-sold-automation
-        {channel : bestbuy | macys | shein}
+        {channel : bestbuy | macys | shein | reverb}
         {--dry-run : Compute and print the plan only. Nothing is sent and nothing is saved (works while the switch is OFF)}
         {--removals-only : Only take discounts off (sold SKUs). Never discounts a SKU}
         {--max= : Max SKUs changed per run (default from config, take-offs first)}
@@ -37,7 +37,7 @@ class MiraklZeroSoldAutomationCommand extends Command
         $channel = $this->channelName();
         $channel = ['macy' => 'macys', "macy's" => 'macys', 'bestbuyusa' => 'bestbuy'][$channel] ?? $channel;
         if (! Mz::known($channel)) {
-            $this->error('Unknown channel "'.$channel.'". Use bestbuy, macys or shein.');
+            $this->error('Unknown channel "'.$channel.'". Use bestbuy, macys, shein or reverb.');
 
             return self::FAILURE;
         }
