@@ -133,13 +133,28 @@ class AmazonListingPublishService
         ListingManagerPublishStatus::forgetAmazonLiveCache($sku);
         $this->recordPublishedListing($existingSku, $asin, $title, $qty, $details, $productType);
 
+        // Ask Amazon what it still considers wrong (missing image / required spec) so the result is honest.
+        $problems = [];
+        if (! empty($offer['incomplete'])) {
+            $problems[] = 'Amazon rejected the full listing, so only the price/stock offer was created (no images or specs): '.$offer['incomplete'];
+        }
+        foreach ($this->api->listingErrorIssues($existingSku) as $issue) {
+            if (! in_array($issue, $problems, true)) {
+                $problems[] = $issue;
+            }
+        }
+        if ($images === []) {
+            array_unshift($problems, 'No image was found for '.$sku.' (Image Master has none usable), so no images were sent.');
+        }
+
         return [
             'success' => true,
-            'message' => 'Published Amazon listing for '.$sku
+            'message' => ($problems !== [] || $fail !== [] ? 'Published INCOMPLETE ' : 'Published ').'Amazon listing for '.$sku
                 .($asin !== '' ? ' (ASIN '.$asin : ' (SKU '.$existingSku)
                 .', '.implode(', ', $ok)
                 .'). Only the US offer is enabled.'
-                .($fail !== [] ? ' '.implode(' ', $fail) : ''),
+                .($fail !== [] ? ' '.implode(' ', $fail) : '')
+                .($problems !== [] ? ' Still to fix on Amazon: '.implode(' | ', array_slice($problems, 0, 6)) : ''),
             'goods_id' => $asin,
             'skus' => [$sku],
         ];
@@ -325,6 +340,10 @@ class AmazonListingPublishService
         $offer = $this->api->putListingsItem($sku, $productType, self::usOfferAttributes($sku, $details, $qty, $asin), 'LISTING_OFFER_ONLY');
         $offer['skus'] = [$sku];
         if ($offer['success'] ?? false) {
+            // Only the price / stock offer went through. Amazon refused the full listing (images, specs, bullets),
+            // so say why instead of reporting a clean success.
+            $offer['incomplete'] = trim((string) ($listing['message'] ?? '')) ?: 'Amazon did not accept the full listing details.';
+
             return $offer;
         }
 

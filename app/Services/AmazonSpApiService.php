@@ -5387,6 +5387,12 @@ class AmazonSpApiService
 
                     $responseData = $response->json() ?? [];
 
+                    $rejected = self::listingsResponseErrors(is_array($responseData) ? $responseData : []);
+                    if ($response->successful() && empty($responseData['errors']) && $rejected !== []) {
+                        // HTTP 200 but Amazon refused the images (status INVALID): count it as a failed strategy.
+                        $responseData['errors'] = [['message' => implode(' ', $rejected)]];
+                    }
+
                     if ($response->successful() && empty($responseData['errors'])) {
                         Log::info('Amazon listing images updated', [
                             'sku' => $sku,
@@ -7390,6 +7396,84 @@ class AmazonSpApiService
             'title' => $hit['title'] ?? null,
             'quantity' => $hit['quantity'] ?? null,
         ];
+    }
+
+    /**
+     * What Amazon currently says is wrong with one listing (ERROR issues: missing image, missing required
+     * attribute, image that could not be downloaded ...). Read right after a publish so an incomplete listing is
+     * reported instead of shown as a clean success.
+     *
+     * @return list<string>
+     */
+    public function listingErrorIssues(string $sku, int $max = 6): array
+    {
+        $sku = trim($sku);
+        $sellerId = (string) config('services.amazon_sp.seller_id');
+        if ($sku === '' || $sellerId === '' || ! $this->isConfigured()) {
+            return [];
+        }
+        try {
+            $token = $this->getAccessToken();
+            if (! $token) {
+                return [];
+            }
+            $response = Http::timeout(30)
+                ->withHeaders(['x-amz-access-token' => $token, 'Accept' => 'application/json'])
+                ->get($this->endpoint.'/listings/2021-08-01/items/'.rawurlencode($sellerId).'/'.rawurlencode($sku), [
+                    'marketplaceIds' => (string) ($this->marketplaceId ?: 'ATVPDKIKX0DER'),
+                    'includedData' => 'issues',
+                    'issueLocale' => 'en_US',
+                ]);
+            if (! $response->successful()) {
+                return [];
+            }
+            $out = [];
+            foreach ((array) ($response->json('issues') ?? []) as $issue) {
+                if (! is_array($issue) || strtoupper((string) ($issue['severity'] ?? '')) !== 'ERROR') {
+                    continue;
+                }
+                $msg = trim((string) ($issue['message'] ?? $issue['code'] ?? ''));
+                if ($msg !== '' && ! in_array($msg, $out, true)) {
+                    $out[] = mb_substr($msg, 0, 300);
+                }
+                if (count($out) >= $max) {
+                    break;
+                }
+            }
+
+            return $out;
+        } catch (\Throwable $e) {
+            Log::warning('AmazonSpApiService: listingErrorIssues failed', ['sku' => $sku, 'error' => $e->getMessage()]);
+
+            return [];
+        }
+    }
+
+    /**
+     * Listings Items answers HTTP 200 even when it rejects a change: the body then has status INVALID and the
+     * reasons in "issues". Returns those ERROR messages (empty list = Amazon accepted the change).
+     *
+     * @param  array<string, mixed>  $body
+     * @return list<string>
+     */
+    public static function listingsResponseErrors(array $body): array
+    {
+        $out = [];
+        foreach ((array) ($body['issues'] ?? []) as $issue) {
+            if (! is_array($issue)) {
+                continue;
+            }
+            $sev = strtoupper((string) ($issue['severity'] ?? ''));
+            $msg = trim((string) ($issue['message'] ?? $issue['code'] ?? ''));
+            if ($msg !== '' && ($sev === 'ERROR' || $sev === '')) {
+                $out[] = mb_substr($msg, 0, 300);
+            }
+        }
+        if ($out === [] && strtoupper((string) ($body['status'] ?? '')) === 'INVALID') {
+            $out[] = 'Amazon marked the update INVALID.';
+        }
+
+        return $out;
     }
 
     /**
