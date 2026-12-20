@@ -3391,6 +3391,50 @@ class AlibabaApiService extends AliExpressApiService
         return $message === 'Alibaba price update failed.' ? $fallback : $message;
     }
 
+    /**
+     * schema/render and schema/add through every address form Alibaba uses. When all fail, the message lists what
+     * each form answered (the first answer alone, "API Path is invalid", hid the real reason).
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    protected function callSchemaApi(string $action, array $params): array
+    {
+        $attempts = [];
+        $last = ['success' => false, 'message' => 'Alibaba API call failed.'];
+        $calls = [
+            ['rest', '/icbu/product/schema/'.$action],
+            ['rest', '/alibaba/icbu/product/schema/'.$action],
+            ['rest', 'alibaba.icbu.product.schema.'.$action],
+            ['sync', 'alibaba.icbu.product.schema.'.$action],
+        ];
+        foreach ($calls as [$via, $name]) {
+            $raw = $via === 'rest' ? $this->callRestGateway($name, $params) : $this->callSync($name, $params);
+            if (! empty($raw['success'])) {
+                return $raw;
+            }
+            $last = $raw;
+            $attempts[] = $via.' '.$name.': '.$this->icbuErrorMessage($raw);
+            if ($this->isAuthError($raw) || ! empty($raw['network_error'])) {
+                break;
+            }
+        }
+
+        \Illuminate\Support\Facades\Log::warning('Alibaba schema '.$action.' failed', ['attempts' => $attempts]);
+
+        // Prefer an answer that is not "path invalid" (that one says nothing about the real problem).
+        $informative = null;
+        foreach ($attempts as $line) {
+            if (stripos($line, 'API Path is invalid') === false && stripos($line, 'InvalidApiPath') === false) {
+                $informative = $line;
+                break;
+            }
+        }
+        $last = ['success' => false, 'message' => $informative ?? implode(' | ', array_unique($attempts))];
+
+        return $last;
+    }
+
     protected function useIcbuRest(): void
     {
         if (! str_contains($this->restBase, 'openapi-api.alibaba.com')) {
@@ -3448,12 +3492,9 @@ class AlibabaApiService extends AliExpressApiService
             'cat_id' => $catId,
             'language' => 'en_US',
         ];
-        $raw = $this->callRestGateway('/icbu/product/schema/render', $params);
+        $raw = $this->callSchemaApi('render', $params);
         if (empty($raw['success'])) {
-            $raw = $this->callIcbu('alibaba.icbu.product.schema.render', $params);
-        }
-        if (empty($raw['success'])) {
-            return ['success' => false, 'message' => $this->schemaError($raw, 'Alibaba did not return a category schema.')];
+            return ['success' => false, 'message' => 'Alibaba category form (schema/render): '.$this->schemaError($raw, 'Alibaba did not return a category schema.')];
         }
 
         $xml = \App\Support\Marketplace\AlibabaProductSchema::xmlFromPayload($raw);
@@ -3486,12 +3527,9 @@ class AlibabaApiService extends AliExpressApiService
             'xml' => $xml,
             'language' => 'en_US',
         ];
-        $raw = $this->callRestGateway('/icbu/product/schema/add', $params);
-        if (empty($raw['success']) && ! $this->isAuthError($raw)) {
-            $raw = $this->callIcbu('alibaba.icbu.product.schema.add', $params);
-        }
+        $raw = $this->callSchemaApi('add', $params);
         if (empty($raw['success'])) {
-            return ['success' => false, 'message' => $this->schemaError($raw, 'Alibaba did not create the product.')];
+            return ['success' => false, 'message' => 'Alibaba create product (schema/add): '.$this->schemaError($raw, 'Alibaba did not create the product.')];
         }
 
         $productId = \App\Support\Marketplace\AlibabaProductSchema::productIdFromPayload($raw);
