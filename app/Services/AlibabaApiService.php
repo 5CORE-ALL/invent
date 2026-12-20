@@ -3466,12 +3466,14 @@ class AlibabaApiService extends AliExpressApiService
             'product_id' => $productId,
             'language' => 'en_US',
         ];
-        $raw = $this->callRestGateway('/icbu/product/schema/get', $params);
+        $raw = $this->callSchemaApi('get', $params);
+        $getMessage = empty($raw['success']) ? $this->icbuErrorMessage($raw) : '';
         if (empty($raw['success'])) {
-            $raw = $this->callIcbu('alibaba.icbu.product.schema.get', $params);
+            // Some apps only have the "render" form of this call (product_id in, product schema out).
+            $raw = $this->callSchemaApi('render', $params);
         }
         if (empty($raw['success'])) {
-            return ['success' => false, 'message' => $this->schemaError($raw, 'Alibaba did not return a product schema to copy.')];
+            return ['success' => false, 'message' => 'schema/get: '.$getMessage.' | schema/render: '.$this->schemaError($raw, 'Alibaba did not return a product schema to copy.')];
         }
 
         $xml = \App\Support\Marketplace\AlibabaProductSchema::xmlFromPayload($raw);
