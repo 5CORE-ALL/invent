@@ -154,16 +154,20 @@ class AlibabaListingPublishService
                 // template: clone that one instead.
                 $renderMessage = (string) ($schema['message'] ?? '');
                 $sameCategoryId = $this->listedProductInCategory($catId);
+                $cloneMessage = '';
                 if ($sameCategoryId !== '') {
                     $schema = $this->api->productSchemaXml($sameCategoryId);
                     if (! empty($schema['success'])) {
                         $templateId = $sameCategoryId;
+                    } else {
+                        $cloneMessage = ' Copying live product '.$sameCategoryId.' (same category) also failed: '.(string) ($schema['message'] ?? '');
                     }
                 }
-                if (empty($schema['success']) && $renderMessage !== '') {
+                if (empty($schema['success'])) {
                     $schema['message'] = $renderMessage.($sameCategoryId === ''
                         ? ' (No product of your account in category '.$catId.' could be found to copy; run "php artisan alibaba:category-ids --limit=200" once, then try again.)'
-                        : '');
+                        : $cloneMessage);
+                    Log::warning('Alibaba publish: no schema for category', ['cat_id' => $catId, 'same_category_product' => $sameCategoryId, 'render' => $renderMessage, 'clone' => $cloneMessage]);
                 }
             }
         }
