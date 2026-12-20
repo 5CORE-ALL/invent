@@ -3410,6 +3410,13 @@ class AlibabaApiService extends AliExpressApiService
         ];
         foreach ($calls as [$via, $name]) {
             $raw = $via === 'rest' ? $this->callRestGateway($name, $params) : $this->callSync($name, $params);
+            if (empty($raw['success']) && preg_match('/parameter\s+["\x{201C}\x{2018}\']([a-z_]+)["\x{201D}\x{2019}\']\s+that is mandatory/iu', $this->icbuErrorMessage($raw), $m)) {
+                // The path is right but Alibaba wants the fields wrapped in one JSON object named in the message
+                // (render_request, add_request, ...).
+                $wrapped = [$m[1] => $params];
+                $raw = $via === 'rest' ? $this->callRestGateway($name, $wrapped) : $this->callSync($name, $wrapped);
+                $attempts[] = $via.' '.$name.' wrapped in '.$m[1].': '.($raw['success'] ?? false ? 'ok' : $this->icbuErrorMessage($raw));
+            }
             if (! empty($raw['success'])) {
                 return $raw;
             }
