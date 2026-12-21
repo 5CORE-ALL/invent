@@ -78,6 +78,11 @@
                         <button type="button" class="btn btn-outline-primary" data-inv="zero" title="Inactive SKUs with 0 inventory">Inv = 0</button>
                         <button type="button" class="btn btn-outline-primary" data-inv="all" title="All inactive SKUs">All</button>
                     </div>
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Type filter" id="ilc-kind-filter">
+                        <button type="button" class="btn btn-outline-secondary" data-kind="parent" title="Parent listings only">Parent</button>
+                        <button type="button" class="btn btn-outline-secondary" data-kind="child" title="Child SKUs only">Child</button>
+                        <button type="button" class="btn btn-outline-secondary active" data-kind="all" title="Parents and children">All</button>
+                    </div>
                     <input type="text" id="ilc-search" class="form-control form-control-sm" style="max-width: 420px;" placeholder="Search parent, SKU, or status...">
                 </div>
                 <div id="ilc-table" style="height: calc(100vh - 300px);"></div>
@@ -190,6 +195,28 @@
         navigator.clipboard.writeText(sku).then(function () {
             btn.classList.add('is-copied');
             setTimeout(function () { btn.classList.remove('is-copied'); }, 800);
+        });
+    }
+
+    // Parent / Child / All + the search box, applied together.
+    let ilcKind = 'all';
+    function ilcApplyFilters() {
+        if (!ilcTable) return;
+        const q = String($('#ilc-search').val() || '').trim().toLowerCase();
+        if (!q && ilcKind === 'all') {
+            ilcTable.clearFilter(true);
+            return;
+        }
+        ilcTable.setFilter(function (row) {
+            const kind = String(row.kind || 'child') === 'parent' ? 'parent' : 'child';
+            if (ilcKind !== 'all' && kind !== ilcKind) return false;
+            if (!q) return true;
+            return String(row.parent || '').toLowerCase().includes(q)
+                || String(row.sku || '').toLowerCase().includes(q)
+                || String(row.channel_sku || '').toLowerCase().includes(q)
+                || String(row.status || '').toLowerCase().includes(q)
+                || String(row.state || '').toLowerCase().includes(q)
+                || String(row.kind || '').toLowerCase().includes(q);
         });
     }
 
@@ -336,20 +363,11 @@
             }
         });
 
-        $('#ilc-search').on('input', function() {
-            const q = $(this).val().trim().toLowerCase();
-            if (!q) {
-                ilcTable.clearFilter(true);
-                return;
-            }
-            ilcTable.setFilter(function(row) {
-                return String(row.parent || '').toLowerCase().includes(q)
-                    || String(row.sku || '').toLowerCase().includes(q)
-                    || String(row.channel_sku || '').toLowerCase().includes(q)
-                    || String(row.status || '').toLowerCase().includes(q)
-                    || String(row.state || '').toLowerCase().includes(q)
-                    || String(row.kind || '').toLowerCase().includes(q);
-            });
+        $('#ilc-search').on('input', ilcApplyFilters);
+        $('#ilc-kind-filter').on('click', 'button', function () {
+            ilcKind = $(this).attr('data-kind');
+            $('#ilc-kind-filter button').removeClass('active').filter('[data-kind="' + ilcKind + '"]').addClass('active');
+            ilcApplyFilters();
         });
 
         $('#ilc-export-btn').on('click', function() {
