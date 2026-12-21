@@ -364,6 +364,13 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->name('amazon-sync-returns')
             ->appendOutputTo($log);
+        // eBay 1/2/3 returns (Post-Order API) for the eBay Returns pages; the last 90 days are re-read daily so open returns update.
+        $schedule->command('ebay:sync-returns --days=90')
+            ->dailyAt('06:40')
+            ->withoutOverlapping(240)
+            ->runInBackground()
+            ->name('ebay-sync-returns')
+            ->appendOutputTo($log);
         $schedule->command('tiktok:sync-chargebacks')
             ->dailyAt('04:50')
             ->withoutOverlapping(240)

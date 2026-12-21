@@ -5543,6 +5543,12 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/amazon-tabulator-view', action: [OverallAmazonController::class, 'amazonTabulatorView'])->name('amazon.tabulator.view');
     Route::get('/amz-returns', [\App\Http\Controllers\MarketPlace\AmazonReturnsController::class, 'index'])->name('amz.returns');
     Route::get('/amz-returns/data', [\App\Http\Controllers\MarketPlace\AmazonReturnsController::class, 'data'])->name('amz.returns.data');
+    Route::get('/ebay-returns', [\App\Http\Controllers\MarketPlace\EbayReturnsController::class, 'index'])->defaults('account', 'ebay1')->name('ebay.returns');
+    Route::get('/ebay-returns/data', [\App\Http\Controllers\MarketPlace\EbayReturnsController::class, 'data'])->defaults('account', 'ebay1')->name('ebay.returns.data');
+    Route::get('/ebay2-returns', [\App\Http\Controllers\MarketPlace\EbayReturnsController::class, 'index'])->defaults('account', 'ebay2')->name('ebay2.returns');
+    Route::get('/ebay2-returns/data', [\App\Http\Controllers\MarketPlace\EbayReturnsController::class, 'data'])->defaults('account', 'ebay2')->name('ebay2.returns.data');
+    Route::get('/ebay3-returns', [\App\Http\Controllers\MarketPlace\EbayReturnsController::class, 'index'])->defaults('account', 'ebay3')->name('ebay3.returns');
+    Route::get('/ebay3-returns/data', [\App\Http\Controllers\MarketPlace\EbayReturnsController::class, 'data'])->defaults('account', 'ebay3')->name('ebay3.returns.data');
     Route::get('/amazon-analytics/basket-promos', [AmazonBasketPromoController::class, 'index'])->name('amazon.analytics.basket.promos');
     Route::get('/amazon-analytics/basket-promos/check-sku', [AmazonBasketPromoController::class, 'checkSku'])->name('amazon.analytics.basket.promos.check.sku');
     Route::get('/amazon-analytics/basket-promos/{promotionId}/skus', [AmazonBasketPromoController::class, 'skus'])->name('amazon.analytics.basket.promos.skus');

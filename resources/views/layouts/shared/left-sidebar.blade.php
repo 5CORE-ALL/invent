@@ -2023,6 +2023,9 @@
                                     </li>
 
                                     <li>
+                                        <a href="{{ route('ebay.returns') }}">Ebay - Returns</a>
+                                    </li>
+                                    <li>
                                         <a href="{{ url('ebay-tabulator-view') }}">Ebay - Analytics
                                         </a>
                                     </li>
@@ -2489,6 +2492,8 @@
                             </a>
                             <div class="collapse" id="sidebarEbay2">
                                 <ul class="side-nav-third-level">
+                                    <li> <a href="{{ route('ebay2.returns') }}">Ebay 2 - Returns</a>
+                                    </li>
                                     <li> <a href="{{ url('ebay2-tabulator-view') }}">Ebay 2 - Analytics</a>
                                     </li>
                                     <li> <a href="{{ url('ebay2op-tabulator-view') }}">Ebay 2 Open Box </a>
@@ -2533,6 +2538,9 @@
                             </a>
                             <div class="collapse" id="sidebarEbay3">
                                 <ul class="side-nav-third-level">
+                                    <li>
+                                        <a href="{{ route('ebay3.returns') }}">Ebay 3 - Returns</a>
+                                    </li>
                                     <li>
                                         <a href="{{ url('ebay3-tabulator-view') }}">Ebay 3 - Analytics</a>
                                     </li>
