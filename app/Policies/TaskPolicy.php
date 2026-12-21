@@ -107,6 +107,29 @@ class TaskPolicy
         'pricing1@5core.com', // Tannistha
     ];
 
+    /**
+     * Full access to /tasks/automated: see every template, create, edit and delete any of them (and their checklists).
+     * Checked against the login email only.
+     *
+     * @var list<string>
+     */
+    private const AUTOMATED_TASK_ADMIN_EMAILS = [
+        'president@5core.com',
+        'software5@5core.com',
+        'tech-support@5core.com',
+    ];
+
+    public static function userIsAutomatedTaskAdmin(?User $user): bool
+    {
+        if ($user === null) {
+            return false;
+        }
+
+        $email = strtolower(trim((string) ($user->email ?? '')));
+
+        return $email !== '' && in_array($email, self::AUTOMATED_TASK_ADMIN_EMAILS, true);
+    }
+
     public static function userIsAutomatedTaskEditor(?User $user): bool
     {
         if ($user === null) {
@@ -244,7 +267,9 @@ class TaskPolicy
             return false;
         }
 
-        return SuperAdminAccess::isTaskAdmin($user) || self::userHasFullTaskAccess($user);
+        return SuperAdminAccess::isTaskAdmin($user)
+            || self::userHasFullTaskAccess($user)
+            || self::userIsAutomatedTaskAdmin($user);
     }
 
     /**
@@ -269,7 +294,7 @@ class TaskPolicy
      */
     public static function userCanModifyAutomatedTask(User $user, object $task): bool
     {
-        if (self::userIsPresident($user) || self::userIsAutomatedTaskEditor($user)) {
+        if (self::userIsPresident($user) || self::userIsAutomatedTaskEditor($user) || self::userIsAutomatedTaskAdmin($user)) {
             return true;
         }
 
@@ -281,7 +306,7 @@ class TaskPolicy
      */
     public static function userCanDeleteAutomatedTask(User $user, object $task): bool
     {
-        if (self::userCanDeleteAnyTask($user)) {
+        if (self::userCanDeleteAnyTask($user) || self::userIsAutomatedTaskAdmin($user)) {
             return true;
         }
 
