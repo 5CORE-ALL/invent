@@ -215,6 +215,7 @@ use App\Http\Controllers\MarketPlace\ChannelPromoPricingController;
 use App\Http\Controllers\MarketPlace\MarketplacePercentageController;
 use App\Http\Controllers\MarketPlace\MasterDilRuleController;
 use App\Http\Controllers\MarketPlace\AmazonBasketPromoController;
+use App\Http\Controllers\MarketPlace\AmazonMultiBuyController;
 use App\Http\Controllers\MarketPlace\OverallAmazonController;
 use App\Http\Controllers\MarketPlace\OverallAmazonFbaController;
 use App\Http\Controllers\MarketPlace\PlsController;
@@ -5545,6 +5546,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/amazon-analytics/basket-promos', [AmazonBasketPromoController::class, 'index'])->name('amazon.analytics.basket.promos');
     Route::get('/amazon-analytics/basket-promos/check-sku', [AmazonBasketPromoController::class, 'checkSku'])->name('amazon.analytics.basket.promos.check.sku');
     Route::get('/amazon-analytics/basket-promos/{promotionId}/skus', [AmazonBasketPromoController::class, 'skus'])->name('amazon.analytics.basket.promos.skus');
+    Route::get('/amazon-analytics/multi-buy', [AmazonMultiBuyController::class, 'show'])->name('amazon.analytics.multi.buy');
+    Route::post('/amazon-analytics/multi-buy', [AmazonMultiBuyController::class, 'save'])->name('amazon.analytics.multi.buy.save');
 
     // Amazon Ads Variation Verification
 

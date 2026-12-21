@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use App\Models\AmazonDatasheet;
 use App\Models\AmazonListingRaw;
 use App\Models\ProductStockMapping;
+use App\Support\AmazonMultiBuyRule;
 use App\Services\MarketplaceManager\AmazonListingStatusHelper;
 use App\Services\Support\AplusContentDocumentParser;
 use App\Services\Support\DescriptionWithImagesFormatter;
@@ -881,6 +882,8 @@ class AmazonSpApiService
                 // Business Price → separate B2B audience offer (Listings API has no "business_price" field)
                 // Business offer: existing single B2B price, or (opt-in) List Price crossed out + simple % Business discount.
                 $b2bOfferValue = self::buildB2bOffer((float) $price, (float) $businessPrice, self::b2bDiscountPercent());
+                // Live US listings accept Multi Buy on the B2B offer; a price replace must put it back there.
+                $b2bOfferValue = AmazonMultiBuyRule::attachToOffer($b2bOfferValue);
                 $offerValues = [$offerValue, $b2bOfferValue];
                 $includedB2b = true;
                 $body = [
@@ -7041,6 +7044,125 @@ class AmazonSpApiService
                     'message' => $e->getMessage(),
                 ]],
             ];
+        }
+    }
+
+    /**
+     * Set or clear the US B2B-offer quantity discount (Multi Buy: Buy 2 / 3 / 4 % off).
+     * Merge keeps Your Price / Sale. Live US listings reject this plan on the ALL offer;
+     * Amazon applies a B2B quantity discount to both B2B and B2C orders after the update.
+     *
+     * @param  list<array<string, mixed>>|null  $plan  quantity_discount_plan payload, or null to remove it
+     * @return array{success?: bool, skipped?: bool, sku?: string, errors?: list<array{code?: string, message?: string}>}
+     */
+    public function patchQuantityDiscountPlan(string $sku, ?array $plan): array
+    {
+        $sku = $this->normalizeListingsSellerSku(trim($sku));
+        if ($sku === '') {
+            return ['errors' => [['code' => 'InvalidInput', 'message' => 'SKU is required.']]];
+        }
+
+        $sellerId = config('services.amazon_sp.seller_id');
+        if (empty($sellerId)) {
+            return ['errors' => [['code' => 'ConfigurationError', 'message' => 'Amazon Seller ID is not configured.']]];
+        }
+
+        $marketplaceId = 'ATVPDKIKX0DER';
+
+        try {
+            $accessToken = $this->getAccessToken();
+            if (! $accessToken) {
+                return ['errors' => [['code' => 'AuthenticationError', 'message' => 'Failed to obtain Amazon access token.']]];
+            }
+
+            $amazonSku = $this->findAmazonSkuFormat($sku, $accessToken, $marketplaceId);
+            if (empty($amazonSku)) {
+                if ($this->listingLookupFailure === 'throttled') {
+                    return ['errors' => [['code' => 'QuotaExceeded', 'message' => 'Amazon Listings API is rate limited. Retry this SKU.']]];
+                }
+
+                return [
+                    'skipped' => true,
+                    'errors' => [['code' => 'NotFound', 'message' => 'Listings API could not find this US offer.']],
+                ];
+            }
+
+            $productType = $this->getAmazonProductType($sku, $amazonSku, $accessToken) ?: 'PRODUCT';
+            $url = $this->endpoint.'/listings/2021-08-01/items/'
+                .rawurlencode($sellerId).'/'.rawurlencode($amazonSku)
+                .'?marketplaceIds='.rawurlencode($marketplaceId);
+
+            $payload = [
+                'productType' => $productType,
+                'patches' => [[
+                    'op' => 'merge',
+                    'path' => '/attributes/purchasable_offer',
+                    'value' => [[
+                        'marketplace_id' => $marketplaceId,
+                        'currency' => 'USD',
+                        'audience' => 'B2B',
+                        'quantity_discount_plan' => $plan,
+                    ]],
+                ]],
+            ];
+
+            $response = Http::withToken($accessToken)
+                ->withHeaders([
+                    'x-amz-access-token' => $accessToken,
+                    'content-type' => 'application/json',
+                    'accept' => 'application/json',
+                ])
+                ->timeout(60)
+                ->connectTimeout(25)
+                ->patch($url, $payload);
+
+            if ($response->status() === 429) {
+                sleep(4);
+                $response = Http::withToken($accessToken)
+                    ->withHeaders([
+                        'x-amz-access-token' => $accessToken,
+                        'content-type' => 'application/json',
+                        'accept' => 'application/json',
+                    ])
+                    ->timeout(60)
+                    ->connectTimeout(25)
+                    ->patch($url, $payload);
+            }
+
+            $responseData = $response->json();
+            if (! is_array($responseData)) {
+                $responseData = [];
+            }
+
+            if ($response->failed()) {
+                return [
+                    'errors' => $responseData['errors'] ?? [[
+                        'code' => 'APIError',
+                        'message' => 'Failed to update quantity discount: '.($response->body() ?: 'Unknown error'),
+                    ]],
+                ];
+            }
+
+            if (isset($responseData['errors']) && ! empty($responseData['errors'])) {
+                return $responseData;
+            }
+
+            $patchFailure = $this->listingsPatchFailureFromResponseBody($responseData);
+            if ($patchFailure !== null) {
+                return $patchFailure;
+            }
+
+            return [
+                'success' => true,
+                'sku' => $amazonSku,
+            ];
+        } catch (\Exception $e) {
+            Log::error('Amazon Multi Buy patch exception', [
+                'sku' => $sku,
+                'error' => $e->getMessage(),
+            ]);
+
+            return ['errors' => [['code' => 'Exception', 'message' => $e->getMessage()]]];
         }
     }
 
