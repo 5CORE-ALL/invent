@@ -2201,6 +2201,9 @@
                                         <a href="{{ route('macys.listing.variation.verify') }}">Macys Listing Variation Verify</a>
                                     </li>
                                     <li>
+                                        <a href="{{ route('macy.returns') }}">Macys Returns</a>
+                                    </li>
+                                    <li>
                                         <a href="{{ url('/macys-pricing') }}">Macys - Analytics</a>
                                     </li>
 <li><a href="{{ route('channel.ads.missing', ['channel' => 'macys']) }}">Missing Ads</a></li>
@@ -2262,6 +2265,9 @@
                                 <ul class="side-nav-third-level">
                                     <li><a href="{{ route('purchasingpower.item.data') }}">Purchasing Power Data</a></li>
                                     <li>
+                                        <a href="{{ route('purchasingpower.returns') }}">Purchasing Power Returns</a>
+                                    </li>
+                                    <li>
                                         <a href="{{ url('/purchasing-power-pricing') }}">Purchasing Power - Analytics</a>
                                     </li>
                                     <li>
@@ -2312,6 +2318,9 @@
                             <div class="collapse" id="sidebarReverb">
                                 <ul class="side-nav-third-level">
                                     <li><a href="{{ route('reverb.item.data') }}">Reverb Data</a></li>
+                                    <li>
+                                        <a href="{{ route('reverb.returns') }}">Reverb Returns</a>
+                                    </li>
                                     <li>
                                         <a href="{{ url('reverb-pricing') }}">Reverb - Analytics</a>
                                     </li>
@@ -2813,6 +2822,7 @@
                 <div class="collapse" id="sidebarFaire">
                     <ul class="side-nav-third-level">
                         <li><a href="{{ route('faire.item.data') }}">Faire Data</a></li>
+                        <li><a href="{{ route('faire.returns') }}">Faire Returns</a></li>
                         <li><a href="{{ route('faire.pricing.view') }}">Faire - Analytics</a></li>
                         <li><a href="{{ route('faire.listing.variation.verify') }}">Faire Listing Variation Verify</a></li>
 <li><a href="{{ route('channel.ads.missing', ['channel' => 'faire']) }}">Missing Ads</a></li>
@@ -2985,6 +2995,7 @@
                         <li><a href="{{ route('shein.item.data') }}">Shein Data</a></li>
                         <li><a href="{{ url('shein-tabulator') }}">Shein Daily Data</a></li>
                         <li><a href="{{ route('listing.shein') }}">Listing Shein</a></li>
+                        <li><a href="{{ route('shein.returns') }}">Shein Returns</a></li>
                         <li><a href="{{ route('shein.pricing.view') }}">Shein Pricing</a></li>
                         <li><a href="{{ route('shein.listing.variation.verify') }}">Shein Listing Variation Verify</a></li>
 <li><a href="{{ route('channel.ads.missing', ['channel' => 'shein']) }}">Missing Ads</a></li>
@@ -3096,6 +3107,7 @@
                 <div class="collapse" id="sidebarBestbuyUSA">
                     <ul class="side-nav-third-level">
                         <li><a href="{{ route('bestbuyusa.item.data') }}">Best Buy USA Data</a></li>
+                        <li><a href="{{ route('bestbuy.returns') }}">Best Buy Returns</a></li>
                         <li><a href="{{ route('bestbuy.pricing') }}">Best Buy Pricing</a></li>
 <li><a href="{{ route('channel.ads.missing', ['channel' => 'bestbuy']) }}">Missing Ads</a></li>
                         <li><a href="{{ route('bestbuy.listing.variation.verify') }}">Bestbuy Listing Variation Verify</a></li>
@@ -3120,6 +3132,7 @@
                     <ul class="side-nav-third-level">
                         <li><a href="{{ route('neweggb2c.item.data') }}">Newegg B2C Data</a></li>
                         <li><a href="{{ route('neweggb2b.item.data') }}">Newegg B2B Data</a></li>
+                        <li><a href="{{ route('newegg.returns') }}">Newegg Returns</a></li>
                         <li><a href="{{ route('newegg.pricing.view') }}">Newegg Pricing</a></li>
                         <li><a href="{{ route('newegg.b2b.pricing') }}">Newegg B2B</a></li>
                         <li><a href="{{ route('newegg.listing.variation.verify') }}">Newegg Listing Variation Verify</a></li>

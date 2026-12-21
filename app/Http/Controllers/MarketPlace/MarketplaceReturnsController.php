@@ -22,6 +22,13 @@ class MarketplaceReturnsController extends Controller
     private const ACCOUNTS = [
         'walmart' => ['Walmart Returns', 'walmart', 'walmart', 'Walmart customer returns by SKU'],
         'shopifyb2c' => ['Shopify B2C Returns', 'shopifyb2c', 'shopifyb2c', 'Shopify B2C refunds by SKU'],
+        'reverb' => ['Reverb Returns', 'reverb', 'reverb', 'Reverb refund requests by SKU'],
+        'newegg' => ['Newegg Returns', 'newegg', 'newegg', 'Newegg RMAs (returns / refunds) by SKU'],
+        'shein' => ['Shein Returns', 'shein', 'shein', 'Shein return orders by SKU'],
+        'faire' => ['Faire Returns', 'faire', 'faire', 'Faire returned items by SKU (from stored orders)'],
+        'macy' => ['Macys Returns', 'macy', 'macy', 'Macys refunded lines by SKU (from stored orders)'],
+        'bestbuy' => ['Best Buy Returns', 'bestbuy', 'bestbuy', 'Best Buy refunded lines by SKU (from stored orders)'],
+        'purchasingpower' => ['Purchasing Power Returns', 'purchasingpower', 'purchasingpower', 'Purchasing Power refunded lines by SKU (from stored orders)'],
     ];
 
     public function index(string $account)
@@ -79,7 +86,7 @@ class MarketplaceReturnsController extends Controller
             $a['qty'] += (int) $l->quantity;
             $a['returns'][$l->return_id] = true;
             $a['refund'] += (float) $l->refund_amount;
-            if (! preg_match('/complete|closed|finish|reject|cancel|refunded|success|done/i', (string) $l->status)) {
+            if (! preg_match('/complete|closed|finish|reject|cancel|refunded|success|done|approved|denied|received|voided/i', (string) $l->status)) {
                 $a['open'][$l->return_id] = true;
             }
             if ($l->return_date && ($a['last'] === null || $l->return_date > $a['last'])) {
