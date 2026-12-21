@@ -2825,6 +2825,8 @@
                         </li>
                         <li><a href="{{ route('tiktok.listing.variation.verify') }}">TikTok 1 Listing Variation Verify</a>
                         </li>
+                        <li><a href="{{ route('tiktok.returns') }}">TikTok 1 Returns</a>
+                        </li>
                         <li><a href="{{ route('tiktok.pricing') }}">TikTok 1 Shop - Analytics</a>
                         </li>
                         <li>
@@ -2864,6 +2866,8 @@
                         <li><a href="{{ route('tiktok2.listing.variation.verify') }}">TikTok 2 Listing Variation Verify</a>
                         </li>
                         <li><a href="{{ route('tiktok2.dashboard') }}">Tiktok 2 shop GMV</a>
+                        </li>
+                        <li><a href="{{ route('tiktok2.returns') }}">TikTok 2 Returns</a>
                         </li>
                         <li><a href="{{ route('tiktok2.pricing') }}">TikTok 2 Shop - Analytics</a>
                         </li>
