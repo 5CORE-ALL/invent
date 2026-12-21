@@ -133,6 +133,8 @@ class Ebay3CampaignAdsController extends Controller
         $skipped = 0;
         // Use live campaign status — do not assume RUNNING (eBay may SYSTEM_PAUSE).
         $liveStatus = $this->fetchCampaignStatus($token, (string) $campaignId) ?: 'RUNNING';
+        $pmt = app(\App\Services\EbayPmtPushService::class);
+        $pmtBids = $pmt->newAdBids('ebay3', $listingIds); // null = switch off, the ES Bid applies
 
         foreach ($listingIds as $requestedId) {
             $resolved = EbayCampaignEndedListingRemap::resolveEnrollListing(
@@ -154,9 +156,15 @@ class Ebay3CampaignAdsController extends Controller
             }
 
             $bid = (float) ($adRow?->suggested_bid ?? 0);
+            $noBidReason = 'No ES Bid';
+            if ($pmtBids !== null) {
+                $decision = $pmtBids[$lid] ?? ($pmt->newAdBids('ebay3', [$lid])[$lid] ?? null);
+                $bid = (float) ($decision['bid'] ?? 0);
+                $noBidReason = 'Ads Rule PMT: '.($decision['reason'] ?? 'no bid');
+            }
 
             if ($bid <= 0) {
-                $results[] = ['listing_id' => $lid, 'sku' => $sku !== '' ? $sku : $metric?->sku, 'status' => 'skipped', 'reason' => 'No ES Bid'];
+                $results[] = ['listing_id' => $lid, 'sku' => $sku !== '' ? $sku : $metric?->sku, 'status' => 'skipped', 'reason' => $noBidReason];
                 $skipped++;
                 continue;
             }

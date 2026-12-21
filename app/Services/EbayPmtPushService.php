@@ -353,6 +353,18 @@ class EbayPmtPushService
     }
 
     /**
+     * Bids for ads that are about to be created. While the Ads Rule PMT switch is on, no other bid rule may set
+     * an ad rate, so every ad creator asks here first. A null bid means PMT wants no ad for that listing.
+     *
+     * @param  array<int, mixed>  $listingIds
+     * @return array<string, array{bid:?string, reason:string}>|null  null when the switch is off
+     */
+    public function newAdBids(string $account, array $listingIds): ?array
+    {
+        return PmtCategoryBidRule::isOn($account) ? $this->pmtWantedBids($account, $listingIds) : null;
+    }
+
+    /**
      * Read-only: what Ads Rule PMT wants for one listing, what is stored locally and what eBay
      * says is live right now. Pushes nothing.
      *

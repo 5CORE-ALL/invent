@@ -308,6 +308,9 @@ class EbayCampaignAdsController extends Controller
         $retryUpdate = [];
 
         $skipped = 0;
+        $pmt = app(\App\Services\EbayPmtPushService::class);
+        $pmtBids = $pmt->newAdBids('ebay1', $listingIds); // null = switch off, the S Bid rule applies
+
         foreach ($listingIds as $requestedId) {
             $lid    = (string) $requestedId;
             $adRow  = $ads->get($lid);
@@ -360,8 +363,14 @@ class EbayCampaignAdsController extends Controller
             $dil  = $inv > 0 ? ($qty / $inv) * 100 : 0;
 
             $esBid = (float)($adRow?->suggested_bid ?? 0);
+            $noBidReason = 'No SBID — ES Bid fallback with no ES Bid, or 0 CVR & DIL not Pink';
 
-            if ($this->shouldUseEsBid($l30, $l7, $ruleConfig)) {
+            if ($pmtBids !== null) {
+                // A relisted SKU can have a new listing id by now, so ask again for that one.
+                $decision = $pmtBids[$lid] ?? ($pmt->newAdBids('ebay1', [$lid])[$lid] ?? null);
+                $bid = (float) ($decision['bid'] ?? 0);
+                $noBidReason = 'Ads Rule PMT: '.($decision['reason'] ?? 'no bid');
+            } elseif ($this->shouldUseEsBid($l30, $l7, $ruleConfig)) {
                 $bid = $esBid;
             } else {
                 $bid = $this->resolveCombinedBid($scvr, $bands, $dil, $dilBands, [
@@ -372,7 +381,7 @@ class EbayCampaignAdsController extends Controller
             }
 
             if ($bid <= 0) {
-                $results[] = ['listing_id' => $lid, 'sku' => $metric?->sku, 'status' => 'skipped', 'reason' => 'No SBID — ES Bid fallback with no ES Bid, or 0 CVR & DIL not Pink'];
+                $results[] = ['listing_id' => $lid, 'sku' => $metric?->sku, 'status' => 'skipped', 'reason' => $noBidReason];
                 $skipped++;
                 continue;
             }

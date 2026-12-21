@@ -148,6 +148,8 @@ class Ebay2CampaignAdsController extends Controller
         $success = 0;
         $failed  = 0;
         $skipped = 0;
+        $pmt = app(\App\Services\EbayPmtPushService::class);
+        $pmtBids = $pmt->newAdBids('ebay2', $listingIds); // null = switch off, the ES Bid applies
 
         foreach ($listingIds as $requestedId) {
             $resolved = EbayCampaignEndedListingRemap::resolveEnrollListing(
@@ -201,9 +203,15 @@ class Ebay2CampaignAdsController extends Controller
             }
 
             $bid = (float) ($adRow?->suggested_bid ?? 0);
+            $noBidReason = 'No ES Bid';
+            if ($pmtBids !== null) {
+                $decision = $pmtBids[$lid] ?? ($pmt->newAdBids('ebay2', [$lid])[$lid] ?? null);
+                $bid = (float) ($decision['bid'] ?? 0);
+                $noBidReason = 'Ads Rule PMT: '.($decision['reason'] ?? 'no bid');
+            }
 
             if ($bid <= 0) {
-                $results[] = ['listing_id' => $lid, 'sku' => $sku !== '' ? $sku : $metric?->sku, 'status' => 'skipped', 'reason' => 'No ES Bid'];
+                $results[] = ['listing_id' => $lid, 'sku' => $sku !== '' ? $sku : $metric?->sku, 'status' => 'skipped', 'reason' => $noBidReason];
                 $skipped++;
                 continue;
             }

@@ -367,10 +367,16 @@ trait SwitchesEbayAdsToLiveListings
         return ($id !== '' && $id !== $oldId && isset($live[$id])) ? $id : '';
     }
 
-    /** Old ad's bid %, else the suggested bid already stored for the new listing. */
+    /** The Ads Rule PMT bid while its switch is on; else the old ad's bid %, else the stored suggested bid. */
     protected function bidFor(object $row, string $newId): float
     {
-        $bid = (float) ($row->bid_percentage ?? 0);
+        $account = $this->adsTable() === 'ebay2_campaign_ads' ? 'ebay2' : 'ebay1';
+        $pmtBids = app(\App\Services\EbayPmtPushService::class)->newAdBids($account, [$newId]);
+        // No PMT bid yet (new listing id without metrics): keep the old ad's bid; the PMT push corrects it.
+        $bid = (float) ($pmtBids[$newId]['bid'] ?? 0);
+        if ($bid <= 0) {
+            $bid = (float) ($row->bid_percentage ?? 0);
+        }
         if ($bid <= 0) {
             $bid = (float) ($row->suggested_bid ?? 0);
         }

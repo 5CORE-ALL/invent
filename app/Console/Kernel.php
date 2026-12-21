@@ -3200,13 +3200,8 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log);
 
-        $schedule->command('ebay:auto-update-under-bids')
-            ->dailyAt('21:02')
-            ->timezone('Asia/Kolkata')
-            ->name('ebay-under-bids')
-            ->withoutOverlapping(60)
-            ->runInBackground()
-            ->appendOutputTo($log);
+        // Promoted Listings ad rates come from Ads Rule PMT only (ebay:pmt-rule-auto-push). Do not schedule another
+        // job that writes them: the old flat-rate "under bids" job overwrote every PMT bid with 9.1% twice a day.
 
         $schedule->command('ebay1:update-budget')
             ->dailyAt('21:29')
