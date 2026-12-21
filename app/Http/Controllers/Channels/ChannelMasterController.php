@@ -9396,6 +9396,17 @@ class ChannelMasterController extends Controller
                 $formattedData[$i] = ChannelTodayProfitService::applyToRow($fdRow);
             }
 
+            // TikTok Shop projected ad spend is paced from its L7 campaign spend, which the
+            // pre-calculated table does not store.
+            $tiktokL7AdSpend = $this->tiktokDashboardL7Spend();
+            if ($tiktokL7AdSpend !== null) {
+                foreach ($formattedData as $i => $fdRow) {
+                    if ($this->allMarketplaceSnapshotKey((string) ($fdRow['Channel '] ?? '')) === 'tiktokshop') {
+                        $formattedData[$i]['L7 Ad Spend'] = $tiktokL7AdSpend;
+                    }
+                }
+            }
+
             if (! $section && ! $paginate) {
                 \App\Support\Badges\AllMarketplaceMasterBadgeCalculator::syncNmapFromChannelRows($formattedData);
             }
