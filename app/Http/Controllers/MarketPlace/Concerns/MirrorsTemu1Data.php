@@ -35,6 +35,68 @@ trait MirrorsTemu1Data
     }
 
     /**
+     * GET /temu2-item-data/rows  (and temu3)
+     * The rows of this shop, but the item specifics of every SKU are the ones Temu 1 shows for it: the same columns in the
+     * same tab, the same values. A value only this shop has for a column Temu 1 leaves blank is kept. Titles, prices,
+     * listing state, goods ID and the pending edits stay the shop's own. Nothing to load from Temu either: the attribute
+     * lists are Temu 1's.
+     */
+    public function rows(\Illuminate\Http\Request $request)
+    {
+        $own = parent::rows($request);
+        try {
+            $ownJson = $own->getData(true);
+            if (! is_array($ownJson) || ! isset($ownJson['data']) || ! is_array($ownJson['data'])) {
+                return $own;
+            }
+            $mainJson = app(Temu1DataController::class)->rows($request)->getData(true);
+            if (! is_array($mainJson) || ! isset($mainJson['data']) || ! is_array($mainJson['data'])) {
+                return $own;
+            }
+            $main = [];
+            foreach ($mainJson['data'] as $row) {
+                $main[mb_strtolower(trim((string) ($row['sku'] ?? '')))] = $row;
+            }
+            $blank = static fn ($v): bool => $v === null || $v === '' || $v === [] || (is_string($v) && trim($v) === '');
+            foreach ($ownJson['data'] as $i => $row) {
+                $source = $main[mb_strtolower(trim((string) ($row['sku'] ?? '')))] ?? null;
+                if ($source === null) {
+                    continue;
+                }
+                $mine = [];
+                foreach (is_array($row['specifics'] ?? null) ? $row['specifics'] : [] as $name => $value) {
+                    if (! $blank($value)) {
+                        $mine[$this->aspectKey((string) $name)] = $value;
+                    }
+                }
+                $specifics = is_array($source['specifics'] ?? null) ? $source['specifics'] : [];
+                foreach ($specifics as $name => $value) {
+                    $key = $this->aspectKey((string) $name);
+                    if ($blank($value) && isset($mine[$key])) {
+                        $specifics[$name] = $mine[$key];
+                    }
+                }
+                $ownJson['data'][$i]['specifics'] = $specifics;
+                $ownJson['data'][$i]['category'] = (string) ($source['category'] ?? $row['category'] ?? '');
+                $ownJson['data'][$i]['push_cols'] = array_values(array_filter(
+                    (array) ($row['push_cols'] ?? []),
+                    static fn ($col) => array_key_exists($col, $specifics)
+                ));
+            }
+            // Columns and values come from Temu 1, so there is no attribute list to load for this shop.
+            $ownJson['temu_pending'] = [];
+            $ownJson['attr_pending'] = [];
+            $ownJson['cell_styles'] = (object) ($ownJson['cell_styles'] ?? []);
+
+            return response()->json($ownJson);
+        } catch (\Throwable $e) {
+            Log::warning('Temu item data: could not copy the Temu 1 rows', ['error' => $e->getMessage()]);
+
+            return $own;
+        }
+    }
+
+    /**
      * No column of its own: the eBay rule that always keeps MPN / Model / UPC when a SKU has them stored would show a UPC
      * column on the few SKUs whose own Temu pull has one, although Temu 1 has no such column (every other SKU of the tab
      * then counted as missing it). The columns are exactly the Temu 1 ones.
