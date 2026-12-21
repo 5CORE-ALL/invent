@@ -3444,7 +3444,7 @@
 
             function ateHaystack(r) {
                 return [r.name, r.page_label, r.condition, r.task_title, r.task_group, r.assignee,
-                    r.owner, r.priority, r.task_frequency, r.frequency, r.task_extras]
+                    r.owner, r.assignor, r.priority, r.task_frequency, r.frequency, r.task_extras]
                     .join(' ').toLowerCase();
             }
 
@@ -3476,7 +3476,7 @@
                         '<td>' + ateEsc(r.frequency) + '</td>' +
                         '<td style="min-width:180px;">' + ateEsc(r.task_title) + '</td>' +
                         '<td>' + ateEsc(r.task_group) + '</td>' +
-                        '<td>' + ateEsc(r.owner) + '</td>' +
+                        '<td>' + ateEsc(r.assignor || r.owner) + '</td>' +
                         '<td>' + ateEsc(r.assignee) + '</td>' +
                         '<td>' + ateEsc(r.priority) + '</td>' +
                         '<td>' + (r.due_in_days != null ? ateEsc(r.due_in_days) + ' d' : '') + '</td>' +

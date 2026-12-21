@@ -247,6 +247,10 @@ class AceController extends Controller
                 'can_manage' => $canManage,
                 'trigger_type' => $r->trigger_type === 'badge' ? 'badge' : 'column',
                 'owner' => (string) ($users[$r->created_by] ?? ''),
+                // Who the tasks are assigned FROM (the rule's assignor(s)); the rule's creator only when none is stored.
+                'assignor' => $assignorIds !== []
+                    ? implode(', ', array_map(fn ($id) => (string) ($users[$id] ?? $id), $assignorIds))
+                    : (string) ($users[$r->created_by] ?? ''),
                 'condition' => $condition,
                 'server_check' => AceEngine::serverChecked($r),
                 'frequency' => $r->frequencies
