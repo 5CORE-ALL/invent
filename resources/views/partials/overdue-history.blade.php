@@ -10,20 +10,19 @@
     median line and a Now / Avg (Sundays excluded) / Highest / Median / Lowest side panel.
 
     Overdue is a count at a point in time (not a daily total), so one value per day is plotted: the last
-    reading of that day. Fewer overdue is better, so the trend colours are the other way round from Y Done:
+    reading of that day, and Sundays are left out. Fewer overdue is better, so the trend colours are the other way round from Y Done:
     down is green, up is red.
 --}}
 @include('partials.lazy-chart-js')
 <style>
     .ts-overdue-hist-dot {
         display: inline-block;
-        width: 10px;
-        height: 10px;
-        min-width: 10px;
-        margin-right: 0.35rem;
+        width: 6px;
+        height: 6px;
+        min-width: 6px;
+        margin-right: 0.2rem;
         border-radius: 50%;
         background: #dc2626;
-        box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.35);
         cursor: pointer;
         vertical-align: middle;
         transition: transform 0.15s ease;
@@ -149,11 +148,13 @@
             var order = [];
             points.forEach(function (p) {
                 var day = String(p.t).slice(0, 10);
+                if (new Date(day + 'T12:00:00').getDay() === 0) return; // Sundays are not plotted
                 if (!byDay[day]) order.push(day);
                 byDay[day] = Number(p.value) || 0;   // points arrive oldest first: the last one wins
             });
             order.sort();
             return {
+                now: points.length ? Number(points[points.length - 1].value) || 0 : 0,
                 dates: order,
                 labels: order.map(function (d) { return d.slice(8, 10) + ' ' + MONTHS[Number(d.slice(5, 7)) - 1]; }),
                 values: order.map(function (d) { return byDay[d]; })
@@ -177,7 +178,7 @@
             el('ts-oh-highest').textContent = fmt(dataMax);
             el('ts-oh-median').textContent = Number.isInteger(median) ? fmt(median) : median.toFixed(1);
             el('ts-oh-lowest').textContent = fmt(dataMin);
-            el('ts-oh-now').textContent = fmt(values[values.length - 1]);
+            el('ts-oh-now').textContent = fmt(data.now);
 
             // The average skips Sundays (both their value and the day itself).
             var workSum = 0, workDays = 0;
@@ -379,13 +380,14 @@
                     if (token !== req) return;
                     show('ts-oh-loading', false);
                     var pts = Array.isArray(data.points) ? data.points : [];
-                    if (!pts.length) {
+                    var daily = toDaily(pts);
+                    if (!daily.values.length) {
                         el('ts-oh-nodata-text').textContent = 'No overdue history yet. Counts are saved every hour, so the line fills in as time passes.';
                         show('ts-oh-nodata', true);
                         return;
                     }
                     show('ts-oh-wrap', true, true);
-                    renderChart(toDaily(pts));
+                    renderChart(daily);
                 })
                 .catch(function (err) {
                     if (token !== req) return;

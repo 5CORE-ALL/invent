@@ -4,9 +4,9 @@
     Opened from the dot (.ts-yhist-dot, data-hist-metric="done|time") beside each member's Y Done / Y Time value.
     Same layout as the marketplace "Rolling History" graphs (eBay / channel badges): full-width blue header,
     range select, line chart with trend-coloured points, value labels, day-on-day change, dashed median line
-    and a Total / Avg (Sundays excluded) / Highest / Median / Lowest side panel.
+    and a Total / Avg / Highest / Median / Lowest side panel.
 
-    Data (Pacific days, ending yesterday):
+    Data (Pacific days, ending yesterday; Sundays are not plotted or counted):
       done - tasks completed per day (live + deleted Done tasks), route tasks.yesterdayDoneHistory
       time - active hours per day, route tasks.yesterdayTimeHistory
 --}}
@@ -123,6 +123,22 @@
             if (curr - prev > 0.05) return '#22c55e';
             if (curr - prev < -0.05) return '#ef4444';
             return '#9ca3af';
+        }
+
+        // Sundays are off, so they are left out of the graph and its figures.
+        function withoutSundays(data) {
+            var keep = (data.dates || []).map(function (d, i) { return i; }).filter(function (i) {
+                return new Date(data.dates[i] + 'T12:00:00').getDay() !== 0;
+            });
+            function pick(list) { return keep.map(function (i) { return list[i]; }); }
+            var values = pick(data.values || []);
+            return {
+                days: data.days,
+                dates: pick(data.dates || []),
+                labels: pick(data.labels || []),
+                values: values,
+                total: values.reduce(function (t, v) { return t + Number(v); }, 0)
+            };
         }
 
         function destroyChart() {
@@ -348,6 +364,7 @@
                 .then(function (data) {
                     if (token !== req) return;
                     show('ts-yd-loading', false);
+                    data = withoutSundays(data);
                     if (!data.total) {
                         el('ts-yd-nodata-text').textContent = 'No ' + METRICS[metric].empty + ' in the last ' + data.days + ' days.';
                         show('ts-yd-nodata', true);

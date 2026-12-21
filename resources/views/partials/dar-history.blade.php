@@ -40,8 +40,10 @@
     }
     .cl-history-dot.is-dar {
         background: #7c3aed;
+        width: 6px;
+        height: 6px;
         margin-left: 0;
-        margin-right: 0.28rem;
+        margin-right: 0.2rem;
         box-shadow: 0 0 0 1px #fff;
     }
 </style>
@@ -75,7 +77,7 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <small class="text-muted me-auto"><i class="ri-information-line me-1"></i> Teal = submitted · red = weekday miss · gray = weekend miss</small>
+                <small class="text-muted me-auto"><i class="ri-information-line me-1"></i> Teal bar = submitted · no bar = missed · Sundays not shown</small>
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
             </div>
         </div>

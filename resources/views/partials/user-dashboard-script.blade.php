@@ -273,6 +273,20 @@
                 var L = h.labels || [];
                 var S = h.series || {};
                 var T = h.totals || {};
+
+                // Task Summary leaves Sundays out of its daily graphs.
+                if (document.querySelector('.task-summary-table') && Array.isArray(h.dates)) {
+                    var keep = h.dates.map(function (d, i) { return i; }).filter(function (i) {
+                        return new Date(h.dates[i] + 'T12:00:00').getDay() !== 0;
+                    });
+                    var pick = function (list) { return keep.map(function (i) { return list[i]; }); };
+                    L = pick(L);
+                    S = Object.keys(S).reduce(function (out, k) { out[k] = pick(S[k] || []); return out; }, {});
+                    T = Object.assign({}, T);
+                    ['att_hours', 'etc_h', 'atc_h', 'missed', 'given', 'si'].forEach(function (k) {
+                        T[k] = Math.round(sumArr(S[k]) * 10) / 10;
+                    });
+                }
                 var n = L.length || 1;
 
                 setSub('att', 'Total ' + (T.att_hours || 0) + 'h · avg ' + ((T.att_hours || 0) / n).toFixed(1) + 'h/day');

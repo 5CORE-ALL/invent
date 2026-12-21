@@ -788,10 +788,13 @@ class TaskController extends Controller
             $members->pluck('id')->all(),
             $this->yesterdayDoneWindow()['date']
         );
-        $yInputByUser = $this->yesterdayInputByUser(
+        $inputByUser = $this->averageDailyInputByUser(
             $members->pluck('id')->all(),
             $this->yesterdayDoneWindow()['date']
         );
+
+        $historyEnd = \Carbon\Carbon::today('America/Los_Angeles')->subDay();
+        $activeByUserDay = $this->activeSecondsByUserDay($members, $historyEnd->copy()->subDays(29), $historyEnd);
 
         $kpiByUser = TeamMemberKpi::query()
             ->whereIn('user_id', $members->pluck('id'))
@@ -951,9 +954,13 @@ class TaskController extends Controller
                 'need_approval' => $counts['need_approval'],
                 'done' => $counts['done'],
                 'y_time_seconds' => (int) ($yTimeByUser[(int) $member->id] ?? 0),
-                'y_clicks' => (int) ($yInputByUser[(int) $member->id]['clicks'] ?? 0),
-                'y_keys' => (int) ($yInputByUser[(int) $member->id]['keys'] ?? 0),
-                'y_input_tracked' => (bool) ($yInputByUser[(int) $member->id]['tracked'] ?? false),
+                'has_time_history' => ($yTimeByUser[(int) $member->id] ?? 0) > 0
+                    || array_filter($activeByUserDay[(int) $member->id] ?? []) !== []
+                    || ($inputByUser[(int) $member->id]['days'] ?? 0) > 0,
+                'avg_clicks' => (int) ($inputByUser[(int) $member->id]['clicks'] ?? 0),
+                'avg_keys' => (int) ($inputByUser[(int) $member->id]['keys'] ?? 0),
+                'input_days' => (int) ($inputByUser[(int) $member->id]['days'] ?? 0),
+                'input_tracked' => (bool) ($inputByUser[(int) $member->id]['tracked'] ?? false),
                 'y_done' => (int) ($yDoneByEmail[strtolower((string) $email)] ?? 0),
             ], $kpiFields, [
                 'soi_count' => (int) ($soiCounts[$member->id] ?? 0),
@@ -1487,12 +1494,6 @@ class TaskController extends Controller
      *  - Admin (system role) or Director → sees every row.
      *  - Manager (org_level='mgr')        → sees self + their juniors only.
      *  - Executive / no role              → sees only their own row.
-     *
-     * Also ships the manager_juniors pairs as $orgGraph so the front-end
-     * can rearrange the table into Director → Mgr → Exec hierarchy groups
-     * without a second round-trip. The graph is filtered to the same
-     * visible-user set so the hierarchy view never tries to render
-     * orphaned rows.
      */
     public function taskSummary()
     {
@@ -1537,23 +1538,6 @@ class TaskController extends Controller
 
         $taskDashboardStats = $this->getTaskDashboardAggregates();
 
-        $orgGraphQuery = ManagerJunior::query();
-        if ($visibleIds !== null) {
-            $orgGraphQuery
-                ->whereIn('manager_user_id', $visibleIds)
-                ->whereIn('junior_user_id', $visibleIds);
-        }
-        $orgGraph = $orgGraphQuery
-            ->get(['manager_user_id', 'junior_user_id'])
-            ->map(function (ManagerJunior $r) {
-                return [
-                    'm' => (int) $r->manager_user_id,
-                    'j' => (int) $r->junior_user_id,
-                ];
-            })
-            ->values()
-            ->all();
-
         $visibility = $this->describeTaskSummaryVisibility($viewer, $visibleIds, count($rows));
         $canEditTags = $this->canEditOrgTags($viewer);
 
@@ -1570,18 +1554,10 @@ class TaskController extends Controller
         $yWindow = $this->yesterdayDoneWindow();
         $yDoneTotal = array_sum(array_map(fn (array $r) => (int) ($r['y_done'] ?? 0), $rows));
         $yDoneDate = $yWindow['label'];
-        $yTimeTotal = $this->formatActiveDuration(array_sum(array_map(fn (array $r) => (int) ($r['y_time_seconds'] ?? 0), $rows)));
-        $yTimeDate = $yWindow['date'];
-        $yTimeAttendanceUrl = route('attendance.summary', [
-            'range' => 'custom',
-            'from' => $yWindow['date'],
-            'to' => $yWindow['date'],
-            'timezone' => 'America/Los_Angeles',
-        ]);
 
         return view(
             'tasks.task-summary',
-            compact('rows', 'taskDashboardStats', 'orgGraph', 'visibility', 'canEditTags', 'orgLevelControl', 'canEditIncentives', 'canViewAllIncentives', 'designationOptions', 'yDoneTotal', 'yDoneDate', 'yTimeTotal', 'yTimeAttendanceUrl', 'yTimeDate')
+            compact('rows', 'taskDashboardStats', 'visibility', 'canEditTags', 'orgLevelControl', 'canEditIncentives', 'canViewAllIncentives', 'designationOptions', 'yDoneTotal', 'yDoneDate')
         );
     }
 
@@ -1692,18 +1668,19 @@ class TaskController extends Controller
     }
 
     /**
-     * Yesterday on the Pacific calendar.
+     * Yesterday on the Pacific calendar. On a Pacific Monday it is Saturday, so the Sunday off is skipped.
      *
      * completion_date and deleted_at are written with now() in the app timezone
      * (America/Los_Angeles), so those bounds stay on that clock. start_date is
      * the office wall clock (IST), so the same Pacific instants are converted
      * before they are compared to a TID.
      *
-     * @return array{date: string, start: string, end: string, tid_start: string, tid_end: string, label: string}
+     * @return array{date: string, start: string, end: string, tid_start: string, tid_end: string, label: string, name: string}
      */
     protected function yesterdayDoneWindow(): array
     {
-        $day = \Carbon\Carbon::today('America/Los_Angeles')->subDay();
+        $today = \Carbon\Carbon::today('America/Los_Angeles');
+        $day = $today->copy()->subDays($today->isMonday() ? 2 : 1);
         $storageTz = TaskBusinessTime::tz();
         $start = $day->copy()->startOfDay();
         $end = $day->copy()->endOfDay();
@@ -1715,6 +1692,7 @@ class TaskController extends Controller
             'tid_start' => $start->copy()->timezone($storageTz)->format('Y-m-d H:i:s'),
             'tid_end' => $end->copy()->timezone($storageTz)->format('Y-m-d H:i:s'),
             'label' => $day->format('D, M j, Y'),
+            'name' => $today->isMonday() ? 'Saturday' : 'Yesterday',
         ];
     }
 
@@ -1996,48 +1974,84 @@ class TaskController extends Controller
     }
 
     /**
-     * Mouse clicks and keystrokes the desktop agent reported for one Pacific date (the Y Time day).
+     * Average mouse clicks and keystrokes per day over the 30 Pacific days ending on $endDate.
+     * Only days with some input are averaged, so days off do not pull the figure down.
      * "tracked" tells a real 0 from an agent that sent no input data (old agent / no Accessibility permission).
      *
      * @param  list<int>  $userIds
-     * @return array<int, array{clicks: int, keys: int, tracked: bool}>
+     * @return array<int, array{clicks: int, keys: int, days: int, tracked: bool}>
      */
-    protected function yesterdayInputByUser(array $userIds, string $date): array
+    protected function averageDailyInputByUser(array $userIds, string $endDate): array
     {
         $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds))));
         $out = [];
         foreach ($userIds as $id) {
-            $out[$id] = ['clicks' => 0, 'keys' => 0, 'tracked' => false];
+            $out[$id] = ['clicks' => 0, 'keys' => 0, 'days' => 0, 'tracked' => false];
         }
+        if ($userIds === [] || ! Schema::hasTable('attendance_activity_logs')) {
+            return $out;
+        }
+
+        $last = \Carbon\Carbon::parse($endDate, 'America/Los_Angeles');
+        $daily = $this->dailyInputByUser($userIds, $last->copy()->subDays(29)->toDateString(), $last->toDateString());
+        foreach ($daily as $id => $days) {
+            foreach ($days as $day) {
+                if ($day['clicks'] > 0 || $day['keys'] > 0) {
+                    $out[$id]['clicks'] += $day['clicks'];
+                    $out[$id]['keys'] += $day['keys'];
+                    $out[$id]['days']++;
+                }
+                $out[$id]['tracked'] = $out[$id]['tracked'] || $day['tracked'];
+            }
+        }
+        foreach ($out as $id => $sum) {
+            if ($sum['days'] > 0) {
+                $out[$id]['clicks'] = (int) round($sum['clicks'] / $sum['days']);
+                $out[$id]['keys'] = (int) round($sum['keys'] / $sum['days']);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Desktop-agent input totals per user per Pacific date, both dates included.
+     *
+     * @param  list<int>  $userIds
+     * @return array<int, array<string, array{clicks: int, keys: int, tracked: bool}>>
+     */
+    protected function dailyInputByUser(array $userIds, string $fromDate, string $toDate): array
+    {
+        $out = [];
         if ($userIds === [] || ! Schema::hasTable('attendance_activity_logs')) {
             return $out;
         }
 
         try {
             $appTz = (string) config('app.timezone', 'UTC');
-            $start = \Carbon\Carbon::parse($date, 'America/Los_Angeles')->startOfDay()->timezone($appTz)->format('Y-m-d H:i:s');
-            $end = \Carbon\Carbon::parse($date, 'America/Los_Angeles')->addDay()->startOfDay()->timezone($appTz)->format('Y-m-d H:i:s');
+            $start = \Carbon\Carbon::parse($fromDate, 'America/Los_Angeles')->startOfDay()->timezone($appTz)->format('Y-m-d H:i:s');
+            $end = \Carbon\Carbon::parse($toDate, 'America/Los_Angeles')->addDay()->startOfDay()->timezone($appTz)->format('Y-m-d H:i:s');
             $hasTracked = \App\Services\Attendance\AttendanceService::inputTrackedColumnExists();
 
             $rows = \Illuminate\Support\Facades\DB::table('attendance_activity_logs')
                 ->whereIn('user_id', $userIds)
                 ->where('recorded_at', '>=', $start)
                 ->where('recorded_at', '<', $end)
-                ->selectRaw('user_id, SUM(mouse_click_count) AS clicks, SUM(keystroke_count) AS keys_sum'
+                ->selectRaw('user_id, DATE(recorded_at) AS day, SUM(mouse_click_count) AS clicks, SUM(keystroke_count) AS keys_sum'
                     .($hasTracked ? ', MAX(input_tracked) AS tracked' : ''))
-                ->groupBy('user_id')
+                ->groupByRaw('user_id, DATE(recorded_at)')
                 ->get();
             foreach ($rows as $r) {
                 $clicks = (int) $r->clicks;
                 $keys = (int) $r->keys_sum;
-                $out[(int) $r->user_id] = [
+                $out[(int) $r->user_id][(string) $r->day] = [
                     'clicks' => $clicks,
                     'keys' => $keys,
                     'tracked' => ($hasTracked && (int) ($r->tracked ?? 0) === 1) || $clicks > 0 || $keys > 0,
                 ];
             }
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('Task summary: Y Clicks/Keys lookup failed', ['error' => $e->getMessage()]);
+            \Illuminate\Support\Facades\Log::warning('Task summary: Clicks/Keys lookup failed', ['error' => $e->getMessage()]);
         }
 
         return $out;
@@ -10355,48 +10369,19 @@ class TaskController extends Controller
     }
 
     /**
-     * Daily active-time history behind the Y Time dot (one member, or every member the viewer may see).
-     * Hours per Pacific day, ending yesterday. Each day is the larger of the attendance summary, the
-     * attendance sessions and (for Team Logger people) the stored Team Logger hours; yesterday itself
-     * uses the exact same calculation as the Y Time column.
+     * Active seconds per user per Pacific date, both dates included: the larger of the attendance
+     * summary, the attendance sessions and (for Team Logger people) the stored Team Logger hours.
+     *
+     * @param  \Illuminate\Support\Collection<int, User>  $users
+     * @return array<int, array<string, int>>
      */
-    public function yesterdayTimeHistory(Request $request): JsonResponse
+    protected function activeSecondsByUserDay($users, \Carbon\Carbon $startDay, \Carbon\Carbon $endDay): array
     {
-        $validated = $request->validate([
-            'user_id' => 'nullable|integer|exists:users,id',
-            'days' => 'nullable|integer|in:7,14,30,60,90',
-        ]);
-        $days = (int) ($validated['days'] ?? 30);
-
-        $visible = $this->getTaskSummaryVisibleUserIds(Auth::user());
-        $userId = isset($validated['user_id']) ? (int) $validated['user_id'] : 0;
-
-        if ($userId > 0) {
-            if ($visible !== null && ! in_array($userId, $visible, true)) {
-                return response()->json(['success' => false, 'message' => 'You do not have access to this user.'], 403);
-            }
-            $ids = [$userId];
-            $name = (string) (User::query()->whereKey($userId)->value('name') ?? 'Member');
-        } else {
-            $ids = $visible;
-            $name = 'All team members';
-        }
-
-        $userQuery = User::query();
-        if ($ids !== null) {
-            $userQuery->whereIn('id', $ids);
-        }
-        $users = $userQuery->get(['id', 'name', 'email']);
-        $userIds = $users->pluck('id')->map(fn ($v) => (int) $v)->all();
-
         $ptTz = 'America/Los_Angeles';
-        $endDay = \Carbon\Carbon::today($ptTz)->subDay();
-        $startDay = $endDay->copy()->subDays($days - 1);
+        $userIds = $users->pluck('id')->map(fn ($v) => (int) $v)->all();
         $dates = [];
-        $labels = [];
         for ($d = $startDay->copy(); $d->lte($endDay); $d->addDay()) {
             $dates[] = $d->toDateString();
-            $labels[] = $d->format('d M');
         }
         $fromDate = $startDay->toDateString();
         $toDate = $endDay->toDateString();
@@ -10476,19 +10461,93 @@ class TaskController extends Controller
             }
         }
 
+        return $seconds;
+    }
+
+    /**
+     * Daily active-time history behind the Y Time dot (one member, or every member the viewer may see).
+     * Hours per Pacific day, ending yesterday. Each day is the larger of the attendance summary, the
+     * attendance sessions and (for Team Logger people) the stored Team Logger hours; yesterday itself
+     * uses the exact same calculation as the Y Time column.
+     */
+    public function yesterdayTimeHistory(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'user_id' => 'nullable|integer|exists:users,id',
+            'days' => 'nullable|integer|in:7,14,30,60,90',
+        ]);
+        $days = (int) ($validated['days'] ?? 30);
+
+        $visible = $this->getTaskSummaryVisibleUserIds(Auth::user());
+        $userId = isset($validated['user_id']) ? (int) $validated['user_id'] : 0;
+
+        if ($userId > 0) {
+            if ($visible !== null && ! in_array($userId, $visible, true)) {
+                return response()->json(['success' => false, 'message' => 'You do not have access to this user.'], 403);
+            }
+            $ids = [$userId];
+            $name = (string) (User::query()->whereKey($userId)->value('name') ?? 'Member');
+        } else {
+            $ids = $visible;
+            $name = 'All team members';
+        }
+
+        $userQuery = User::query();
+        if ($ids !== null) {
+            $userQuery->whereIn('id', $ids);
+        }
+        $users = $userQuery->get(['id', 'name', 'email']);
+        $userIds = $users->pluck('id')->map(fn ($v) => (int) $v)->all();
+
+        $ptTz = 'America/Los_Angeles';
+        $endDay = \Carbon\Carbon::today($ptTz)->subDay();
+        $startDay = $endDay->copy()->subDays($days - 1);
+        $dates = [];
+        $labels = [];
+        for ($d = $startDay->copy(); $d->lte($endDay); $d->addDay()) {
+            $dates[] = $d->toDateString();
+            $labels[] = $d->format('d M');
+        }
+        $fromDate = $startDay->toDateString();
+        $toDate = $endDay->toDateString();
+
+        $seconds = $this->activeSecondsByUserDay($users, $startDay, $endDay);
+
         // Yesterday: exactly what the Y Time column shows.
         $yesterdaySeconds = $this->yesterdayActiveSecondsByUser($userIds, $toDate);
         foreach ($yesterdaySeconds as $uid => $value) {
             $seconds[(int) $uid][$toDate] = (int) $value;
         }
 
+        // The Y Time day is Saturday on a Monday; keep that day equal to the column too.
+        $yDate = $this->yesterdayDoneWindow()['date'];
+        if ($yDate !== $toDate && in_array($yDate, $dates, true)) {
+            foreach ($this->yesterdayActiveSecondsByUser($userIds, $yDate) as $uid => $value) {
+                $seconds[(int) $uid][$yDate] = (int) $value;
+            }
+        }
+
         $values = [];
+        $daySeconds = [];
         foreach ($dates as $date) {
             $sum = 0;
             foreach ($seconds as $perDay) {
                 $sum += (int) ($perDay[$date] ?? 0);
             }
+            $daySeconds[] = $sum;
             $values[] = round($sum / 3600, 1);
+        }
+
+        // Clicks and keys are only listed for a single member (null = the agent sent none that day).
+        $clicks = [];
+        $keys = [];
+        if ($userId > 0) {
+            $input = $this->dailyInputByUser([$userId], $fromDate, $toDate)[$userId] ?? [];
+            foreach ($dates as $date) {
+                $tracked = ! empty($input[$date]['tracked']);
+                $clicks[] = $tracked ? $input[$date]['clicks'] : null;
+                $keys[] = $tracked ? $input[$date]['keys'] : null;
+            }
         }
 
         return response()->json([
@@ -10498,6 +10557,9 @@ class TaskController extends Controller
             'dates' => $dates,
             'labels' => $labels,
             'values' => $values,
+            'seconds' => $daySeconds,
+            'clicks' => $clicks,
+            'keys' => $keys,
             'total' => round(array_sum($values), 1),
             'yesterday' => $values === [] ? 0 : $values[count($values) - 1],
         ]);
@@ -11394,68 +11456,6 @@ class TaskController extends Controller
             }
         }
         return 'You are not allowed to change this user\'s role.';
-    }
-
-    /**
-     * Lightweight juniors-tags payload for the Mgr tags modal (Task Summary
-     * "Role" column dot). Returns the current juniors for the manager plus
-     * an alphabetic list of every other active user as the "add tag"
-     * dropdown source. Shares the manager_juniors pivot with CL Mgr.
-     */
-    public function getManagerJuniorsForTags(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'user_id' => 'required|integer|exists:users,id',
-        ]);
-
-        $manager = User::findOrFail($validated['user_id']);
-
-        $juniorIds = ManagerJunior::where('manager_user_id', $manager->id)
-            ->pluck('junior_user_id')
-            ->all();
-
-        $juniors = empty($juniorIds)
-            ? collect()
-            : User::whereIn('id', $juniorIds)
-                ->orderBy('name')
-                ->get(['id', 'name', 'email', 'designation', 'avatar']);
-
-        $eligible = User::query()
-            ->where('is_active', true)
-            ->whereNull('deactivated_at')
-            ->where('id', '!=', $manager->id)
-            ->whereNotIn('id', $juniorIds)
-            ->orderBy('name')
-            ->limit(500)
-            ->get(['id', 'name', 'email', 'designation']);
-
-        return response()->json([
-            'success' => true,
-            'manager' => [
-                'id' => $manager->id,
-                'name' => $manager->name,
-                'email' => $manager->email,
-                'designation' => $manager->designation,
-                'org_level' => $manager->org_level,
-            ],
-            'juniors' => $juniors->map(function (User $u) {
-                return [
-                    'id' => $u->id,
-                    'name' => $u->name,
-                    'email' => $u->email,
-                    'designation' => $u->designation,
-                    'avatar' => $u->avatar,
-                ];
-            })->values(),
-            'eligible' => $eligible->map(function (User $u) {
-                return [
-                    'id' => $u->id,
-                    'name' => $u->name,
-                    'email' => $u->email,
-                    'designation' => $u->designation,
-                ];
-            })->values(),
-        ]);
     }
 
     /**

@@ -35,6 +35,40 @@
         .table-responsive.has-top-scroll::-webkit-scrollbar {
             display: none;
         }
+        /* Role column: plain-text label that opens a small menu */
+        .task-summary-role-cell {
+            white-space: nowrap;
+            text-align: center;
+            padding-right: 0.45rem !important;
+            overflow: visible;
+        }
+        .task-summary-role-cell > .task-summary-role-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            vertical-align: middle;
+        }
+        .task-summary-role-btn {
+            border: 0;
+            background: transparent;
+            padding: 0;
+            margin: 0;
+            color: inherit;
+            font: inherit;
+            line-height: inherit;
+            cursor: pointer;
+        }
+        .task-summary-role-btn:hover,
+        .task-summary-role-btn.is-open {
+            color: #1d4ed8;
+        }
+        .task-summary-role-btn:focus-visible {
+            outline: 2px solid #93c5fd;
+            outline-offset: 2px;
+        }
+        .task-summary-role-btn.is-saving {
+            opacity: 0.55;
+        }
         .task-summary-table {
             width: max-content;
             max-width: 100%;
@@ -64,31 +98,6 @@
         }
         .task-summary-designation-cell {
             white-space: nowrap;
-        }
-        .task-summary-designation-dot {
-            display: inline-block;
-            width: 8px;
-            height: 8px;
-            margin-right: 0.35rem;
-            border-radius: 50%;
-            background: #dc2626;
-            vertical-align: middle;
-            flex-shrink: 0;
-        }
-        .task-summary-designation-dot.is-has-data {
-            background: #16a34a;
-        }
-        /* Green = designation is set, red = missing. Hover grows the dot and shows the tooltip. */
-        .task-summary-designation-dot.is-no-data {
-            background: #dc2626;
-        }
-        .task-summary-designation-dot {
-            cursor: help;
-            transition: transform 0.12s ease, box-shadow 0.12s ease;
-        }
-        .task-summary-designation-dot:hover {
-            transform: scale(1.5);
-            box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.2);
         }
         .task-summary-desig-abbr {
             text-decoration: none;
@@ -384,8 +393,8 @@
         .task-summary-bot-link:hover { background: #7e57c2; color: #fff; }
         .task-summary-chat-dot {
             display: inline-block;
-            width: 10px;
-            height: 10px;
+            width: 6px;
+            height: 6px;
             border-radius: 50%;
             vertical-align: middle;
         }
@@ -406,6 +415,13 @@
         .task-summary-col-ann.is-zero {
             color: #94a3b8 !important;
             font-weight: 600;
+        }
+        /* Smaller magnifier in the DAR column */
+        .task-summary-table .ts-dar-view-btn {
+            width: 1.05rem;
+            height: 1.05rem;
+            margin-left: 0.15rem !important;
+            font-size: 0.65rem;
         }
         .task-summary-dar-cell {
             display: inline-flex;
@@ -487,15 +503,6 @@
             color: #fff;
             text-decoration: none;
         }
-        a.task-summary-analytics-badge-ytime {
-            text-decoration: none;
-            cursor: pointer;
-            background: #0f766e;
-        }
-        a.task-summary-analytics-badge-ytime:hover {
-            background: #115e59;
-            color: #fff;
-        }
         a.task-summary-analytics-badge-ydone {
             text-decoration: none;
             cursor: pointer;
@@ -511,22 +518,27 @@
         #ts-analytics-val-done {
             color: #15803d;
         }
-        /* Small blue dot on Y Time: opens Team Monitoring (Time column) for that user, yesterday. */
+        /* Small dot on Y Time: opens that user's day-by-day history modal. Green = has data, yellow = none. */
         .task-summary-ytime-dot {
             display: inline-block;
-            width: 0.5rem;
-            height: 0.5rem;
-            margin-left: 0.3rem;
+            width: 6px;
+            height: 6px;
+            margin-left: 0.2rem;
+            padding: 0;
+            border: 0;
+            cursor: pointer;
             border-radius: 50%;
-            background: #2563eb;
+            background: #eab308;
             vertical-align: middle;
             text-decoration: none;
-            box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.4);
             transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+        .task-summary-ytime-dot.is-has-data {
+            background: #16a34a;
         }
         .task-summary-ytime-dot:hover {
             transform: scale(1.5);
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
+            box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.25);
         }
         .task-summary-num {
             font-variant-numeric: tabular-nums;
@@ -843,6 +855,7 @@
             text-overflow: ellipsis;
         }
         .task-summary-table tbody tr.task-summary-row-playback-hidden,
+        .task-summary-table tbody tr.task-summary-row.task-summary-row-role-hidden,
         .task-summary-table tbody tr.task-summary-row.is-ts-minimized,
         .task-summary-table tbody tr.task-summary-row.is-ts-snoozed {
             display: none !important;
@@ -1012,11 +1025,11 @@
         }
         .task-summary-col-history {
             display: inline-block !important;
-            width: 10px !important;
-            height: 10px !important;
-            min-width: 10px !important;
-            min-height: 10px !important;
-            margin-right: 0.35rem !important;
+            width: 6px !important;
+            height: 6px !important;
+            min-width: 6px !important;
+            min-height: 6px !important;
+            margin-right: 0.2rem !important;
             background: #15803d !important;
             box-shadow: 0 0 0 1px rgba(21, 128, 61, 0.35);
             vertical-align: middle;
@@ -1059,50 +1072,6 @@
             }
         }
 
-        /* ------------------------------------------------------------------
-           Hierarchy grouping (Director → Mgr → Exec)
-           ------------------------------------------------------------------ */
-        .task-summary-group-toggle-wrap {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.4rem;
-            background: #f1f5f9;
-            border: 1px solid #cbd5e1;
-            border-radius: 999px;
-            padding: 0.2rem 0.55rem;
-            font-size: 0.78rem;
-            color: #475569;
-        }
-        .task-summary-group-toggle-wrap .form-check {
-            margin-bottom: 0;
-            min-height: 0;
-            padding-left: 1.65rem;
-        }
-        .task-summary-group-toggle-wrap .form-check-input {
-            margin-top: 0.18rem;
-            cursor: pointer;
-        }
-        .task-summary-group-toggle-wrap .form-check-input:checked {
-            background-color: #1d4ed8;
-            border-color: #1d4ed8;
-        }
-        .task-summary-group-toggle-wrap .form-check-label {
-            font-weight: 600;
-            color: #1f2937;
-            cursor: pointer;
-        }
-        .task-summary-group-collapse-actions .btn {
-            font-size: 0.7rem;
-            padding: 0.1rem 0.5rem;
-            background: transparent;
-            border: 1px solid #cbd5e1;
-            color: #475569;
-            border-radius: 999px;
-        }
-        .task-summary-group-collapse-actions .btn:hover {
-            background: #f1f5f9;
-            color: #0f172a;
-        }
         .ts-unhide-minimized-btn {
             display: inline-flex;
             align-items: center;
@@ -1144,149 +1113,50 @@
             font-weight: 700;
         }
 
-        .task-summary-table tbody tr.task-summary-group-header td {
-            background-color: #f8fafc;
-            font-weight: 700;
-            text-align: left;
-            padding-top: 0.55rem;
-            padding-bottom: 0.55rem;
-            border-top: 2px solid #cbd5e1;
-            border-bottom: 1px solid #e2e8f0;
-            white-space: normal;
-            color: #0f172a;
-            position: sticky;
-            top: 0;
-            z-index: 0;
+
+        /* One text size for the table, the badges and the toolbar. Icons and round count badges keep their own size. */
+        .task-summary-table thead th,
+        .task-summary-table thead th abbr,
+        .task-summary-table tbody td,
+        .task-summary-table tbody td .task-summary-member-name,
+        .task-summary-table tbody td .task-summary-role-btn,
+        .task-summary-table tbody td .task-summary-designation-btn,
+        .task-summary-table tbody td .ts-shift-btn,
+        .task-summary-table tbody td .task-summary-soi-btn__label,
+        .task-summary-table tbody td .task-summary-soi-btn__count,
+        .task-summary-table tbody td .task-summary-ydone-badge,
+        .task-summary-table tbody td .incentive-k-amount,
+        .task-summary-analytics-badges .task-summary-analytics-badge-label,
+        .task-summary-analytics-badges .task-summary-analytics-badge-value,
+        .task-summary-analytics-badges .ts-inc-add-multi-top,
+        .ts-colgroups-btn,
+        .ts-colgroups-btn span,
+        .ts-colgroups-bar label,
+        #ts-role-filter-menu label,
+        .ts-chat-rule-btn,
+        .ts-unhide-minimized-btn,
+        #task-summary-search {
+            font-size: 13px !important;
         }
-        .task-summary-table tbody tr.task-summary-group-header[data-level="director"] td {
-            background-color: #eef2ff;
-            border-top-color: #6366f1;
-            color: #1e3a8a;
-        }
-        .task-summary-table tbody tr.task-summary-group-header[data-level="mgr"] td {
-            background-color: #ecfeff;
-            border-top-color: #06b6d4;
-            color: #0e7490;
-        }
-        .task-summary-table tbody tr.task-summary-group-header[data-level="others"] td {
-            background-color: #f8fafc;
-            border-top-color: #94a3b8;
-            color: #475569;
-        }
-        .task-summary-group-header .task-summary-group-header-inner {
-            display: flex;
-            align-items: center;
-            gap: 0.55rem;
-            text-align: left;
-        }
-        .task-summary-group-header .task-summary-group-chevron {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 1.4rem;
-            height: 1.4rem;
-            border-radius: 50%;
-            background: rgba(15, 23, 42, 0.06);
-            color: inherit;
-            border: none;
-            font-size: 0.95rem;
-            cursor: pointer;
-            transition: background 0.15s ease, transform 0.2s ease;
-            flex-shrink: 0;
-        }
-        .task-summary-group-header .task-summary-group-chevron:hover {
-            background: rgba(15, 23, 42, 0.12);
-        }
-        .task-summary-group-header[data-collapsed="true"] .task-summary-group-chevron {
-            transform: rotate(-90deg);
-        }
-        /* "Focus on this group" button — same footprint as the chevron */
-        .task-summary-group-header .task-summary-group-focus {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 1.4rem;
-            height: 1.4rem;
-            border-radius: 50%;
-            background: rgba(15, 23, 42, 0.06);
-            color: inherit;
-            border: none;
-            font-size: 0.9rem;
-            cursor: pointer;
-            transition: background 0.15s ease, transform 0.15s ease;
-            flex-shrink: 0;
-            margin-right: 0.1rem;
-        }
-        .task-summary-group-header .task-summary-group-focus:hover {
-            background: rgba(15, 23, 42, 0.18);
-            transform: scale(1.1);
-        }
-        /* Highlight the currently-focused group's button so the user knows
-           a second click will restore the full view. */
-        .task-summary-group-header.is-focused .task-summary-group-focus {
-            background: #1d4ed8;
-            color: #fff;
-            box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.25);
-        }
-        .task-summary-group-header.is-focused .task-summary-group-focus:hover {
-            background: #1e40af;
-        }
-        .task-summary-group-header .task-summary-group-label {
-            font-size: 0.72rem;
-            text-transform: uppercase;
-            letter-spacing: 0.06em;
-            font-weight: 800;
-            padding: 0.1em 0.55em;
-            border-radius: 999px;
-            background: rgba(15, 23, 42, 0.08);
-            color: inherit;
-            flex-shrink: 0;
-        }
-        .task-summary-group-header[data-level="director"] .task-summary-group-label {
-            background: #c7d2fe;
-            color: #1e3a8a;
-        }
-        .task-summary-group-header[data-level="mgr"] .task-summary-group-label {
-            background: #a5f3fc;
-            color: #155e75;
-        }
-        .task-summary-group-header[data-level="others"] .task-summary-group-label {
-            background: #e2e8f0;
-            color: #334155;
-        }
-        .task-summary-group-header .task-summary-group-name {
-            font-weight: 700;
-            font-size: 0.9rem;
-            color: inherit;
-            min-width: 0;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-        .task-summary-group-header .task-summary-group-meta {
-            color: #64748b;
-            font-size: 0.72rem;
-            font-weight: 500;
-            margin-left: auto;
-            flex-shrink: 0;
-        }
-        /* Indent leaf rows visually based on their hierarchy depth */
-        .task-summary-table tbody tr.task-summary-row[data-depth="1"] td.task-summary-col-member {
-            padding-left: 1.5rem;
-        }
-        .task-summary-table tbody tr.task-summary-row[data-depth="2"] td.task-summary-col-member {
-            padding-left: 2.5rem;
-        }
-        .task-summary-table tbody tr.task-summary-row[data-depth="3"] td.task-summary-col-member {
-            padding-left: 3.5rem;
-        }
-        .task-summary-table tbody tr.task-summary-row[data-depth="1"] .task-summary-member-cell-inner::before,
-        .task-summary-table tbody tr.task-summary-row[data-depth="2"] .task-summary-member-cell-inner::before,
-        .task-summary-table tbody tr.task-summary-row[data-depth="3"] .task-summary-member-cell-inner::before {
-            content: '↳';
-            color: #94a3b8;
-            margin-right: 0.3rem;
-        }
+
+        /* Badges and controls share one row. Each badge has its own colour. */
+        .ts-controls-row .task-summary-analytics,
+        .ts-controls-row .task-summary-analytics-badges { display: contents; }
+        .ts-controls-row { gap: 0.3rem !important; }
+        .ts-controls-row .task-summary-analytics-badge { padding: 0.2rem 0.45rem; gap: 0.25rem; }
+        .ts-controls-row .ts-inc-add-multi-top { padding: 0.2rem 0.45rem; }
+        .ts-controls-row .ts-colgroups-btn,
+        .ts-controls-row .ts-unhide-minimized-btn,
+        .ts-controls-row .ts-chat-rule-btn { padding-left: 0.45rem; padding-right: 0.45rem; white-space: nowrap; }
+
+        .task-summary-analytics-badge[data-ts-metric="assigned"] { background: #4f46e5; }
+        .task-summary-analytics-badge[data-ts-metric="total"] { background: #0369a1; }
+        .task-summary-analytics-badge[data-ts-metric="overdue"] { background: #dc2626; }
+        .task-summary-analytics-badge[data-ts-metric="done"] { background: #0d9488; }
+        a.task-summary-analytics-badge[data-ts-metric="y_done"] { background: #15803d; }
+        .task-summary-analytics-badge.task-summary-analytics-badge-incentive { background: #c2410c; }
+        .task-summary-analytics-badge:hover { filter: brightness(0.92); }
+        .ts-controls-row .ts-inc-add-multi-top { background: #7c3aed !important; border-color: #7c3aed !important; color: #fff !important; }
     </style>
 @endsection
 
@@ -1369,6 +1239,8 @@
                     @endif
 
                     @if (!empty($rows) && count($rows))
+                        {{-- One row: badges, filters, actions and search (wraps only on narrow screens) --}}
+                        <div class="ts-controls-row">
                         <div class="task-summary-analytics">
                             <div class="task-summary-analytics-badges">
                                 <span class="task-summary-analytics-badge" data-ts-metric="assigned" data-ts-title="Members Analytics">
@@ -1391,25 +1263,13 @@
                                     <span class="task-summary-analytics-badge-label">Done</span>
                                     <span class="task-summary-analytics-badge-value" id="ts-analytics-val-done">{{ number_format($taskDashboardStats['done']) }}</span>
                                 </span>
-                                <a href="{{ $yTimeAttendanceUrl ?? route('attendance.summary') }}"
-                                   target="_blank"
-                                   rel="noopener noreferrer"
-                                   class="task-summary-analytics-badge task-summary-analytics-badge-ytime ts-yhist-dot"
-                                   data-ts-metric="y_time"
-                                   data-ts-title="Y Time Analytics"
-                                   data-hist-metric="time" data-user-id="0" data-user-name="All team members"
-                                   title="Active time yesterday ({{ $yDoneDate ?? '' }}, PT). Click for Y Time history (team total). Ctrl/Cmd-click opens attendance for that day.">
-                                    <span class="summary-trend-dot none ts-yhist-dot" data-hist-metric="time" data-user-id="0" data-user-name="All team members" title="Y Time history (team total)" role="button" tabindex="0" aria-label="Y Time history"></span>
-                                    <span class="task-summary-analytics-badge-label">Y Time</span>
-                                    <span class="task-summary-analytics-badge-value" id="ts-analytics-val-ytime">{{ $yTimeTotal ?? '0h 0m' }}</span>
-                                </a>
                                 <a href="{{ route('tasks.yesterdayDone') }}"
                                    target="_blank"
                                    rel="noopener noreferrer"
                                    class="task-summary-analytics-badge task-summary-analytics-badge-ydone"
                                    data-ts-metric="y_done"
                                    data-ts-title="Y Done Analytics"
-                                   title="Tasks completed yesterday ({{ $yDoneDate ?? '' }}). Opens the list, including deleted tasks.">
+                                   title="Tasks completed on {{ $yDoneDate ?? '' }}. Opens the list, including deleted tasks.">
                                     <span class="summary-trend-dot none" data-ts-metric="y_done" title="History" role="button" tabindex="0" aria-label="Y Done history"></span>
                                     <span class="task-summary-analytics-badge-label">Y Done</span>
                                     <span class="task-summary-analytics-badge-value" id="ts-analytics-val-ydone">{{ number_format((int) ($yDoneTotal ?? 0)) }}</span>
@@ -1421,16 +1281,15 @@
                                     }
                                 @endphp
                                 <span class="task-summary-analytics-badge task-summary-analytics-badge-incentive" title="Sum of active incentive amounts for visible members">
-                                    <span class="task-summary-analytics-badge-label">₹ Incentive</span>
+                                    <span class="task-summary-analytics-badge-label">Incentive</span>
                                     <span class="task-summary-analytics-badge-value" id="ts-analytics-val-incentive">₹{{ number_format($incentivePageTotal, 0) }}</span>
                                 </span>
                                 @if (!empty($canEditIncentives))
                                     <button type="button"
                                             id="ts-inc-add-multi-btn"
                                             class="ts-inc-add-multi-top"
-                                            title="Add the same incentive to multiple users">
-                                        <span class="incentive-dollar-icon" aria-hidden="true">₹</span>
-                                        Add incentive
+                                            title="Add the same incentive to multiple users" aria-label="Add incentive">
+                                        + Add
                                     </button>
                                 @endif
                             </div>
@@ -1496,29 +1355,37 @@
                                and fill the space after "Other" before wrapping. */
                             .ts-controls-row .task-summary-topbar,
                             .ts-controls-row .task-summary-topbar-left { display: contents !important; }
-                            .ts-controls-row .task-summary-search-wrap { min-width: 140px; flex: 1 1 140px; }
-                            .ts-colgroups-bar {
-                                display: flex;
-                                flex-wrap: wrap;
+                            .ts-controls-row .task-summary-search-wrap { min-width: 110px; flex: 1 1 110px; }
+                            /* One "Columns" button; the group checkboxes sit in a single-column box under it */
+                            .ts-colgroups-btn {
+                                display: inline-flex;
                                 align-items: center;
                                 gap: 0.35rem;
+                                padding: 0.12rem 0.55rem;
+                                border: 1px solid #93c5fd;
+                                border-radius: 999px;
+                                background: #eff6ff;
+                                font-size: 0.76rem;
+                                font-weight: 600;
+                                color: #1d4ed8;
                             }
-                            .ts-colgroups-bar__title {
-                                font-size: 0.72rem;
-                                font-weight: 700;
-                                letter-spacing: 0.04em;
-                                text-transform: uppercase;
-                                color: #64748b;
-                                margin-right: 0.25rem;
+                            .ts-colgroups-bar.dropdown-menu {
+                                min-width: 11rem;
+                                padding: 0.35rem;
+                            }
+                            .ts-colgroups-bar.dropdown-menu.show {
+                                display: flex;
+                                flex-direction: column;
+                                gap: 0.25rem;
                             }
                             .ts-colgroup-chip {
-                                display: inline-flex;
+                                display: flex;
                                 align-items: center;
                                 gap: 0.4rem;
                                 margin: 0;
-                                padding: 0.12rem 0.55rem;
+                                padding: 0.25rem 0.55rem;
                                 border: 1px solid #e2e8f0;
-                                border-radius: 999px;
+                                border-radius: 6px;
                                 background: #fff;
                                 font-size: 0.76rem;
                                 font-weight: 600;
@@ -1535,20 +1402,45 @@
                             }
                             .ts-colgroup-chip input { margin: 0; cursor: pointer; }
                         </style>
-                        {{-- Row 2: column-group chips + toggles + playback + search, all on one line (wraps only on narrow screens) --}}
-                        <div class="ts-controls-row">
-                        <div class="ts-colgroups-bar" id="ts-colgroups-bar" role="group" aria-label="Show or hide column groups">
-                            @foreach ($tsColGroups as $tsGroupKey => $tsGroup)
-                                <label class="ts-colgroup-chip is-on" for="ts-colgroup-{{ $tsGroupKey }}">
-                                    <input type="checkbox"
-                                           class="form-check-input ts-colgroup-checkbox"
-                                           id="ts-colgroup-{{ $tsGroupKey }}"
-                                           data-group="{{ $tsGroupKey }}"
-                                           checked />
-                                    <i class="{{ $tsGroup['icon'] }}" aria-hidden="true"></i>
-                                    {{ $tsGroup['label'] }}
-                                </label>
-                            @endforeach
+                        <div class="dropdown">
+                            <button type="button" class="ts-colgroups-btn dropdown-toggle"
+                                    data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+                                    title="Show or hide column groups">
+                                Columns <span id="ts-colgroups-count">{{ count($tsColGroups) }}/{{ count($tsColGroups) }}</span>
+                            </button>
+                            <div class="dropdown-menu ts-colgroups-bar" id="ts-colgroups-bar" role="group" aria-label="Show or hide column groups">
+                                @foreach ($tsColGroups as $tsGroupKey => $tsGroup)
+                                    <label class="ts-colgroup-chip is-on" for="ts-colgroup-{{ $tsGroupKey }}">
+                                        <input type="checkbox"
+                                               class="form-check-input ts-colgroup-checkbox"
+                                               id="ts-colgroup-{{ $tsGroupKey }}"
+                                               data-group="{{ $tsGroupKey }}"
+                                               checked />
+                                        <i class="{{ $tsGroup['icon'] }}" aria-hidden="true"></i>
+                                        {{ $tsGroup['label'] }}
+                                    </label>
+                                @endforeach
+                            </div>
+                        </div>
+                        {{-- Role filter (multi-select). Director is unticked, so hidden, each time the page opens. --}}
+                        <div class="dropdown">
+                            <button type="button" class="ts-colgroups-btn dropdown-toggle"
+                                    data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+                                    title="Filter members by role">
+                                Role <span id="ts-role-filter-count">3/4</span>
+                            </button>
+                            <div class="dropdown-menu ts-colgroups-bar" id="ts-role-filter-menu" role="group" aria-label="Filter members by role">
+                                @foreach (['mgr' => 'Mgr', 'director' => 'Dir', 'exec' => 'Exec', '' => 'No role'] as $tsRoleValue => $tsRoleName)
+                                    <label class="ts-colgroup-chip {{ $tsRoleValue === 'director' ? '' : 'is-on' }}">
+                                        <input type="checkbox"
+                                               class="form-check-input ts-role-checkbox"
+                                               value="{{ $tsRoleValue }}"
+                                               autocomplete="off"
+                                               @if($tsRoleValue !== 'director') checked @endif />
+                                        {{ $tsRoleName }}
+                                    </label>
+                                @endforeach
+                            </div>
                         </div>
                         <script>
                             (function () {
@@ -1565,6 +1457,11 @@
                                         var chip = box.closest('.ts-colgroup-chip');
                                         if (chip) chip.classList.toggle('is-on', box.checked);
                                     });
+                                    var count = document.getElementById('ts-colgroups-count');
+                                    if (count) {
+                                        var shown = Array.prototype.filter.call(boxes, function (b) { return b.checked; }).length;
+                                        count.textContent = shown + '/' + boxes.length;
+                                    }
                                 }
 
                                 function persist() {
@@ -1592,36 +1489,12 @@
                                 <button type="button"
                                         id="ts-unhide-minimized"
                                         class="ts-unhide-minimized-btn"
-                                        title="Show members hidden with Minimize"
+                                        title="Refresh — show members hidden with Minimize"
+                                        aria-label="Refresh"
                                         disabled>
                                     <i class="ri-refresh-line" aria-hidden="true"></i>
-                                    Refresh
                                     <span id="ts-unhide-minimized-count" class="ts-unhide-minimized-count d-none">0</span>
                                 </button>
-                                <div class="task-summary-group-toggle-wrap">
-                                    <div class="form-check form-switch m-0">
-                                        <input class="form-check-input" type="checkbox" role="switch" id="task-summary-group-toggle" />
-                                        <label class="form-check-label" for="task-summary-group-toggle">
-                                            <i class="ri-organization-chart me-1"></i>Group by hierarchy
-                                        </label>
-                                    </div>
-                                </div>
-                                <div class="task-summary-group-toggle-wrap">
-                                    <div class="form-check form-switch m-0">
-                                        <input class="form-check-input" type="checkbox" role="switch" id="task-summary-juniors-only-toggle" />
-                                        <label class="form-check-label" for="task-summary-juniors-only-toggle" title="Show only members who have juniors tagged under them (plus those juniors)">
-                                            <i class="ri-user-shared-line me-1"></i>Only with juniors
-                                        </label>
-                                    </div>
-                                </div>
-                                <div class="task-summary-group-collapse-actions d-none" id="task-summary-group-collapse-actions">
-                                    <button type="button" class="btn" data-action="expand-all" title="Expand every group">
-                                        <i class="ri-arrow-down-s-line"></i> Expand all
-                                    </button>
-                                    <button type="button" class="btn" data-action="collapse-all" title="Collapse every group">
-                                        <i class="ri-arrow-up-s-line"></i> Collapse all
-                                    </button>
-                                </div>
                                 @if ($tsShowBotCol)
                                 <button type="button" class="ts-chat-rule-btn" id="ts-chat-rule-btn" title="Set rules: the 5 Core Bot messages members when a column matches">
                                     <i class="ri-robot-2-line" aria-hidden="true"></i> Chat Rule
@@ -1650,7 +1523,7 @@
                                     <input type="search"
                                            class="form-control"
                                            id="task-summary-search"
-                                           placeholder="Search by name or designation…"
+                                           placeholder="Search…" title="Search by name or designation"
                                            autocomplete="off"
                                            spellcheck="false" />
                                 </div>
@@ -1692,7 +1565,7 @@
                     <div id="task-summary-role-menu" class="task-summary-designation-menu" hidden>
                         <button type="button" data-value="">—</button>
                         <button type="button" data-value="mgr">Mgr</button>
-                        <button type="button" data-value="director">Director</button>
+                        <button type="button" data-value="director">Dir</button>
                         <button type="button" data-value="exec">Exec</button>
                     </div>
                     <div id="task-summary-designation-menu" class="task-summary-designation-menu" hidden>
@@ -1774,16 +1647,16 @@
                                     <th scope="col" class="task-summary-th-sort" data-sort-key="done" data-sort-type="number" title="Sort by done count" role="button" tabindex="0">
                                         Done <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="y_time" data-sort-type="number" title="Y Time — active attendance time yesterday (PT). Shobha and Mariya use Team Logger." role="button" tabindex="0">
+                                    <th scope="col" class="task-summary-th-sort" data-sort-key="y_time" data-sort-type="number" title="Y Time — active attendance time on {{ $yDoneDate ?? '' }} (PT). Shobha and Mariya use Team Logger." role="button" tabindex="0">
                                         Y Time <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="y_clicks" data-sort-type="number" title="Y Clicks — mouse clicks yesterday (PT) from the desktop agent. A dash means the agent sent no click data." role="button" tabindex="0">
+                                    <th scope="col" class="task-summary-th-sort" data-sort-key="avg_clicks" data-sort-type="number" title="Clicks — average mouse clicks per day over the 30 days to {{ $yDoneDate ?? '' }} (PT), from the desktop agent. Days with no input are left out. A dash means the agent sent no click data." role="button" tabindex="0">
                                         Clicks <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="y_keys" data-sort-type="number" title="Y Keys — keystrokes yesterday (PT) from the desktop agent. A dash means the agent sent no keyboard data." role="button" tabindex="0">
+                                    <th scope="col" class="task-summary-th-sort" data-sort-key="avg_keys" data-sort-type="number" title="Keys — average keystrokes per day over the 30 days to {{ $yDoneDate ?? '' }} (PT), from the desktop agent. Days with no input are left out. A dash means the agent sent no keyboard data." role="button" tabindex="0">
                                         Keys <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="y_done" data-sort-type="number" title="Y Done — tasks this member completed yesterday (PT). Click a badge to open the list. Click the green dot for history." role="button" tabindex="0">
+                                    <th scope="col" class="task-summary-th-sort" data-sort-key="y_done" data-sort-type="number" title="Y Done — tasks this member completed on {{ $yDoneDate ?? '' }} (PT). Click a badge to open the list. Click the green dot for history." role="button" tabindex="0">
                                         <span class="summary-trend-dot none task-summary-col-history" data-ts-metric="y_done" title="Y Done history" role="button" tabindex="0" aria-label="Y Done history"></span>
                                         Y Done <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
@@ -1867,8 +1740,8 @@
                                         data-sort-a_task_h="{{ (int) ($row['a_task_h'] ?? 0) }}"
                                         data-sort-done="{{ (int) ($row['done'] ?? 0) }}"
                                         data-sort-y_time="{{ (int) ($row['y_time_seconds'] ?? 0) }}"
-                                        data-sort-y_clicks="{{ ! empty($row['y_input_tracked']) ? (int) ($row['y_clicks'] ?? 0) : -1 }}"
-                                        data-sort-y_keys="{{ ! empty($row['y_input_tracked']) ? (int) ($row['y_keys'] ?? 0) : -1 }}"
+                                        data-sort-avg_clicks="{{ ! empty($row['input_tracked']) ? (int) ($row['avg_clicks'] ?? 0) : -1 }}"
+                                        data-sort-avg_keys="{{ ! empty($row['input_tracked']) ? (int) ($row['avg_keys'] ?? 0) : -1 }}"
                                         data-sort-y_done="{{ (int) ($row['y_done'] ?? 0) }}"
                                         data-sort-soi_count="{{ (int) ($row['soi_count'] ?? 0) }}"
                                         data-sort-incentive_amount="{{ (float) ($row['incentive_amount'] ?? 0) }}">
@@ -1941,7 +1814,6 @@
                                             $canEditDesignation = $designationUserId !== 0 && ! empty($tsIsPresident);
                                         @endphp
                                         <td class="task-summary-designation-cell" @if(! $canEditDesignation && $designationFull !== '' && $designationCompact !== $designationFull) title="{{ e($designationFull) }}" @endif>
-                                            <span class="task-summary-designation-dot {{ $designationFull !== '' ? 'is-has-data' : 'is-no-data' }}" title="{{ $designationFull !== '' ? 'Designation: '.e($designationFull) : 'No designation set' }}" role="img" aria-label="{{ $designationFull !== '' ? 'Designation set' : 'No designation set' }}"></span>
                                             @if($canEditDesignation)
                                                 <button type="button"
                                                         class="task-summary-designation-btn"
@@ -1981,7 +1853,7 @@
                                                 $roleLabel = $roleLevel === 'mgr'
                                                     ? 'Mgr'
                                                     : ($roleLevel === 'director'
-                                                        ? 'Director'
+                                                        ? 'Dir'
                                                         : ($roleLevel === 'exec' ? 'Exec' : '—'));
                                                 $roleOptionList = $canEditAnyRole ? ',mgr,director,exec' : ',exec';
                                             @endphp
@@ -1996,16 +1868,6 @@
                                                         title="Change role for {{ e($row['team_member']) }}">{{ $roleLabel }}</button>
                                             @else
                                                 <span title="{{ $roleDisabledTitle }}">{{ $roleLabel }}</span>
-                                            @endif
-                                            @if ($canEditTags ?? false)
-                                                <button type="button"
-                                                        class="task-summary-role-mgr-dot task-summary-role-mgr-tags-btn"
-                                                        data-user-id="{{ $roleUserId }}"
-                                                        data-user-name="{{ e($row['team_member']) }}"
-                                                        data-designation="{{ e($row['designation'] ?? '') }}"
-                                                        title="Open tags — assign the people this {{ $roleLevel === 'director' ? 'director' : 'manager' }} is responsible for"
-                                                        aria-label="Open tags for {{ e($row['team_member']) }}"
-                                                        @if(! in_array($roleLevel, ['mgr', 'director'], true) || $roleDisabled) style="display:none;" @endif></button>
                                             @endif
                                         </td>
                                         @php
@@ -2204,38 +2066,31 @@
                                             $yTimeH = intdiv($yTimeSeconds, 3600);
                                             $yTimeM = intdiv($yTimeSeconds % 3600, 60);
                                         @endphp
-                                        @php
-                                            $yTimeMonitorUserId = (int) ($row['user_id'] ?? 0);
-                                            $yTimeMonitorUrl = $yTimeMonitorUserId > 0 && ! empty($yTimeDate)
-                                                ? route('attendance.summary', [
-                                                    'executive' => $yTimeMonitorUserId,
-                                                    'range' => 'custom',
-                                                    'from' => $yTimeDate,
-                                                    'to' => $yTimeDate,
-                                                    'timezone' => 'America/Los_Angeles',
-                                                ])
-                                                : null;
-                                        @endphp
-                                        <td class="task-summary-num" title="Active time yesterday (PT): {{ $yTimeH }}h {{ $yTimeM }}m"><span class="summary-trend-dot none ts-yhist-dot"
+                                        <td class="task-summary-num" title="Active time on {{ $yDoneDate ?? '' }} (PT): {{ $yTimeH }}h {{ $yTimeM }}m"><span class="summary-trend-dot none ts-yhist-dot"
                                                   data-hist-metric="time"
                                                   data-user-id="{{ (int) ($row['user_id'] ?? 0) }}"
                                                   data-user-name="{{ e($row['team_member']) }}"
                                                   title="Y Time history (daily)" role="button" tabindex="0"
                                                   aria-label="Y Time history for {{ e($row['team_member']) }}"></span>{{ $yTimeH }}h {{ $yTimeM }}m
-                                            @if($yTimeMonitorUrl)
-                                                <a href="{{ $yTimeMonitorUrl }}"
-                                                   target="_blank"
-                                                   rel="noopener noreferrer"
-                                                   class="task-summary-ytime-dot"
-                                                   title="Open {{ e($row['team_member']) }}'s time in Team Monitoring (yesterday)"
-                                                   aria-label="Open {{ e($row['team_member']) }}'s time in Team Monitoring"></a>
+                                            @if((int) ($row['user_id'] ?? 0) > 0)
+                                                @php $hasHistory = ! empty($row['has_time_history']); @endphp
+                                                <button type="button"
+                                                        class="task-summary-ytime-dot {{ $hasHistory ? 'is-has-data' : 'is-no-data' }}"
+                                                        data-user-id="{{ (int) $row['user_id'] }}"
+                                                        data-user-name="{{ $row['team_member'] }}"
+                                                        title="{{ $row['team_member'] }} — {{ $hasHistory ? 'daily history' : 'no data in the last 30 days' }}"
+                                                        aria-label="Open {{ $row['team_member'] }}'s daily history ({{ $hasHistory ? 'data available' : 'no data' }})"></button>
                                             @endif
                                         </td>
-                                        @php $yInTracked = ! empty($row['y_input_tracked']); @endphp
-                                        <td class="task-summary-num {{ $yInTracked ? '' : 'ts-in-empty' }}"
-                                            title="{{ $yInTracked ? number_format((int) ($row['y_clicks'] ?? 0)).' mouse clicks yesterday (PT)' : 'No click data from the desktop agent yesterday (old agent version or no Accessibility permission)' }}">{{ $yInTracked ? number_format((int) ($row['y_clicks'] ?? 0)) : '—' }}</td>
-                                        <td class="task-summary-num {{ $yInTracked ? '' : 'ts-in-empty' }}"
-                                            title="{{ $yInTracked ? number_format((int) ($row['y_keys'] ?? 0)).' keystrokes yesterday (PT)' : 'No keyboard data from the desktop agent yesterday (old agent version or no Accessibility permission)' }}">{{ $yInTracked ? number_format((int) ($row['y_keys'] ?? 0)) : '—' }}</td>
+                                        @php
+                                            $inTracked = ! empty($row['input_tracked']);
+                                            $inDays = (int) ($row['input_days'] ?? 0);
+                                            $inDaysLabel = $inDays.' '.($inDays === 1 ? 'day' : 'days').' with input in the last 30';
+                                        @endphp
+                                        <td class="task-summary-num {{ $inTracked ? '' : 'ts-in-empty' }}"
+                                            title="{{ $inTracked ? number_format((int) ($row['avg_clicks'] ?? 0)).' mouse clicks a day on average ('.$inDaysLabel.')' : 'No click data from the desktop agent in the last 30 days (old agent version or no Accessibility permission)' }}">{{ $inTracked ? number_format((int) ($row['avg_clicks'] ?? 0)) : '—' }}</td>
+                                        <td class="task-summary-num {{ $inTracked ? '' : 'ts-in-empty' }}"
+                                            title="{{ $inTracked ? number_format((int) ($row['avg_keys'] ?? 0)).' keystrokes a day on average ('.$inDaysLabel.')' : 'No keyboard data from the desktop agent in the last 30 days (old agent version or no Accessibility permission)' }}">{{ $inTracked ? number_format((int) ($row['avg_keys'] ?? 0)) : '—' }}</td>
                                         @php $yDone = (int) ($row['y_done'] ?? 0); @endphp
                                         <td class="text-center">
                                             <span class="summary-trend-dot none ts-yhist-dot"
@@ -2248,7 +2103,7 @@
                                                target="_blank"
                                                rel="noopener noreferrer"
                                                class="task-summary-ydone-badge{{ $yDone > 0 ? ' has-count' : '' }}"
-                                               title="{{ $yDone }} task{{ $yDone === 1 ? '' : 's' }} done yesterday by {{ e($row['team_member']) }}">{{ $yDone }}</a>
+                                               title="{{ $yDone }} task{{ $yDone === 1 ? '' : 's' }} done on {{ $yDoneDate ?? '' }} by {{ e($row['team_member']) }}">{{ $yDone }}</a>
                                         </td>
                                         @php
                                             $darCount = (int) ($row['dar_l30_count'] ?? 0);
@@ -2499,13 +2354,13 @@
     @include('partials.cl-r-and-r')
     @include('partials.cl-mgr')
     @include('partials.cl-gen')
-    @include('partials.mgr-tags')
     @include('partials.user-dashboard')
     @include('partials.score-history')
     @include('partials.dar-history')
     @include('partials.dar-user-detail')
     @include('partials.overdue-history')
     @include('partials.ydone-history')
+    @include('partials.ytime-data')
     @include('partials.team-member-profile')
     @include('partials.user-kpis')
     @include('partials.user-kpi-index')
@@ -2815,9 +2670,7 @@
                 return Array.prototype.slice.call(tbody.querySelectorAll(
                     'tr.task-summary-row'
                     + ':not(.d-none)'
-                    + ':not(.task-summary-row-collapsed-hidden)'
-                    + ':not(.task-summary-row-juniors-hidden)'
-                    + ':not(.task-summary-row-orphan-hidden)'
+                    + ':not(.task-summary-row-role-hidden)'
                     + ':not(.task-summary-row-playback-hidden)'
                     + ':not(.is-ts-minimized)'
                     + ':not(.is-ts-snoozed)'
@@ -3215,25 +3068,22 @@
             // Recompute the top-bar analytics badges (Members / Total tasks /
             // Overdue / Done) from whatever rows are
             // currently visible — respects both the search filter and the
-            // hierarchy-collapse "task-summary-row-collapsed-hidden" class.
+            // role filter.
             function recomputeAnalyticsBadges() {
                 var rows = tbody.querySelectorAll(
                     'tr.task-summary-row'
                     + ':not(.d-none)'
-                    + ':not(.task-summary-row-collapsed-hidden)'
-                    + ':not(.task-summary-row-juniors-hidden)'
-                    + ':not(.task-summary-row-orphan-hidden)'
+                    + ':not(.task-summary-row-role-hidden)'
                     + ':not(.task-summary-row-playback-hidden)'
                     + ':not(.is-ts-minimized)'
                     + ':not(.is-ts-snoozed)'
                 );
-                var sum = { task: 0, overdue: 0, done: 0, y_time: 0, y_done: 0, members: 0, incentive: 0 };
+                var sum = { task: 0, overdue: 0, done: 0, y_done: 0, members: 0, incentive: 0 };
                 rows.forEach(function (tr) {
                     var taskN = parseInt(tr.getAttribute('data-sort-task'), 10) || 0;
                     sum.task += taskN;
                     sum.overdue += parseInt(tr.getAttribute('data-sort-overdue'), 10) || 0;
                     sum.done += parseInt(tr.getAttribute('data-sort-done'), 10) || 0;
-                    sum.y_time += parseInt(tr.getAttribute('data-sort-y_time'), 10) || 0;
                     sum.y_done += parseInt(tr.getAttribute('data-sort-y_done'), 10) || 0;
                     sum.incentive += parseFloat(tr.getAttribute('data-sort-incentive_amount')) || 0;
                     if (taskN > 0) sum.members += 1;
@@ -3246,18 +3096,11 @@
                     try { return '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 }); }
                     catch (e) { return '₹' + String(Math.round(n || 0)); }
                 };
-                var fmtYTime = function (seconds) {
-                    seconds = Math.max(0, parseInt(seconds, 10) || 0);
-                    var h = Math.floor(seconds / 3600);
-                    var m = Math.floor((seconds % 3600) / 60);
-                    return h + 'h ' + m + 'm';
-                };
                 var pairs = {
                     'ts-analytics-val-total': fmt(sum.task),
                     'ts-analytics-val-assigned': fmt(sum.members),
                     'ts-analytics-val-overdue': fmt(sum.overdue),
                     'ts-analytics-val-done': fmt(sum.done),
-                    'ts-analytics-val-ytime': fmtYTime(sum.y_time),
                     'ts-analytics-val-ydone': fmt(sum.y_done),
                     'ts-analytics-val-incentive': fmtRs(sum.incentive)
                 };
@@ -3266,9 +3109,40 @@
                     if (node) node.textContent = pairs[id];
                 });
             }
-            // Expose so other modules (hierarchy collapse, role-change re-render)
+            // Expose so other modules (playback, minimize)
             // can ping it after they change row visibility.
             window.taskSummaryRecomputeBadges = recomputeAnalyticsBadges;
+
+            (function initRoleFilter() {
+                var boxes = Array.prototype.slice.call(document.querySelectorAll('#ts-role-filter-menu .ts-role-checkbox'));
+                if (!boxes.length) return;
+                // A link to one member (?user_id= / ?member=) must show them even if they are a Director.
+                var params = new URLSearchParams(window.location.search);
+                if (params.get('user_id') || params.get('member')) {
+                    boxes.forEach(function (box) { box.checked = true; });
+                }
+
+                function apply() {
+                    var shown = {};
+                    var ticked = 0;
+                    boxes.forEach(function (box) {
+                        shown[box.value] = box.checked;
+                        if (box.checked) ticked++;
+                        box.closest('.ts-colgroup-chip').classList.toggle('is-on', box.checked);
+                    });
+                    getDataRows().forEach(function (tr) {
+                        var role = tr.getAttribute('data-sort-org_level') || '';
+                        tr.classList.toggle('task-summary-row-role-hidden', shown[role] === false);
+                    });
+                    var count = document.getElementById('ts-role-filter-count');
+                    if (count) count.textContent = ticked + '/' + boxes.length;
+                    recomputeAnalyticsBadges();
+                }
+
+                boxes.forEach(function (box) { box.addEventListener('change', apply); });
+                window.taskSummaryApplyRoleFilter = apply;
+                apply();
+            })();
 
             if (input) {
                 input.addEventListener('input', runFilter);
@@ -3821,9 +3695,7 @@
                 return Array.prototype.slice.call(tbody.querySelectorAll(
                     'tr.task-summary-row'
                     + ':not(.d-none)'
-                    + ':not(.task-summary-row-collapsed-hidden)'
-                    + ':not(.task-summary-row-juniors-hidden)'
-                    + ':not(.task-summary-row-orphan-hidden)'
+                    + ':not(.task-summary-row-role-hidden)'
                     + ':not(.is-ts-minimized)'
                     + ':not(.is-ts-snoozed)'
                 ));
@@ -3894,9 +3766,6 @@
                 updateButtons();
                 if (typeof window.taskSummaryRecomputeBadges === 'function') {
                     window.taskSummaryRecomputeBadges();
-                }
-                if (typeof window.taskSummaryRefreshHeaderVisibility === 'function') {
-                    window.taskSummaryRefreshHeaderVisibility();
                 }
             }
 
@@ -4074,9 +3943,6 @@
             function notifyVisibility() {
                 if (typeof window.taskSummaryRecomputeBadges === 'function') {
                     window.taskSummaryRecomputeBadges();
-                }
-                if (typeof window.taskSummaryRefreshHeaderVisibility === 'function') {
-                    window.taskSummaryRefreshHeaderVisibility();
                 }
             }
 
@@ -4275,658 +4141,6 @@
                 expandMember: expandMember,
                 applyVisibility: applyVisibility,
             };
-        })();
-
-        // -------------------------------------------------------------------
-        // Hierarchy grouping (Director → Mgr → Exec) — toggle + render
-        // -------------------------------------------------------------------
-        (function () {
-            var tbody = document.querySelector('.task-summary-table tbody');
-            var toggle = document.getElementById('task-summary-group-toggle');
-            var collapseActions = document.getElementById('task-summary-group-collapse-actions');
-            var searchInput = document.getElementById('task-summary-search');
-            if (!tbody || !toggle) return;
-
-            var orgGraph = @json($orgGraph ?? []);
-
-            // Build juniorsOf / hasManager indexes from the pair list.
-            var juniorsOf = {};
-            var hasManager = {};
-            (orgGraph || []).forEach(function (p) {
-                var m = parseInt(p.m, 10);
-                var j = parseInt(p.j, 10);
-                if (!m || !j || m === j) return;
-                if (!juniorsOf[m]) juniorsOf[m] = [];
-                juniorsOf[m].push(j);
-                hasManager[j] = true;
-            });
-
-            function getDataRows() {
-                return Array.prototype.slice.call(tbody.querySelectorAll('tr.task-summary-row'));
-            }
-            function getRowById() {
-                var map = {};
-                getDataRows().forEach(function (tr) {
-                    var id = parseInt(tr.getAttribute('data-user-id'), 10);
-                    if (id) map[id] = tr;
-                });
-                return map;
-            }
-            function memberName(tr) {
-                return (tr.getAttribute('data-sort-member') || '').trim();
-            }
-            function orgLevelOf(tr) {
-                return (tr.getAttribute('data-sort-org_level') || '').toLowerCase();
-            }
-            function designationOf(tr) {
-                return (tr.getAttribute('data-sort-designation') || '').trim();
-            }
-
-            // Snapshot the original tr → original index so we can restore flat
-            // order verbatim when the user turns the hierarchy view off.
-            var originalOrder = getDataRows();
-            originalOrder.forEach(function (tr, i) {
-                tr.setAttribute('data-original-index', String(i));
-            });
-
-            // Empty-state row (already in tbody) — keep it pinned to the end.
-            var emptyRow = document.getElementById('task-summary-filter-empty');
-
-            // ------- Tree builder -------
-            // Returns: [
-            //   { kind: 'director'|'mgr'|'others', row?: tr, children: [ leaf|subGroup ] }
-            // ]
-            // leaf := { kind: 'leaf', row: tr, depth: number }
-            function buildTree() {
-                var rows = getDataRows();
-                var byId = {};
-                rows.forEach(function (tr) {
-                    var id = parseInt(tr.getAttribute('data-user-id'), 10);
-                    if (id) byId[id] = tr;
-                });
-
-                // Sort all candidates alphabetically by name for stable groups.
-                var byName = function (a, b) {
-                    return memberName(a).localeCompare(memberName(b), undefined, { sensitivity: 'base' });
-                };
-
-                // Only show a Director / standalone-Mgr as its own group
-                // when they actually have juniors tagged under them. Anyone
-                // empty falls through to the "Others" bucket at the bottom
-                // (kept the visited[] map untouched so the fall-through
-                // works automatically).
-                var hasAnyJunior = function (tr) {
-                    var id = parseInt(tr.getAttribute('data-user-id'), 10);
-                    return id && juniorsOf[id] && juniorsOf[id].length > 0;
-                };
-                var directors = rows.filter(function (tr) {
-                    return orgLevelOf(tr) === 'director' && hasAnyJunior(tr);
-                }).sort(byName);
-                var standaloneMgrs = rows.filter(function (tr) {
-                    var id = parseInt(tr.getAttribute('data-user-id'), 10);
-                    return orgLevelOf(tr) === 'mgr' && !hasManager[id] && hasAnyJunior(tr);
-                }).sort(byName);
-
-                var visited = {}; // user_id → true (to avoid infinite cycles)
-
-                function buildLeaf(tr, depth) {
-                    var id = parseInt(tr.getAttribute('data-user-id'), 10);
-                    if (visited[id]) return null; // cycle guard
-                    visited[id] = true;
-
-                    var level = orgLevelOf(tr);
-                    var childIds = juniorsOf[id] || [];
-                    // Only Mgr-level users get a nested subgroup. Director leaves keep their children flat as well.
-                    if (level === 'mgr' && childIds.length > 0) {
-                        var sub = { kind: 'mgr', row: tr, depth: depth, children: [] };
-                        childIds
-                            .map(function (cid) { return byId[cid]; })
-                            .filter(Boolean)
-                            .sort(byName)
-                            .forEach(function (ctr) {
-                                var leaf = buildLeaf(ctr, depth + 1);
-                                if (leaf) sub.children.push(leaf);
-                            });
-                        return sub;
-                    }
-                    return { kind: 'leaf', row: tr, depth: depth };
-                }
-
-                var groups = [];
-                directors.forEach(function (dtr) {
-                    var did = parseInt(dtr.getAttribute('data-user-id'), 10);
-                    if (visited[did]) return;
-                    visited[did] = true;
-                    var grp = { kind: 'director', row: dtr, depth: 0, children: [] };
-                    (juniorsOf[did] || [])
-                        .map(function (cid) { return byId[cid]; })
-                        .filter(Boolean)
-                        .sort(byName)
-                        .forEach(function (ctr) {
-                            var leaf = buildLeaf(ctr, 1);
-                            if (leaf) grp.children.push(leaf);
-                        });
-                    groups.push(grp);
-                });
-
-                standaloneMgrs.forEach(function (mtr) {
-                    var mid = parseInt(mtr.getAttribute('data-user-id'), 10);
-                    if (visited[mid]) return;
-                    visited[mid] = true;
-                    var grp = { kind: 'mgr', row: mtr, depth: 0, children: [] };
-                    (juniorsOf[mid] || [])
-                        .map(function (cid) { return byId[cid]; })
-                        .filter(Boolean)
-                        .sort(byName)
-                        .forEach(function (ctr) {
-                            var leaf = buildLeaf(ctr, 1);
-                            if (leaf) grp.children.push(leaf);
-                        });
-                    groups.push(grp);
-                });
-
-                // Anyone left without a group → "Others".
-                // "Others" bucket intentionally omitted — hierarchy view
-                // now shows ONLY real teams (Directors and Managers who
-                // actually have juniors tagged under them). Users not
-                // attached to a team are simply hidden in this view.
-                // (Toggle off "Group by hierarchy" to see everyone in the
-                // flat sortable list.)
-                return groups;
-            }
-
-            // ------- Render -------
-            function escapeHtml(s) {
-                return String(s == null ? '' : s)
-                    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-                    .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
-            }
-
-            function makeHeaderTr(groupId, level, labelText, name, meta) {
-                var tr = document.createElement('tr');
-                tr.className = 'task-summary-group-header';
-                tr.setAttribute('data-group-id', groupId);
-                tr.setAttribute('data-level', level); // 'director' | 'mgr' | 'others'
-                tr.setAttribute('data-collapsed', 'false');
-                var td = document.createElement('td');
-                var tsTable = tbody && tbody.closest ? tbody.closest('table') : document.querySelector('.task-summary-table');
-                var tsColspan = tsTable ? tsTable.querySelectorAll('thead tr:first-child th').length : 28;
-                td.setAttribute('colspan', String(tsColspan || 28));
-                td.innerHTML =
-                    '<div class="task-summary-group-header-inner">'
-                    + '<button type="button" class="task-summary-group-chevron" data-action="toggle-group" aria-label="Toggle group">'
-                    + '<i class="ri-arrow-down-s-line"></i></button>'
-                    + '<button type="button" class="task-summary-group-focus" data-action="focus-group" '
-                    +    'title="Focus on this group — collapse everyone else" '
-                    +    'aria-label="Focus on this group, collapse all others">'
-                    + '<i class="ri-focus-3-line"></i></button>'
-                    + '<span class="task-summary-group-label">' + escapeHtml(labelText) + '</span>'
-                    + '<span class="task-summary-group-name">' + escapeHtml(name) + '</span>'
-                    + '<span class="task-summary-group-meta">' + escapeHtml(meta) + '</span>'
-                    + '</div>';
-                tr.appendChild(td);
-                return tr;
-            }
-
-            function flattenGroup(group, out) {
-                var name = group.row ? memberName(group.row) : 'Others';
-                var subtitle = group.row ? designationOf(group.row) : 'Unassigned / no role';
-                if (group.kind === 'director') {
-                    var dgId = 'd' + (group.row ? group.row.getAttribute('data-user-id') : '');
-                    var dCount = countLeaves(group);
-                    out.headers.push({
-                        type: 'director', id: dgId,
-                        label: 'Director',
-                        name: name + (subtitle ? ' · ' + subtitle : ''),
-                        meta: dCount + ' direct report' + (dCount === 1 ? '' : 's')
-                    });
-                    out.rowsInGroup[dgId] = [];
-                    // The director themselves is the first row in the group.
-                    if (group.row) {
-                        group.row.setAttribute('data-depth', '0');
-                        group.row.setAttribute('data-group-id', dgId);
-                        out.rowsInGroup[dgId].push(group.row);
-                    }
-                    group.children.forEach(function (child) {
-                        if (child.kind === 'mgr') {
-                            var mgId = 'm' + child.row.getAttribute('data-user-id');
-                            var mCount = countLeaves(child);
-                            out.headers.push({
-                                type: 'mgr', id: mgId, parent: dgId,
-                                label: 'Manager',
-                                name: memberName(child.row) + (designationOf(child.row) ? ' · ' + designationOf(child.row) : ''),
-                                meta: mCount + ' junior' + (mCount === 1 ? '' : 's')
-                            });
-                            out.rowsInGroup[mgId] = [];
-                            child.row.setAttribute('data-depth', String(child.depth));
-                            child.row.setAttribute('data-group-id', mgId);
-                            out.rowsInGroup[mgId].push(child.row);
-                            child.children.forEach(function (sub) {
-                                sub.row.setAttribute('data-depth', String(sub.depth));
-                                sub.row.setAttribute('data-group-id', mgId);
-                                out.rowsInGroup[mgId].push(sub.row);
-                            });
-                        } else {
-                            child.row.setAttribute('data-depth', String(child.depth));
-                            child.row.setAttribute('data-group-id', dgId);
-                            out.rowsInGroup[dgId].push(child.row);
-                        }
-                    });
-                    return;
-                }
-
-                if (group.kind === 'mgr') {
-                    var mgId2 = 'm' + group.row.getAttribute('data-user-id');
-                    var mCount2 = countLeaves(group);
-                    out.headers.push({
-                        type: 'mgr', id: mgId2,
-                        label: 'Manager',
-                        name: name + (subtitle ? ' · ' + subtitle : ''),
-                        meta: mCount2 + ' junior' + (mCount2 === 1 ? '' : 's')
-                    });
-                    out.rowsInGroup[mgId2] = [];
-                    group.row.setAttribute('data-depth', '0');
-                    group.row.setAttribute('data-group-id', mgId2);
-                    out.rowsInGroup[mgId2].push(group.row);
-                    group.children.forEach(function (child) {
-                        child.row.setAttribute('data-depth', String(child.depth));
-                        child.row.setAttribute('data-group-id', mgId2);
-                        out.rowsInGroup[mgId2].push(child.row);
-                    });
-                    return;
-                }
-
-                if (group.kind === 'others') {
-                    var oId = 'others';
-                    out.headers.push({
-                        type: 'others', id: oId,
-                        label: 'Others',
-                        name: 'Unassigned / no role',
-                        meta: group.children.length + ' member' + (group.children.length === 1 ? '' : 's')
-                    });
-                    out.rowsInGroup[oId] = [];
-                    group.children.forEach(function (child) {
-                        child.row.setAttribute('data-depth', '0');
-                        child.row.setAttribute('data-group-id', oId);
-                        out.rowsInGroup[oId].push(child.row);
-                    });
-                }
-            }
-
-            function countLeaves(group) {
-                if (group.kind === 'leaf') return 1;
-                var n = group.children ? group.children.reduce(function (s, c) { return s + countLeaves(c); }, 0) : 0;
-                // Don't count the manager/director row itself as a "report" — only their children.
-                return n;
-            }
-
-            // Persist collapse state across renders.
-            var collapsedGroups = {};
-
-            function renderGroupedView() {
-                var groups = buildTree();
-                var out = { headers: [], rowsInGroup: {} };
-                groups.forEach(function (g) { flattenGroup(g, out); });
-
-                // Snapshot existing header rows so we can purge them and add fresh.
-                Array.prototype.slice.call(tbody.querySelectorAll('tr.task-summary-group-header')).forEach(function (h) {
-                    h.remove();
-                });
-
-                // Track which rows are placed in a group so we can hide
-                // anything orphaned (used to land in the now-removed
-                // "Others" bucket — empty Directors / Mgrs / unassigned).
-                var placedRows = [];
-                Object.keys(out.rowsInGroup).forEach(function (gid) {
-                    (out.rowsInGroup[gid] || []).forEach(function (tr) { placedRows.push(tr); });
-                });
-                var placedSet = new WeakSet ? new WeakSet(placedRows) : null;
-                var placedFlag = {}; // fallback for envs without WeakSet
-                placedRows.forEach(function (tr) {
-                    var id = parseInt(tr.getAttribute('data-user-id'), 10) || 0;
-                    if (id) placedFlag[id] = true;
-                });
-
-                // Append in order: header → its rows; header → its rows; …
-                out.headers.forEach(function (h) {
-                    var hr = makeHeaderTr(h.id, h.type, h.label, h.name, h.meta);
-                    if (collapsedGroups[h.id]) hr.setAttribute('data-collapsed', 'true');
-                    tbody.appendChild(hr);
-                    (out.rowsInGroup[h.id] || []).forEach(function (tr) {
-                        tbody.appendChild(tr);
-                        if (collapsedGroups[h.id]) tr.classList.add('task-summary-row-collapsed-hidden');
-                        else tr.classList.remove('task-summary-row-collapsed-hidden');
-                    });
-                });
-
-                // Hide every row that didn't get placed in a group (the
-                // ex-"Others" pool). Also strip stale grouping attributes.
-                getDataRows().forEach(function (tr) {
-                    var isPlaced = placedSet
-                        ? placedSet.has(tr)
-                        : !!placedFlag[parseInt(tr.getAttribute('data-user-id'), 10) || 0];
-                    if (isPlaced) {
-                        tr.classList.remove('task-summary-row-orphan-hidden');
-                    } else {
-                        tr.classList.add('task-summary-row-orphan-hidden');
-                        tr.removeAttribute('data-depth');
-                        tr.removeAttribute('data-group-id');
-                    }
-                });
-
-                if (emptyRow) tbody.appendChild(emptyRow);
-                refreshHeaderVisibility();
-            }
-
-            // Hide a header row if every row inside it is currently hidden
-            // by ANY visibility source (search, collapse, juniors-only filter).
-            function refreshHeaderVisibility() {
-                var headers = tbody.querySelectorAll('tr.task-summary-group-header');
-                headers.forEach(function (h) {
-                    var gid = h.getAttribute('data-group-id');
-                    var visible = tbody.querySelectorAll(
-                        'tr.task-summary-row[data-group-id="' + gid + '"]'
-                        + ':not(.d-none)'
-                        + ':not(.task-summary-row-collapsed-hidden)'
-                        + ':not(.task-summary-row-juniors-hidden)'
-                        + ':not(.task-summary-row-orphan-hidden)'
-                        + ':not(.task-summary-row-playback-hidden)'
-                        + ':not(.is-ts-minimized)'
-                        + ':not(.is-ts-snoozed)'
-                    ).length;
-                    h.classList.toggle('d-none', visible === 0);
-                });
-            }
-            window.taskSummaryRefreshHeaderVisibility = refreshHeaderVisibility;
-
-            function setRowsCollapsed(gid, collapsed) {
-                tbody.querySelectorAll('tr.task-summary-row[data-group-id="' + gid + '"]').forEach(function (tr) {
-                    tr.classList.toggle('task-summary-row-collapsed-hidden', collapsed);
-                });
-                // Cascade collapse to nested headers (e.g. Director collapse hides Mgr sub-headers).
-                tbody.querySelectorAll('tr.task-summary-group-header[data-level="mgr"]').forEach(function (sub) {
-                    var sgid = sub.getAttribute('data-group-id');
-                    // A nested mgr header belongs to a director if any of its rows are in director's tree;
-                    // simpler heuristic: if the Mgr's header row is within the director's child rows,
-                    // we collapsed those rows above. So toggle visibility based on whether ANY of its rows
-                    // are still visible.
-                    if (collapsed) sub.classList.add('d-none');
-                });
-                refreshHeaderVisibility();
-            }
-
-            function isHierarchyActive() {
-                return toggle.checked;
-            }
-
-            function activateHierarchy() {
-                tbody.parentElement.classList.add('is-hierarchical');
-                if (collapseActions) collapseActions.classList.remove('d-none');
-                renderGroupedView();
-            }
-
-            function deactivateHierarchy() {
-                tbody.parentElement.classList.remove('is-hierarchical');
-                if (collapseActions) collapseActions.classList.add('d-none');
-                // Drop group headers.
-                Array.prototype.slice.call(tbody.querySelectorAll('tr.task-summary-group-header')).forEach(function (h) {
-                    h.remove();
-                });
-                // Restore original flat order — also strip both
-                // hierarchy-only hide classes so the flat list shows
-                // everyone again (including ex-"Others" rows).
-                var rows = getDataRows();
-                rows.forEach(function (tr) {
-                    tr.removeAttribute('data-depth');
-                    tr.removeAttribute('data-group-id');
-                    tr.classList.remove('task-summary-row-collapsed-hidden');
-                    tr.classList.remove('task-summary-row-orphan-hidden');
-                });
-                rows.sort(function (a, b) {
-                    var ai = parseInt(a.getAttribute('data-original-index'), 10) || 0;
-                    var bi = parseInt(b.getAttribute('data-original-index'), 10) || 0;
-                    return ai - bi;
-                });
-                rows.forEach(function (tr) { tbody.appendChild(tr); });
-                if (emptyRow) tbody.appendChild(emptyRow);
-            }
-
-            toggle.addEventListener('change', function () {
-                if (isHierarchyActive()) activateHierarchy(); else deactivateHierarchy();
-            });
-
-            // Collapse / expand-all controls.
-            if (collapseActions) {
-                collapseActions.addEventListener('click', function (e) {
-                    var btn = e.target && e.target.closest && e.target.closest('button[data-action]');
-                    if (!btn) return;
-                    var act = btn.getAttribute('data-action');
-                    var headers = tbody.querySelectorAll('tr.task-summary-group-header');
-                    headers.forEach(function (h) {
-                        var gid = h.getAttribute('data-group-id');
-                        var collapse = act === 'collapse-all';
-                        collapsedGroups[gid] = collapse;
-                        h.setAttribute('data-collapsed', collapse ? 'true' : 'false');
-                        h.classList.remove('is-focused');
-                        tbody.querySelectorAll('tr.task-summary-row[data-group-id="' + gid + '"]').forEach(function (tr) {
-                            tr.classList.toggle('task-summary-row-collapsed-hidden', collapse);
-                        });
-                        // For collapse-all, also visually collapse nested mgr headers under directors.
-                        if (collapse) h.classList.remove('d-none'); // keep header itself visible
-                    });
-                    focusedGroupId = null;
-                    refreshHeaderVisibility();
-                });                                                                                                          
-            }
-
-            // Delegated click for individual group chevrons.
-            tbody.addEventListener('click', function (e) {
-                var btn = e.target && e.target.closest && e.target.closest('button.task-summary-group-chevron');
-                if (!btn) return;
-                var h = btn.closest('tr.task-summary-group-header');
-                if (!h) return;
-                var gid = h.getAttribute('data-group-id');
-                var collapsed = h.getAttribute('data-collapsed') === 'true';
-                var nextCollapsed = !collapsed;
-                h.setAttribute('data-collapsed', nextCollapsed ? 'true' : 'false');
-                collapsedGroups[gid] = nextCollapsed;
-                tbody.querySelectorAll('tr.task-summary-row[data-group-id="' + gid + '"]').forEach(function (tr) {
-                    tr.classList.toggle('task-summary-row-collapsed-hidden', nextCollapsed);
-                });
-                refreshHeaderVisibility();
-            });
-
-            // Tracks which group (if any) is currently focused; clicking
-            // the focus button on that same group again returns the table
-            // to its normal expanded state.
-            var focusedGroupId = null;
-
-            // Expand every group / clear the focus state.
-            function unfocusAllGroups() {
-                var headers = Array.prototype.slice.call(
-                    tbody.querySelectorAll('tr.task-summary-group-header')
-                );
-                headers.forEach(function (h) {
-                    var gid = h.getAttribute('data-group-id');
-                    h.setAttribute('data-collapsed', 'false');
-                    h.classList.remove('is-focused');
-                    h.classList.remove('d-none');
-                    collapsedGroups[gid] = false;
-                    tbody.querySelectorAll('tr.task-summary-row[data-group-id="' + gid + '"]').forEach(function (tr) {
-                        tr.classList.remove('task-summary-row-collapsed-hidden');
-                    });
-                    var fbtn = h.querySelector('button.task-summary-group-focus');
-                    if (fbtn) {
-                        fbtn.setAttribute('title', 'Focus on this group — collapse everyone else');
-                    }
-                });
-                focusedGroupId = null;
-                refreshHeaderVisibility();
-            }
-
-            // "Focus on this group" — collapse every other group and keep
-            // only this one (plus any nested mgr sub-groups under a director)
-            // expanded. Walks the header order so we don't need server hints.
-            // Toggle: clicking the focus button on the already-focused group
-            // restores the full hierarchy.
-            function focusGroup(targetHeader) {
-                var targetGid = targetHeader.getAttribute('data-group-id');
-
-                // Second click on the same group → unfocus.
-                if (focusedGroupId === targetGid) {
-                    unfocusAllGroups();
-                    return;
-                }
-
-                var headers = Array.prototype.slice.call(
-                    tbody.querySelectorAll('tr.task-summary-group-header')
-                );
-                var targetLvl = targetHeader.getAttribute('data-level');
-                var keep = {};
-                keep[targetGid] = true;
-
-                // If this is a director, also keep every header that appears
-                // between it and the next top-level group (those are the
-                // director's own Manager sub-groups).
-                if (targetLvl === 'director') {
-                    var idx = headers.indexOf(targetHeader);
-                    for (var i = idx + 1; i < headers.length; i++) {
-                        var nLvl = headers[i].getAttribute('data-level');
-                        if (nLvl === 'director' || nLvl === 'others') break;
-                        keep[headers[i].getAttribute('data-group-id')] = true;
-                    }
-                }
-
-                headers.forEach(function (h) {
-                    var gid = h.getAttribute('data-group-id');
-                    var shouldCollapse = !keep[gid];
-                    var isFocused = gid === targetGid;
-                    h.setAttribute('data-collapsed', shouldCollapse ? 'true' : 'false');
-                    h.classList.toggle('is-focused', isFocused);
-                    collapsedGroups[gid] = shouldCollapse;
-                    h.classList.remove('d-none');
-                    tbody.querySelectorAll('tr.task-summary-row[data-group-id="' + gid + '"]').forEach(function (tr) {
-                        tr.classList.toggle('task-summary-row-collapsed-hidden', shouldCollapse);
-                    });
-                    var fbtn = h.querySelector('button.task-summary-group-focus');
-                    if (fbtn) {
-                        fbtn.setAttribute(
-                            'title',
-                            isFocused
-                                ? 'Click again to restore the full hierarchy'
-                                : 'Focus on this group — collapse everyone else'
-                        );
-                    }
-                });
-                focusedGroupId = targetGid;
-                refreshHeaderVisibility();
-            }
-
-            // Delegated click for the new "Focus on this group" button.
-            tbody.addEventListener('click', function (e) {
-                var btn = e.target && e.target.closest && e.target.closest('button.task-summary-group-focus');
-                if (!btn) return;
-                e.preventDefault();
-                var h = btn.closest('tr.task-summary-group-header');
-                if (!h) return;
-                focusGroup(h);
-            });
-
-            // Re-run header visibility whenever the search input filters rows.
-            if (searchInput) {
-                searchInput.addEventListener('input', function () {
-                    if (isHierarchyActive()) refreshHeaderVisibility();
-                });
-                searchInput.addEventListener('search', function () {
-                    if (isHierarchyActive()) refreshHeaderVisibility();
-                });
-            }
-
-            // After every collapse / expand operation, refresh the analytics
-            // badges so they reflect only the rows currently shown on screen.
-            function pingBadges() {
-                if (window.taskSummaryRecomputeBadges) window.taskSummaryRecomputeBadges();
-            }
-            tbody.addEventListener('click', function (e) {
-                var tgt = e.target;
-                if (!tgt || !tgt.closest) return;
-                if (tgt.closest('button.task-summary-group-chevron')
-                    || tgt.closest('button.task-summary-group-focus')) {
-                    // setTimeout to run AFTER the existing handler toggles classes.
-                    setTimeout(pingBadges, 0);
-                }
-            });
-            if (collapseActions) {
-                collapseActions.addEventListener('click', function (e) {
-                    if (e.target && e.target.closest && e.target.closest('button[data-action]')) {
-                        setTimeout(pingBadges, 0);
-                    }
-                });
-            }
-            toggle.addEventListener('change', function () {
-                setTimeout(pingBadges, 0);
-            });
-
-            // ---------------- "Only with juniors" filter ----------------
-            var juniorsOnlyToggle = document.getElementById('task-summary-juniors-only-toggle');
-
-            // Build a Set of user_ids to KEEP when the filter is on:
-            //   - every user that has at least one tagged junior, PLUS
-            //   - every user that is a junior of one of the above.
-            function buildJuniorsOnlyKeepSet() {
-                var keep = {};
-                Object.keys(juniorsOf).forEach(function (mid) {
-                    var midN = parseInt(mid, 10);
-                    if (!midN) return;
-                    keep[midN] = true;
-                    (juniorsOf[midN] || []).forEach(function (jid) {
-                        if (jid) keep[parseInt(jid, 10)] = true;
-                    });
-                });
-                return keep;
-            }
-
-            function applyJuniorsOnlyFilter(enabled) {
-                var keep = enabled ? buildJuniorsOnlyKeepSet() : null;
-                getDataRows().forEach(function (tr) {
-                    var id = parseInt(tr.getAttribute('data-user-id'), 10) || 0;
-                    var shouldHide = enabled && !keep[id];
-                    tr.classList.toggle('task-summary-row-juniors-hidden', shouldHide);
-                });
-                refreshHeaderVisibility();
-                pingBadges();
-            }
-
-            if (juniorsOnlyToggle) {
-                juniorsOnlyToggle.addEventListener('change', function () {
-                    applyJuniorsOnlyFilter(!!juniorsOnlyToggle.checked);
-                });
-            }
-
-            // Allow other modules (e.g. Role dropdown) to ask for a refresh
-            // after they mutate org_level for any row.
-            window.taskSummaryHierarchy = {
-                rebuildIfActive: function () {
-                    if (isHierarchyActive()) renderGroupedView();
-                    // Re-apply juniors-only filter so newly-rendered headers honor it.
-                    if (juniorsOnlyToggle && juniorsOnlyToggle.checked) {
-                        applyJuniorsOnlyFilter(true);
-                    }
-                    pingBadges();
-                },
-                refreshHeaders: refreshHeaderVisibility
-            };
-
-            // Hide collapsed rows + juniors-only-hidden rows via dedicated
-            // classes so each filter source is independent.
-            var styleNode = document.createElement('style');
-            styleNode.textContent =
-                '.task-summary-table tbody tr.task-summary-row-collapsed-hidden,'
-                + ' .task-summary-table tbody tr.task-summary-row-juniors-hidden,'
-                + ' .task-summary-table tbody tr.task-summary-row-orphan-hidden {'
-                + ' display: none !important;'
-                + ' }';
-            document.head.appendChild(styleNode);
         })();
 
         // -------------------------------------------------------------------
@@ -5515,7 +4729,7 @@
         @include('partials.checklists-script')
 
         // -------------------------------------------------------------------
-        // Role column — org-level dropdown + Mgr tags modal
+        // Role and designation dropdowns
         // -------------------------------------------------------------------
         (function () {
             var csrfToken = (function () {
@@ -5525,134 +4739,8 @@
 
             var endpoints = {
                 updateLevel: @json(route('tasks.users.orgLevel')),
-                updateDesignation: @json(route('tasks.users.designation')),
-                tagsGet: @json(route('tasks.mgrTags.get')),
-                juniorsAdd: @json(route('tasks.mgrChecklist.juniors.add')),
-                juniorsRemove: @json(route('tasks.mgrChecklist.juniors.remove'))
+                updateDesignation: @json(route('tasks.users.designation'))
             };
-
-            var state = {
-                userId: null,
-                userName: '',
-                designation: '',
-                juniors: [],
-                eligible: []
-            };
-
-            function el(id) { return document.getElementById(id); }
-            function getModalEl() { return document.getElementById('taskSummaryMgrTagsModal'); }
-            function getBsModal() {
-                var m = getModalEl();
-                if (!m) return null;
-                if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-                    return bootstrap.Modal.getOrCreateInstance(m);
-                }
-                return null;
-            }
-            function fallbackShow(modalEl) {
-                modalEl.classList.add('show');
-                modalEl.style.display = 'block';
-                modalEl.removeAttribute('aria-hidden');
-                modalEl.setAttribute('aria-modal', 'true');
-                document.body.classList.add('modal-open');
-                if (!document.getElementById('ts-mgrtag-fallback-backdrop')) {
-                    var bd = document.createElement('div');
-                    bd.id = 'ts-mgrtag-fallback-backdrop';
-                    bd.className = 'modal-backdrop fade show';
-                    document.body.appendChild(bd);
-                    bd.addEventListener('click', function () { fallbackHide(modalEl); });
-                }
-                modalEl.querySelectorAll('[data-bs-dismiss="modal"]').forEach(function (b) {
-                    b.addEventListener('click', function () { fallbackHide(modalEl); }, { once: true });
-                });
-            }
-            function fallbackHide(modalEl) {
-                modalEl.classList.remove('show');
-                modalEl.style.display = 'none';
-                modalEl.setAttribute('aria-hidden', 'true');
-                modalEl.removeAttribute('aria-modal');
-                document.body.classList.remove('modal-open');
-                var bd = document.getElementById('ts-mgrtag-fallback-backdrop');
-                if (bd) bd.remove();
-            }
-            function showModal() {
-                var m = getModalEl();
-                if (!m) {
-                    console.error('[Role Tags] taskSummaryMgrTagsModal element not found. Did the partial load?');
-                    return;
-                }
-                var bs = getBsModal();
-                if (bs) bs.show(); else fallbackShow(m);
-            }
-
-            function escapeHtml(s) {
-                return String(s == null ? '' : s)
-                    .replace(/&/g, '&amp;')
-                    .replace(/</g, '&lt;')
-                    .replace(/>/g, '&gt;')
-                    .replace(/"/g, '&quot;')
-                    .replace(/'/g, '&#039;');
-            }
-            function showError(msg) {
-                var n = el('ts-mgrtag-error');
-                if (!n) return;
-                n.textContent = msg || 'Something went wrong.';
-                n.classList.remove('d-none');
-            }
-            function clearError() {
-                var n = el('ts-mgrtag-error');
-                if (n) { n.classList.add('d-none'); n.textContent = ''; }
-            }
-
-            function renderCount() {
-                var c = el('ts-mgrtag-modal-count');
-                if (c) {
-                    var n = state.juniors.length;
-                    c.textContent = n > 0
-                        ? '· ' + n + ' tagged'
-                        : '';
-                }
-                // Sync the row dot's tooltip / data attribute too.
-                if (state.userId) {
-                    var dot = document.querySelector('.task-summary-role-mgr-tags-btn[data-user-id="' + state.userId + '"]');
-                    if (dot) {
-                        var n2 = state.juniors.length;
-                        dot.setAttribute('data-junior-count', String(n2));
-                        dot.setAttribute('title', n2 > 0
-                            ? 'Tags — ' + n2 + ' junior' + (n2 === 1 ? '' : 's') + ' assigned'
-                            : 'Tags — assign juniors this manager is responsible for');
-                    }
-                }
-            }
-
-            function renderChips() {
-                var wrap = el('ts-mgrtag-chips');
-                if (!wrap) return;
-                wrap.innerHTML = '';
-                state.juniors.forEach(function (j) {
-                    var chip = document.createElement('span');
-                    chip.className = 'mgrtag-chip';
-                    chip.setAttribute('data-junior-id', j.id);
-                    chip.innerHTML =
-                        '<i class="ri-user-line" aria-hidden="true"></i>'
-                        + '<span>' + escapeHtml(j.name) + '</span>'
-                        + (j.designation ? '<span class="mgrtag-chip-des">· ' + escapeHtml(j.designation) + '</span>' : '')
-                        + '<button type="button" class="mgrtag-chip-remove" data-action="remove" aria-label="Remove tag for ' + escapeHtml(j.name) + '">&times;</button>';
-                    wrap.appendChild(chip);
-                });
-            }
-
-            function renderEligibleSelect() {
-                var sel = el('ts-mgrtag-add-select');
-                if (!sel) return;
-                sel.innerHTML = '<option value="">Select a team member…</option>';
-                state.eligible.forEach(function (u) {
-                    var opt = document.createElement('option');
-                    opt.value = String(u.id);
-                    opt.textContent = u.name + (u.designation ? ' — ' + u.designation : '');
-                    sel.appendChild(opt);
-                });
-            }
 
             function postJson(url, body, method) {
                 return fetch(url, {
@@ -5676,113 +4764,13 @@
                 });
             }
 
-            function loadTags() {
-                clearError();
-                var loading = el('ts-mgrtag-loading');
-                var content = el('ts-mgrtag-content');
-                if (loading) loading.classList.remove('d-none');
-                if (content) content.classList.add('d-none');
-
-                var url = endpoints.tagsGet + (endpoints.tagsGet.indexOf('?') >= 0 ? '&' : '?')
-                    + 'user_id=' + encodeURIComponent(state.userId);
-                fetch(url, {
-                    credentials: 'same-origin',
-                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-                })
-                    .then(function (r) {
-                        if (!r.ok) throw new Error('Could not load tags (HTTP ' + r.status + ')');
-                        return r.json();
-                    })
-                    .then(function (data) {
-                        if (loading) loading.classList.add('d-none');
-                        if (content) content.classList.remove('d-none');
-                        state.juniors = Array.isArray(data.juniors) ? data.juniors : [];
-                        state.eligible = Array.isArray(data.eligible) ? data.eligible : [];
-                        renderChips();
-                        renderEligibleSelect();
-                        renderCount();
-                    })
-                    .catch(function (err) {
-                        if (loading) loading.classList.add('d-none');
-                        if (content) content.classList.remove('d-none');
-                        showError(err && err.message ? err.message : 'Failed to load tags.');
-                    });
-            }
-
-            function addTag() {
-                var sel = el('ts-mgrtag-add-select');
-                var btn = el('ts-mgrtag-add-btn');
-                if (!sel || !sel.value) {
-                    showError('Select a team member first.');
-                    return;
-                }
-                if (!state.userId) {
-                    showError('Manager user is missing.');
-                    return;
-                }
-                var jid = parseInt(sel.value, 10);
-                clearError();
-                if (btn) btn.disabled = true;
-                postJson(endpoints.juniorsAdd, {
-                    manager_user_id: state.userId,
-                    junior_user_id: jid
-                })
-                    .then(function (data) {
-                        if (btn) btn.disabled = false;
-                        var j = data.junior || {};
-                        state.juniors.push({
-                            id: j.id,
-                            name: j.name,
-                            email: j.email,
-                            designation: j.designation,
-                            avatar: j.avatar
-                        });
-                        state.eligible = state.eligible.filter(function (u) { return parseInt(u.id, 10) !== jid; });
-                        renderChips();
-                        renderEligibleSelect();
-                        renderCount();
-                    })
-                    .catch(function (err) {
-                        if (btn) btn.disabled = false;
-                        showError(err.message || 'Could not add tag.');
-                    });
-            }
-
-            function removeTag(juniorId) {
-                if (!window.confirm('Remove this tag? The junior will no longer be linked to this manager (also affects CL Mgr score).')) return;
-                clearError();
-                postJson(endpoints.juniorsRemove, {
-                    manager_user_id: state.userId,
-                    junior_user_id: parseInt(juniorId, 10)
-                }, 'DELETE')
-                    .then(function () {
-                        var removed = state.juniors.find(function (j) { return String(j.id) === String(juniorId); });
-                        state.juniors = state.juniors.filter(function (j) { return String(j.id) !== String(juniorId); });
-                        if (removed) {
-                            state.eligible.push({
-                                id: removed.id,
-                                name: removed.name,
-                                email: removed.email,
-                                designation: removed.designation
-                            });
-                            state.eligible.sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
-                        }
-                        renderChips();
-                        renderEligibleSelect();
-                        renderCount();
-                    })
-                    .catch(function (err) {
-                        showError(err.message || 'Could not remove tag.');
-                    });
-            }
-
             function saveOrgLevel(btn, value) {
                 var userId = parseInt(btn.getAttribute('data-user-id'), 10);
                 if (!userId || btn.disabled) return;
                 value = value || '';
                 var prevValue = btn.getAttribute('data-saved-value') || '';
                 if (value === prevValue) return;
-                var labels = { '': '—', mgr: 'Mgr', director: 'Director', exec: 'Exec' };
+                var labels = { '': '—', mgr: 'Mgr', director: 'Dir', exec: 'Exec' };
                 btn.disabled = true;
                 btn.classList.add('is-saving');
                 postJson(endpoints.updateLevel, { user_id: userId, org_level: value === '' ? null : value })
@@ -5793,11 +4781,7 @@
                         btn.textContent = labels[value] || '—';
                         var tr = btn.closest('tr');
                         if (tr) tr.setAttribute('data-sort-org_level', value);
-                        var dot = tr ? tr.querySelector('.task-summary-role-mgr-tags-btn') : null;
-                        if (dot) dot.style.display = (value === 'mgr' || value === 'director') ? '' : 'none';
-                        if (window.taskSummaryHierarchy && typeof window.taskSummaryHierarchy.rebuildIfActive === 'function') {
-                            window.taskSummaryHierarchy.rebuildIfActive();
-                        }
+                        if (window.taskSummaryApplyRoleFilter) window.taskSummaryApplyRoleFilter();
                     })
                     .catch(function (err) {
                         btn.disabled = false;
@@ -5907,13 +4891,6 @@
                     node.setAttribute('data-designation', designation);
                 });
                 var empty = designation === '';
-                var designationDot = tr.querySelector('.task-summary-designation-dot');
-                if (designationDot) {
-                    designationDot.classList.toggle('is-has-data', !empty);
-                    designationDot.classList.toggle('is-no-data', empty);
-                    designationDot.title = empty ? 'No designation set' : 'Designation: ' + designation;
-                    designationDot.setAttribute('aria-label', empty ? 'No designation set' : 'Designation set');
-                }
                 var presence = (window.taskSummaryChecklistPresence && window.taskSummaryChecklistPresence.by_designation) || {};
                 var info = (!empty && presence[designation]) ? presence[designation] : { rr: false, clrr: false, clmgr: false };
                 tr.querySelectorAll('.task-summary-rr-btn, .task-summary-clrr-btn, .task-summary-clmgr-btn').forEach(function (btn) {
@@ -5969,18 +4946,6 @@
                         btn.classList.add('is-saved');
                         window.setTimeout(function () { btn.classList.remove('is-saved'); }, 1200);
                         syncDesignationOnRow(btn.closest('tr'), saved);
-                        if (state.userId === userId) {
-                            state.designation = saved;
-                            var desEl = el('ts-mgrtag-modal-designation');
-                            if (desEl) {
-                                desEl.innerHTML = saved
-                                    ? '<i class="ri-briefcase-line me-1"></i>' + escapeHtml(saved)
-                                    : '';
-                            }
-                        }
-                        if (window.taskSummaryHierarchy && typeof window.taskSummaryHierarchy.rebuildIfActive === 'function') {
-                            window.taskSummaryHierarchy.rebuildIfActive();
-                        }
                     })
                     .catch(function (err) {
                         btn.disabled = false;
@@ -6058,55 +5023,6 @@
                 closeRoleMenu();
             }, true);
 
-            // Open tags modal on dot click; chip remove + add inside modal.
-            // (Skips silently if the dot doesn't exist for the current viewer.)
-            document.addEventListener('click', function (e) {
-                var target = e.target;
-                if (!target || !target.closest) return;
-
-                var dot = target.closest('.task-summary-role-mgr-tags-btn');
-                if (dot) {
-                    e.preventDefault();
-                    state.userId = parseInt(dot.getAttribute('data-user-id'), 10) || null;
-                    state.userName = dot.getAttribute('data-user-name') || '';
-                    state.designation = (dot.getAttribute('data-designation') || '').trim();
-                    state.juniors = [];
-                    state.eligible = [];
-                    var userLabel = el('ts-mgrtag-modal-user');
-                    if (userLabel) {
-                        userLabel.textContent = state.userName
-                            ? (state.userName + ' — Tags')
-                            : 'Manager — Tags';
-                    }
-                    var desEl = el('ts-mgrtag-modal-designation');
-                    if (desEl) {
-                        desEl.innerHTML = state.designation
-                            ? '<i class="ri-briefcase-line me-1"></i>' + escapeHtml(state.designation)
-                            : '';
-                    }
-                    var countEl = el('ts-mgrtag-modal-count');
-                    if (countEl) countEl.textContent = '';
-                    renderChips();
-                    renderEligibleSelect();
-                    clearError();
-                    showModal();
-                    loadTags();
-                    return;
-                }
-
-                if (target.closest('#ts-mgrtag-add-btn')) {
-                    e.preventDefault();
-                    addTag();
-                    return;
-                }
-                var rem = target.closest('#ts-mgrtag-chips button[data-action="remove"]');
-                if (rem) {
-                    e.preventDefault();
-                    var chip = rem.closest('.mgrtag-chip');
-                    if (chip) removeTag(chip.getAttribute('data-junior-id'));
-                    return;
-                }
-            });
         })();
 
         @include('partials.user-dashboard-script')
@@ -6394,28 +5310,19 @@
                     return [];
                 }
             }
-            function barColor(pt) {
-                if (pt && Number(pt.submitted) === 1) return '#0f766e';
-                if (pt && pt.weekend) return '#d1d5db';
-                return '#f87171';
-            }
             function renderChart(points) {
                 destroyChart();
                 var mount = el('ts-darhist-chart');
                 if (!mount || typeof ApexCharts === 'undefined') return;
-                var categories = points.map(function (p) { return p.label || p.date || ''; });
-                var submitted = points.map(function (p) {
-                    return {
-                        x: p.label || p.date || '',
-                        y: Number(p.submitted) ? 1 : 0,
-                        fillColor: barColor(p)
-                    };
-                });
+                // Sundays are not plotted; the rolling % still counts anything submitted on them.
+                var shown = points.filter(function (p) { return new Date(p.date + 'T12:00:00').getDay() !== 0; });
+                var categories = shown.map(function (p) { return p.label || p.date || ''; });
+                var submitted = shown.map(function (p) { return Number(p.submitted) ? 1 : 0; });
                 var rolling = [];
                 var run = 0;
                 points.forEach(function (p) {
                     run += Number(p.submitted) ? 1 : 0;
-                    rolling.push(Math.round((run / 25) * 100));
+                    if (shown.indexOf(p) !== -1) rolling.push(Math.round((run / 25) * 100));
                 });
                 chartInstance = new ApexCharts(mount, {
                     chart: { type: 'line', height: 320, toolbar: { show: false }, fontFamily: 'inherit' },

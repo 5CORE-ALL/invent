@@ -8812,7 +8812,6 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/tasks/users/designation', [\App\Http\Controllers\TaskController::class, 'updateUserDesignation'])->name('tasks.users.designation');
     Route::post('/tasks/users/name', [\App\Http\Controllers\TaskController::class, 'updateUserName'])->name('tasks.users.name');
     Route::post('/tasks/users/shift', [\App\Http\Controllers\TaskController::class, 'updateUserShift'])->name('tasks.users.shift');
-    Route::get('/tasks/mgr-tags', [\App\Http\Controllers\TaskController::class, 'getManagerJuniorsForTags'])->name('tasks.mgrTags.get');
     Route::get('/tasks/user-dashboard', [\App\Http\Controllers\TaskController::class, 'getUserDashboard'])->name('tasks.userDashboard.get');
     Route::get('/tasks/user-performance-history', [\App\Http\Controllers\TaskController::class, 'getUserPerformanceHistory'])->name('tasks.userPerformanceHistory.get');
     Route::get('/tasks/user-score-history', [\App\Http\Controllers\TaskController::class, 'getUserScoreHistory'])->name('tasks.userScoreHistory.get');

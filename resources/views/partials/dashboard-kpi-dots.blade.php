@@ -247,6 +247,7 @@
 
         const params = new URLSearchParams({ key: activeKey, days: String(activeDays) });
         if (activeValue !== null) params.set('badge_value', String(activeValue));
+        if (document.querySelector('.task-summary-table')) params.set('skip_sunday', '1');
 
         chartAjax = fetch(HISTORY_URL + '?' + params.toString(), {
             headers: { Accept: 'application/json' },

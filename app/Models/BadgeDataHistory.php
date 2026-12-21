@@ -100,7 +100,7 @@ class BadgeDataHistory extends Model
     /**
      * @return list<array{date: string, value: float, tone: string}>
      */
-    public static function series(string $pageName, string $field, int $days = 30, ?float $liveValue = null): array
+    public static function series(string $pageName, string $field, int $days = 30, ?float $liveValue = null, bool $skipSundays = false): array
     {
         if (! Schema::hasTable('badges_data_histories')) {
             return $liveValue === null ? [] : [[
@@ -137,6 +137,9 @@ class BadgeDataHistory extends Model
         $prev = null;
         ksort($byDate);
         foreach ($byDate as $ymd => $value) {
+            if ($skipSundays && Carbon::parse($ymd, self::TZ)->isSunday()) {
+                continue;
+            }
             $tone = 'gray';
             if ($prev !== null) {
                 if (abs($value - $prev) >= 0.00001) {

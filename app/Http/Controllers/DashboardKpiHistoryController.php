@@ -36,7 +36,7 @@ class DashboardKpiHistoryController extends Controller
             BadgeDataHistory::recordPage($page, [$field => $live]);
         }
 
-        $series = BadgeDataHistory::series($page, $field, $days, $live);
+        $series = BadgeDataHistory::series($page, $field, $days, $live, $request->boolean('skip_sunday'));
         $tone = BadgeDataHistory::toneFor($page, $field, $live);
 
         return response()->json([

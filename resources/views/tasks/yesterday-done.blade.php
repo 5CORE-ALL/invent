@@ -97,7 +97,7 @@
                     </div>
                     <div class="d-flex align-items-center gap-2 mb-1">
                         <h4 class="page-title mb-0">
-                            Yesterday
+                            {{ $window['name'] ?? 'Yesterday' }}
                             @if (!empty($focusUser))
                                 — {{ $focusUser->name }}
                             @endif
@@ -116,7 +116,7 @@
                            aria-label="Open attendance summary">
                             <img src="{{ asset('assets/images/task-magnify-icon.png') }}" alt="">
                         </a>
-                        <span class="ydone-active-time" title="Active time yesterday">{{ $yesterdayActiveLabel }}</span>
+                        <span class="ydone-active-time" title="Active time on {{ $window['label'] ?? '' }}">{{ $yesterdayActiveLabel }}</span>
                     </div>
                     <p class="ydone-page-meta mb-0">
                         {{ $window['label'] ?? '' }} (PST)
@@ -165,7 +165,7 @@
                 </div>
                 <div class="modal-body">
                     @if (count($yesterdayDars) === 0)
-                        <p class="ydone-dar-empty mb-0">No DAR filled yesterday.</p>
+                        <p class="ydone-dar-empty mb-0">No DAR filled on {{ $window['label'] ?? '' }}.</p>
                     @else
                         <div class="table-responsive">
                             <table class="table table-sm table-bordered mb-0">
@@ -276,7 +276,7 @@
             pagination: true,
             paginationSize: 50,
             paginationSizeSelector: [25, 50, 100, 200],
-            placeholder: 'No tasks were completed or missed yesterday.',
+            placeholder: 'No tasks were completed or missed on that day.',
             height: 'calc(100vh - 220px)',
             rowFormatter: function (row) {
                 var data = row.getData();
