@@ -8357,15 +8357,17 @@
                 columnBox.build();
             }
 
-            // Saved layouts predate this order. Put each PFT% column directly after its Ads%.
+            // Saved layouts predate this order, so it is re-applied after they load.
             function placeProfitPctAfterAds() {
                 const moves = [
                     ['YNPFT%', 'Y Ads%'],
-                    ['Gprofit%', 'Ads%'],
+                    // P Ads% sits directly after Ads%, followed by GPFT%.
+                    ['P Ads%', 'Ads%'],
+                    ['Gprofit%', 'P Ads%'],
                     ['N PFT', 'Gprofit%'],
-                    ['PNPFT%', 'P Ads%'],
-                    // Project% (P-Sales vs Sales) sits directly after P Ads%.
-                    ['P Growth', 'P Ads%'],
+                    // Project% (P-Sales vs Sales) and PNPFT% stay with the projected columns.
+                    ['P Growth', 'P Ad Spend'],
+                    ['PNPFT%', 'P Growth'],
                 ];
                 let moved = false;
                 moves.forEach(function(pair) {
