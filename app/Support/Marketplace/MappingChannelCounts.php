@@ -172,91 +172,20 @@ class MappingChannelCounts
         return $key !== '' && isset(self::$sources[$key]);
     }
 
-    /**
-     * Marketplaces that have no Marketplace Manager / mapping page but do keep a listing-status table
-     * (ChannelListingRegistry). They only appear on /inactive-listings.
-     *
-     * @var array<string, string>
-     */
-    private static array $inactiveOnlySources = [
-        'walmart' => 'Walmart',
-        'shopifyb2c' => 'Shopify B2C',
-        'shopifywholesale' => 'Shopify Wholesale',
-        'neweggb2b' => 'Newegg B2B',
-        'ebayvariation' => 'eBay Variation',
-        'fbmarketplace' => 'Facebook Marketplace',
-        'fbshop' => 'Facebook Shop',
-        'instagramshop' => 'Instagram Shop',
-        'mercariwoship' => 'Mercari (w/o Ship)',
-        'mercariwship' => 'Mercari (w/ Ship)',
-        'business5core' => 'Business 5 Core',
-        'autods' => 'AutoDS',
-        'poshmark' => 'Poshmark',
-        'spocket' => 'Spocket',
-        'zendrop' => 'Zendrop',
-        'syncee' => 'Syncee',
-        'offerup' => 'OfferUp',
-        'appscenic' => 'Appscenic',
-        'yamibuy' => 'Yamibuy',
-        'swgearexchange' => 'SW Gear Exchange',
-        'cjdropshipping' => 'CJ Dropshipping',
-        'depop' => 'Depop',
-        'vinted' => 'Vinted',
-        'dhgate' => 'DHgate',
-        'tiendamia' => 'Tiendamia',
-    ];
-
-    /** @var array<string, string>|null */
-    private static ?array $dynamicInactiveMemo = null;
-
-    /**
-     * Every other marketplace in Channel Master that the lists above do not cover
-     * (so a marketplace added to Channel Master shows up on /inactive-listings by itself).
-     *
-     * @return array<string, string> slug => channel name
-     */
-    private static function dynamicInactiveSources(): array
-    {
-        if (self::$dynamicInactiveMemo !== null) {
-            return self::$dynamicInactiveMemo;
-        }
-        $out = [];
-        try {
-            if (Schema::hasTable('channel_master')) {
-                $extraAliases = ['ebay1', 'ebayone', 'macy', 'facebookmarketplace', 'shopify', 'shopifyb2b', 'newegg',
-                    'business5coreb2b', 'temutwo', 'temuthree', 'bestbuy', 'tiktok', 'tiktok2'];
-                foreach (ChannelMaster::query()->whereNotNull('channel')->where('channel', '!=', '')->orderBy('id')->get(['channel']) as $row) {
-                    $name = trim((string) $row->channel);
-                    $key = self::normalize($name);
-                    if ($key === '' || isset($out[$key]) || isset(self::$sources[$key]) || isset(self::$inactiveOnlySources[$key])
-                        || in_array($key, $extraAliases, true) || ChannelListingRegistry::get($key) !== null) {
-                        continue;
-                    }
-                    $out[$key] = $name;
-                }
-            }
-        } catch (\Throwable $e) {
-            $out = [];
-        }
-
-        return self::$dynamicInactiveMemo = $out;
-    }
-
-    /** Any channel shown on /inactive-listings (mapping channels, inactive-only ones, and the rest of Channel Master). */
+    /** Channels shown on /inactive-listings are the mapping channels only. */
     public static function hasInactiveSource(string $channel): bool
     {
         $key = self::normalize($channel);
 
-        return $key !== '' && (isset(self::$sources[$key]) || isset(self::$inactiveOnlySources[$key]) || isset(self::dynamicInactiveSources()[$key]));
+        return $key !== '' && isset(self::$sources[$key]);
     }
 
     public static function inactiveLabel(string $channel): ?string
     {
         $key = self::normalize($channel);
 
-        return self::$sources[$key]['label'] ?? self::$inactiveOnlySources[$key] ?? self::dynamicInactiveSources()[$key] ?? null;
+        return self::$sources[$key]['label'] ?? null;
     }
-
     /** True when the saved master rows lack a channel that is now on the page. */
     public static function inactiveMasterRowsMissingChannels(array $rows): bool
     {
@@ -904,7 +833,12 @@ class MappingChannelCounts
                 if (! is_array($cached) || $cached === []) {
                     continue;
                 }
-                $rows = array_values($cached);
+                // Drop saved rows of channels that are no longer on the page.
+                $wanted = array_flip(self::inactiveChannelOrder());
+                $rows = array_values(array_filter($cached, fn ($row) => is_array($row) && isset($wanted[(string) ($row['channel_slug'] ?? '')])));
+                if ($rows === []) {
+                    continue;
+                }
                 if ($key !== self::INACTIVE_MASTER_ROWS_CACHE_KEY) {
                     self::persistInactiveMasterRows($rows);
                 }
@@ -1118,19 +1052,12 @@ class MappingChannelCounts
      */
     private static function inactiveChannelOrder(): array
     {
-        $order = [
+        return [
             'amazon', 'ebay', 'ebay2', 'ebay3', 'reverb', 'macys', 'bestbuy',
             'temu', 'temu2', 'temu3', 'shein', 'newegg', 'aliexpress',
             'pls', 'wayfair', 'faire', 'topdawg', 'tiktok', 'tiktok2',
             'doba', 'purchasingpower', 'alibaba', 'b5cb2b',
-            // Marketplaces with no mapping page (listing-status table only)
-            'walmart', 'shopifyb2c', 'shopifywholesale', 'neweggb2b', 'ebayvariation',
-            'fbmarketplace', 'fbshop', 'instagramshop', 'mercariwoship', 'mercariwship',
-            'business5core', 'autods', 'poshmark', 'spocket', 'zendrop', 'syncee',
-            'offerup', 'appscenic', 'yamibuy', 'swgearexchange', 'cjdropshipping',
-            'depop', 'vinted', 'dhgate', 'tiendamia',
         ];
-        return array_merge($order, array_keys(self::dynamicInactiveSources()));
     }
 
     /**
@@ -1296,7 +1223,7 @@ class MappingChannelCounts
         $freshAfter = Carbon::now($tz)->subHours(26);
         $out = [];
 
-        foreach (array_merge(array_keys(self::$sources), array_keys(self::$inactiveOnlySources), array_keys(self::dynamicInactiveSources())) as $slug) {
+        foreach (array_keys(self::$sources) as $slug) {
             if (in_array($slug, ['ebaytwo', 'ebaythree', 'bestbuyusa', 'neweggb2c', 'tiktokshop', 'tiktokshop2', 'business5coreb2b'], true)) {
                 continue;
             }
@@ -1408,30 +1335,8 @@ class MappingChannelCounts
             'tiktok' => ['tiktok_products', 'tiktok_shop_listing_statuses'],
             'tiktok2' => ['tiktok_products_two', 'tiktok_two_shop_listing_statuses'],
             'b5cb2b' => ['b5c_b2b_products'],
-            default => self::registryStatusTables($slug),
+            default => [],
         };
-    }
-
-    /**
-     * Listing-status table of a registry channel (used for the freshness of inactive-only marketplaces).
-     *
-     * @return list<string>
-     */
-    private static function registryStatusTables(string $slug): array
-    {
-        if (! isset(self::$inactiveOnlySources[$slug])) {
-            return [];
-        }
-        try {
-            $cls = ChannelListingRegistry::get($slug)['status'] ?? null;
-            if (is_string($cls) && class_exists($cls)) {
-                return [(new $cls)->getTable()];
-            }
-        } catch (\Throwable $e) {
-            // ignore
-        }
-
-        return [];
     }
 
     /**
