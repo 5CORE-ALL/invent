@@ -2029,26 +2029,47 @@ class TaskController extends Controller
 
         try {
             $appTz = (string) config('app.timezone', 'UTC');
-            $start = \Carbon\Carbon::parse($fromDate, 'America/Los_Angeles')->startOfDay()->timezone($appTz)->format('Y-m-d H:i:s');
-            $end = \Carbon\Carbon::parse($toDate, 'America/Los_Angeles')->addDay()->startOfDay()->timezone($appTz)->format('Y-m-d H:i:s');
             $hasTracked = \App\Services\Attendance\AttendanceService::inputTrackedColumnExists();
+            $cache = \Illuminate\Support\Facades\Cache::store();
+            // Totalling many days in one query scans the whole activity table, so each day is
+            // totalled on its own and cached. The last two days can still receive late agent uploads.
+            $recent = \Carbon\Carbon::today('America/Los_Angeles')->subDays(2)->toDateString();
+            $last = \Carbon\Carbon::parse($toDate, 'America/Los_Angeles')->startOfDay();
 
-            $rows = \Illuminate\Support\Facades\DB::table('attendance_activity_logs')
-                ->whereIn('user_id', $userIds)
-                ->where('recorded_at', '>=', $start)
-                ->where('recorded_at', '<', $end)
-                ->selectRaw('user_id, DATE(recorded_at) AS day, SUM(mouse_click_count) AS clicks, SUM(keystroke_count) AS keys_sum'
-                    .($hasTracked ? ', MAX(input_tracked) AS tracked' : ''))
-                ->groupByRaw('user_id, DATE(recorded_at)')
-                ->get();
-            foreach ($rows as $r) {
-                $clicks = (int) $r->clicks;
-                $keys = (int) $r->keys_sum;
-                $out[(int) $r->user_id][(string) $r->day] = [
-                    'clicks' => $clicks,
-                    'keys' => $keys,
-                    'tracked' => ($hasTracked && (int) ($r->tracked ?? 0) === 1) || $clicks > 0 || $keys > 0,
-                ];
+            for ($day = \Carbon\Carbon::parse($fromDate, 'America/Los_Angeles')->startOfDay(); $day->lte($last); $day->addDay()) {
+                $date = $day->toDateString();
+                $cacheKey = 'task_summary_input:'.$date;
+                $cached = (array) $cache->get($cacheKey, []); // user id => totals, or null for no logs
+                $missing = array_values(array_diff($userIds, array_keys($cached)));
+
+                if ($missing !== []) {
+                    $rows = \Illuminate\Support\Facades\DB::table('attendance_activity_logs')
+                        ->whereIn('user_id', $missing)
+                        ->where('recorded_at', '>=', $day->copy()->timezone($appTz)->format('Y-m-d H:i:s'))
+                        ->where('recorded_at', '<', $day->copy()->addDay()->timezone($appTz)->format('Y-m-d H:i:s'))
+                        ->selectRaw('user_id, SUM(mouse_click_count) AS clicks, SUM(keystroke_count) AS keys_sum'
+                            .($hasTracked ? ', MAX(input_tracked) AS tracked' : ''))
+                        ->groupBy('user_id')
+                        ->get()
+                        ->keyBy('user_id');
+                    foreach ($missing as $id) {
+                        $r = $rows->get($id);
+                        $clicks = (int) ($r->clicks ?? 0);
+                        $keys = (int) ($r->keys_sum ?? 0);
+                        $cached[$id] = $r === null ? null : [
+                            'clicks' => $clicks,
+                            'keys' => $keys,
+                            'tracked' => ($hasTracked && (int) ($r->tracked ?? 0) === 1) || $clicks > 0 || $keys > 0,
+                        ];
+                    }
+                    $cache->put($cacheKey, $cached, $date >= $recent ? now()->addHour() : now()->addDays(40));
+                }
+
+                foreach ($userIds as $id) {
+                    if (! empty($cached[$id])) {
+                        $out[$id][$date] = $cached[$id];
+                    }
+                }
             }
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('Task summary: Clicks/Keys lookup failed', ['error' => $e->getMessage()]);
