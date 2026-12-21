@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\AlibabaMetric;
+use App\Support\AlibabaBundleDiscountRule;
 
 /**
  * Alibaba.com Open Platform (ICBU) — same IOP/REST signing model as AliExpress,
@@ -2791,11 +2792,188 @@ class AlibabaApiService extends AliExpressApiService
         $type = $this->listedPriceType($product);
         $amount = number_format($price, 2, '.', '');
 
+        if (AlibabaBundleDiscountRule::hasSaved()) {
+            $bundleXml = $this->bundleLadderXml($product, $price, AlibabaBundleDiscountRule::load(), $sku);
+            if ($bundleXml !== null) {
+                return $bundleXml;
+            }
+        }
+
         if ($type === 'ladder') {
             return $this->ladderPriceXml($product, $amount, $sku);
         }
 
         return $this->skuPriceXml($product, $amount, $sku);
+    }
+
+    /**
+     * Push Buy 2 / Buy 3 / Buy 4 ladder prices for one listing.
+     *
+     * @param  array{buy2?: mixed, buy3?: mixed, buy4?: mixed}  $discounts
+     * @return array{success?: bool, skipped?: bool, message?: string, product_id?: string, price?: float}
+     */
+    public function pushBundleDiscount(string $productId, array $discounts): array
+    {
+        $productId = trim($productId);
+        if ($productId === '') {
+            return ['success' => false, 'message' => 'Alibaba product id is missing.'];
+        }
+        if (! $this->isConfigured()) {
+            return ['success' => false, 'message' => 'Alibaba API credentials missing. Set ALIBABA_APP_KEY, ALIBABA_APP_SECRET, and ALIBABA_ACCESS_TOKEN.'];
+        }
+
+        $info = $this->getProductInfo($productId);
+        if (empty($info['success'])) {
+            return ['success' => false, 'message' => (string) ($info['message'] ?? 'Alibaba product lookup failed.')];
+        }
+
+        $product = is_array($info['data'] ?? null) ? $info['data'] : [];
+        $catId = $product['categoryId'] ?? $product['category_id'] ?? $product['catId'] ?? null;
+        if ($catId === null || $catId === '') {
+            $hasBody = isset($product['subject']) || isset($product['productSku']) || isset($product['product_sku']);
+            if (! $hasBody) {
+                return [
+                    'skipped' => true,
+                    'success' => false,
+                    'message' => 'Alibaba has no product for id '.$productId.' (listing deleted, offline or re-created).',
+                ];
+            }
+
+            return ['success' => false, 'message' => 'Alibaba category id is missing for this listing.'];
+        }
+
+        $unit = $this->bundleUnitPrice($product);
+        if (! ($unit > 0)) {
+            return ['success' => false, 'message' => 'Alibaba listing price could not be read.'];
+        }
+
+        try {
+            $xml = $this->bundleLadderXml($product, $unit, $discounts);
+        } catch (\InvalidArgumentException $e) {
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
+        if ($xml === null) {
+            return [
+                'skipped' => true,
+                'success' => false,
+                'message' => 'This listing has SKUs with different prices, so one quantity ladder cannot be set.',
+            ];
+        }
+
+        $this->useIcbuRest();
+        $raw = $this->callRestGateway('/icbu/product/schema/update', [
+            'xml' => $xml,
+            'product_id' => $productId,
+            'cat_id' => (string) $catId,
+            'language' => 'en_US',
+        ]);
+        if (empty($raw['success'])) {
+            return ['success' => false, 'message' => $this->icbuErrorMessage($raw)];
+        }
+
+        return [
+            'success' => true,
+            'product_id' => $productId,
+            'price' => round($unit, 2),
+        ];
+    }
+
+    /**
+     * Ladder XML for Bundle Discount. Null when the listing cannot take one shared ladder.
+     *
+     * @param  array<string, mixed>  $product
+     * @param  array<string, mixed>  $discounts
+     */
+    public function bundleLadderXml(array $product, float $unitPrice, array $discounts, ?string $sku = null): ?string
+    {
+        if (! $this->bundleCanShareLadder($product)) {
+            return null;
+        }
+        $moq = $this->bundleMoq($product);
+        $tiers = AlibabaBundleDiscountRule::ladderTiers($unitPrice, $discounts, $moq);
+        if (count($tiers) < 2) {
+            throw new \InvalidArgumentException('Alibaba Bundle Discount needs at least Buy 2 below the listing price.');
+        }
+
+        $productType = strtolower(trim((string) ($product['productType'] ?? $product['product_type'] ?? '')));
+        $typeField = $productType !== '' && $productType !== 'sourcing' ? 'marketPrice' : 'scPrice';
+        $steps = '';
+        foreach (array_values($tiers) as $index => $tier) {
+            $steps .= '<field id="ladderPrice_'.$index.'" type="complex"><complex-value>'
+                .'<field id="quantity" type="input"><value>'.$tier['qty'].'</value></field>'
+                .'<field id="price" type="input"><value>'.$tier['price'].'</value></field>'
+                .'</complex-value></field>';
+        }
+
+        return '<itemSchema>'
+            .'<field id="'.$typeField.'" type="singleCheck"><value>1</value></field>'
+            .'<field id="ladderPrice" type="complex"><complex-value>'.$steps.'</complex-value></field>'
+            .'</itemSchema>';
+    }
+
+    /**
+     * @param  array<string, mixed>  $product
+     */
+    protected function bundleCanShareLadder(array $product): bool
+    {
+        $nodes = $this->skuDefinitionNodes($product);
+        if (count($nodes) <= 1) {
+            return true;
+        }
+        $prices = [];
+        foreach ($nodes as $node) {
+            $price = $this->listedSkuPrice($node);
+            if ($price > 0) {
+                $prices[] = round($price, 2);
+            }
+        }
+        if ($prices === []) {
+            return true;
+        }
+
+        return max($prices) - min($prices) < 0.02;
+    }
+
+    /**
+     * @param  array<string, mixed>  $product
+     */
+    protected function bundleUnitPrice(array $product, ?string $sku = null): float
+    {
+        $want = strtoupper(trim((string) $sku));
+        $nodes = $this->skuDefinitionNodes($product);
+        foreach ($nodes as $node) {
+            $code = (string) ($node['skuCode'] ?? $node['sku_code'] ?? '');
+            if ($want !== '' && $this->alibabaSkuIsTarget($want, $code, $nodes)) {
+                $price = $this->listedSkuPrice($node);
+                if ($price > 0) {
+                    return $price;
+                }
+            }
+        }
+        foreach ($nodes as $node) {
+            $price = $this->listedSkuPrice($node);
+            if ($price > 0) {
+                return $price;
+            }
+        }
+        $wholesale = $product['wholesaleTrade']['price'] ?? $product['wholesale_trade']['price'] ?? null;
+
+        return $this->icbuMoney($wholesale);
+    }
+
+    /**
+     * @param  array<string, mixed>  $product
+     */
+    protected function bundleMoq(array $product): int
+    {
+        $raw = $product['wholesaleTrade']['minOrderQuantity']
+            ?? $product['wholesale_trade']['min_order_quantity']
+            ?? $product['sourcingTrade']['minOrderQuantity']
+            ?? $product['sourcing_trade']['min_order_quantity']
+            ?? 1;
+        $moq = is_numeric($raw) ? (int) $raw : 1;
+
+        return max(1, $moq);
     }
 
     /**

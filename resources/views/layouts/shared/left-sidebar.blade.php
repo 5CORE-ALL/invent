@@ -2774,6 +2774,7 @@
                         <li><a href="{{ route('alibaba.item.data') }}">Alibaba Data</a></li>
                         <li><a href="{{ route('listing.alibaba') }}">Listing Alibaba</a></li>
                         <li><a href="{{ route('alibaba.analytics') }}">Alibaba Analytics</a></li>
+                        <li><a href="{{ route('alibaba.bundle-discount') }}">Alibaba Bundle Discount</a></li>
 <li><a href="{{ route('channel.ads.missing', ['channel' => 'alibaba']) }}">Missing Ads</a></li>
                     </ul>
                 </div>

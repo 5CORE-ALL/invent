@@ -253,6 +253,9 @@
                         <button type="button" class="btn btn-sm btn-primary" id="ab-sync-btn">
                             <i class="fas fa-sync"></i> Sync from API
                         </button>
+                        <a href="{{ route('alibaba.bundle-discount') }}" class="btn btn-sm btn-success" title="Buy 2 / Buy 3 / Buy 4 percent off, same idea as eBay Bundle Discount">
+                            <i class="fas fa-tags me-1"></i> Bundle Discount
+                        </a>
                     </div>
 
                     {{-- Prc Mode apply bar (hidden until a mode is picked) --}}

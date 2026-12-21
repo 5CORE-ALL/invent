@@ -7129,6 +7129,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/aliexpress-listing-variation-verify/data', [AliexpressListingVariationVerifyController::class, 'data'])->name('aliexpress.listing.variation.verify.data');
     Route::post('/aliexpress-listing-variation-verify/pull-listings', [AliexpressListingVariationVerifyController::class, 'pullListings'])->name('aliexpress.listing.variation.verify.pull');
 
+    Route::get('/alibaba-bundle-discount', [\App\Http\Controllers\MarketPlace\AlibabaBundleDiscountController::class, 'index'])->name('alibaba.bundle-discount');
+    Route::get('/alibaba-bundle-discount/rule', [\App\Http\Controllers\MarketPlace\AlibabaBundleDiscountController::class, 'rule'])->name('alibaba.bundle-discount.rule');
+    Route::post('/alibaba-bundle-discount/rule', [\App\Http\Controllers\MarketPlace\AlibabaBundleDiscountController::class, 'save'])->name('alibaba.bundle-discount.rule.save');
     Route::get('/alibaba-analytics', [AlibabaAnalyticsController::class, 'index'])->name('alibaba.analytics');
     Route::get('/alibaba-analytics/data', [AlibabaAnalyticsController::class, 'data'])->name('alibaba.analytics.data');
     Route::get('/alibaba-analytics/export', [AlibabaAnalyticsController::class, 'exportCsv'])->name('alibaba.analytics.export');
