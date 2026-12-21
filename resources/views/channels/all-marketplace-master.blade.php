@@ -1325,7 +1325,7 @@
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="p_nroi_pct" style="background-color: #0d6efd; color: white; font-weight: bold; cursor:pointer;" title="P-NROI% uses the same projected COGS as P GROI%. P-Sales = (L7 ÷ 7) × 30. Projected COGS = L30 COGS × (P-Sales ÷ L30 Sales). P-NROI% = Σ (P-Sales × GPFT% − ad spend) ÷ Σ projected COGS.">
                             <span class="summary-trend-dot none" data-metric="p_nroi_pct" title="Rolling history"></span>NROI%: <span id="avg-p-nroi">0.0%</span>
                         </span>
-                        <span class="badge fs-6 p-2 badge-chart-link" data-metric="p_ads_pct" style="background-color: #d63384; color: white; font-weight: bold; cursor:pointer;" title="P Ads% = total ad spend ÷ Σ P-Sales × 100. Spend is current L30 ad spend (TikTok Shop: L7 ad spend ÷ 7 × 30). P-Sales = (L7 ÷ 7) × 30. Click for daily history.">
+                        <span class="badge fs-6 p-2 badge-chart-link" data-metric="p_ads_pct" style="background-color: #d63384; color: white; font-weight: bold; cursor:pointer;" title="P Ads% = total ad spend ÷ Σ P-Sales × 100. Spend is (L7 ad spend ÷ 7) × 30; Ads% × P-Sales where a channel has no 7-day ad data. P-Sales = (L7 ÷ 7) × 30. Click for daily history.">
                             <span class="summary-trend-dot none" data-metric="p_ads_pct" title="Rolling history"></span>Ads%: <span id="avg-p-ads">0.0%</span>
                         </span>
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="p_npft" style="background-color: #0d6efd; color: white; font-weight: bold; cursor:pointer;" title="Projected NPFT% = blended GPFT% on P-Sales minus Ads% on P-Sales. P-Sales is last-7-day pace × 30; spend is current L30 ad spend.">
@@ -2279,20 +2279,14 @@
             }
             return spend;
         }
-        // Ad spend charged against PROJECTED sales. Temu 2's L30 spend is the full Seller Center total
-        // while its order-feed sales are far smaller, so the dollar spend swamps P-Sales and makes
-        // P NPFT / P NROI hugely negative. Charge it at its Ads% (/temu2/ads TAcos%) × P-Sales instead.
+        // Ad spend charged against PROJECTED sales: last 7 days' ad spend paced to 30 days, like
+        // P-Sales. Channels without usable 7-day ad data (no 'L7 Ad Spend') charge Ads% × P-Sales.
         function pAdSpendFromRow(row) {
-            const chKey = (row['Channel '] || row['Channel'] || '').toString().toLowerCase().replace(/[\s_-]/g, '');
-            if (chKey === 'temu2') {
-                const adsPct = parseNumber(row['Ads%'] != null ? row['Ads%'] : row['TACOS %']) || 0;
-                return (pSalesFromRow(row) * adsPct) / 100;
-            }
-            // 'L7 Ad Spend' (TikTok Shop): pace spend from the last 7 days, like P-Sales.
             if (row['L7 Ad Spend'] != null) {
                 return (parseNumber(row['L7 Ad Spend']) / 7) * 30;
             }
-            return rowAdSpendFromRow(row);
+            const adsPct = parseNumber(row['Ads%'] != null ? row['Ads%'] : row['TACOS %']) || 0;
+            return (pSalesFromRow(row) * adsPct) / 100;
         }
         function pCogsFromRow(row) {
             const pSales = pSalesFromRow(row);
@@ -4906,7 +4900,7 @@
                     {
                         title: "P Ads $",
                         field: "P Ad Spend",
-                        headerTooltip: "Projected ad spend charged against P-Sales. TikTok Shop: (L7 ad spend ÷ 7) × 30. Temu 2: Ads% × P-Sales. Other channels: current L30 ad spend.",
+                        headerTooltip: "Projected ad spend charged against P-Sales. (L7 ad spend ÷ 7) × 30. Channels without 7-day ad data (e.g. Temu, Temu 2, Reverb): Ads% × P-Sales.",
                         hozAlign: "center",
                         sorter: "number",
                         width: 100,
@@ -7867,7 +7861,7 @@
                     const $el = $('#avg-p-ads');
                     $el.text(val.toFixed(1) + '%');
                     $el.closest('.badge').attr('title',
-                        'P Ads% = total ad spend ÷ Σ P-Sales × 100. Spend is current L30 ad spend (TikTok Shop: L7 ad spend ÷ 7 × 30). P-Sales is (L7 ÷ 7) × 30. ' + val.toFixed(1) + '%');
+                        'P Ads% = total ad spend ÷ Σ P-Sales × 100. Spend is (L7 ad spend ÷ 7) × 30; Ads% × P-Sales where a channel has no 7-day ad data. P-Sales is (L7 ÷ 7) × 30. ' + val.toFixed(1) + '%');
                     setBadgeExact($el, val);
                     prefetchAllBadgeChartDot('p_ads_pct', val);
                     setProjVsL30('p_ads_pct', avgPAds, avgAdsPercent, true);

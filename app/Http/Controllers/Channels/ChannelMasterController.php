@@ -4456,38 +4456,144 @@ class ChannelMasterController extends Controller
     }
 
     /**
-     * Put TikTok Shop's real campaign spend on its row, instead of estimates from the L30 Ads%:
-     * L7 paces projected spend; L1 is Y Spend / Y Ads%, and its rate then drives T Spend.
+     * Put real recent ad spend on the channel rows. 'L7 Ad Spend' paces projected spend.
+     * TikTok Shop also gets its L1 campaign spend as Y Spend / Y Ads% (its rate then drives
+     * T Spend), instead of an estimate from the L30 Ads%.
      *
      * @param  list<array<string, mixed>>  $rows
      * @return list<array<string, mixed>>
      */
-    private function applyTiktokShopRecentAdSpend(array $rows): array
+    private function applyRecentAdSpend(array $rows): array
     {
-        $l7 = $this->tiktokDashboardRecentSpend('L7');
-        $l1 = $this->tiktokDashboardRecentSpend('L1');
+        $l7ByChannel = $this->recentL7AdSpendByChannel();
+        $tiktokL1 = $this->tiktokDashboardRecentSpend('L1');
 
         foreach ($rows as &$row) {
-            if ($this->allMarketplaceSnapshotKey((string) ($row['Channel '] ?? '')) !== 'tiktokshop') {
-                continue;
+            $key = $this->allMarketplaceSnapshotKey((string) ($row['Channel '] ?? ''));
+            if (isset($l7ByChannel[$key])) {
+                $row['L7 Ad Spend'] = $l7ByChannel[$key];
             }
-            if ($l7 !== null) {
-                $row['L7 Ad Spend'] = $l7;
+            if ($key !== 'tiktokshop') {
+                continue;
             }
             $daySales = (float) ($row['Y Day Sales'] ?? 0);
-            if ($l1 === null || $daySales <= 0 || $l1 > $daySales) {
+            if ($tiktokL1 === null || $daySales <= 0 || $tiktokL1 > $daySales) {
                 continue;
             }
-            $row['Y Ad Spend'] = $l1;
-            $row['Y Spend'] = $l1;
+            $row['Y Ad Spend'] = $tiktokL1;
+            $row['Y Spend'] = $tiktokL1;
             $row['Y Ads Measured'] = true;
             if (isset($row['Y GPFT $'])) {
-                $row['Y NPFT'] = round((float) $row['Y GPFT $'] - $l1, 2);
+                $row['Y NPFT'] = round((float) $row['Y GPFT $'] - $tiktokL1, 2);
             }
         }
         unset($row);
 
         return $rows;
+    }
+
+    /** @var array<string, float>|null */
+    private ?array $recentL7AdSpend = null;
+
+    /**
+     * Last-7-day ad spend per channel (snapshot key), from the same source as that channel's
+     * L30 Spend. A channel is left out when it has no usable recent data (Temu, Temu 2,
+     * Reverb, …); its projected spend is then Ads% × P-Sales.
+     *
+     * @return array<string, float>
+     */
+    private function recentL7AdSpendByChannel(): array
+    {
+        if ($this->recentL7AdSpend !== null) {
+            return $this->recentL7AdSpend;
+        }
+
+        $spend = \Cache::remember('amm_recent_l7_ad_spend', now()->addMinutes(30), function () {
+            $sources = [
+                'amazon' => fn () => $this->amazonL7AdSpend(),
+                'ebay' => fn () => $this->ebayDailyL7AdSpend('ebay_priority_reports', 'ebay_general_reports'),
+                'ebaytwo' => fn () => $this->ebayTwoL7AdSpend(),
+                'ebaythree' => fn () => $this->ebayDailyL7AdSpend('ebay_3_priority_reports', 'ebay_3_general_reports'),
+                'shopifyb2c' => fn () => app(ShopifyAdsMasterController::class)->recentRolledUpSpend(7),
+            ];
+            $out = [];
+            foreach ($sources as $key => $source) {
+                try {
+                    $value = $source();
+                    if ($value !== null) {
+                        $out[$key] = round($value, 2);
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning("L7 ad spend lookup failed for {$key}: ".$e->getMessage());
+                }
+            }
+
+            return $out;
+        });
+
+        $tiktok = $this->tiktokDashboardRecentSpend('L7');
+        if ($tiktok !== null) {
+            $spend['tiktokshop'] = $tiktok;
+        }
+
+        return $this->recentL7AdSpend = $spend;
+    }
+
+    /** Null when the daily campaign import is more than a few days behind. */
+    private function amazonL7AdSpend(): ?float
+    {
+        $latest = DB::table('amazon_sp_campaign_reports')
+            ->where('report_date_range', 'like', '20%')
+            ->max('report_date_range');
+        if (! $latest || $latest < Carbon::now()->subDays(4)->format('Y-m-d')) {
+            return null;
+        }
+        $breakdown = $this->fetchAmazonAdSpendBreakdownFromTables(7);
+
+        return (float) ($breakdown['kw'] + $breakdown['pt'] + $breakdown['hl']);
+    }
+
+    /** eBay 1 / 3: the dated daily rows for the newest 7 finished days. */
+    private function ebayDailyL7AdSpend(string $priorityTable, string $generalTable): ?float
+    {
+        $yesterday = Carbon::yesterday('America/Los_Angeles')->toDateString();
+        $latest = DB::table($priorityTable)
+            ->where('report_range', 'like', '20%')
+            ->where('report_range', '<=', $yesterday)
+            ->max('report_range');
+        if (! $latest || $latest < Carbon::parse($yesterday)->subDays(3)->toDateString()) {
+            return null;
+        }
+        $from = Carbon::parse($latest)->subDays(6)->toDateString();
+
+        $sum = fn (string $table, string $column) => (float) DB::table($table)
+            ->whereBetween('report_range', [$from, $latest])
+            ->selectRaw('COALESCE(SUM(REPLACE(REPLACE('.$column.', "USD ", ""), ",", "")), 0) as total')
+            ->value('total');
+
+        return $sum($priorityTable, 'cpc_ad_fees_payout_currency') + $sum($generalTable, 'ad_fees');
+    }
+
+    /** eBay 2's daily rows have gaps, so (like its L30 Spend) use the L7 report's latest pull. */
+    private function ebayTwoL7AdSpend(): ?float
+    {
+        $total = 0.0;
+        foreach ([
+            'ebay_2_priority_reports' => 'cpc_ad_fees_payout_currency',
+            'ebay_2_general_reports' => 'ad_fees',
+        ] as $table => $column) {
+            $pulledAt = DB::table($table)->where('report_range', 'L7')->max('updated_at');
+            if (! $pulledAt || Carbon::parse($pulledAt)->lt(Carbon::now()->subDays(4))) {
+                return null;
+            }
+            $total += (float) DB::table($table)
+                ->where('report_range', 'L7')
+                ->whereDate('updated_at', Carbon::parse($pulledAt)->toDateString())
+                ->selectRaw('COALESCE(SUM(REPLACE(REPLACE('.$column.', "USD ", ""), ",", "")), 0) as total')
+                ->value('total');
+        }
+
+        return $total;
     }
 
     /**
@@ -7941,10 +8047,10 @@ class ChannelMasterController extends Controller
      *
      * @return array{kw: float, pt: float, hl: float}
      */
-    private function fetchAmazonAdSpendBreakdownFromTables(): array
+    private function fetchAmazonAdSpendBreakdownFromTables(int $days = 30): array
     {
         $end = Carbon::now()->subDays(2)->format('Y-m-d');
-        $start = Carbon::now()->subDays(31)->format('Y-m-d');
+        $start = Carbon::now()->subDays($days + 1)->format('Y-m-d');
 
         // KW: same as filterAmazonUtilizedChartKw - daily dates, exclude PT/FBA, exclude ARCHIVED
         $kwSpent = round((float) DB::table('amazon_sp_campaign_reports')
@@ -9431,8 +9537,8 @@ class ChannelMasterController extends Controller
                 $formattedData[$i] = ChannelTodayProfitService::applyToRow($fdRow);
             }
 
-            // TikTok Shop: real L7 / L1 campaign spend, which the pre-calculated table does not store.
-            $formattedData = $this->applyTiktokShopRecentAdSpend($formattedData);
+            // Real recent ad spend, which the pre-calculated table does not store.
+            $formattedData = $this->applyRecentAdSpend($formattedData);
 
             if (! $section && ! $paginate) {
                 \App\Support\Badges\AllMarketplaceMasterBadgeCalculator::syncNmapFromChannelRows($formattedData);
@@ -21404,7 +21510,7 @@ class ChannelMasterController extends Controller
                 $ps = $this->projectedSalesFromL7($row->l7_sales);
                 $pSales += $ps;
                 $pGross += ((float) ($row->gprofit_pct ?? 0) / 100) * $ps;
-                $spend += $this->projectedAdSpend((string) $row->channel, $row->l7_sales, $row->total_ad_spend, $row->ads_percentage);
+                $spend += $this->projectedAdSpend((string) $row->channel, $row->l7_sales, $row->ads_percentage);
             }
 
             return $pSales > 0 ? round((($pGross - $spend) / $pSales) * 100, 1) : null;
@@ -21414,7 +21520,7 @@ class ChannelMasterController extends Controller
             $total = 0.0;
             $any = false;
             foreach (\App\Models\ChannelMasterCalculatedData::query()->get(['channel', 'ads_percentage', 'l7_sales', 'gprofit_pct', 'total_ad_spend']) as $row) {
-                $amt = $this->projectedNpftDollarsFromL7($row->l7_sales, $row->gprofit_pct, $this->projectedAdSpend((string) $row->channel, $row->l7_sales, $row->total_ad_spend, $row->ads_percentage));
+                $amt = $this->projectedNpftDollarsFromL7($row->l7_sales, $row->gprofit_pct, $this->projectedAdSpend((string) $row->channel, $row->l7_sales, $row->ads_percentage));
                 if ($amt === null) {
                     continue;
                 }
@@ -22163,26 +22269,19 @@ class ChannelMasterController extends Controller
     }
 
     /**
-     * Ad spend to charge against projected (P) sales.
-     * Temu 2: its L30 spend is the full Seller Center total while order-feed sales are far smaller,
-     * so dollar spend swamps P-Sales (hugely negative P NPFT / P NROI). Charge Ads% × P-Sales
-     * (Ads% = /temu2/ads TAcos%) instead.
-     * TikTok Shop: (L7 ad spend ÷ 7) × 30, the same pace as P-Sales.
-     * Every other channel keeps its real L30 spend.
+     * Ad spend to charge against projected (P) sales: (L7 ad spend ÷ 7) × 30, the same pace as
+     * P-Sales. Channels without usable 7-day ad data charge Ads% × P-Sales.
      */
-    private function projectedAdSpend(?string $channel, mixed $l7Sales, mixed $adSpend, mixed $adsPct): float
+    private function projectedAdSpend(?string $channel, mixed $l7Sales, mixed $adsPct): float
     {
-        if ($channel !== null && $this->allMarketplaceYSalesLookupKey($channel) === 'temu2') {
-            return round($this->projectedSalesFromL7($l7Sales) * ((float) $adsPct / 100), 2);
-        }
-        if ($channel !== null && $this->allMarketplaceSnapshotKey($channel) === 'tiktokshop') {
-            $l7AdSpend = $this->tiktokDashboardRecentSpend('L7');
+        if ($channel !== null) {
+            $l7AdSpend = $this->recentL7AdSpendByChannel()[$this->allMarketplaceSnapshotKey($channel)] ?? null;
             if ($l7AdSpend !== null) {
                 return round(($l7AdSpend / 7) * 30, 2);
             }
         }
 
-        return (float) $adSpend;
+        return round($this->projectedSalesFromL7($l7Sales) * ((float) $adsPct / 100), 2);
     }
 
     /**
@@ -23947,10 +24046,10 @@ class ChannelMasterController extends Controller
             'today_sales' => $row->today_sales !== null ? (float) $row->today_sales : null,
             'l7_sales' => $row->l7_sales !== null ? (float) $row->l7_sales : null,
             'p_sales' => $row->l7_sales !== null ? $this->projectedSalesFromL7($row->l7_sales) : null,
-            'p_npft' => $row->l7_sales !== null ? $this->projectedNpftFromL7($row->l7_sales, $row->gprofit_pct, $this->projectedAdSpend((string) $row->channel, $row->l7_sales, $row->total_ad_spend, $row->ads_percentage)) : null,
-            'p_npft_amt' => $row->l7_sales !== null ? $this->projectedNpftDollarsFromL7($row->l7_sales, $row->gprofit_pct, $this->projectedAdSpend($channel, $row->l7_sales, $row->total_ad_spend, $row->ads_percentage)) : null,
+            'p_npft' => $row->l7_sales !== null ? $this->projectedNpftFromL7($row->l7_sales, $row->gprofit_pct, $this->projectedAdSpend((string) $row->channel, $row->l7_sales, $row->ads_percentage)) : null,
+            'p_npft_amt' => $row->l7_sales !== null ? $this->projectedNpftDollarsFromL7($row->l7_sales, $row->gprofit_pct, $this->projectedAdSpend($channel, $row->l7_sales, $row->ads_percentage)) : null,
             'p_groi_pct' => $row->l7_sales !== null ? $this->pGroiPercentFromL7($row->l7_sales, $row->gprofit_pct, $row->l30_sales, $row->cogs, $row->g_roi) : null,
-            'p_nroi_pct' => $row->l7_sales !== null ? $this->pNroiPercentFromL7($row->l7_sales, $row->gprofit_pct, $row->l30_sales, $row->cogs, $this->projectedAdSpend($channel, $row->l7_sales, $row->total_ad_spend, $row->ads_percentage), $row->n_roi) : null,
+            'p_nroi_pct' => $row->l7_sales !== null ? $this->pNroiPercentFromL7($row->l7_sales, $row->gprofit_pct, $row->l30_sales, $row->cogs, $this->projectedAdSpend($channel, $row->l7_sales, $row->ads_percentage), $row->n_roi) : null,
             'y_pft' => $row->yesterday_sales !== null ? $this->yProfitDollars($row->yesterday_sales, $row->gprofit_pct) : null,
             'y_npft_amt' => $row->yesterday_sales !== null ? $this->yProfitDollars($row->yesterday_sales, $row->n_pft) : null,
             'y_npft_pct' => $yPct['npft'] ?? ($row->n_pft !== null ? (float) $row->n_pft : null),
@@ -24010,10 +24109,10 @@ class ChannelMasterController extends Controller
                 'y_sales' => $row->yesterday_sales !== null ? (float) $row->yesterday_sales : null,
                 'l7_sales' => $row->l7_sales !== null ? (float) $row->l7_sales : null,
                 'p_sales' => $row->l7_sales !== null ? $this->projectedSalesFromL7($row->l7_sales) : null,
-                'p_npft' => $row->l7_sales !== null ? $this->projectedNpftFromL7($row->l7_sales, $row->gprofit_pct, $this->projectedAdSpend((string) $row->channel, $row->l7_sales, $row->total_ad_spend, $row->ads_percentage)) : null,
-                'p_npft_amt' => $row->l7_sales !== null ? $this->projectedNpftDollarsFromL7($row->l7_sales, $row->gprofit_pct, $this->projectedAdSpend((string) $row->channel, $row->l7_sales, $row->total_ad_spend, $row->ads_percentage)) : null,
+                'p_npft' => $row->l7_sales !== null ? $this->projectedNpftFromL7($row->l7_sales, $row->gprofit_pct, $this->projectedAdSpend((string) $row->channel, $row->l7_sales, $row->ads_percentage)) : null,
+                'p_npft_amt' => $row->l7_sales !== null ? $this->projectedNpftDollarsFromL7($row->l7_sales, $row->gprofit_pct, $this->projectedAdSpend((string) $row->channel, $row->l7_sales, $row->ads_percentage)) : null,
                 'p_groi_pct' => $row->l7_sales !== null ? $this->pGroiPercentFromL7($row->l7_sales, $row->gprofit_pct, $row->l30_sales, $row->cogs, $row->g_roi) : null,
-                'p_nroi_pct' => $row->l7_sales !== null ? $this->pNroiPercentFromL7($row->l7_sales, $row->gprofit_pct, $row->l30_sales, $row->cogs, $this->projectedAdSpend((string) $row->channel, $row->l7_sales, $row->total_ad_spend, $row->ads_percentage), $row->n_roi) : null,
+                'p_nroi_pct' => $row->l7_sales !== null ? $this->pNroiPercentFromL7($row->l7_sales, $row->gprofit_pct, $row->l30_sales, $row->cogs, $this->projectedAdSpend((string) $row->channel, $row->l7_sales, $row->ads_percentage), $row->n_roi) : null,
                 'y_pft' => $row->yesterday_sales !== null ? $this->yProfitDollars($row->yesterday_sales, $row->gprofit_pct) : null,
                 'y_npft_amt' => $row->yesterday_sales !== null ? $this->yProfitDollars($row->yesterday_sales, $row->n_pft) : null,
                 'y_npft_pct' => $yPct['npft'] ?? ($row->n_pft !== null ? (float) $row->n_pft : null),
@@ -24729,7 +24828,7 @@ class ChannelMasterController extends Controller
                     $tcosPercent = floatval($row['Ads%']);
                 }
                 $npftPercent = $gprofitPercent - $tcosPercent;
-                $pAdSpend = $this->projectedAdSpend($channelName, $row['L7 Sales'] ?? 0, $adSpend, floatval($row['Ads%'] ?? 0));
+                $pAdSpend = $this->projectedAdSpend($channelName, $row['L7 Sales'] ?? 0, floatval($row['Ads%'] ?? 0));
                 
                 // Get actual total_quantity from marketplace_daily_metrics (for units sold)
                 $channelNameForMetrics = $this->getChannelNameForMetrics($channelName);

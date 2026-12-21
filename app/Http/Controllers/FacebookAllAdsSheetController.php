@@ -1220,7 +1220,7 @@ class FacebookAllAdsSheetController extends Controller
      * @param  list<string>  $cids  Meta campaign ids on the sheet
      * @return array<string, array{spend: float, impr: int, clk: int, status: ?string}>|null
      */
-    public function liveMetaCampaignStats(array $cids): ?array
+    public function liveMetaCampaignStats(array $cids, int $days = 30): ?array
     {
         try {
             if (! $cids
@@ -1233,7 +1233,7 @@ class FacebookAllAdsSheetController extends Controller
             if (! $latest || now()->diffInDays(\Carbon\Carbon::parse($latest), true) > 3) {
                 return null;
             }
-            $from = \Carbon\Carbon::parse($latest)->subDays(29)->toDateString();
+            $from = \Carbon\Carbon::parse($latest)->subDays($days - 1)->toDateString();
 
             $accountIds = $this->sheetAdAccountIds();
             $camps = DB::table('meta_campaigns as c')

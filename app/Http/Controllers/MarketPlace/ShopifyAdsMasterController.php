@@ -225,6 +225,45 @@ class ShopifyAdsMasterController extends Controller
     }
 
     /**
+     * Google + Meta spend for the last $days days, over the same campaigns as {@see getRolledUpSpend()}
+     * (unlike dailyRolledUpSpend(), Meta includes campaigns with no FB / Insta tag). The other
+     * L30 sources there (TikTok, Pinterest, ChatGPT) have no daily figures. Null when stale.
+     */
+    public function recentRolledUpSpend(int $days = 7): ?float
+    {
+        $yesterday = Carbon::yesterday('America/Los_Angeles')->toDateString();
+        $latest = DB::table('google_ads_campaigns')->whereDate('date', '<=', $yesterday)->max('date');
+        if (! $latest || Carbon::parse($latest)->lt(Carbon::parse($yesterday)->subDays(3))) {
+            return null;
+        }
+
+        $spend = 0.0;
+        for ($i = 0; $i < $days; $i++) {
+            $spend += $this->dailyRolledUpSpend(Carbon::parse($latest)->subDays($i)->toDateString())['google'];
+        }
+
+        $batches = $this->facebookLatestBatchPerType();
+        if (isset($batches['campaign'])) {
+            [$baseCids] = $this->facebookBuildBaseCids($batches['campaign']);
+            $cids = array_values(array_filter(
+                array_map('strval', array_keys($baseCids)),
+                fn ($c) => preg_match('/^\d{6,}$/', $c) === 1
+            ));
+            $meta = app(\App\Http\Controllers\FacebookAllAdsSheetController::class)->liveMetaCampaignStats($cids, $days);
+            if ($meta === null) {
+                return null;
+            }
+            foreach ($meta as $cid => $stats) {
+                if (isset($baseCids[(string) $cid])) {
+                    $spend += round((float) $stats['spend']);
+                }
+            }
+        }
+
+        return round($spend, 2);
+    }
+
+    /**
      * Rolled-up parent channels for Advertisement Master (sub-rows excluded so
      * Facebook · G Video etc. do not double-count the Shopify parent total).
      *

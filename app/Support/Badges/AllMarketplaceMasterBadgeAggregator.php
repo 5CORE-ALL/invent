@@ -113,7 +113,7 @@ class AllMarketplaceMasterBadgeAggregator
             $totalTodaySales += $todaySales;
             $totalPSales += $pSales;
             $totalPGross += ($gprofitPercent / 100) * $pSales;
-            $pAdSpend = self::projectedAdSpend($row, $adSpend);
+            $pAdSpend = self::projectedAdSpend($row);
             $totalPAdSpend += $pAdSpend;
             if (self::rowNumber($row, 'L7 Sales') > 0) {
                 $totalPNet += ($pSales * $gprofitPercent / 100) - $pAdSpend;
@@ -360,7 +360,7 @@ class AllMarketplaceMasterBadgeAggregator
     /**
      * Projected block Orders / Ads% / Views badges. Mirrors pOrdersFromRow(),
      * pViewsFromRow() and the P Ads% block in updateSummaryStats().
-     * P-Sales = (L7 Sales ÷ 7) × 30; spend is current L30 ad spend.
+     * P-Sales = (L7 Sales ÷ 7) × 30; spend is {@see projectedAdSpend()}.
      *
      * @param  list<array<string, mixed>>  $rows
      * @return array{p_orders: int, p_ads_pct: float, p_views: int}
@@ -384,17 +384,8 @@ class AllMarketplaceMasterBadgeAggregator
             $views = self::rowNumber($row, 'Total Views');
             $l30Orders = self::rowNumber($row, 'L30 Orders');
 
-            $adSpend = self::rowNumber($row, 'Total Ad Spend');
-            $channelName = strtolower(trim((string) ($row['Channel '] ?? $row['Channel'] ?? '')));
-            if ($adSpend <= 0 && str_contains($channelName, 'reverb')) {
-                $bumpPct = self::rowNumber($row, 'Ads%', 'TACOS %', 'TACOS');
-                if ($bumpPct > 0 && $l30 > 0) {
-                    $adSpend = ($bumpPct / 100) * $l30;
-                }
-            }
-
             $totalPSales += $pSales;
-            $totalAdSpend += self::projectedAdSpend($row, $adSpend);
+            $totalAdSpend += self::projectedAdSpend($row);
             if ($views > 0) {
                 $totalViews += ($l30 > 0 && $pSales > 0) ? $views * ($pSales / $l30) : $views;
             }
@@ -446,16 +437,18 @@ class AllMarketplaceMasterBadgeAggregator
     }
 
     /**
-     * Ad spend charged against P-Sales: (L7 Ad Spend ÷ 7) × 30 where the row has it, else L30 spend.
-     * Mirrors pAdSpendFromRow() on channels/all-marketplace-master.blade.php.
+     * Ad spend charged against P-Sales: (L7 Ad Spend ÷ 7) × 30 where the row has it, else
+     * Ads% × P-Sales. Mirrors pAdSpendFromRow() on channels/all-marketplace-master.blade.php.
      *
      * @param  array<string, mixed>  $row
      */
-    private static function projectedAdSpend(array $row, float $l30AdSpend): float
+    private static function projectedAdSpend(array $row): float
     {
-        return isset($row['L7 Ad Spend'])
-            ? (self::parseNumber($row['L7 Ad Spend']) / 7) * 30
-            : $l30AdSpend;
+        if (isset($row['L7 Ad Spend'])) {
+            return (self::parseNumber($row['L7 Ad Spend']) / 7) * 30;
+        }
+
+        return (self::rowNumber($row, 'L7 Sales') / 7) * 30 * self::rowNumber($row, 'Ads%', 'TACOS %') / 100;
     }
 
     /**

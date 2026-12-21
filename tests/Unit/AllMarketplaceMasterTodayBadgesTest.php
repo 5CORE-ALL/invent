@@ -66,6 +66,7 @@ class AllMarketplaceMasterTodayBadgesTest extends TestCase
                 'L30 Orders' => 20,
                 'Total Views' => 1000,
                 'Total Ad Spend' => 300,
+                'L7 Ad Spend' => 70,     // P spend = 70 / 7 * 30 = 300
             ],
             [
                 'Channel ' => 'Doba',
