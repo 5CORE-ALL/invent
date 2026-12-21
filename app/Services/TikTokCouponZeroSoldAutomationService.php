@@ -220,6 +220,9 @@ class TikTokCouponZeroSoldAutomationService extends TikTokZeroSoldAutomationServ
             'claim_duration' => (array) ($cfg['claim_duration'] ?? []),
             'redemption_duration' => (array) ($cfg['redemption_duration'] ?? []),
             'usage_limits' => (array) ($cfg['usage_limits'] ?? []),
+            // Update insists on this for US REGULAR vouchers aimed at ALL buyers (Get does not return it).
+            // We chain successors ourselves, so TikTok must not renew on its own.
+            'auto_renewal' => ['enabled' => (bool) ($cfg['auto_renewal']['enabled'] ?? false)],
         ];
     }
 
