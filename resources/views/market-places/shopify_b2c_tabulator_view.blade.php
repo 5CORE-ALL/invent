@@ -482,6 +482,7 @@
 @section('script')
     <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
     <script src="{{ asset('js/tabulator-sort-defaults.js') }}?v={{ file_exists(public_path('js/tabulator-sort-defaults.js')) ? filemtime(public_path('js/tabulator-sort-defaults.js')) : '1' }}"></script>
+    <script src="{{ asset('js/npft-coupon-column.js') }}?v={{ file_exists(public_path('js/npft-coupon-column.js')) ? filemtime(public_path('js/npft-coupon-column.js')) : '1' }}"></script>
 @endsection
 
 @section('content')
@@ -3609,6 +3610,13 @@
                     },
                     width: 50
                 },
+                // NPFT C: NPFT% after the coupon, only on rows whose SKU is on a running Shopify coupon.
+                window.npftCouponColumn({
+                    pct: function(r) { return parseFloat(r.coupon_pct) || 0; },
+                    price: function(r) { return parseFloat(r['Price']); },
+                    margin: function(r) { const m = parseFloat(r.percentage); return (isFinite(m) && m > 0) ? m : 0.95; },
+                    ads: function() { return parseFloat(SHOPIFY_DIRECT_TCOS_PCT) || 0; }
+                }),
                 {
                     title: "NROI%",
                     field: "NROI%",

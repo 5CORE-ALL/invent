@@ -62,6 +62,19 @@ class TikTokCouponZeroSoldAutomationService extends TikTokZeroSoldAutomationServ
         }
     }
 
+    /** @param  list<string>  $skus */
+    protected function persistMembers(float $pct, array $skus): void
+    {
+        try {
+            TikTokCouponZeroSoldAutomation::saveMembers($this->channel(), $pct, $skus);
+        } catch (Throwable $e) {
+            Log::warning('[TikTok coupon 0-sold] members not saved', ['error' => $e->getMessage()]);
+        }
+    }
+
+    /** SKUs on the voucher (and its %) once the last run's writes all went through. Null = unknown, keep what is saved. */
+    private ?array $membership = null;
+
     /**
      * Our vouchers that are running or scheduled, oldest claim window first, each with its full configuration.
      * Throws when TikTok cannot be read, so a run never plans from a guess.
@@ -265,8 +278,12 @@ class TikTokCouponZeroSoldAutomationService extends TikTokZeroSoldAutomationServ
             return $stats;
         }
 
+        $this->membership = null;
         try {
             $this->execute2($stats, $dryRun, $removalsOnly, $max);
+            if (! $dryRun && $this->membership !== null) {
+                $this->persistMembers((float) $this->membership['pct'], $this->membership['skus']);
+            }
         } catch (Throwable $e) {
             $stats['status'] = 'failed';
             $stats['errors'][] = $e->getMessage();
@@ -505,6 +522,9 @@ class TikTokCouponZeroSoldAutomationService extends TikTokZeroSoldAutomationServ
                     $stats['failed'] += max(1, count($remove));
                 }
             }
+            if ($ok) {
+                $this->recordMembership([], $products, $vouchers, $pct);
+            }
 
             return;
         }
@@ -563,6 +583,10 @@ class TikTokCouponZeroSoldAutomationService extends TikTokZeroSoldAutomationServ
             }
         }
 
+        if (! $anyWriteFailed) {
+            $this->recordMembership($desired, $products, $vouchers, $pct);
+        }
+
         if ($changed) {
             if ($anyWriteFailed && ! $anyWriteOk) {
                 $stats['failed'] += count($remove) + count($add);
@@ -578,6 +602,33 @@ class TikTokCouponZeroSoldAutomationService extends TikTokZeroSoldAutomationServ
         } elseif ($stats['errors'] !== []) {
             $stats['status'] = 'partial';
         }
+    }
+
+    /**
+     * Remember which SKUs are on the voucher and at what %, for the pricing page's NPFT C column. A voucher's % cannot change
+     * once it exists, so the oldest live voucher's own % wins over the current setting.
+     *
+     * @param  list<string>  $desired  product ids on the voucher
+     * @param  array<int|string, list<array<string, mixed>>>  $products  rows grouped by product id
+     * @param  list<array<string, mixed>>  $vouchers
+     */
+    private function recordMembership(array $desired, array $products, array $vouchers, float $pct): void
+    {
+        $skus = [];
+        foreach ($desired as $pid) {
+            foreach ((array) ($products[$pid] ?? []) as $r) {
+                $skus[] = (string) $r['sku'];
+            }
+        }
+        $live = $pct;
+        foreach ($vouchers as $v) {
+            $p = (float) ($v['cfg']['discount']['percentage'] ?? 0);
+            if ($p > 0) {
+                $live = $p;
+                break;
+            }
+        }
+        $this->membership = ['pct' => $live, 'skus' => $skus];
     }
 
     /**

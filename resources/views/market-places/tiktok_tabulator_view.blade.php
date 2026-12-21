@@ -260,6 +260,7 @@
     <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
     <script src="{{ asset('js/tabulator-sort-defaults.js') }}?v={{ file_exists(public_path('js/tabulator-sort-defaults.js')) ? filemtime(public_path('js/tabulator-sort-defaults.js')) : '1' }}"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="{{ asset('js/npft-coupon-column.js') }}?v={{ file_exists(public_path('js/npft-coupon-column.js')) ? filemtime(public_path('js/npft-coupon-column.js')) : '1' }}"></script>
 @endsection
 
 @section('content')
@@ -4132,6 +4133,13 @@
                         },
                         width: 72
                     },
+                    // NPFT C: NPFT% after the 0 Sold coupon, only on rows that are on the voucher.
+                    window.npftCouponColumn({
+                        pct: function(r) { return parseFloat(r.coupon_pct) || 0; },
+                        price: function(r) { return ttLivePrice(r); },
+                        margin: function(r) { return getRowMarginFactor(r); },
+                        ads: function(r) { return ttChannelAdsPct(r); }
+                    }),
                     {
                         title: "Profit",
                         field: "Profit",

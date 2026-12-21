@@ -64,8 +64,15 @@ class TikTokCouponZeroSoldAutomationTest extends TestCase
                 ];
             }
 
+            public ?array $savedMembers = null;
+
             protected function persistLastRun(array $data): void
             {
+            }
+
+            protected function persistMembers(float $pct, array $skus): void
+            {
+                $this->savedMembers = ['pct' => $pct, 'skus' => $skus];
             }
 
             protected function loadRows(): array
@@ -123,6 +130,25 @@ class TikTokCouponZeroSoldAutomationTest extends TestCase
         $this->assertStringStartsWith('Zero sold coupon', $v['title']);
         $this->assertGreaterThan(time(), $v['claim_duration']['start_time']);
         $this->assertSame(30 * 86400, $v['claim_duration']['end_time'] - $v['claim_duration']['start_time']);
+    }
+
+    public function test_the_skus_on_the_voucher_and_its_percent_are_saved_for_the_pricing_page(): void
+    {
+        $svc = $this->service([self::row('A'), self::row('B', 3)]);
+        $svc->run();
+        $this->assertSame(['pct' => 5.0, 'skus' => ['A']], $svc->savedMembers);
+
+        // A product that sold leaves the saved list too.
+        $svc = $this->service([self::row('A', 2), self::row('B')]);
+        $svc->run();
+        $this->assertSame(['B'], $svc->savedMembers['skus']);
+    }
+
+    public function test_nothing_is_saved_for_a_dry_run(): void
+    {
+        $svc = $this->service([self::row('A')]);
+        $svc->run(true);
+        $this->assertNull($svc->savedMembers);
     }
 
     public function test_minimum_spend_follows_the_percent_so_the_saving_stays_above_tiktoks_minimum(): void

@@ -117,4 +117,59 @@ final class TikTokCouponZeroSoldAutomation
             ['visibility' => $data, 'column_order' => []]
         );
     }
+
+    public static function membersRowName(string $channel): string
+    {
+        return self::rowName($channel).'_members';
+    }
+
+    /**
+     * The SKUs that are on our voucher after the last successful run, and the voucher's %. The pricing page reads this to
+     * show NPFT C (profit after the coupon) on those rows only.
+     *
+     * @param  list<string>  $skus
+     */
+    public static function saveMembers(string $channel, float $pct, array $skus): void
+    {
+        $upper = [];
+        foreach ($skus as $s) {
+            $s = strtoupper(trim((string) $s));
+            if ($s !== '') {
+                $upper[$s] = true;
+            }
+        }
+        ChannelTabulatorColumnSetting::query()->updateOrCreate(
+            ['channel_name' => self::membersRowName($channel)],
+            ['visibility' => ['pct' => $pct, 'skus' => array_keys($upper), 'saved_at' => now()->toIso8601String()], 'column_order' => []]
+        );
+    }
+
+    /**
+     * SKU (upper case) => coupon %, for the SKUs on the voucher. Empty when the automation is OFF or nothing is on it.
+     *
+     * @return array<string, float>
+     */
+    public static function memberPcts(string $channel): array
+    {
+        $channel = strtolower(trim($channel));
+        if (! in_array($channel, TikTokZeroSoldAutomation::CHANNELS, true) || ! self::isEnabled($channel)) {
+            return [];
+        }
+        try {
+            $row = ChannelTabulatorColumnSetting::query()->where('channel_name', self::membersRowName($channel))->first();
+        } catch (\Throwable) {
+            return [];
+        }
+        $vis = is_array($row?->visibility) ? $row->visibility : [];
+        $pct = (float) ($vis['pct'] ?? 0);
+        if ($pct <= 0) {
+            return [];
+        }
+        $out = [];
+        foreach ((array) ($vis['skus'] ?? []) as $s) {
+            $out[strtoupper(trim((string) $s))] = $pct;
+        }
+
+        return $out;
+    }
 }

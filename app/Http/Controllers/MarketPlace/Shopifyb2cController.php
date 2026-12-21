@@ -966,10 +966,13 @@ class Shopifyb2cController extends Controller
         }
 
         $processedItems = [];
+        // SKUs on a running Shopify coupon (and its %), for the NPFT C column.
+        $couponPcts = \App\Support\ShopifyCouponRowPcts::forAccount('shopify_b2c');
 
         foreach ($productMasterRows as $sku => $productMaster) {
             $processedItem = [];
             $processedItem["(Child) sku"] = $sku;
+            $processedItem["coupon_pct"] = $couponPcts[strtoupper(trim((string) $sku))] ?? null;
             $processedItem["Parent"] = $productMaster->parent ?? null;
 
             $skuKey = strtoupper(trim((string) $sku));

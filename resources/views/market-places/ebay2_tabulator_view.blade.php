@@ -362,6 +362,7 @@
     <script src="https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
     <script src="{{ asset('js/tabulator-sort-defaults.js') }}?v={{ file_exists(public_path('js/tabulator-sort-defaults.js')) ? filemtime(public_path('js/tabulator-sort-defaults.js')) : '1' }}"></script>
     @include('partials.lazy-chart-js')
+    <script src="{{ asset('js/npft-coupon-column.js') }}?v={{ file_exists(public_path('js/npft-coupon-column.js')) ? filemtime(public_path('js/npft-coupon-column.js')) : '1' }}"></script>
 @endsection
 
 @section('content')
@@ -4116,6 +4117,17 @@
                         },
                         width: 50
                     },
+
+                    // NPFT C: NPFT% after the coupon, only on rows that have a coupon running.
+                    window.npftCouponColumn({
+                        pct: function(r) {
+                            const m = String((typeof window.ebayZeroSoldColumnCode === 'function') ? window.ebayZeroSoldColumnCode(r) : '').match(/^SAVE(\d+)OFF/i);
+                            return m ? parseFloat(m[1]) : 0;
+                        },
+                        price: function(r) { return parseFloat(r['eBay Price']); },
+                        margin: function(r) { const m = parseFloat(r.percentage); return (isFinite(m) && m > 0) ? m : EBAY2_TAKEHOME; },
+                        ads: function() { return parseFloat(EBAY2_CHANNEL_ADS_PCT) || 0; }
+                    }),
 
                     {
                         title: "LMP",

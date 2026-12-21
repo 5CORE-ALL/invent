@@ -1135,7 +1135,11 @@ class TikTokPricingController extends Controller
         // Insert parent summary rows after each group of children with the same Parent
         $processedData = $this->insertTikTokParentRows($processedData);
         $channelAds = $isTiktokTwo ? 0.0 : TikTokDashboardBadges::channelAdsPct();
+        // SKUs on this account's 0 Sold voucher (and its %), for the NPFT C column. Empty while the automation is OFF.
+        $couponPcts = \App\Support\TikTokCouponZeroSoldAutomation::memberPcts($isTiktokTwo ? 'tiktok2' : 'tiktok');
         foreach ($processedData as &$row) {
+            $couponKey = strtoupper(trim((string) ($row['(Child) sku'] ?? '')));
+            $row['coupon_pct'] = (empty($row['is_parent_summary']) && $couponKey !== '') ? ($couponPcts[$couponKey] ?? null) : null;
             $sales = (float) $row['Sales L30'];
             $hasMargin = !empty($row['is_parent_summary']) ? $sales > 0 : (float) $row['TT Price'] > 0;
             // With no channel feed, Spend 30 already includes the GMV fallback.
