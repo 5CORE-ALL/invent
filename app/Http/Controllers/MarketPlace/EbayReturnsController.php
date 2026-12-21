@@ -34,6 +34,7 @@ class EbayReturnsController extends Controller
             'account' => $account,
             'title' => self::ACCOUNTS[$account][0],
             'dataUrl' => route($route),
+            'reviewMarketplace' => $account, // Review Master keys: ebay1 / ebay2 / ebay3
         ]);
     }
 

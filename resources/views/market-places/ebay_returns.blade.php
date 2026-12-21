@@ -122,6 +122,9 @@
                   formatter: function (c) { var v = c.getValue(); return v == null ? '' : '$' + Number(v).toFixed(2); } },
                 { title: 'Unit', field: 'unit', width: 80 },
 
+                // ---- reviews from Review Master (/reviews) ----
+                @include('partials.analytics-sku-reviews-column', ['marketplace' => $reviewMarketplace])
+
                 // ---- returns for the chosen period ----
                 { title: 'Returned Qty', field: 'ret_qty', hozAlign: 'right', width: 110, sorter: 'number',
                   formatter: function (c) { var v = c.getValue(); return v > 0 ? '<strong style="color:#dc3545;">' + v.toLocaleString() + '</strong>' : '<span class="text-muted">0</span>'; } },
