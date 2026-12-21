@@ -4404,7 +4404,7 @@ class ChannelMasterController extends Controller
         $groi = (int) ($live['groi'] ?? 0);
         $growth = $l60Sales > 0 ? (($l30Sales - $l60Sales) / $l60Sales) * 100 : ($l30Sales > 0 ? 100.0 : 0.0);
         $tiktokAdSpend = $this->tiktokDashboardL30Spend();
-        $tiktokL7AdSpend = $this->tiktokDashboardL7Spend();
+        $tiktokL7AdSpend = $this->tiktokDashboardRecentSpend('L7');
 
         foreach ($rows as &$row) {
             $key = $this->allMarketplaceSnapshotKey((string) ($row['Channel '] ?? $row['Channel'] ?? ''));
@@ -4456,20 +4456,55 @@ class ChannelMasterController extends Controller
     }
 
     /**
-     * SUM(cost) of every L7 campaign on /tiktok-dashboard. The sync only stores campaigns with
-     * spend or orders, so no L7 rows means $0. Null when nothing has been synced at all.
+     * Put TikTok Shop's real campaign spend on its row, instead of estimates from the L30 Ads%:
+     * L7 paces projected spend; L1 is Y Spend / Y Ads%, and its rate then drives T Spend.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
      */
-    private function tiktokDashboardL7Spend(): ?float
+    private function applyTiktokShopRecentAdSpend(array $rows): array
+    {
+        $l7 = $this->tiktokDashboardRecentSpend('L7');
+        $l1 = $this->tiktokDashboardRecentSpend('L1');
+
+        foreach ($rows as &$row) {
+            if ($this->allMarketplaceSnapshotKey((string) ($row['Channel '] ?? '')) !== 'tiktokshop') {
+                continue;
+            }
+            if ($l7 !== null) {
+                $row['L7 Ad Spend'] = $l7;
+            }
+            $daySales = (float) ($row['Y Day Sales'] ?? 0);
+            if ($l1 === null || $daySales <= 0 || $l1 > $daySales) {
+                continue;
+            }
+            $row['Y Ad Spend'] = $l1;
+            $row['Y Spend'] = $l1;
+            $row['Y Ads Measured'] = true;
+            if (isset($row['Y GPFT $'])) {
+                $row['Y NPFT'] = round((float) $row['Y GPFT $'] - $l1, 2);
+            }
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /**
+     * SUM(cost) of every campaign in one /tiktok-dashboard range (L7, L1). The sync only stores
+     * campaigns with spend or orders, so no rows means $0. Null when nothing has been synced at all.
+     */
+    private function tiktokDashboardRecentSpend(string $range): ?float
     {
         try {
-            $campaigns = \App\Services\TikTokGmvMaxCampaignStore::rows('L7');
+            $campaigns = \App\Services\TikTokGmvMaxCampaignStore::rows($range);
             if ($campaigns === [] && \App\Services\TikTokGmvMaxCampaignStore::rows('L30') === []) {
                 return null;
             }
 
             return round(array_sum(array_map(fn ($c) => (float) ($c['cost'] ?? 0), $campaigns)), 2);
         } catch (\Throwable $e) {
-            Log::warning('TikTok dashboard L7 spend lookup failed: '.$e->getMessage());
+            Log::warning('TikTok dashboard '.$range.' spend lookup failed: '.$e->getMessage());
 
             return null;
         }
@@ -9396,16 +9431,8 @@ class ChannelMasterController extends Controller
                 $formattedData[$i] = ChannelTodayProfitService::applyToRow($fdRow);
             }
 
-            // TikTok Shop projected ad spend is paced from its L7 campaign spend, which the
-            // pre-calculated table does not store.
-            $tiktokL7AdSpend = $this->tiktokDashboardL7Spend();
-            if ($tiktokL7AdSpend !== null) {
-                foreach ($formattedData as $i => $fdRow) {
-                    if ($this->allMarketplaceSnapshotKey((string) ($fdRow['Channel '] ?? '')) === 'tiktokshop') {
-                        $formattedData[$i]['L7 Ad Spend'] = $tiktokL7AdSpend;
-                    }
-                }
-            }
+            // TikTok Shop: real L7 / L1 campaign spend, which the pre-calculated table does not store.
+            $formattedData = $this->applyTiktokShopRecentAdSpend($formattedData);
 
             if (! $section && ! $paginate) {
                 \App\Support\Badges\AllMarketplaceMasterBadgeCalculator::syncNmapFromChannelRows($formattedData);
@@ -22149,7 +22176,7 @@ class ChannelMasterController extends Controller
             return round($this->projectedSalesFromL7($l7Sales) * ((float) $adsPct / 100), 2);
         }
         if ($channel !== null && $this->allMarketplaceSnapshotKey($channel) === 'tiktokshop') {
-            $l7AdSpend = $this->tiktokDashboardL7Spend();
+            $l7AdSpend = $this->tiktokDashboardRecentSpend('L7');
             if ($l7AdSpend !== null) {
                 return round(($l7AdSpend / 7) * 30, 2);
             }
