@@ -10,7 +10,8 @@ use Throwable;
  *
  * Only DIRECT_DISCOUNT (percentage off) at VARIATION (SKU) level is used here:
  *   create activity → add SKUs with a discount % → change the % later → deactivate.
- * Coupons cannot be created through the API (TikTok only exposes search/get for coupons).
+ * Activities cannot be coupons. Coupons / vouchers have their own Coupon API (create, update, deactivate, search, get),
+ * used by TikTokCouponZeroSoldAutomationService; see the "Vouchers / coupons" section below.
  *
  * The seller account must have the Promotion scope authorised for the app; without it every call
  * fails with a permission error that is returned as the message.
@@ -179,6 +180,114 @@ class TikTokPromotionApiService
         $res = $this->call('POST', '/promotion/'.self::VERSION.'/activities/'.rawurlencode($activityId).'/deactivate', [], ['activity_id' => $activityId]);
 
         return ['success' => $res['success'], 'message' => $res['success'] ? 'Activity deactivated.' : $res['message']];
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    //  Vouchers / coupons (Coupon API: create + update + deactivate are 202611, search + get are 202406)
+    // ---------------------------------------------------------------------------------------------------------------
+
+    public const COUPON_WRITE_VERSION = '202611';
+
+    public const COUPON_READ_VERSION = '202406';
+
+    /** A fresh key per business request (TikTok replays a saved result for a repeated key, and rejects a key reused for other input). */
+    protected function idempotencyKey(string $op): string
+    {
+        return '5c-'.$op.'-'.bin2hex(random_bytes(8));
+    }
+
+    /**
+     * Search Coupon List (POST /promotion/202406/coupons/search), every page. Includes coupons made in Seller Center.
+     *
+     * @return array{success: bool, message: string, coupons: list<array<string, mixed>>}
+     */
+    public function searchCoupons(int $pageSize = 100): array
+    {
+        $out = [];
+        $token = null;
+        for ($page = 0; $page < 20; $page++) {
+            $body = ['page_size' => min(100, max(1, $pageSize))];
+            if ($token !== null && $token !== '') {
+                $body['page_token'] = $token;
+            }
+            $res = $this->call('POST', '/promotion/'.self::COUPON_READ_VERSION.'/coupons/search', [], $body);
+            if (! $res['success']) {
+                return ['success' => false, 'message' => $res['message'], 'coupons' => $out];
+            }
+            foreach ((array) ($res['data']['coupons'] ?? []) as $c) {
+                if (is_array($c)) {
+                    $out[] = $c;
+                }
+            }
+            $token = (string) ($res['data']['next_page_token'] ?? '');
+            if ($token === '') {
+                break;
+            }
+        }
+
+        return ['success' => true, 'message' => 'OK', 'coupons' => $out];
+    }
+
+    /**
+     * Get Coupon (GET /promotion/202406/coupons/{id}): the full configuration incl. product_ids.
+     *
+     * @return array{success: bool, message: string, coupon: array<string, mixed>}
+     */
+    public function getCoupon(string $couponId): array
+    {
+        $res = $this->call('GET', '/promotion/'.self::COUPON_READ_VERSION.'/coupons/'.rawurlencode($couponId));
+        if (! $res['success']) {
+            return ['success' => false, 'message' => $res['message'], 'coupon' => []];
+        }
+
+        return ['success' => true, 'message' => 'OK', 'coupon' => (array) ($res['data']['coupon'] ?? [])];
+    }
+
+    /**
+     * Create Coupon (POST /promotion/202611/coupons).
+     *
+     * @param  array<string, mixed>  $body
+     * @return array{success: bool, message: string, coupon_id?: string}
+     */
+    public function createCoupon(array $body): array
+    {
+        $res = $this->call('POST', '/promotion/'.self::COUPON_WRITE_VERSION.'/coupons', ['idempotency_key' => $this->idempotencyKey('c')], $body);
+        if (! $res['success']) {
+            return ['success' => false, 'message' => $res['message']];
+        }
+        $id = (string) ($res['data']['coupon_id'] ?? '');
+        if ($id === '') {
+            return ['success' => false, 'message' => 'TikTok did not return a coupon_id.'];
+        }
+
+        return ['success' => true, 'message' => 'Coupon created.', 'coupon_id' => $id];
+    }
+
+    /**
+     * Update Coupon (PUT /promotion/202611/coupons/{id}). TikTok wants the COMPLETE configuration (fields that cannot change are
+     * sent with their current value) and, for SPECIFIC_PRODUCTS, the complete product list.
+     *
+     * @param  array<string, mixed>  $body
+     * @return array{success: bool, message: string}
+     */
+    public function updateCoupon(string $couponId, array $body): array
+    {
+        $res = $this->call('PUT', '/promotion/'.self::COUPON_WRITE_VERSION.'/coupons/'.rawurlencode($couponId), ['idempotency_key' => $this->idempotencyKey('u')], $body);
+
+        return ['success' => $res['success'], 'message' => $res['success'] ? 'Coupon updated.' : $res['message']];
+    }
+
+    /**
+     * Deactivate Coupon (POST /promotion/202611/coupons/{id}/deactivate). Cannot be undone.
+     *
+     * @return array{success: bool, message: string}
+     */
+    public function deactivateCoupon(string $couponId): array
+    {
+        // The body must be a JSON object (an empty array is rejected), so send the one optional field explicitly.
+        $res = $this->call('POST', '/promotion/'.self::COUPON_WRITE_VERSION.'/coupons/'.rawurlencode($couponId).'/deactivate', ['idempotency_key' => $this->idempotencyKey('d')], ['reserve_renewal' => false]);
+
+        return ['success' => $res['success'], 'message' => $res['success'] ? 'Coupon deactivated.' : $res['message']];
     }
 
     /**

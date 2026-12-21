@@ -1928,6 +1928,18 @@ class Kernel extends ConsoleKernel
                 ->appendOutputTo($log);
         }
 
+        // TikTok 0 Sold COUPON (TikTok 1 / TikTok 2): a real TikTok voucher on the products with no sale in 30 days, instead of the price
+        // cut above (the command refuses to be enabled while the price cut is ON, so the two never stack). One job per account, every 10 min,
+        // and NOTHING happens for an account until its switch is ON (`php artisan tiktok:coupon-zero-sold tiktok2 --enable --retire-price-cut`).
+        foreach (['tiktok' => '5-59/10', 'tiktok2' => '8-59/10'] as $ttCouponAccount => $ttCouponMinutes) {
+            $schedule->command('tiktok:coupon-zero-sold '.$ttCouponAccount)
+                ->cron($ttCouponMinutes.' * * * *')
+                ->name($ttCouponAccount.'-coupon-zero-sold')
+                ->withoutOverlapping(self::HF_MUTEX_EVERY_TEN)
+                ->runInBackground()
+                ->appendOutputTo($log);
+        }
+
         // AliExpress 0 Sold Automation: no sale in 30 days (and INV > 0) cuts the SKU's price by the configured %, a sale puts the old
         // price back. AliExpress has no coupon API, so this is a price cut through the pricing page's price push. Every 10 min. It does
         // NOTHING until its switch is ON (default OFF: `php artisan aliexpress:zero-sold-automation --enable`); switching it OFF puts
