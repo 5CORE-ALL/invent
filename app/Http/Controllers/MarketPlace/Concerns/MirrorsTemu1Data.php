@@ -35,6 +35,16 @@ trait MirrorsTemu1Data
     }
 
     /**
+     * No column of its own: the eBay rule that always keeps MPN / Model / UPC when a SKU has them stored would show a UPC
+     * column on the few SKUs whose own Temu pull has one, although Temu 1 has no such column (every other SKU of the tab
+     * then counted as missing it). The columns are exactly the Temu 1 ones.
+     */
+    protected function keepsOwnColumn(string $aspectKey): bool
+    {
+        return false;
+    }
+
+    /**
      * The Temu 1 heads, plus the columns Temu 1 adds from Temu's attribute list of each category, without the columns
      * deleted from a Temu 1 category tab (Temu 1 hides them, but their stored values stay in its table).
      */
