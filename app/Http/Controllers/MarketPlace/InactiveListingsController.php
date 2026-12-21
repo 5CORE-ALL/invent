@@ -43,7 +43,10 @@ class InactiveListingsController extends Controller
             // Rows saved before the 0-inventory count existed: recount every channel once.
             $missingZero = $cached !== [] && collect($cached)->contains(fn ($row) => ! array_key_exists('cp_inactive_zero', $row));
 
-            if ($fresh || $partial || $missingZero || ! MappingChannelCounts::inactiveMasterRowsAreFresh()) {
+            // Marketplaces added to the page after the rows were saved: build the missing ones.
+            $missingChannel = $cached !== [] && MappingChannelCounts::inactiveMasterRowsMissingChannels($cached);
+
+            if ($fresh || $partial || $missingZero || $missingChannel || ! MappingChannelCounts::inactiveMasterRowsAreFresh()) {
                 try {
                     @set_time_limit(25);
                     $cached = MappingChannelCounts::inactiveMasterRows(false, 12, ! $fresh);
@@ -270,11 +273,12 @@ class InactiveListingsController extends Controller
     private function resolveChannel(string $raw): ?array
     {
         $slug = MappingChannelCounts::normalize($raw);
-        if ($slug === '' || ! MappingChannelCounts::hasMappingSource($slug)) {
+        if ($slug === '' || ! MappingChannelCounts::hasInactiveSource($slug)) {
             return null;
         }
 
         $name = $this->channelDisplayName($slug)
+            ?? MappingChannelCounts::inactiveLabel($slug)
             ?? (MarketplaceListingQtyMatchService::fromMapIssuesSlug($slug) ? $slug : null);
         if ($name === null) {
             return null;

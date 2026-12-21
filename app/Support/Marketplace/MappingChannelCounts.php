@@ -173,6 +173,71 @@ class MappingChannelCounts
     }
 
     /**
+     * Marketplaces that have no Marketplace Manager / mapping page but do keep a listing-status table
+     * (ChannelListingRegistry). They only appear on /inactive-listings.
+     *
+     * @var array<string, string>
+     */
+    private static array $inactiveOnlySources = [
+        'walmart' => 'Walmart',
+        'shopifyb2c' => 'Shopify B2C',
+        'shopifywholesale' => 'Shopify Wholesale',
+        'neweggb2b' => 'Newegg B2B',
+        'ebayvariation' => 'eBay Variation',
+        'fbmarketplace' => 'Facebook Marketplace',
+        'fbshop' => 'Facebook Shop',
+        'instagramshop' => 'Instagram Shop',
+        'mercariwoship' => 'Mercari (w/o Ship)',
+        'mercariwship' => 'Mercari (w/ Ship)',
+        'business5core' => 'Business 5 Core',
+        'autods' => 'AutoDS',
+        'poshmark' => 'Poshmark',
+        'spocket' => 'Spocket',
+        'zendrop' => 'Zendrop',
+        'syncee' => 'Syncee',
+        'offerup' => 'OfferUp',
+        'appscenic' => 'Appscenic',
+        'yamibuy' => 'Yamibuy',
+        'swgearexchange' => 'SW Gear Exchange',
+        'cjdropshipping' => 'CJ Dropshipping',
+        'depop' => 'Depop',
+        'vinted' => 'Vinted',
+        'dhgate' => 'DHgate',
+        'tiendamia' => 'Tiendamia',
+    ];
+
+    /** Any channel shown on /inactive-listings (mapping channels plus the inactive-only ones). */
+    public static function hasInactiveSource(string $channel): bool
+    {
+        $key = self::normalize($channel);
+
+        return $key !== '' && (isset(self::$sources[$key]) || isset(self::$inactiveOnlySources[$key]));
+    }
+
+    public static function inactiveLabel(string $channel): ?string
+    {
+        $key = self::normalize($channel);
+
+        return self::$sources[$key]['label'] ?? self::$inactiveOnlySources[$key] ?? null;
+    }
+
+    /** True when the saved master rows lack a channel that is now on the page. */
+    public static function inactiveMasterRowsMissingChannels(array $rows): bool
+    {
+        $have = [];
+        foreach ($rows as $row) {
+            $have[(string) ($row['channel_slug'] ?? '')] = true;
+        }
+        foreach (self::inactiveChannelOrder() as $slug) {
+            if (self::hasInactiveSource($slug) && ! isset($have[$slug])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Sum of Missing Mapping Titas (Active SKU Mismatch from listings).
      */
     public static function totalTitas(bool $useCache = true): int
@@ -875,7 +940,7 @@ class MappingChannelCounts
 
         try {
             foreach (self::inactiveChannelOrder() as $slug) {
-                if (! isset(self::$sources[$slug]) || isset($seen[$slug])) {
+                if (! self::hasInactiveSource($slug) || isset($seen[$slug])) {
                     continue;
                 }
                 $seen[$slug] = true;
@@ -886,7 +951,7 @@ class MappingChannelCounts
                     continue;
                 }
 
-                $label = $displayNames[$slug] ?? self::$sources[$slug]['label'];
+                $label = $displayNames[$slug] ?? self::inactiveLabel($slug);
                 $api = $apiStatuses[$slug] ?? [
                     'api_status' => 'red',
                     'api_connected' => false,
@@ -928,7 +993,7 @@ class MappingChannelCounts
 
         $wanted = [];
         foreach (self::inactiveChannelOrder() as $slug) {
-            if (isset(self::$sources[$slug])) {
+            if (self::hasInactiveSource($slug)) {
                 $wanted[$slug] = true;
             }
         }
@@ -967,11 +1032,11 @@ class MappingChannelCounts
         $rows = [];
 
         foreach (self::inactiveChannelOrder() as $slug) {
-            if (! isset(self::$sources[$slug]) || isset($seen[$slug])) {
+            if (! self::hasInactiveSource($slug) || isset($seen[$slug])) {
                 continue;
             }
             $seen[$slug] = true;
-            $label = $displayNames[$slug] ?? self::$sources[$slug]['label'];
+            $label = $displayNames[$slug] ?? self::inactiveLabel($slug);
             $api = $apiStatuses[$slug] ?? [
                 'api_status' => 'red',
                 'api_connected' => false,
@@ -1012,6 +1077,12 @@ class MappingChannelCounts
             'temu', 'temu2', 'temu3', 'shein', 'newegg', 'aliexpress',
             'pls', 'wayfair', 'faire', 'topdawg', 'tiktok', 'tiktok2',
             'doba', 'purchasingpower', 'alibaba', 'b5cb2b',
+            // Marketplaces with no mapping page (listing-status table only)
+            'walmart', 'shopifyb2c', 'shopifywholesale', 'neweggb2b', 'ebayvariation',
+            'fbmarketplace', 'fbshop', 'instagramshop', 'mercariwoship', 'mercariwship',
+            'business5core', 'autods', 'poshmark', 'spocket', 'zendrop', 'syncee',
+            'offerup', 'appscenic', 'yamibuy', 'swgearexchange', 'cjdropshipping',
+            'depop', 'vinted', 'dhgate', 'tiendamia',
         ];
     }
 
@@ -1178,7 +1249,7 @@ class MappingChannelCounts
         $freshAfter = Carbon::now($tz)->subHours(26);
         $out = [];
 
-        foreach (array_keys(self::$sources) as $slug) {
+        foreach (array_merge(array_keys(self::$sources), array_keys(self::$inactiveOnlySources)) as $slug) {
             if (in_array($slug, ['ebaytwo', 'ebaythree', 'bestbuyusa', 'neweggb2c', 'tiktokshop', 'tiktokshop2', 'business5coreb2b'], true)) {
                 continue;
             }
@@ -1290,8 +1361,30 @@ class MappingChannelCounts
             'tiktok' => ['tiktok_products', 'tiktok_shop_listing_statuses'],
             'tiktok2' => ['tiktok_products_two', 'tiktok_two_shop_listing_statuses'],
             'b5cb2b' => ['b5c_b2b_products'],
-            default => [],
+            default => self::registryStatusTables($slug),
         };
+    }
+
+    /**
+     * Listing-status table of a registry channel (used for the freshness of inactive-only marketplaces).
+     *
+     * @return list<string>
+     */
+    private static function registryStatusTables(string $slug): array
+    {
+        if (! isset(self::$inactiveOnlySources[$slug])) {
+            return [];
+        }
+        try {
+            $cls = ChannelListingRegistry::get($slug)['status'] ?? null;
+            if (is_string($cls) && class_exists($cls)) {
+                return [(new $cls)->getTable()];
+            }
+        } catch (\Throwable $e) {
+            // ignore
+        }
+
+        return [];
     }
 
     /**
@@ -1583,7 +1676,7 @@ class MappingChannelCounts
 
         $q->get(['channel'])->each(function ($row) use (&$map) {
             $key = self::normalize((string) $row->channel);
-            if ($key !== '' && isset(self::$sources[$key]) && empty($map[$key])) {
+            if ($key !== '' && (isset(self::$sources[$key]) || isset(self::$inactiveOnlySources[$key])) && empty($map[$key])) {
                 $map[$key] = (string) $row->channel;
             }
         });
