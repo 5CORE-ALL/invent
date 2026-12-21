@@ -5557,6 +5557,12 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/tiktok-returns/data', [\App\Http\Controllers\MarketPlace\TikTokReturnsController::class, 'data'])->defaults('account', 'tiktok1')->name('tiktok.returns.data');
     Route::get('/tiktok2-returns', [\App\Http\Controllers\MarketPlace\TikTokReturnsController::class, 'index'])->defaults('account', 'tiktok2')->name('tiktok2.returns');
     Route::get('/tiktok2-returns/data', [\App\Http\Controllers\MarketPlace\TikTokReturnsController::class, 'data'])->defaults('account', 'tiktok2')->name('tiktok2.returns.data');
+    Route::get('/temu3-returns', [\App\Http\Controllers\MarketPlace\TemuReturnsController::class, 'index'])->defaults('account', 'temu3')->name('temu3.returns');
+    Route::get('/temu3-returns/data', [\App\Http\Controllers\MarketPlace\TemuReturnsController::class, 'data'])->defaults('account', 'temu3')->name('temu3.returns.data');
+    Route::get('/walmart-returns', [\App\Http\Controllers\MarketPlace\MarketplaceReturnsController::class, 'index'])->defaults('account', 'walmart')->name('walmart.returns');
+    Route::get('/walmart-returns/data', [\App\Http\Controllers\MarketPlace\MarketplaceReturnsController::class, 'data'])->defaults('account', 'walmart')->name('walmart.returns.data');
+    Route::get('/shopifyb2c-returns', [\App\Http\Controllers\MarketPlace\MarketplaceReturnsController::class, 'index'])->defaults('account', 'shopifyb2c')->name('shopifyb2c.returns');
+    Route::get('/shopifyb2c-returns/data', [\App\Http\Controllers\MarketPlace\MarketplaceReturnsController::class, 'data'])->defaults('account', 'shopifyb2c')->name('shopifyb2c.returns.data');
     Route::get('/amazon-analytics/basket-promos', [AmazonBasketPromoController::class, 'index'])->name('amazon.analytics.basket.promos');
     Route::get('/amazon-analytics/basket-promos/check-sku', [AmazonBasketPromoController::class, 'checkSku'])->name('amazon.analytics.basket.promos.check.sku');
     Route::get('/amazon-analytics/basket-promos/{promotionId}/skus', [AmazonBasketPromoController::class, 'skus'])->name('amazon.analytics.basket.promos.skus');

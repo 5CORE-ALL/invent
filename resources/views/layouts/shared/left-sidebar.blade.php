@@ -2147,6 +2147,9 @@
                                     </li>
 
                                     <li>
+                                        <a href="{{ route('shopifyb2c.returns') }}">Shopify B2C Returns</a>
+                                    </li>
+                                    <li>
                                         <a href="{{ url('/shopify-b2c-pricing') }}">
                                             Shopify B2C - Analytics</a>
                                     </li>
@@ -2447,6 +2450,9 @@
                             <div class="collapse" id="sidebarTemu3Analytics">
                                 <ul class="side-nav-third-level">
                                     <li>
+                                        <a href="{{ route('temu3.returns') }}">Temu 3 Returns</a>
+                                    </li>
+                                    <li>
                                         <a href="{{ route('temu3.decrease') }}">Temu 3 - Analytics</a>
                                     </li>
                                     <li>
@@ -2644,6 +2650,9 @@
                             <div class="collapse" id="sidebarWalmart">
                                 <ul class="side-nav-third-level">
                                     <li><a href="{{ route('walmart.item.data') }}">Walmart Data</a></li>
+                                    <li>
+                                        <a href="{{ route('walmart.returns') }}">Walmart Returns</a>
+                                    </li>
                                     <li>
                                         <a href="{{ route('walmart.sheet.upload') }}">Walmart - Analytics</a>
                                     </li>

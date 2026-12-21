@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\Temu2ApiService;
+use App\Services\Temu3ApiService;
 use App\Services\TemuApiService;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Pulls Temu after-sales (returns / refunds) for Temu 1 and Temu 2 into `temu_returns`.
+ * Pulls Temu after-sales (returns / refunds) for Temu 1, 2 and 3 into `temu_returns`.
  *
  *   1. bg.aftersales.parentaftersales.list.get  parent after-sales orders created in the window
  *   2. bg.aftersales.aftersales.list.get        their child lines (SKU extCode + quantity)
@@ -25,7 +26,7 @@ class TemuSyncReturns extends Command
     protected $signature = 'temu:sync-returns
         {--days=90 : How many days back to fetch}
         {--lifetime : Fetch about the last 2 years}
-        {--account=all : all | temu1 | temu2}';
+        {--account=all : all | temu1 | temu2 | temu3}';
 
     protected $description = 'Fetch Temu 1 / Temu 2 returns (after-sales) into temu_returns';
 
@@ -34,6 +35,7 @@ class TemuSyncReturns extends Command
     private const ACCOUNTS = [
         'temu1' => TemuApiService::class,
         'temu2' => Temu2ApiService::class,
+        'temu3' => Temu3ApiService::class,
     ];
 
     /** parentAfterSalesStatus => text (Temu "Return and Refund Guide"). */
@@ -64,7 +66,7 @@ class TemuSyncReturns extends Command
         $accounts = $this->option('account') === 'all' ? array_keys(self::ACCOUNTS) : [(string) $this->option('account')];
         foreach ($accounts as $a) {
             if (! isset(self::ACCOUNTS[$a])) {
-                $this->error('Unknown account "'.$a.'". Use all, temu1 or temu2.');
+                $this->error('Unknown account "'.$a.'". Use all, temu1, temu2 or temu3.');
 
                 return self::FAILURE;
             }

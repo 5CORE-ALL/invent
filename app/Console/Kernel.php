@@ -385,6 +385,13 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->name('tiktok-sync-returns')
             ->appendOutputTo($log);
+        // Walmart returns + Shopify B2C refunds for the Returns pages.
+        $schedule->command('returns:sync --days=90')
+            ->dailyAt('07:25')
+            ->withoutOverlapping(240)
+            ->runInBackground()
+            ->name('marketplace-sync-returns')
+            ->appendOutputTo($log);
         $schedule->command('tiktok:sync-chargebacks')
             ->dailyAt('04:50')
             ->withoutOverlapping(240)

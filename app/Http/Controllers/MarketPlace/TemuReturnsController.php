@@ -22,12 +22,13 @@ class TemuReturnsController extends Controller
     private const ACCOUNTS = [
         'temu1' => ['Temu 1 Returns', 'temu_orders', 'temu'],
         'temu2' => ['Temu 2 Returns', 'temu2_orders', 'temu2'],
+        'temu3' => ['Temu 3 Returns', null, 'temu3'],
     ];
 
     public function index(string $account)
     {
         abort_unless(isset(self::ACCOUNTS[$account]), 404);
-        $route = ['temu1' => 'temu.returns.data', 'temu2' => 'temu2.returns.data'][$account];
+        $route = ['temu1' => 'temu.returns.data', 'temu2' => 'temu2.returns.data', 'temu3' => 'temu3.returns.data'][$account];
 
         return view('market-places.ebay_returns', [
             'account' => $account,
@@ -70,7 +71,7 @@ class TemuReturnsController extends Controller
         // Rows saved without a SKU: look the order up (order_sn, then the SKU id on the parent order).
         $bySn = [];
         $byParentSku = [];
-        if (Schema::hasTable($orderTable)) {
+        if ($orderTable !== null && Schema::hasTable($orderTable)) {
             $need = $lines->filter(fn ($l) => trim((string) $l->sku) === '');
             $sns = $need->pluck('order_sn')->filter()->unique()->values()->all();
             foreach (array_chunk($sns, 1000) as $chunk) {
