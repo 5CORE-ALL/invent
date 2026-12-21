@@ -485,7 +485,7 @@
         }, 0);
     }
 
-    function openIlSkuModal(mode) {
+    function openIlSkuModal(mode, startSlug) {
         ilSkuMode = mode === 'zero' ? 'zero' : 'pos';
         const field = ilSkuMode === 'zero' ? 'cp_inactive_zero' : 'cp_inactive_child';
         $('#il-sku-modal-title').text(ilSkuMode === 'zero' ? 'Inactive SKUs with 0 inventory by marketplace' : 'Inactive SKUs by marketplace');
@@ -502,6 +502,8 @@
         ilSkuTables = {};
         ilSkuChannels = {};
         let totalSkus = 0;
+        const startRow = rows.find(function (r) { return String(r.channel_slug || '').trim() === String(startSlug || ''); }) || rows[0];
+        const startId = ilSafeId(String(startRow.channel_slug || '').trim());
         const tabs = [];
         const panes = [];
         rows.forEach(function (r, i) {
@@ -511,15 +513,15 @@
             const count = Number(r[field] || 0);
             totalSkus += count;
             ilSkuChannels[id] = { slug: slug, name: String(r.channel || slug), url: String(r.cp_detail_url || r.detail_url || '') };
-            tabs.push(`<li class="nav-item"><button type="button" class="nav-link il-sku-tab-btn py-1 px-2${tabs.length === 0 ? ' active' : ''}" data-il-id="${id}">${escapeHtml(r.channel || slug)} <span class="badge ${ilSkuMode === 'zero' ? 'bg-success' : 'bg-danger'} ms-1">${count.toLocaleString('en-US')}</span></button></li>`);
-            panes.push(`<div class="il-sku-pane" id="il-pane-${id}" style="${panes.length === 0 ? '' : 'display:none;'}"><div id="il-tbl-${id}"></div></div>`);
+            tabs.push(`<li class="nav-item"><button type="button" class="nav-link il-sku-tab-btn py-1 px-2${id === startId ? ' active' : ''}" data-il-id="${id}">${escapeHtml(r.channel || slug)} <span class="badge ${ilSkuMode === 'zero' ? 'bg-success' : 'bg-danger'} ms-1">${count.toLocaleString('en-US')}</span></button></li>`);
+            panes.push(`<div class="il-sku-pane" id="il-pane-${id}" style="${id === startId ? '' : 'display:none;'}"><div id="il-tbl-${id}"></div></div>`);
         });
         $('#il-sku-tabs').html(tabs.join(''));
         $('#il-sku-panes').html(panes.join(''));
         $('#il-sku-modal-total').text('— ' + totalSkus.toLocaleString('en-US') + ' child SKUs in ' + tabs.length + ' marketplaces');
         const modalEl = document.getElementById('ilSkuModal');
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
-        const first = $('#il-sku-tabs button').first().attr('data-il-id');
+        const first = startId;
         if (first) {
             modalEl.addEventListener('shown.bs.modal', function onShown() {
                 modalEl.removeEventListener('shown.bs.modal', onShown);
@@ -567,7 +569,7 @@
         table.setFilter(function(data) {
             if (!ignoreBadge && ilBadgeFilter !== '') {
                 const n = Number(data.cp_inactive_child || 0);
-                if (ilBadgeFilter === 'gt0' && !(n > 0)) return false;
+                if (ilBadgeFilter === 'gt0' && !(n > 0 || Number(data.cp_inactive_zero || 0) > 0)) return false;
                 if (ilBadgeFilter === 'eq0' && n !== 0) return false;
             }
             return !q || String(data.channel || '').toLowerCase().includes(q);
@@ -625,6 +627,21 @@
             : 'Open inactive child SKUs';
         return `<a href="${escapeHtml(url)}" class="il-inactive-count" style="color:${color};" title="${title}">${label}</a>${dot}`;
     }
+
+    // Inv = 0 count: opens the 0-inventory SKUs of that marketplace.
+    function formatZeroCount(cell) {
+        const v = Number(cell.getValue() || 0);
+        const slug = String((cell.getRow().getData() || {}).channel_slug || '').trim();
+        const label = v.toLocaleString('en-US');
+        if (v <= 0 || !slug) {
+            return `<span class="il-inactive-count" style="color:#198754;">${label}</span>`;
+        }
+        return `<a href="#" class="il-inactive-count il-zero-link" data-slug="${escapeHtml(slug)}" style="color:#b45309;" title="Open inactive SKUs with 0 inventory">${label}</a>`;
+    }
+    $(document).on('click', '.il-zero-link', function (e) {
+        e.preventDefault();
+        openIlSkuModal('zero', $(this).attr('data-slug'));
+    });
 
     // ---- Inactive Child SKUs history (Active Channel chart standard: lower is better) ----
     const ilTasksIndexUrl = @json(route('tasks.index'));
@@ -951,7 +968,7 @@
                     },
                 },
                 {
-                    title: "Inactive Listing",
+                    title: "Inactive Listing (Inv > 0)",
                     headerHozAlign: "center",
                     headerTooltip: "Present in CP Master and this marketplace, inactive on the marketplace, and inventory is not zero.",
                     columns: [
@@ -992,9 +1009,41 @@
                     ],
                 },
                 {
+                    title: "Inactive Listing (Inv = 0)",
+                    headerHozAlign: "center",
+                    headerTooltip: "Present in CP Master and this marketplace, inactive on the marketplace, and inventory is zero. Click a number to see those SKUs.",
+                    columns: [
+                        {
+                            title: "Parent",
+                            field: "cp_inactive_zero_parent",
+                            width: 110,
+                            hozAlign: "center",
+                            sorter: "number",
+                            headerTooltip: "Parents of the inactive 0-inventory child SKUs",
+                            formatter: function(cell) { return formatZeroCount(cell); },
+                            bottomCalc: function(values, data) {
+                                return (data || []).reduce((sum, row) => sum + Number(row.cp_inactive_zero_parent || 0), 0);
+                            },
+                            bottomCalcFormatter: function(cell) { return Number(cell.getValue() || 0).toLocaleString('en-US'); },
+                        },
+                        {
+                            title: "Child",
+                            field: "cp_inactive_zero",
+                            width: 110,
+                            hozAlign: "center",
+                            sorter: "number",
+                            headerTooltip: "Inactive child SKUs with 0 inventory",
+                            formatter: function(cell) { return formatZeroCount(cell); },
+                            bottomCalc: function(values, data) {
+                                return (data || []).reduce((sum, row) => sum + Number(row.cp_inactive_zero || 0), 0);
+                            },
+                            bottomCalcFormatter: function(cell) { return Number(cell.getValue() || 0).toLocaleString('en-US'); },
+                        },
+                    ],
+                },
+                {
                     title: "Listings",
-                    field: "cp_detail_url",
-                    headerSort: false,
+                    field: "cp_detail_url",                    headerSort: false,
                     width: 90,
                     hozAlign: "center",
                     headerHozAlign: "center",

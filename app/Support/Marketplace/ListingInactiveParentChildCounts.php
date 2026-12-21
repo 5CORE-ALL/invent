@@ -404,6 +404,26 @@ class ListingInactiveParentChildCounts
     }
 
     /**
+     * Inactive 0-inventory SKUs of a marketplace: child SKUs, and the distinct parents they belong to.
+     *
+     * @return array{parent: int, child: int}
+     */
+    public static function cpMasterZeroInvCountsForChannel(string $channel): array
+    {
+        $parents = [];
+        $child = 0;
+        foreach (self::cpMasterZeroInvRowsForChannel($channel) as $row) {
+            $child++;
+            $parent = strtoupper(trim((string) ($row['parent'] ?? '')));
+            if ($parent !== '') {
+                $parents[$parent] = true;
+            }
+        }
+
+        return ['parent' => count($parents), 'child' => $child];
+    }
+
+    /**
      * Keep in-stock CP Master SKUs that exist on the marketplace with inactive status.
      *
      * @param  list<array<string, mixed>>  $rows

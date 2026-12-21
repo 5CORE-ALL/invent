@@ -41,7 +41,7 @@ class InactiveListingsController extends Controller
             $partial = $cached === [] || ! $complete;
 
             // Rows saved before the 0-inventory count existed: recount every channel once.
-            $missingZero = $cached !== [] && collect($cached)->contains(fn ($row) => ! array_key_exists('cp_inactive_zero', $row));
+            $missingZero = $cached !== [] && collect($cached)->contains(fn ($row) => ! array_key_exists('cp_inactive_zero_parent', $row));
 
             // Marketplaces added to the page after the rows were saved: build the missing ones.
             $missingChannel = $cached !== [] && MappingChannelCounts::inactiveMasterRowsMissingChannels($cached);

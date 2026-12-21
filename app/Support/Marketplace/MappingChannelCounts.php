@@ -233,6 +233,11 @@ class MappingChannelCounts
                 return true;
             }
         }
+        foreach ($rows as $row) {
+            if (! array_key_exists('cp_inactive_zero_parent', $row)) {
+                return true;
+            }
+        }
 
         return false;
     }
@@ -910,7 +915,7 @@ class MappingChannelCounts
         if ($done !== [] && $existing !== []) {
             $hasZero = [];
             foreach ($existing as $row) {
-                if (array_key_exists('cp_inactive_zero', $row)) {
+                if (array_key_exists('cp_inactive_zero_parent', $row)) {
                     $hasZero[(string) ($row['channel_slug'] ?? '')] = true;
                 }
             }
@@ -962,9 +967,12 @@ class MappingChannelCounts
                 $cpChild = (int) ($cpCounts['child'] ?? 0);
                 $cpParent = (int) ($cpCounts['parent'] ?? 0);
                 try {
-                    $cpZero = ListingInactiveParentChildCounts::cpMasterZeroInvCountForChannel($slug);
+                    $zeroCounts = ListingInactiveParentChildCounts::cpMasterZeroInvCountsForChannel($slug);
+                    $cpZero = (int) $zeroCounts['child'];
+                    $cpZeroParent = (int) $zeroCounts['parent'];
                 } catch (\Throwable $e) {
                     $cpZero = 0;
+                    $cpZeroParent = 0;
                 }
                 $detailUrl = url('/inactive-listings/channel/'.$slug);
                 $rowsBySlug[$slug] = [
@@ -975,6 +983,7 @@ class MappingChannelCounts
                     'cp_inactive_parent' => $cpParent,
                     'cp_inactive_child' => $cpChild,
                     'cp_inactive_zero' => $cpZero,
+                    'cp_inactive_zero_parent' => $cpZeroParent,
                     'detail_url' => $detailUrl,
                     'cp_detail_url' => $detailUrl,
                     'listings_url' => self::listingsInactiveUrlForSlug($slug),
@@ -1053,6 +1062,7 @@ class MappingChannelCounts
                 'cp_inactive_parent' => 0,
                 'cp_inactive_child' => 0,
                 'cp_inactive_zero' => 0,
+                'cp_inactive_zero_parent' => 0,
                 'detail_url' => $detailUrl,
                 'cp_detail_url' => $detailUrl,
                 'listings_url' => self::listingsInactiveUrlForSlug($slug),
