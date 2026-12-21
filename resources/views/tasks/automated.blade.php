@@ -1270,13 +1270,13 @@
                                             <th>Checked</th>
                                             <th>Creates task</th>
                                             <th>Group</th>
+                                            <th>Assignor</th>
                                             <th>Assignee</th>
                                             <th>Priority</th>
                                             <th>Due</th>
                                             <th>Task type</th>
                                             <th class="text-center">Tasks created</th>
                                             <th>Last run</th>
-                                            <th>Owner</th>
                                             <th>Action</th>
                                         </tr>
                                     </thead>
@@ -1307,6 +1307,7 @@
                                             <th>Source</th>
                                             <th>Task</th>
                                             <th>Group</th>
+                                            <th>Assignor</th>
                                             <th>Assignee</th>
                                             <th>Assignor</th>
                                             <th>Status</th>
@@ -3475,13 +3476,13 @@
                         '<td>' + ateEsc(r.frequency) + '</td>' +
                         '<td style="min-width:180px;">' + ateEsc(r.task_title) + '</td>' +
                         '<td>' + ateEsc(r.task_group) + '</td>' +
+                        '<td>' + ateEsc(r.owner) + '</td>' +
                         '<td>' + ateEsc(r.assignee) + '</td>' +
                         '<td>' + ateEsc(r.priority) + '</td>' +
                         '<td>' + (r.due_in_days != null ? ateEsc(r.due_in_days) + ' d' : '') + '</td>' +
                         '<td>' + ateEsc(r.task_frequency) + '</td>' +
                         '<td class="text-center" title="' + ateEsc(recent) + '"><strong>' + (r.tasks_created || 0) + '</strong>' + failed + '</td>' +
                         '<td>' + ateEsc(r.last_run_at || '—') + '</td>' +
-                        '<td>' + ateEsc(r.owner) + '</td>' +
                         '<td style="white-space:nowrap;">' + (r.can_manage
                             ? (r.form ? '<button type="button" class="btn btn-sm btn-outline-primary me-1" data-ate-edit="1" data-id="' + r.id + '" title="Edit this ATE rule"><i class="mdi mdi-pencil"></i></button>' : '') +
                               '<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-ate-act="toggle" data-id="' + r.id + '">' + (r.is_active ? 'Pause' : 'Resume') + '</button>' +
