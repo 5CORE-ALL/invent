@@ -5016,7 +5016,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
 
     Route::get('/image-master', [ImageMasterController::class, 'index'])->name('image.master');
     Route::get('/image-master-data', [ImageMasterController::class, 'getData'])->name('image.master.data');
-    Route::get('/image-master/update-history', [ImageMasterController::class, 'updateHistory'])->name('image.master.update.history');
+    Route::get('/image-master/badge-chart-data', [ImageMasterController::class, 'badgeChartData'])->name('image.master.badge.chart');
+    Route::get('/image-master/badge-prev-day', [ImageMasterController::class, 'badgePrevDay'])->name('image.master.badge.prev.day');
+    Route::post('/image-master/badge-snapshot', [ImageMasterController::class, 'badgeSnapshot'])->name('image.master.badge.snapshot');
     Route::post('/image-master/push', [ImageMasterController::class, 'pushToMarketplace'])->name('image.master.push');
     Route::get('/image-master/push/status', [ImageMasterController::class, 'pushJobStatus'])->name('image.master.push.status');
     Route::post('/image-master/push/cancel', [ImageMasterController::class, 'cancelQueuedPush'])->name('image.master.push.cancel');

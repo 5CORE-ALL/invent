@@ -4715,6 +4715,15 @@ class Kernel extends ConsoleKernel
 
         // /dim-wt-master verified history: end-of-day count of verified SKUs (California day).
         // The same point is also refreshed whenever a Verified flag changes.
+        // /image-master "Missing images" badge history: end-of-day count (California day).
+        $schedule->command('image-master:snapshot-missing')
+            ->dailyAt('23:56')
+            ->timezone('America/Los_Angeles')
+            ->name('image-master-snapshot-missing')
+            ->withoutOverlapping(30)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         $schedule->command('dim-wt:snapshot-verified')
             ->dailyAt('23:55')
             ->timezone('America/Los_Angeles')

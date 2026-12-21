@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Services\ImageMasterMissingHistoryService;
+use Illuminate\Console\Command;
+
+class ImageMasterSnapshotMissingCommand extends Command
+{
+    protected $signature = 'image-master:snapshot-missing';
+
+    protected $description = 'Save today\'s Missing images count for the /image-master rolling history graph.';
+
+    public function handle(ImageMasterMissingHistoryService $service): int
+    {
+        $c = $service->record();
+        if ($c === null) {
+            $this->error('Could not save the Missing images snapshot (see the log).');
+
+            return self::FAILURE;
+        }
+        $this->info("Missing images {$c['missing_images']} | with 14+ images {$c['with_images']} | total {$c['total']}");
+
+        return self::SUCCESS;
+    }
+}

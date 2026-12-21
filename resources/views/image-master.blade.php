@@ -7,18 +7,12 @@
     @include('partials.marketplace-master-button-colors')
     <style>
         .card.im-master-card { border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 2px 12px rgba(44,110,213,.06); }
-        .im-roll { position:relative; margin-bottom:14px; padding:14px 16px 8px; border:1px solid #e2e8f0; border-radius:12px; color:#1e293b; background:#fff; }
-        .im-roll-head { position:relative; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
-        .im-roll-kicker { font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:#64748b; font-weight:700; }
-        .im-roll-title { font-size:15px; font-weight:700; color:#1e293b; }
-        .im-roll-stats { display:flex; gap:14px; margin-left:auto; }
-        .im-roll-stats div { display:flex; flex-direction:column; align-items:flex-end; line-height:1; }
-        .im-roll-stats span { font-size:22px; font-weight:700; color:#2c6ed5; }
-        .im-roll-stats small { margin-top:3px; font-size:10px; color:#64748b; letter-spacing:.04em; text-transform:uppercase; }
-        .im-roll-ranges { display:flex; gap:6px; }
-        .im-roll-ranges button { border:1px solid #e2e8f0; background:#f8fafc; color:#475569; border-radius:6px; font-size:11px; font-weight:600; padding:4px 10px; cursor:pointer; }
-        .im-roll-ranges button.on { background:#2c6ed5; border-color:#2c6ed5; color:#fff; }
-        .im-roll-canvas { position:relative; height:148px; margin-top:6px; }
+        /* Rolling-history dot on a badge (standard: green = better than the day before, red = worse, grey = same) */
+        .im-badge-row .summary-trend-dot { display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:50%; flex-shrink:0; cursor:pointer; box-shadow:0 0 0 1.5px rgba(255,255,255,.9); transition:transform .15s; }
+        .im-badge-row .summary-trend-dot:hover { transform:scale(1.4); }
+        .im-badge-row .summary-trend-dot.up { background:#22c55e; }
+        .im-badge-row .summary-trend-dot.down { background:#ef4444; }
+        .im-badge-row .summary-trend-dot.flat, .im-badge-row .summary-trend-dot.none { background:#9ca3af; }
         .table-responsive { position:relative; border:1px solid #e2e8f0; border-radius:10px; max-height:640px; overflow:auto; background:#fff; }
         #im-master-table thead th { position:sticky; top:0; vertical-align:middle!important; background:linear-gradient(135deg,#2c6ed5 0%,#1a56b7 100%)!important; color:#fff; z-index:10; padding:6px 8px; font-size:10px; font-weight:600; text-transform:uppercase; }
         #im-master-table tbody td { padding:8px 10px; vertical-align:middle!important; border-bottom:1px solid #edf2f9; font-size:11px; }
@@ -267,24 +261,12 @@
         <div class="col-12">
             <div class="card im-master-card">
                 <div class="card-body">
-                    <div class="im-roll" id="imRoll">
-                        <div class="im-roll-head">
-                            <div>
-                                <div class="im-roll-kicker">rolling history</div>
-                                <div class="im-roll-title">SKUs updated each day</div>
-                            </div>
-                            <div class="im-roll-stats">
-                                <div><span id="imRollToday">–</span><small>today</small></div>
-                                <div><span id="imRollAvg">–</span><small>daily avg</small></div>
-                            </div>
-                            <div class="im-roll-ranges">
-                                <button type="button" data-days="14">14d</button>
-                                <button type="button" data-days="30" class="on">30d</button>
-                                <button type="button" data-days="60">60d</button>
-                            </div>
-                        </div>
-                        <div class="im-roll-canvas"><canvas id="imRollChart"></canvas></div>
-                    </div>
+                    @include('partials.channel-badge-history', [
+                        'bhLabel' => 'Image Master',
+                        'bhChartUrl' => route('image.master.badge.chart'),
+                        'bhPrevUrl' => route('image.master.badge.prev.day'),
+                        'bhSnapshotUrl' => route('image.master.badge.snapshot'),
+                    ])
                     <div class="mb-3 d-flex flex-wrap gap-2 align-items-center">
                         <button type="button" id="exportBtn" class="btn btn-primary btn-sm" title="Export" aria-label="Export"><i class="fas fa-download"></i></button>
                         <button type="button" id="heroImageBtn" class="btn btn-warning btn-sm" title="Choose the main image per marketplace for the selected rows (or all rows in view if none selected)"><i class="fas fa-star"></i> Main</button>
@@ -313,7 +295,7 @@
                         </select>
                         <div class="im-badge-row">
                             <span class="badge bg-secondary im-stat-badge" id="rowCountBadge">0 products</span>
-                            <span class="badge bg-success im-stat-badge" id="missingImagesBadge" title="SKUs with fewer than 14 images (red in the Images column)">Missing images: 0</span>
+                            <span class="badge bg-success im-stat-badge" id="missingImagesBadge" data-metric="missing_images" title="SKUs with fewer than 14 images (red in the Images column). Click the dot for rolling history.">Missing images: 0</span>
                             <span class="badge bg-success im-stat-badge" id="auditAlertBadge" title="Rows with an open audit task (red triangle)">Audit alerts: 0</span>
                             <span class="badge bg-success im-stat-badge" id="auditOverdueBadge" title="Rows not audited in over 30 days (yellow dot)">Audit overdue: 0</span>
                             <span class="badge bg-dark im-stat-badge" id="selectedCountBadge">0 selected</span>
@@ -739,108 +721,20 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-    let imRollChart = null;
-    let imRollDays = 30;
-
-    function drawImRoll(rows) {
-        const labels = rows.map(r => r.label);
-        const data = rows.map(r => Number(r.skus) || 0);
-        const today = data.length ? data[data.length - 1] : 0;
-        const avg = data.length ? Math.round(data.reduce((a, b) => a + b, 0) / data.length) : 0;
-        const todayEl = document.getElementById('imRollToday');
-        const avgEl = document.getElementById('imRollAvg');
-        if (todayEl) todayEl.textContent = today.toLocaleString();
-        if (avgEl) avgEl.textContent = avg.toLocaleString();
-        const canvas = document.getElementById('imRollChart');
-        if (!canvas || !window.Chart) return;
-        if (imRollChart) imRollChart.destroy();
-        imRollChart = new Chart(canvas, {
-            type: 'line',
-            plugins: [{
-                id: 'imRollValues',
-                afterDatasetsDraw: function (chart) {
-                    const meta = chart.getDatasetMeta(0);
-                    const values = chart.data.datasets[0].data;
-                    const ctx = chart.ctx;
-                    ctx.save();
-                    ctx.font = '600 10px sans-serif';
-                    ctx.fillStyle = '#334155';
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'bottom';
-                    let lastX = -999;
-                    meta.data.forEach(function (pt, i) {
-                        const n = Number(values[i]) || 0;
-                        if (n <= 0 || pt.skip) return;
-                        if (pt.x - lastX < 26 && i !== values.length - 1) return;
-                        lastX = pt.x;
-                        ctx.fillText(n.toLocaleString(), pt.x, pt.y - 6);
-                    });
-                    ctx.restore();
-                }
-            }],
-            data: {
-                labels: labels,
-                datasets: [{
-                    data: data,
-                    borderColor: '#2c6ed5',
-                    backgroundColor: 'rgba(44,110,213,.10)',
-                    fill: true,
-                    tension: 0.15,
-                    borderWidth: 2,
-                    pointRadius: function (ctx) { return data[ctx.dataIndex] > 0 ? 3 : 0; },
-                    pointBackgroundColor: '#fff',
-                    pointBorderColor: '#2c6ed5',
-                    pointHoverRadius: 5
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                animation: false,
-                interaction: { mode: 'index', intersect: false },
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        displayColors: false,
-                        callbacks: {
-                            title: function (items) { return rows[items[0].dataIndex].date; },
-                            label: function (item) {
-                                const n = item.parsed.y;
-                                return n.toLocaleString() + ' SKU' + (n === 1 ? '' : 's') + ' updated';
-                            }
-                        }
-                    }
-                },
-                scales: {
-                    x: {
-                        grid: { display: false },
-                        ticks: { color: '#64748b', maxRotation: 0, autoSkip: true, maxTicksLimit: 8, font: { size: 10 } }
-                    },
-                    y: {
-                        beginAtZero: true,
-                        grid: { color: '#eef2f7' },
-                        ticks: { color: '#64748b', precision: 0, font: { size: 10 } }
-                    }
-                }
-            }
-        });
+    // Missing images badge: standard rolling-history dot (graph + up/down dot vs the day before).
+    function imMissingLive() {
+        // Default view of the page (SKU rows, Inv > 0, any status) so the saved history does not depend on the filters.
+        return tableData.filter(r => !(r._isParent ?? String(r.SKU || '').toUpperCase().includes('PARENT')) && (r._inv || 0) > 0 && rowImgs(r).length < 14).length;
     }
-
-    function loadImRoll(days) {
-        imRollDays = days;
-        document.querySelectorAll('.im-roll-ranges button').forEach(function (btn) {
-            btn.classList.toggle('on', Number(btn.dataset.days) === days);
+    if (window.ChBadgeHistory) {
+        ChBadgeHistory.init({
+            label: 'Image Master',
+            chartUrl: @json(route('image.master.badge.chart')),
+            prevUrl: @json(route('image.master.badge.prev.day')),
+            snapshotUrl: @json(route('image.master.badge.snapshot'))
         });
-        fetch('/image-master/update-history?days=' + days)
-            .then(function (r) { return r.json(); })
-            .then(function (res) { drawImRoll(Array.isArray(res.days) ? res.days : []); })
-            .catch(function () {});
+        ChBadgeHistory.register([{ sel: '#missingImagesBadge', metric: 'missing_images', format: 'number', label: 'Missing images', invert: true, post: true }]);
     }
-
-    document.querySelectorAll('.im-roll-ranges button').forEach(function (btn) {
-        btn.addEventListener('click', function () { loadImRoll(Number(btn.dataset.days) || 30); });
-    });
-    loadImRoll(imRollDays);
 
     const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
     const __mp = window.__ALL_MP__ || {};
@@ -1865,7 +1759,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const missingBadge = document.getElementById('missingImagesBadge');
         if (missingBadge) {
             const missing = rows.filter(r => rowImgs(r).length < 14).length;
-            missingBadge.textContent = 'Missing images: ' + missing;
+            const missingText = 'Missing images: ' + missing;
+            if (window.ChBadgeHistory) {
+                ChBadgeHistory.setText(missingBadge, missingText);
+                if (tableData.length) ChBadgeHistory.setLive('missing_images', imMissingLive());
+            } else {
+                missingBadge.textContent = missingText;
+            }
             missingBadge.classList.toggle('bg-danger', missing > 0);
             missingBadge.classList.toggle('bg-success', missing === 0);
         }

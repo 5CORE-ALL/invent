@@ -70,16 +70,58 @@ class ImageMasterController extends Controller
     }
 
     /**
-     * Daily count of distinct SKUs whose images were updated.
+     * Rolling history of the "Missing images" badge (standard badge history: dot on the badge, graph on click).
      */
-    public function updateHistory(Request $request)
+    public function badgeChartData(Request $request)
     {
-        $days = (int) $request->query('days', 30);
+        try {
+            $days = max(0, (int) $request->input('days', 30));
 
-        return response()->json([
-            'success' => true,
-            'days' => ImageMasterActivityLog::dailyUpdatedSkuCounts($days),
-        ]);
+            return response()->json([
+                'success' => true,
+                'data' => app(\App\Services\ImageMasterMissingHistoryService::class)->series($days),
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('ImageMaster badge chart data failed', ['error' => $e->getMessage()]);
+
+            return response()->json(['success' => false, 'data' => []], 500);
+        }
+    }
+
+    /** Previous day's value for the up / down / same dot. */
+    public function badgePrevDay(Request $request)
+    {
+        try {
+            $prev = app(\App\Services\ImageMasterMissingHistoryService::class)->previousDay();
+
+            return response()->json([
+                'success' => true,
+                'date' => $prev['date'] ?? null,
+                'metrics' => $prev ? [\App\Services\ImageMasterMissingHistoryService::FIELD => $prev['value']] : null,
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('ImageMaster badge prev day failed', ['error' => $e->getMessage()]);
+
+            return response()->json(['success' => false, 'metrics' => null], 500);
+        }
+    }
+
+    /** Saves today's Missing images number as the page shows it (also saved every night by image-master:snapshot-missing). */
+    public function badgeSnapshot(Request $request)
+    {
+        try {
+            $field = \App\Services\ImageMasterMissingHistoryService::FIELD;
+            if (! $request->has($field) || ! is_numeric($request->input($field))) {
+                return response()->json(['success' => false, 'message' => 'No metrics'], 422);
+            }
+            app(\App\Services\ImageMasterMissingHistoryService::class)->recordFromPage((int) $request->input($field));
+
+            return response()->json(['success' => true]);
+        } catch (\Throwable $e) {
+            Log::error('ImageMaster badge snapshot failed', ['error' => $e->getMessage()]);
+
+            return response()->json(['success' => false], 500);
+        }
     }
 
     /**
