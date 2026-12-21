@@ -214,18 +214,30 @@ class TikTokPromotionApiService
             if (! $res['success']) {
                 return ['success' => false, 'message' => $res['message'], 'coupons' => $out];
             }
-            foreach ((array) ($res['data']['coupons'] ?? []) as $c) {
-                if (is_array($c)) {
-                    $out[] = $c;
+            $items = (array) ($res['data']['coupons'] ?? []);
+            $added = 0;
+            foreach ($items as $c) {
+                if (! is_array($c)) {
+                    continue;
+                }
+                $id = (string) ($c['id'] ?? '');
+                $key = $id !== '' ? $id : 'n'.count($out);
+                if (! isset($out[$key])) {
+                    $out[$key] = $c;
+                    $added++;
                 }
             }
+            // TikTok sends a next_page_token even on the last page, so also stop on a short page,
+            // on total_count, or when a page adds nothing new (the token can be ignored).
+            $total = (int) ($res['data']['total_count'] ?? 0);
             $token = (string) ($res['data']['next_page_token'] ?? '');
-            if ($token === '') {
+            if ($token === '' || $added === 0 || count($items) < min(100, max(1, $pageSize))
+                || ($total > 0 && count($out) >= $total)) {
                 break;
             }
         }
 
-        return ['success' => true, 'message' => 'OK', 'coupons' => $out];
+        return ['success' => true, 'message' => 'OK', 'coupons' => array_values($out)];
     }
 
     /**
