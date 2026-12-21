@@ -3315,19 +3315,70 @@
                 $('#archived-restore-selected-btn').toggle(data.length > 0);
             });
 
-            $('#archived-filter-search').on('keyup', function () {
-                var v = $(this).val();
-                if (!v) {
-                    archivedTable.clearFilter();
-                    return;
+            // ===== The filter bar at the top (search, group, task, assignor, assignee, frequency) works on every tab =====
+            function topFilters() {
+                return {
+                    search: String($('#filter-search').val() || '').toLowerCase().trim(),
+                    group: String($('#filter-group').val() || '').toLowerCase().trim(),
+                    task: String($('#filter-task').val() || '').toLowerCase().trim(),
+                    assignor: String($('#filter-assignor').val() || ''),
+                    assignee: String($('#filter-assignee').val() || ''),
+                    freq: String($('#filter-freq').val() || '')
+                };
+            }
+            function nameList(v) {
+                return String(v == null ? '' : v).split(/[,;&\/]+/).map(function (s) { return s.trim().toLowerCase(); }).filter(function (s) { return s && s !== '-'; });
+            }
+            function namesMatch(value, wanted) {
+                if (wanted === '') return true;
+                var list = nameList(value);
+                if (wanted === '__NULL__') return list.length === 0;
+                var w = wanted.toLowerCase();
+                return list.indexOf(w) !== -1 || String(value == null ? '' : value).trim().toLowerCase() === w;
+            }
+            // row = { title, group, assignor, assignee, freq, search } (all plain strings); freq === null = tab has no frequency
+            function topFiltersMatch(row) {
+                var f = topFilters();
+                if (f.group && String(row.group || '').toLowerCase().indexOf(f.group) === -1) return false;
+                if (f.task && String(row.title || '').toLowerCase().indexOf(f.task) === -1) return false;
+                if (!namesMatch(row.assignor, f.assignor)) return false;
+                if (!namesMatch(row.assignee, f.assignee)) return false;
+                if (f.freq && row.freq !== null) {
+                    var rf = String(row.freq || '').toLowerCase().trim();
+                    if (f.freq === '__NULL__') { if (rf !== '' && rf !== '-') return false; }
+                    else if (rf.indexOf(f.freq) === -1) return false;
                 }
-                archivedTable.setFilter([[
-                    {field: "title", type: "like", value: v},
-                    {field: "group", type: "like", value: v},
-                    {field: "assignor_name", type: "like", value: v},
-                    {field: "assignee_name", type: "like", value: v}
-                ]]);
-            });
+                if (f.search) {
+                    var hay = String(row.search || '').toLowerCase();
+                    var words = f.search.split(/\s+/);
+                    for (var i = 0; i < words.length; i++) { if (hay.indexOf(words[i]) === -1) return false; }
+                }
+                return true;
+            }
+            function archivedRowMatches(d) {
+                var own = String($('#archived-filter-search').val() || '').toLowerCase().trim();
+                var hay = [d.title, d.group, d.assignor_name, d.assignee_name].join(' ').toLowerCase();
+                if (own && hay.indexOf(own) === -1) return false;
+                return topFiltersMatch({
+                    title: d.title, group: d.group, assignor: d.assignor_name, assignee: d.assignee_name,
+                    freq: d.schedule_type, search: hay
+                });
+            }
+            function applyArchivedFilters() {
+                if (typeof archivedTable === 'undefined' || !archivedTable) return;
+                var f = topFilters();
+                var any = f.search || f.group || f.task || f.assignor || f.assignee || f.freq || $('#archived-filter-search').val();
+                if (!any) { archivedTable.clearFilter(); return; }
+                archivedTable.setFilter(archivedRowMatches);
+            }
+            // Called by applyFilters() so every tab follows the top filter bar.
+            function applyOtherTabFilters() {
+                try { applyArchivedFilters(); } catch (e) { /* table not ready */ }
+                try { if (typeof renderAteRules === 'function') renderAteRules(); } catch (e) { /* not loaded */ }
+                try { if (typeof renderBotTasks === 'function') renderBotTasks(); } catch (e) { /* not loaded */ }
+            }
+
+            $('#archived-filter-search').on('keyup', applyArchivedFilters);
 
             $('#archived-refresh-btn').on('click', function () {
                 archivedTable.replaceData();
@@ -3343,7 +3394,6 @@
                 if (view === 'ate') {
                     $('#automated-active-pane').hide();
                     $('#automated-archived-pane').hide();
-                    $('#automated-filter-bar').hide();
                     $('#automated-ate-pane').show();
                     loadAteRules(false);
                     $('#ate-filter-search').trigger('focus');
@@ -3351,20 +3401,17 @@
                     $('#automated-ate-pane').hide();
                     $('#automated-active-pane').hide();
                     $('#automated-archived-pane').hide();
-                    $('#automated-filter-bar').hide();
                     $('#automated-bot-pane').show();
                     loadBotTasks(false);
                     $('#bot-filter-search').trigger('focus');
                 } else if (view === 'archived') {
                     $('#automated-ate-pane').hide();
                     $('#automated-active-pane').hide();
-                    $('#automated-filter-bar').hide();
                     $('#automated-archived-pane').show();
                     archivedTable.redraw(true);
                 } else {
                     $('#automated-ate-pane').hide();
                     $('#automated-archived-pane').hide();
-                    $('#automated-filter-bar').css('display', '');
                     $('#automated-active-pane').show();
                     table.redraw(true);
                 }
@@ -3390,7 +3437,8 @@
                     if (status === 'open' && closed) return false;
                     if (status === 'done' && !closed) return false;
                     var hay = [r.title, r.source, r.group, r.assign_to, r.assignor, r.status].join(' ').toLowerCase();
-                    return words.every(function (w) { return hay.indexOf(w) !== -1; });
+                    if (!words.every(function (w) { return hay.indexOf(w) !== -1; })) return false;
+                    return topFiltersMatch({ title: r.title, group: r.group, assignor: r.assignor, assignee: r.assign_to, freq: null, search: hay });
                 });
                 var html = '';
                 rows.forEach(function (r) {
@@ -3456,7 +3504,11 @@
                     if (status === 'active' && !r.is_active) return false;
                     if (status === 'paused' && r.is_active) return false;
                     var hay = ateHaystack(r);
-                    return words.every(function (w) { return hay.indexOf(w) !== -1; });
+                    if (!words.every(function (w) { return hay.indexOf(w) !== -1; })) return false;
+                    return topFiltersMatch({
+                        title: [r.task_title, r.name].join(' '), group: r.task_group, assignor: r.assignor || r.owner,
+                        assignee: r.assignee, freq: [r.task_frequency, r.frequency].join(' '), search: hay
+                    });
                 });
 
                 var html = '';
@@ -3803,6 +3855,7 @@
                 // Keep the searchable (Select2) Assignor / Assignee boxes in step with values set by
                 // playback or restored filters (no app 'change' handlers fire for this namespace).
                 $('#filter-assignor, #filter-assignee').trigger('change.select2');
+                applyOtherTabFilters();
                 table.clearFilter();
                 
                 var filters = [];
