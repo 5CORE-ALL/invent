@@ -14,7 +14,7 @@
 @section('content')
     @include('layouts.shared.page-title', [
         'page_title' => $title,
-        'sub_title' => 'eBay customer returns by SKU',
+        'sub_title' => $subTitle ?? 'eBay customer returns by SKU',
     ])
 
     <div class="row">
@@ -60,6 +60,7 @@
 (function () {
     var DATA_URL = @json($dataUrl);
     var ACCOUNT = @json($account);
+    var SYNC_CMD = @json($syncCommand ?? ('php artisan ebay:sync-returns --lifetime --account='.$account));
     var period = 'l30';
     var allRows = [];
     var meta = {};
@@ -164,7 +165,7 @@
             meta = res;
             render();
             if (res.ok && !res.total_rows) {
-                $('#er-msg').text('No returns stored yet. Run "php artisan ebay:sync-returns --lifetime --account=' + ACCOUNT + '" on the server to load the return history.').removeClass('d-none');
+                $('#er-msg').text('No returns stored yet. Run "' + SYNC_CMD + '" on the server to load the return history.').removeClass('d-none');
             }
         }).fail(function () {
             $('#er-msg').text('Could not load returns.').removeClass('d-none');

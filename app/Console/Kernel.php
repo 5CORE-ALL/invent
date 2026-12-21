@@ -371,6 +371,13 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->name('ebay-sync-returns')
             ->appendOutputTo($log);
+        // Temu 1/2 returns (after-sales API) for the Temu Returns pages.
+        $schedule->command('temu:sync-returns --days=90')
+            ->dailyAt('06:55')
+            ->withoutOverlapping(240)
+            ->runInBackground()
+            ->name('temu-sync-returns')
+            ->appendOutputTo($log);
         $schedule->command('tiktok:sync-chargebacks')
             ->dailyAt('04:50')
             ->withoutOverlapping(240)

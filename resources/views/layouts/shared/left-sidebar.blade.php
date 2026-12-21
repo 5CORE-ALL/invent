@@ -2360,6 +2360,9 @@
                                         <a href="{{ route('listing.temu') }}">Listing Temu 1</a>
                                     </li>
                                     <li>
+                                        <a href="{{ route('temu.returns') }}">Temu 1 Returns</a>
+                                    </li>
+                                    <li>
                                         <a href="{{ route('newtemuone.index') }}">Temu 1 Analytics</a>
                                     </li>
                                     <li>
@@ -2403,6 +2406,9 @@
                                 <ul class="side-nav-third-level">
                                     <li>
                                         <a href="{{ route('listing.temu2') }}">Listing Temu 2</a>
+                                    </li>
+                                    <li>
+                                        <a href="{{ route('temu2.returns') }}">Temu 2 Returns</a>
                                     </li>
                                     <li>
                                         <a href="{{ route('newtemutwo.index') }}">Temu 2 Analytics</a>
