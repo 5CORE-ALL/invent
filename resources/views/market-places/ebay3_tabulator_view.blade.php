@@ -3737,6 +3737,18 @@
                     margin: function(r) { const m = parseFloat(r.percentage); return (isFinite(m) && m > 0) ? m : EBAY3_TAKEHOME; },
                     ads: function() { return parseFloat(EBAY3_CHANNEL_ADS_PCT) || 0; }
                 }),
+                // SNPFT C: SNPFT% after the coupon (on S PRC), only on rows that have a coupon running.
+                window.npftCouponColumn({
+                    title: 'SNPFT C', field: '_snpft_c', tipLabel: 'SNPFT',
+                    tooltip: 'SNPFT% after the coupon discount, on S PRC: (S PRC × (1 − coupon%) × margin − Ship − LP) ÷ (S PRC × (1 − coupon%)) − Ads%. Only rows with a coupon running and an S PRC show a value.',
+                    pct: function(r) {
+                        const m = String((typeof window.ebayZeroSoldColumnCode === 'function') ? window.ebayZeroSoldColumnCode(r) : '').match(/^SAVE(\d+)OFF/i);
+                        return m ? parseFloat(m[1]) : 0;
+                    },
+                    price: function(r) { return ebay3SpriceAmount(r); },
+                    margin: function(r) { const m = parseFloat(r.percentage); return (isFinite(m) && m > 0) ? m : EBAY3_TAKEHOME; },
+                    ads: function() { return parseFloat(EBAY3_CHANNEL_ADS_PCT) || 0; }
+                }),
                     ...(typeof channelPromoPricingColumns === 'function' ? channelPromoPricingColumns() : []),
                     {
                     title: "Sprc Dil",

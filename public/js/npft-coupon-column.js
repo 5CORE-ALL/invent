@@ -8,6 +8,8 @@
  * The marketplace fee is charged on what the buyer pays, so it shrinks with the coupon; LP and shipping do not.
  * Rows with no coupon (and parent summary rows) show nothing.
  *
+ * SNPFT C is the same column fed with the S PRC instead of the live price (title 'SNPFT C', field '_snpft_c').
+ *
  * Usage on a page:  window.npftCouponColumn({ pct(row), price(row), margin(row), ads(row) })
  *   pct     coupon % running on the row (0 / null = none)
  *   price   the price the buyer sees before the coupon
@@ -43,8 +45,8 @@
 
     window.npftCouponColumn = function (o) {
         return {
-            title: 'NPFT C',
-            field: '_npft_c',
+            title: o.title || 'NPFT C',
+            field: o.field || '_npft_c',
             hozAlign: 'center',
             width: 62,
             sorter: function (a, b, aRow, bRow) {
@@ -55,15 +57,15 @@
                 if (vb === null) return 1;
                 return va - vb;
             },
-            headerTooltip: 'NPFT% after the coupon discount: (price × (1 − coupon%) × margin − Ship − LP) ÷ (price × (1 − coupon%)) − Ads%. ' +
-                'Only rows with a coupon running show a value.',
+            headerTooltip: o.tooltip || ('NPFT% after the coupon discount: (price × (1 − coupon%) × margin − Ship − LP) ÷ (price × (1 − coupon%)) − Ads%. ' +
+                'Only rows with a coupon running show a value.'),
             formatter: function (cell) {
                 var row = cell.getRow().getData();
                 var v = compute(row, o);
                 if (v === null) return '';
                 var pct = num(o.pct(row));
                 var st = (window.MetricPctColors && window.MetricPctColors.styleFor('npft', v)) || '';
-                var tip = 'NPFT after the ' + (Math.round(pct * 100) / 100) + '% coupon';
+                var tip = (o.tipLabel || 'NPFT') + ' after the ' + (Math.round(pct * 100) / 100) + '% coupon';
                 var text = v.toFixed(0) + '%';
                 return st ? '<span style="' + st + '" title="' + tip + '">' + text + '</span>' : '<span title="' + tip + '">' + text + '</span>';
             },

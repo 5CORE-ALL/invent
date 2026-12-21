@@ -3617,6 +3617,15 @@
                     margin: function(r) { const m = parseFloat(r.percentage); return (isFinite(m) && m > 0) ? m : 0.95; },
                     ads: function() { return parseFloat(SHOPIFY_DIRECT_TCOS_PCT) || 0; }
                 }),
+                // SNPFT C: SNPFT% after the coupon (on S PRC), only on rows that have a coupon running.
+                window.npftCouponColumn({
+                    title: 'SNPFT C', field: '_snpft_c', tipLabel: 'SNPFT',
+                    tooltip: 'SNPFT% after the coupon discount, on S PRC: (S PRC × (1 − coupon%) × margin − Ship − LP) ÷ (S PRC × (1 − coupon%)) − Ads%. Only rows with a coupon running and an S PRC show a value.',
+                    pct: function(r) { return parseFloat(r.coupon_pct) || 0; },
+                    price: function(r) { return shopifyB2cShownSprice(r); },
+                    margin: function() { return 0.95; },   // the page's SNPFT% uses 0.95 on S PRC
+                    ads: function() { return parseFloat(SHOPIFY_DIRECT_TCOS_PCT) || 0; }
+                }),
                 {
                     title: "NROI%",
                     field: "NROI%",

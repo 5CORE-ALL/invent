@@ -4140,6 +4140,15 @@
                         margin: function(r) { return getRowMarginFactor(r); },
                         ads: function(r) { return ttChannelAdsPct(r); }
                     }),
+                    // SNPFT C: SNPFT% after the coupon (on S PRC), only on rows that have a coupon running.
+                    window.npftCouponColumn({
+                        title: 'SNPFT C', field: '_snpft_c', tipLabel: 'SNPFT',
+                        tooltip: 'SNPFT% after the coupon discount, on S PRC: (S PRC × (1 − coupon%) × margin − Ship − LP) ÷ (S PRC × (1 − coupon%)) − Ads%. Only rows with a coupon running and an S PRC show a value.',
+                        pct: function(r) { return parseFloat(r.coupon_pct) || 0; },
+                        price: function(r) { return ttSnroiPrice(r); },
+                        margin: function(r) { return getRowMarginFactor(r); },
+                        ads: function(r) { return ttChannelAdsPct(r); }
+                    }),
                     {
                         title: "Profit",
                         field: "Profit",
