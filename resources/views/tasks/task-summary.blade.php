@@ -2,6 +2,39 @@
 
 @section('css')
     <style>
+        /* Left/right slider sits above the table header instead of under the last row */
+        .ts-top-scroll {
+            overflow-x: auto;
+            overflow-y: hidden;
+        }
+        .ts-top-scroll[hidden] {
+            display: none;
+        }
+        .ts-top-scroll > div {
+            height: 1px;
+        }
+        /* Always visible, including on macOS where scrollbars otherwise auto-hide */
+        .ts-top-scroll::-webkit-scrollbar {
+            height: 12px;
+        }
+        .ts-top-scroll::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 6px;
+        }
+        .ts-top-scroll::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border: 2px solid #f1f5f9;
+            border-radius: 6px;
+        }
+        .ts-top-scroll::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+        .table-responsive.has-top-scroll {
+            scrollbar-width: none;
+        }
+        .table-responsive.has-top-scroll::-webkit-scrollbar {
+            display: none;
+        }
         .task-summary-table {
             width: max-content;
             max-width: 100%;
@@ -1670,7 +1703,8 @@
                                     title="{{ $designationOption }}">{{ $compactDesignationLabel($designationOption) }}</button>
                         @endforeach
                     </div>
-                    <div class="table-responsive">
+                    <div class="ts-top-scroll" id="ts-top-scroll" hidden><div></div></div>
+                    <div class="table-responsive" id="ts-table-scroll">
                         <table class="table table-hover table-striped table-bordered mb-0 task-summary-table">
                             <thead class="table-light">
                                 <tr>
@@ -2425,6 +2459,33 @@
                             </tbody>
                         </table>
                     </div>
+                    <script>
+                        (function () {
+                            var top = document.getElementById('ts-top-scroll');
+                            var wrap = document.getElementById('ts-table-scroll');
+                            if (!top || !wrap || !window.ResizeObserver) return;
+
+                            function sync(from, to) {
+                                if (Math.abs(to.scrollLeft - from.scrollLeft) > 1) to.scrollLeft = from.scrollLeft;
+                            }
+
+                            function resize() {
+                                var overflows = wrap.scrollWidth > wrap.clientWidth + 1;
+                                top.hidden = !overflows;
+                                wrap.classList.toggle('has-top-scroll', overflows);
+                                top.firstElementChild.style.width = wrap.scrollWidth + 'px';
+                                sync(wrap, top);
+                            }
+
+                            top.addEventListener('scroll', function () { sync(top, wrap); });
+                            wrap.addEventListener('scroll', function () { sync(wrap, top); });
+
+                            // Column-group chips, hidden rows and sidebar toggles all change the width.
+                            var observer = new ResizeObserver(resize);
+                            observer.observe(wrap);
+                            observer.observe(wrap.querySelector('table'));
+                        })();
+                    </script>
                 </div>
             </div>
         </div>
