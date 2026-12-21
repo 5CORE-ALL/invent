@@ -11,21 +11,21 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Pulls Temu after-sales / return records for Temu 1 and Temu 2 into `temu_returns`.
+ * Pulls Temu after-sales (returns / refunds) for Temu 1 and Temu 2 into `temu_returns`.
  *
- *   php artisan temu:sync-returns --probe              find which Temu API type answers for the account (prints each result)
- *   php artisan temu:sync-returns --type=bg.xxx.get    sync with that API type (the working one is remembered in cache)
- *   php artisan temu:sync-returns                      last 90 days, both accounts
- *   php artisan temu:sync-returns --lifetime           about the last 2 years
+ *   1. bg.aftersales.parentaftersales.list.get  parent after-sales orders created in the window
+ *   2. bg.aftersales.aftersales.list.get        their child lines (SKU extCode + quantity)
+ *
+ *   php artisan temu:sync-returns                  last 90 days, both accounts (the daily schedule)
+ *   php artisan temu:sync-returns --lifetime       about the last 2 years
+ *   php artisan temu:sync-returns --account=temu2
  */
 class TemuSyncReturns extends Command
 {
     protected $signature = 'temu:sync-returns
         {--days=90 : How many days back to fetch}
         {--lifetime : Fetch about the last 2 years}
-        {--account=all : all | temu1 | temu2}
-        {--type= : Temu API type to call (default: the one that worked before, else the candidates below)}
-        {--probe : Only try the candidate API types and print what Temu answers}';
+        {--account=all : all | temu1 | temu2}';
 
     protected $description = 'Fetch Temu 1 / Temu 2 returns (after-sales) into temu_returns';
 
@@ -36,18 +36,22 @@ class TemuSyncReturns extends Command
         'temu2' => Temu2ApiService::class,
     ];
 
-    /** Temu after-sales list APIs to try, most likely first. */
-    private const CANDIDATE_TYPES = [
-        'bg.aftersales.aftersales.list.get',
-        'bg.aftersales.list.get',
-        'bg.order.aftersales.list.get',
-        'bg.aftersales.refund.list.get',
-        'bg.order.refund.list.get',
-        'bg.order.return.list.get',
-        'bg.aftersales.return.list.get',
-        'bg.refund.list.get',
-        'bg.return.list.get',
+    /** parentAfterSalesStatus => text (Temu "Return and Refund Guide"). */
+    private const STATUS = [
+        1 => 'Requested',
+        2 => 'Package shipped',
+        3 => 'Received, pending merchant',
+        4 => 'Refund processing',
+        5 => 'Refunded',
+        6 => 'Cancelled by buyer',
+        7 => 'Rejected',
+        8 => 'Return label, pending review',
+        9 => 'Refund processing',
+        10 => 'Return requested',
+        11 => 'Platform reviewing',
     ];
+
+    private const TYPE = [1 => 'Refund only', 2 => 'Return and refund'];
 
     public function handle(): int
     {
@@ -74,20 +78,6 @@ class TemuSyncReturns extends Command
             /** @var TemuApiService $api */
             $api = app(self::ACCOUNTS[$account]);
 
-            if ($this->option('probe')) {
-                $this->probe($api);
-
-                continue;
-            }
-
-            $type = $this->resolveType($api, $account);
-            if ($type === null) {
-                $this->warn('  no Temu after-sales API answered. Run: php artisan temu:sync-returns --probe   and send me the output.');
-
-                continue;
-            }
-            $this->line('  API type: '.$type);
-
             $floor = Carbon::now()->subDays($days)->startOfDay();
             $cursor = Carbon::now();
             while ($cursor->gt($floor)) {
@@ -95,222 +85,168 @@ class TemuSyncReturns extends Command
                 if ($start->lt($floor)) {
                     $start = $floor->copy();
                 }
-                $items = $this->fetchWindow($api, $type, $start, $cursor);
-                if ($items === null) {
+
+                $parents = $this->fetchParents($api, $start, $cursor);
+                if ($parents === null) {
                     $this->warn('  '.$start->toDateString().' -> '.$cursor->toDateString().': could not be fetched; stopping this account');
 
                     break;
                 }
-                $total += $this->store($account, $items);
-                $this->info('  '.$start->toDateString().' -> '.$cursor->toDateString().': '.count($items).' records');
+                $children = $this->fetchChildren($api, $parents);
+                if ($children === null) {
+                    $this->warn('  '.$start->toDateString().' -> '.$cursor->toDateString().': child lines could not be fetched; stopping this account');
+
+                    break;
+                }
+
+                $saved = $this->store($account, $parents, $children);
+                $total += $saved;
+                $this->info('  '.$start->toDateString().' -> '.$cursor->toDateString().': '.count($parents).' after-sales orders, '.$saved.' rows');
                 $cursor = $start->copy()->subSecond();
             }
         }
 
-        if (! $this->option('probe')) {
-            $this->info('Done. '.$total.' return rows written.');
-        }
+        $this->info('Done. '.$total.' return rows written.');
 
         return self::SUCCESS;
     }
 
-    private function probe(TemuApiService $api): void
-    {
-        foreach (self::CANDIDATE_TYPES as $type) {
-            $res = $api->callOpenApi($type, $this->params(Carbon::now()->subDays(30), Carbon::now(), 1, 10), 30);
-            if (! empty($res['success'])) {
-                $result = $res['result'] ?? [];
-                $keys = is_array($result) ? implode(',', array_slice(array_keys($result), 0, 12)) : gettype($result);
-                $this->info('  OK   '.$type.'  result keys: '.$keys);
-                $this->line('       '.mb_substr(json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '', 0, 600));
-            } else {
-                $this->line('  FAIL '.$type.'  '.mb_substr((string) ($res['message'] ?? 'unknown'), 0, 160));
-            }
-        }
-    }
-
-    private function resolveType(TemuApiService $api, string $account): ?string
-    {
-        $forced = trim((string) $this->option('type'));
-        if ($forced !== '') {
-            cache()->forever('temu_returns_type:'.$account, $forced);
-
-            return $forced;
-        }
-        $known = cache('temu_returns_type:'.$account);
-        if ($known) {
-            return (string) $known;
-        }
-        foreach (self::CANDIDATE_TYPES as $type) {
-            $res = $api->callOpenApi($type, $this->params(Carbon::now()->subDays(7), Carbon::now(), 1, 10), 30);
-            if (! empty($res['success'])) {
-                cache()->forever('temu_returns_type:'.$account, $type);
-
-                return $type;
-            }
-        }
-
-        return null;
-    }
-
-    /** @return array<string, mixed> */
-    private function params(Carbon $from, Carbon $to, int $page, int $size): array
-    {
-        return [
-            'pageNumber' => $page,
-            'pageSize' => $size,
-            'createAfter' => $from->timestamp,
-            'createBefore' => $to->timestamp,
-        ];
-    }
-
     /**
-     * @return list<array<string, mixed>>|null
+     * @return array<string, array<string, mixed>>|null parentAfterSalesSn => parent record; null when Temu refused
      */
-    private function fetchWindow(TemuApiService $api, string $type, Carbon $from, Carbon $to): ?array
+    private function fetchParents(TemuApiService $api, Carbon $from, Carbon $to): ?array
     {
-        $all = [];
+        $out = [];
         for ($page = 1; $page <= 200; $page++) {
-            $res = $api->callOpenApi($type, $this->params($from, $to, $page, 100), 60);
+            $res = $api->callOpenApi('bg.aftersales.parentaftersales.list.get', [
+                'createAtStart' => $from->timestamp,
+                'createAtEnd' => $to->timestamp,
+                'pageSize' => 200,
+                'pageNo' => $page,
+            ], 60);
             if (empty($res['success'])) {
                 $this->warn('  Temu: '.mb_substr((string) ($res['message'] ?? 'unknown error'), 0, 250));
-                Log::error('Temu returns: fetch failed', ['type' => $type, 'message' => $res['message'] ?? null]);
+                Log::error('Temu returns: parent list failed', ['message' => $res['message'] ?? null]);
 
                 return null;
             }
             $result = (array) ($res['result'] ?? []);
-            $items = $this->listIn($result);
-            foreach ($items as $it) {
-                $all[] = $it;
+            $data = (array) ($result['data'] ?? []);
+            foreach ($data as $p) {
+                if (! empty($p['parentAfterSalesSn'])) {
+                    $out[(string) $p['parentAfterSalesSn']] = (array) $p;
+                }
             }
-            $total = (int) ($result['totalItemNum'] ?? $result['totalCount'] ?? $result['total'] ?? 0);
-            if (count($items) < 100 || ($total > 0 && $page * 100 >= $total)) {
+            $totalCount = (int) ($result['total'] ?? 0);
+            if (count($data) < 200 || ($totalCount > 0 && $page * 200 >= $totalCount)) {
                 break;
             }
             usleep(300000);
         }
 
-        return $all;
+        return $out;
     }
 
     /**
-     * The record list inside a result: the first value that is a non-empty list of objects.
-     *
-     * @param  array<string, mixed>  $result
-     * @return list<array<string, mixed>>
+     * @param  array<string, array<string, mixed>>  $parents
+     * @return array<string, list<array<string, mixed>>>|null parentAfterSalesSn => child lines
      */
-    private function listIn(array $result): array
+    private function fetchChildren(TemuApiService $api, array $parents): ?array
     {
-        foreach ($result as $v) {
-            if (is_array($v) && $v !== [] && array_is_list($v) && is_array($v[0])) {
-                return $v;
-            }
-        }
+        $out = [];
+        foreach (array_chunk(array_keys($parents), 50) as $batch) {
+            for ($page = 1; $page <= 50; $page++) {
+                $res = $api->callOpenApi('bg.aftersales.aftersales.list.get', [
+                    'parentAfterSalesSnList' => array_values($batch),
+                    'pageSize' => 200,
+                    'pageNo' => $page,
+                ], 60);
+                if (empty($res['success'])) {
+                    $this->warn('  Temu: '.mb_substr((string) ($res['message'] ?? 'unknown error'), 0, 250));
+                    Log::error('Temu returns: child list failed', ['message' => $res['message'] ?? null]);
 
-        return [];
-    }
-
-    /** First value found for any of $keys, searching nested arrays (case-insensitive). */
-    private function find(mixed $data, array $keys): mixed
-    {
-        if (! is_array($data)) {
-            return null;
-        }
-        $lower = array_map('strtolower', $keys);
-        foreach ($lower as $k) {
-            foreach ($data as $dk => $v) {
-                if (is_string($dk) && strtolower($dk) === $k && ! is_array($v) && $v !== null && $v !== '') {
-                    return $v;
+                    return null;
+                }
+                $result = (array) ($res['result'] ?? []);
+                $data = (array) ($result['data'] ?? []);
+                foreach ($data as $c) {
+                    $out[(string) ($c['parentAfterSalesSn'] ?? '')][] = (array) $c;
+                }
+                $totalCount = (int) ($result['total'] ?? 0);
+                if (count($data) < 200 || ($totalCount > 0 && $page * 200 >= $totalCount)) {
+                    break;
                 }
             }
-        }
-        foreach ($data as $v) {
-            if (is_array($v)) {
-                $hit = $this->find($v, $keys);
-                if ($hit !== null) {
-                    return $hit;
-                }
-            }
+            usleep(300000);
         }
 
-        return null;
+        return $out;
     }
 
     private function toDate(mixed $v): ?string
     {
-        if ($v === null || $v === '') {
+        if (! is_numeric($v) || (float) $v <= 0) {
             return null;
         }
-        try {
-            if (is_numeric($v)) {
-                $n = (float) $v;
-                if ($n > 1e12) {
-                    $n /= 1000;
-                }
-
-                return Carbon::createFromTimestamp((int) $n)->format('Y-m-d H:i:s');
-            }
-
-            return Carbon::parse((string) $v)->format('Y-m-d H:i:s');
-        } catch (\Throwable $e) {
-            return null;
+        $n = (float) $v;
+        if ($n > 1e12) {
+            $n /= 1000;
         }
+
+        return Carbon::createFromTimestamp((int) $n)->format('Y-m-d H:i:s');
     }
 
     /**
-     * @param  list<array<string, mixed>>  $items
+     * @param  array<string, array<string, mixed>>  $parents
+     * @param  array<string, list<array<string, mixed>>>  $children
      */
-    private function store(string $account, array $items): int
+    private function store(string $account, array $parents, array $children): int
     {
         $now = now();
-        $orderTable = $account === 'temu2' ? 'temu2_orders' : 'temu_orders';
         $batch = [];
 
-        foreach ($items as $it) {
-            $orderSn = (string) ($this->find($it, ['orderSn', 'subOrderSn', 'order_sn']) ?? '');
-            $parentSn = (string) ($this->find($it, ['parentOrderSn', 'parent_order_sn']) ?? '');
-            $skuId = (string) ($this->find($it, ['skuId', 'productSkuId', 'sku_id']) ?? '');
-            $returnId = (string) ($this->find($it, ['afterSalesSn', 'afterSaleSn', 'afterSalesId', 'returnSn', 'refundSn', 'serviceSn', 'returnId', 'refundId', 'id']) ?? '');
-            if ($returnId === '') {
-                $returnId = $orderSn !== '' ? $orderSn : sha1(json_encode($it));
+        foreach ($parents as $psn => $p) {
+            $status = self::STATUS[(int) ($p['parentAfterSalesStatus'] ?? 0)] ?? (isset($p['parentAfterSalesStatus']) ? 'Status '.$p['parentAfterSalesStatus'] : null);
+            $type = self::TYPE[(int) ($p['afterSalesType'] ?? 0)] ?? null;
+            $date = $this->toDate($p['createAt'] ?? null);
+            $orderSn = (string) ($p['parentOrderSn'] ?? '');
+
+            $lines = $children[$psn] ?? [];
+            if ($lines === []) {
+                $lines = [[]]; // keep the return even when the child lines are not available
             }
 
-            $sku = trim((string) ($this->find($it, ['extCode', 'outSkuSn', 'skuExtCode', 'skuCode', 'sellerSku', 'sku']) ?? ''));
-            if ($sku === '' && Schema::hasTable($orderTable)) {
-                $q = DB::table($orderTable)->whereNotNull('ext_code')->where('ext_code', '!=', '');
-                if ($orderSn !== '') {
-                    $q->where('order_sn', $orderSn);
-                } elseif ($parentSn !== '' && $skuId !== '') {
-                    $q->where('parent_order_sn', $parentSn)->where(fn ($w) => $w->where('sku_id', $skuId)->orWhere('product_sku_id', $skuId));
-                } else {
-                    $q = null;
+            foreach ($lines as $c) {
+                $sku = '';
+                $skuId = (string) ($c['productSkuId'] ?? $c['skuId'] ?? '');
+                foreach ((array) ($c['productList'] ?? []) as $prod) {
+                    if (! empty($prod['extCode'])) {
+                        $sku = trim((string) $prod['extCode']);
+                        $skuId = (string) ($prod['productSkuId'] ?? $skuId);
+                        break;
+                    }
                 }
-                $sku = $q ? (string) ($q->value('ext_code') ?? '') : '';
+                $returnId = (string) ($c['afterSalesSn'] ?? $psn);
+                $hash = sha1($account.'|'.$returnId.'|'.$skuId);
+
+                $batch[$hash] = [
+                    'row_hash' => $hash,
+                    'account' => $account,
+                    'return_id' => mb_substr($returnId, 0, 64),
+                    'return_date' => $date,
+                    'order_sn' => null,
+                    'parent_order_sn' => $orderSn !== '' ? mb_substr($orderSn, 0, 64) : null,
+                    'sku_id' => $skuId !== '' ? mb_substr($skuId, 0, 64) : null,
+                    'sku' => $sku !== '' ? mb_substr($sku, 0, 128) : null,
+                    'quantity' => max(1, (int) ($c['applyAfterSalesGoodsNumber'] ?? 1)),
+                    'reason' => $type,
+                    'status' => $status ? mb_substr($status, 0, 80) : null,
+                    'refund_amount' => null,
+                    'raw_json' => json_encode(['parent' => $p, 'child' => $c], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
             }
-
-            $qty = $this->find($it, ['returnQuantity', 'applyQuantity', 'quantity', 'num', 'count']);
-            $refund = $this->find($it, ['refundAmount', 'refundPrice', 'applyRefundAmount', 'amount']);
-            $reason = $this->find($it, ['reasonDesc', 'afterSalesReason', 'returnReason', 'reason', 'reasonText']);
-            $status = $this->find($it, ['statusDesc', 'afterSalesStatusDesc', 'afterSalesStatus', 'status', 'statusText']);
-            $hash = sha1($account.'|'.$returnId.'|'.$orderSn.'|'.$skuId);
-
-            $batch[$hash] = [
-                'row_hash' => $hash,
-                'account' => $account,
-                'return_id' => mb_substr($returnId, 0, 64),
-                'return_date' => $this->toDate($this->find($it, ['createTime', 'applyTime', 'createdTime', 'gmtCreate', 'afterSalesCreateTime', 'time'])),
-                'order_sn' => $orderSn !== '' ? mb_substr($orderSn, 0, 64) : null,
-                'parent_order_sn' => $parentSn !== '' ? mb_substr($parentSn, 0, 64) : null,
-                'sku_id' => $skuId !== '' ? mb_substr($skuId, 0, 64) : null,
-                'sku' => $sku !== '' ? mb_substr($sku, 0, 128) : null,
-                'quantity' => max(1, (int) ($qty ?? 1)),
-                'reason' => $reason !== null ? mb_substr((string) $reason, 0, 255) : null,
-                'status' => $status !== null ? mb_substr((string) $status, 0, 80) : null,
-                'refund_amount' => is_numeric($refund) ? round((float) $refund, 2) : null,
-                'raw_json' => json_encode($it, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                'created_at' => $now,
-                'updated_at' => $now,
-            ];
         }
 
         $saved = 0;
@@ -318,7 +254,7 @@ class TemuSyncReturns extends Command
             DB::table('temu_returns')->upsert(
                 $chunk,
                 ['row_hash'],
-                ['return_date', 'order_sn', 'parent_order_sn', 'sku_id', 'sku', 'quantity', 'reason', 'status', 'refund_amount', 'raw_json', 'updated_at']
+                ['return_date', 'parent_order_sn', 'sku_id', 'sku', 'quantity', 'reason', 'status', 'raw_json', 'updated_at']
             );
             $saved += count($chunk);
         }

@@ -560,6 +560,46 @@ class TikTokShopService
     }
 
     /**
+     * Search returns (TikTok Return & Refund API, POST returns/search).
+     * Query: page_size, page_token. Body: create_time_ge/lt, update_time_ge/lt, return_status, ...
+     *
+     * @return array<string, mixed>|null the API response (data or full envelope); null on failure
+     */
+    public function searchReturns(array $query = [], array $body = [], bool $retried = false): ?array
+    {
+        try {
+            if (! $this->accessToken) {
+                $this->output('error', 'searchReturns: No access token available');
+
+                return null;
+            }
+
+            $this->client->setAccessToken($this->accessToken);
+            $this->ensureShopCipher();
+
+            $query = array_merge(['page_size' => 50], $query);
+            $response = $this->client->ReturnRefund->searchReturns($query, $body);
+            $this->lastResponse = $response;
+
+            return is_array($response) ? $response : null;
+        } catch (\EcomPHP\TiktokShop\Errors\TokenException $e) {
+            if (! $retried && $this->refreshAccessToken()) {
+                $this->client->setAccessToken($this->accessToken);
+
+                return $this->searchReturns($query, $body, true);
+            }
+            $this->output('error', 'searchReturns: token problem - '.$e->getMessage());
+
+            return null;
+        } catch (\Throwable $e) {
+            $this->output('error', 'searchReturns: '.$e->getMessage());
+            Log::error('TikTok searchReturns failed', ['error' => $e->getMessage()]);
+
+            return null;
+        }
+    }
+
+    /**
      * GET a Finance API action (e.g. "statements", "statements/{id}/statement_transactions").
      *
      * @return array{ok: bool, data: array<string, mixed>, error: ?string}

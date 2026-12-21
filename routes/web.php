@@ -5553,6 +5553,10 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/temu-returns/data', [\App\Http\Controllers\MarketPlace\TemuReturnsController::class, 'data'])->defaults('account', 'temu1')->name('temu.returns.data');
     Route::get('/temu2-returns', [\App\Http\Controllers\MarketPlace\TemuReturnsController::class, 'index'])->defaults('account', 'temu2')->name('temu2.returns');
     Route::get('/temu2-returns/data', [\App\Http\Controllers\MarketPlace\TemuReturnsController::class, 'data'])->defaults('account', 'temu2')->name('temu2.returns.data');
+    Route::get('/tiktok-returns', [\App\Http\Controllers\MarketPlace\TikTokReturnsController::class, 'index'])->defaults('account', 'tiktok1')->name('tiktok.returns');
+    Route::get('/tiktok-returns/data', [\App\Http\Controllers\MarketPlace\TikTokReturnsController::class, 'data'])->defaults('account', 'tiktok1')->name('tiktok.returns.data');
+    Route::get('/tiktok2-returns', [\App\Http\Controllers\MarketPlace\TikTokReturnsController::class, 'index'])->defaults('account', 'tiktok2')->name('tiktok2.returns');
+    Route::get('/tiktok2-returns/data', [\App\Http\Controllers\MarketPlace\TikTokReturnsController::class, 'data'])->defaults('account', 'tiktok2')->name('tiktok2.returns.data');
     Route::get('/amazon-analytics/basket-promos', [AmazonBasketPromoController::class, 'index'])->name('amazon.analytics.basket.promos');
     Route::get('/amazon-analytics/basket-promos/check-sku', [AmazonBasketPromoController::class, 'checkSku'])->name('amazon.analytics.basket.promos.check.sku');
     Route::get('/amazon-analytics/basket-promos/{promotionId}/skus', [AmazonBasketPromoController::class, 'skus'])->name('amazon.analytics.basket.promos.skus');

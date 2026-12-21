@@ -378,6 +378,13 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->name('temu-sync-returns')
             ->appendOutputTo($log);
+        // TikTok Shop 1/2 returns for the TikTok Returns pages.
+        $schedule->command('tiktok:sync-returns --days=90')
+            ->dailyAt('07:10')
+            ->withoutOverlapping(240)
+            ->runInBackground()
+            ->name('tiktok-sync-returns')
+            ->appendOutputTo($log);
         $schedule->command('tiktok:sync-chargebacks')
             ->dailyAt('04:50')
             ->withoutOverlapping(240)
