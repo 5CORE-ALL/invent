@@ -1761,6 +1761,9 @@
                                         <a href="{{ route('amz.reviews') }}">Amz Reviews</a>
                                     </li>
                                     <li>
+                                        <a href="{{ route('amz.returns') }}">AMZ Returns</a>
+                                    </li>
+                                    <li>
                                         <a href="{{ route('amz.cvr.issues') }}">Amz CVR Issues</a>
                                     </li>
                                     <li>

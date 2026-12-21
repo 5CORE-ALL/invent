@@ -357,6 +357,13 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->name('veeqo-fill-order-skus')
             ->appendOutputTo($log);
+        // Amazon customer returns (FBA + merchant fulfilled) for /amz-returns; the last 14 days are re-read daily.
+        $schedule->command('amazon:sync-returns --days=14')
+            ->dailyAt('06:10')
+            ->withoutOverlapping(240)
+            ->runInBackground()
+            ->name('amazon-sync-returns')
+            ->appendOutputTo($log);
         $schedule->command('tiktok:sync-chargebacks')
             ->dailyAt('04:50')
             ->withoutOverlapping(240)
