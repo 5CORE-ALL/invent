@@ -72,8 +72,13 @@
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
-                <div class="p-2 bg-light border-bottom">
-                    <input type="text" id="ilc-search" class="form-control form-control-sm" placeholder="Search parent, SKU, or status...">
+                <div class="p-2 bg-light border-bottom d-flex align-items-center flex-wrap gap-2">
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Inventory filter" id="ilc-inv-filter">
+                        <button type="button" class="btn btn-outline-primary active" data-inv="pos" title="Inactive SKUs that have inventory">Inv &gt; 0</button>
+                        <button type="button" class="btn btn-outline-primary" data-inv="zero" title="Inactive SKUs with 0 inventory">Inv = 0</button>
+                        <button type="button" class="btn btn-outline-primary" data-inv="all" title="All inactive SKUs">All</button>
+                    </div>
+                    <input type="text" id="ilc-search" class="form-control form-control-sm" style="max-width: 420px;" placeholder="Search parent, SKU, or status...">
                 </div>
                 <div id="ilc-table" style="height: calc(100vh - 300px);"></div>
             </div>
@@ -87,6 +92,9 @@
 <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
 <script>
     let ilcTable = null;
+    let ilcInvMode = 'pos';
+    let ilcLoadSeq = 0;
+    const ilcDataUrl = @json(url('/inactive-listings/channel/' . $channelSlug . '/data'));
     let ilcSyncPolling = false;
     const ilcSyncUrl = @json(route('inactive.listings.sync'));
     const ilcSyncStatusUrl = @json(route('inactive.listings.sync.status'));
@@ -185,18 +193,50 @@
         });
     }
 
+    function ilcFetch(inv) {
+        return $.getJSON(ilcDataUrl, inv === 'zero' ? { inv: 'zero' } : {}).then(function (res) {
+            return (res && res.data) ? res.data : [];
+        });
+    }
+
+    // mode: 'pos' = Inv > 0, 'zero' = Inv = 0, 'all' = both
+    function ilcLoad(mode) {
+        ilcInvMode = mode;
+        const seq = ++ilcLoadSeq;
+        const $btns = $('#ilc-inv-filter button');
+        $btns.removeClass('active').filter('[data-inv="' + mode + '"]').addClass('active');
+        $btns.prop('disabled', true);
+        const jobs = mode === 'all' ? [ilcFetch('pos'), ilcFetch('zero')] : [ilcFetch(mode)];
+        $.when.apply($, jobs).done(function () {
+            if (seq !== ilcLoadSeq) return;
+            let rows = [];
+            Array.prototype.slice.call(arguments).forEach(function (part) { rows = rows.concat(part || []); });
+            if (mode === 'all') {
+                const seen = {};
+                rows = rows.filter(function (r) {
+                    const k = String(r.sku || '').toUpperCase();
+                    if (seen[k]) return false;
+                    seen[k] = true;
+                    return true;
+                });
+            }
+            const child = rows.filter(function (r) { return String(r.kind || '') !== 'parent'; }).length;
+            $('#ilc-child-count').text(child.toLocaleString('en-US'));
+            $('#ilc-parent-count').text((rows.length - child).toLocaleString('en-US'));
+            $('#ilc-row-count').text(rows.length.toLocaleString('en-US'));
+            ilcTable.setData(rows);
+        }).fail(function () {
+            if (seq === ilcLoadSeq) {
+                ilcTable.clearData();
+                alert('Could not load the SKUs. Refresh the page.');
+            }
+        }).always(function () {
+            if (seq === ilcLoadSeq) $btns.prop('disabled', false);
+        });
+    }
+
     $(document).ready(function() {
         ilcTable = new Tabulator("#ilc-table", {
-            ajaxURL: "{{ url('/inactive-listings/channel/' . $channelSlug . '/data') }}",
-            ajaxResponse: function(_url, _params, response) {
-                const data = (response && response.data) ? response.data : [];
-                const child = Number(response && response.child_count != null ? response.child_count : data.filter(function (r) { return String(r.kind || '') !== 'parent'; }).length);
-                const parent = Number(response && response.parent_count != null ? response.parent_count : data.filter(function (r) { return String(r.kind || '') === 'parent'; }).length);
-                $('#ilc-child-count').text(child.toLocaleString('en-US'));
-                $('#ilc-parent-count').text(parent.toLocaleString('en-US'));
-                $('#ilc-row-count').text(data.length.toLocaleString('en-US'));
-                return data;
-            },
             layout: "fitDataStretch",
             pagination: true,
             paginationSize: 100,
@@ -283,6 +323,11 @@
         });
 
         $('#ilc-sync-btn').on('click', startIlcSync);
+        $('#ilc-inv-filter').on('click', 'button', function () {
+            const mode = $(this).attr('data-inv');
+            if (mode !== ilcInvMode) ilcLoad(mode);
+        });
+        ilcTable.on('tableBuilt', function () { ilcLoad(ilcInvMode); });
         $.getJSON(ilcSyncStatusUrl).done(function(res) {
             const status = (res && res.status) ? res.status : {};
             setIlcSyncMeta(status);
