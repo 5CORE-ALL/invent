@@ -165,6 +165,61 @@ class Temu1DataController extends Ebay1DataController
         return $this->pulledMemo = $out;
     }
 
+    /**
+     * The category every SKU has on THIS page (the live Temu category of a pulled product, else Category Master / CAT-5C
+     * / Product Master), for the pages that mirror this one (Temu 2, Temu 3).
+     *
+     * @param  iterable<int, object>  $listing
+     * @return array{paths: array<string, string>, ids: array<string, string>}
+     */
+    public function mirrorCategories(iterable $listing = []): array
+    {
+        $paths = $this->categoriesBySku($listing);
+        $ids = [];
+        foreach ($this->pulledSpecificsBySku() as $key => $pulled) {
+            $path = trim((string) ($pulled['category_path'] ?? ''));
+            if ($path !== '') {
+                $paths[$key] = $path;
+                $ids[$key] = (string) ($pulled['category_id'] ?? '');
+            }
+        }
+
+        return ['paths' => $paths, 'ids' => $ids];
+    }
+
+    /**
+     * The columns Temu 1 adds to every SKU of a category from Temu's attribute list (shown blank until a value is known),
+     * minus the ones deleted from that tab: category hash => [name key => name]. For the pages that mirror this one.
+     *
+     * @return array<string, array<string, string>>
+     */
+    public function mirrorTemplateHeads(): array
+    {
+        $mirror = $this->mirrorCategories([]);
+        $idByPath = [];
+        foreach ($mirror['ids'] as $key => $id) {
+            if ((int) $id > 0 && isset($mirror['paths'][$key])) {
+                $idByPath[$mirror['paths'][$key]] ??= (int) $id;
+            }
+        }
+        $out = [];
+        foreach (array_unique(array_values($mirror['paths'])) as $path) {
+            $id = $idByPath[$path] ?? $this->categoryIdForPath((string) $path);
+            if ($id <= 0) {
+                continue;
+            }
+            $removed = $this->removedKeys((string) $path);
+            foreach (Temu1DataService::columnNames(Temu1DataService::cachedTemplate($id, $this->shopKey())['props']) as $name) {
+                $nameKey = $this->aspectKey($name);
+                if ($nameKey !== '' && ! isset($removed[$nameKey])) {
+                    $out[$this->categoryHash((string) $path)][$nameKey] = $name;
+                }
+            }
+        }
+
+        return $out;
+    }
+
     // ---- Attribute columns of every category, without pulling each product ----
 
     /** @var array<string, int>|null lower case category path => Temu category id (leaf categories) */

@@ -5435,6 +5435,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
 
             Route::post($temuBase.$temuPath, [$temuCtl, $temuMethod])->name('temu'.$temuNo.'.item.data.post'.str_replace('/', '.', $temuPath));
         }
+        if ($temuNo > 1) {
+            Route::post($temuBase.'/sync-from-temu1', [$temuCtl, 'syncFromTemu1'])->name('temu'.$temuNo.'.item.data.sync.from.temu1');
+        }
         Route::get($temuBase.'/export-csv', [$temuCtl, 'exportCsv'])->name('temu'.$temuNo.'.item.data.export.csv');
         Route::post($temuBase.'/import-csv', [$temuCtl, 'importCsv'])->name('temu'.$temuNo.'.item.data.post.import.csv');
     }

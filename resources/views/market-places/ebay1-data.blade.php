@@ -3014,6 +3014,8 @@
                 let storedHidden = localStorage.getItem(E1_HIDE_KEY);
                 // TikTok 2 starts with the columns hidden on TikTok 1 (same heads, same Missing specifics count) until it has its own list.
                 if (storedHidden === null && E1_HIDE_KEY === 'tiktok2_data_hidden_fields_v1') storedHidden = localStorage.getItem('tiktok1_data_hidden_fields_v1');
+                // Temu 2 / Temu 3 likewise start with the columns hidden on Temu 1.
+                if (storedHidden === null && (E1_HIDE_KEY === 'temu2_data_hidden_fields_v1' || E1_HIDE_KEY === 'temu3_data_hidden_fields_v1')) storedHidden = localStorage.getItem('temu1_data_hidden_fields_v1');
                 hiddenFields = new Set(JSON.parse(storedHidden || '[]'));
             } catch (e) { hiddenFields = new Set(); }
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\MarketPlace;
 
+use App\Http\Controllers\MarketPlace\Concerns\MirrorsTemu1Data;
 use App\Models\Temu3DataView;
 use App\Models\Temu3Metric;
 use App\Services\Temu3ApiService;
@@ -13,6 +14,9 @@ use App\Services\Temu3ApiService;
  */
 class Temu3DataController extends Temu1DataController
 {
+    // Same category tabs, column heads, groups and values as Temu 1 (blank cells take the Temu 1 value): "Missing specifics" matches.
+    use MirrorsTemu1Data;
+
     protected function shopKey(): string
     {
         return 'temu3';
@@ -35,6 +39,6 @@ class Temu3DataController extends Temu1DataController
             'dataView' => Temu3DataView::class,
             'service' => Temu3ApiService::class,
             'page' => 'Temu 3 Data',
-        ]);
+        ] + $this->temu1MirrorCfg());
     }
 }
