@@ -183,6 +183,10 @@ class AceController extends Controller
         return response()->json([
             'ok' => true,
             'me' => $me,
+            'is_admin' => $this->isAdmin(),
+            'operators' => collect(AceEngine::OPERATORS)->map(fn ($label, $key) => ['key' => $key, 'label' => $label])->values()->all(),
+            'users' => User::query()->active()->orderBy('name')->get(['id', 'name'])
+                ->map(fn ($u) => ['id' => (int) $u->id, 'name' => (string) $u->name])->all(),
             'rules' => $data,
         ]);
     }

@@ -1277,7 +1277,7 @@
                                             <th class="text-center">Tasks created</th>
                                             <th>Last run</th>
                                             <th>Owner</th>
-                                            <th>Actions</th>
+                                            <th>Action</th>
                                         </tr>
                                     </thead>
                                     <tbody id="ate-table-body">
@@ -1929,6 +1929,119 @@
                     </button>
                 </div>
             </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="ateEditModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="mdi mdi-pencil me-1"></i> Edit ATE rule</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" style="font-size: 13px;">
+                <div id="ate-edit-err" class="alert alert-danger py-2 d-none"></div>
+                <div class="row g-3">
+                    <div class="col-md-8">
+                        <label class="form-label fw-semibold mb-1">Rule name</label>
+                        <input type="text" id="ate-e-name" class="form-control form-control-sm" maxlength="120">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold mb-1">Page</label>
+                        <input type="text" id="ate-e-page" class="form-control form-control-sm" readonly>
+                    </div>
+
+                    <div class="col-12">
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <label class="form-label fw-semibold mb-0">When</label>
+                            <select id="ate-e-match" class="form-select form-select-sm" style="max-width: 190px;">
+                                <option value="all">All conditions match</option>
+                                <option value="any">Any condition matches</option>
+                            </select>
+                        </div>
+                        <div id="ate-e-conds"></div>
+                        <div class="small text-muted mt-1">The columns / badges a rule watches are chosen with the "+ ATE" button on its own page. Here you can change how each condition compares, its value, and remove conditions.</div>
+                    </div>
+
+                    <div class="col-12"><hr class="my-1"></div>
+
+                    <div class="col-md-8">
+                        <label class="form-label fw-semibold mb-1">Task (one per line &ndash; each line becomes its own task)</label>
+                        <textarea id="ate-e-titles" class="form-control form-control-sm" rows="2"></textarea>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold mb-1">Group</label>
+                        <input type="text" id="ate-e-group" class="form-control form-control-sm" maxlength="255">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold mb-1">Description</label>
+                        <textarea id="ate-e-desc" class="form-control form-control-sm" rows="2" maxlength="5000"></textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold mb-1">Link (L1)</label>
+                        <input type="text" id="ate-e-link" class="form-control form-control-sm" maxlength="2048">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-semibold mb-1">Priority</label>
+                        <select id="ate-e-prio" class="form-select form-select-sm">
+                            <option value="low">Low</option>
+                            <option value="normal">Normal</option>
+                            <option value="high">High</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-semibold mb-1">Due in (days)</label>
+                        <input type="number" id="ate-e-due" class="form-control form-control-sm" min="0" max="365">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-semibold mb-1">ETC (min)</label>
+                        <input type="number" id="ate-e-etc" class="form-control form-control-sm" min="0" max="100000">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold mb-1">Assign to</label>
+                        <select id="ate-e-amode" class="form-select form-select-sm mb-1">
+                            <option value="fixed">Selected people</option>
+                            <option value="row_user" id="ate-e-amode-row">The person in the row (Users page)</option>
+                        </select>
+                        <div id="ate-e-alist" class="border rounded p-2" style="max-height: 150px; overflow:auto;"></div>
+                        <div class="form-check mt-1">
+                            <input class="form-check-input" type="checkbox" id="ate-e-split">
+                            <label class="form-check-label" for="ate-e-split">Split: one task per assignee (otherwise one joint task)</label>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div id="ate-e-assignor-wrap">
+                            <label class="form-label fw-semibold mb-1">Assignor</label>
+                            <div id="ate-e-rlist" class="border rounded p-2 mb-2" style="max-height: 100px; overflow:auto;"></div>
+                        </div>
+                        <label class="form-label fw-semibold mb-1">Task frequency</label>
+                        <div class="d-flex flex-wrap gap-3 mb-2">
+                            <label class="form-check-label"><input class="form-check-input me-1 ate-e-tf" type="checkbox" value="one_time">One Time</label>
+                            <label class="form-check-label"><input class="form-check-input me-1 ate-e-tf" type="checkbox" value="daily">Daily</label>
+                            <label class="form-check-label"><input class="form-check-input me-1 ate-e-tf" type="checkbox" value="weekly">Weekly</label>
+                            <label class="form-check-label"><input class="form-check-input me-1 ate-e-tf" type="checkbox" value="monthly">Monthly</label>
+                        </div>
+                        <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" id="ate-e-ca">Corrective action</label>
+                    </div>
+
+                    <div class="col-12"><hr class="my-1"></div>
+                    <div class="col-12 small fw-semibold text-muted">Task links (optional)</div>
+                    <div class="col-md-3"><label class="form-label mb-1">L2</label><input type="text" class="form-control form-control-sm ate-e-opt" data-k="l2" maxlength="2048"></div>
+                    <div class="col-md-3"><label class="form-label mb-1">Training link (SOP)</label><input type="text" class="form-control form-control-sm ate-e-opt" data-k="training_link" maxlength="2048"></div>
+                    <div class="col-md-3"><label class="form-label mb-1">Video link</label><input type="text" class="form-control form-control-sm ate-e-opt" data-k="video_link" maxlength="2048"></div>
+                    <div class="col-md-3"><label class="form-label mb-1">Form link</label><input type="text" class="form-control form-control-sm ate-e-opt" data-k="form_link" maxlength="2048"></div>
+                    <div class="col-md-3"><label class="form-label mb-1">Form report link</label><input type="text" class="form-control form-control-sm ate-e-opt" data-k="form_report_link" maxlength="2048"></div>
+                    <div class="col-md-3"><label class="form-label mb-1">Checklist link</label><input type="text" class="form-control form-control-sm ate-e-opt" data-k="checklist_link" maxlength="2048"></div>
+                    <div class="col-md-3"><label class="form-label mb-1">PL</label><input type="text" class="form-control form-control-sm ate-e-opt" data-k="pl" maxlength="2048"></div>
+                    <div class="col-md-3"><label class="form-label mb-1">Process</label><input type="text" class="form-control form-control-sm ate-e-opt" data-k="process" maxlength="2048"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" id="ate-e-save"><i class="mdi mdi-content-save me-1"></i>Save changes</button>
+            </div>
         </div>
     </div>
 </div>
@@ -3370,7 +3483,8 @@
                         '<td>' + ateEsc(r.last_run_at || '—') + '</td>' +
                         '<td>' + ateEsc(r.owner) + '</td>' +
                         '<td style="white-space:nowrap;">' + (r.can_manage
-                            ? '<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-ate-act="toggle" data-id="' + r.id + '">' + (r.is_active ? 'Pause' : 'Resume') + '</button>' +
+                            ? (r.form ? '<button type="button" class="btn btn-sm btn-outline-primary me-1" data-ate-edit="1" data-id="' + r.id + '" title="Edit this ATE rule"><i class="mdi mdi-pencil"></i></button>' : '') +
+                              '<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-ate-act="toggle" data-id="' + r.id + '">' + (r.is_active ? 'Pause' : 'Resume') + '</button>' +
                               '<button type="button" class="btn btn-sm btn-outline-danger" data-ate-act="del" data-id="' + r.id + '" title="Delete this ATE rule"><i class="mdi mdi-delete"></i></button>'
                             : '<span class="text-muted small">View only</span>') + '</td>' +
                         '</tr>';
@@ -3396,6 +3510,9 @@
                     dataType: 'json',
                     success: function (res) {
                         ateRules = (res && res.rules) || [];
+                        ateOperators = (res && res.operators) || [];
+                        ateUsers = (res && res.users) || [];
+                        ateIsAdmin = !!(res && res.is_admin);
                         ateLoaded = true;
                         $('#ate-count-badge').text(ateRules.length);
                         renderAteRules();
@@ -3427,6 +3544,180 @@
                     alert((xhr.responseJSON && xhr.responseJSON.message) || 'Action failed.');
                 }).always(function () { $b.prop('disabled', false); });
             });
+
+
+            // ===== Edit an ATE rule in a modal (pen icon in the Action column) =====
+            var ateEditing = null;
+            var ateOperators = [];
+            var ateUsers = [];
+            var ateIsAdmin = false;
+
+            function ateEId(s) { return document.getElementById('ate-e-' + s); }
+
+            function ateCondRowHtml(c, badge) {
+                var ops = ateOperators.filter(function (o) {
+                    return !badge || ['equals', 'not_equals', 'gt', 'lt', 'gte', 'lte'].indexOf(o.key) !== -1;
+                }).map(function (o) {
+                    return '<option value="' + ateEsc(o.key) + '"' + (o.key === c.operator ? ' selected' : '') + '>' + ateEsc(o.label) + '</option>';
+                }).join('');
+                return '<div class="d-flex gap-2 align-items-center mb-1 ate-e-cond" data-key="' + ateEsc(c.column_key) + '" data-label="' + ateEsc(c.label || '') + '">' +
+                    '<span class="badge bg-light text-dark border" style="min-width:140px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + ateEsc(c.label || c.column_key) + '">' + ateEsc(c.label || c.column_key) + '</span>' +
+                    '<select class="form-select form-select-sm ate-e-op" style="max-width:200px;">' + ops + '</select>' +
+                    '<input type="text" class="form-control form-control-sm ate-e-val" value="' + ateEsc(c.value == null ? '' : c.value) + '" maxlength="500">' +
+                    '<button type="button" class="btn btn-sm btn-outline-danger ate-e-cdel" title="Remove condition"><i class="mdi mdi-close"></i></button>' +
+                    '</div>';
+            }
+
+            function ateEditShowErr(msg) {
+                var e = document.getElementById('ate-edit-err');
+                e.textContent = msg || '';
+                e.classList.toggle('d-none', !msg);
+            }
+
+            function ateOpenEdit(id) {
+                var rule = ateRules.filter(function (r) { return r.id === id; })[0];
+                if (!rule || !rule.form) { alert('You can only edit your own ATE rules.'); return; }
+                ateEditing = rule;
+                var f = rule.form;
+                var o = f.task_options || {};
+                var badge = f.trigger_type === 'badge';
+                ateEditShowErr('');
+
+                ateEId('name').value = f.name || '';
+                ateEId('page').value = rule.page_label || rule.page || '';
+                ateEId('match').value = f.match_mode === 'any' ? 'any' : 'all';
+                ateEId('conds').innerHTML = (f.conditions || []).map(function (c) { return ateCondRowHtml(c, badge); }).join('')
+                    || '<div class="text-danger small">No conditions.</div>';
+
+                var titles = (o.titles && o.titles.length) ? o.titles : [f.task_title || ''];
+                ateEId('titles').value = titles.join('\n');
+                ateEId('group').value = f.task_group || '';
+                ateEId('desc').value = f.task_description || '';
+                ateEId('link').value = f.task_link || '';
+                ateEId('prio').value = f.priority || 'normal';
+                ateEId('due').value = f.due_in_days != null ? f.due_in_days : 0;
+                ateEId('etc').value = o.etc_minutes != null ? o.etc_minutes : 10;
+                ateEId('ca').checked = !!o.is_corrective_action;
+                ateEId('split').checked = !!o.split;
+
+                var rowOpt = ateEId('amode-row');
+                rowOpt.hidden = rule.page !== 'users';
+                rowOpt.disabled = rule.page !== 'users';
+                ateEId('amode').value = f.assignee_mode === 'row_user' && rule.page === 'users' ? 'row_user' : 'fixed';
+
+                var chosen = (o.assignee_ids && o.assignee_ids.length) ? o.assignee_ids : (f.assignee_id ? [f.assignee_id] : []);
+                ateEId('alist').innerHTML = ateUsers.map(function (u) {
+                    return '<label class="d-block mb-0"><input type="checkbox" class="form-check-input me-1 ate-e-a" value="' + u.id + '"' +
+                        (chosen.indexOf(u.id) !== -1 ? ' checked' : '') + '>' + ateEsc(u.name) + '</label>';
+                }).join('');
+                ateEditSyncAssign();
+
+                var assignors = (o.assignor_ids && o.assignor_ids.length) ? o.assignor_ids : (o.assignor_id ? [o.assignor_id] : []);
+                ateEId('assignor-wrap').style.display = ateIsAdmin ? '' : 'none';
+                ateEId('rlist').innerHTML = ateUsers.map(function (u) {
+                    return '<label class="d-block mb-0"><input type="checkbox" class="form-check-input me-1 ate-e-r" value="' + u.id + '"' +
+                        (assignors.indexOf(u.id) !== -1 ? ' checked' : '') + '>' + ateEsc(u.name) + '</label>';
+                }).join('');
+
+                var tf = (o.task_frequency && o.task_frequency.length) ? o.task_frequency : ['one_time'];
+                document.querySelectorAll('.ate-e-tf').forEach(function (cb) { cb.checked = tf.indexOf(cb.value) !== -1; });
+                document.querySelectorAll('.ate-e-opt').forEach(function (inp) { inp.value = o[inp.getAttribute('data-k')] || ''; });
+
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('ateEditModal')).show();
+            }
+
+            function ateEditSyncAssign() {
+                var fixed = ateEId('amode').value === 'fixed';
+                ateEId('alist').style.display = fixed ? '' : 'none';
+                ateEId('split').closest('.form-check').style.display = fixed ? '' : 'none';
+            }
+
+            function ateEditSave() {
+                if (!ateEditing) return;
+                var f = ateEditing.form;
+                var badge = f.trigger_type === 'badge';
+                var conds = [];
+                document.querySelectorAll('#ate-e-conds .ate-e-cond').forEach(function (row) {
+                    conds.push({
+                        column_key: row.getAttribute('data-key'),
+                        label: row.getAttribute('data-label') || null,
+                        operator: row.querySelector('.ate-e-op').value,
+                        value: row.querySelector('.ate-e-val').value
+                    });
+                });
+                var titles = ateEId('titles').value.split(/\r?\n/).map(function (t) { return t.trim(); }).filter(Boolean);
+                var fixed = ateEId('amode').value === 'fixed';
+                var assignees = fixed ? Array.prototype.map.call(document.querySelectorAll('.ate-e-a:checked'), function (c) { return parseInt(c.value, 10); }) : [];
+                var assignors = Array.prototype.map.call(document.querySelectorAll('.ate-e-r:checked'), function (c) { return parseInt(c.value, 10); });
+                var tf = Array.prototype.map.call(document.querySelectorAll('.ate-e-tf:checked'), function (c) { return c.value; });
+                var etc = parseInt(ateEId('etc').value, 10);
+
+                var opts = {
+                    titles: titles,
+                    assignee_ids: assignees,
+                    split: assignees.length > 1 && ateEId('split').checked,
+                    etc_minutes: isNaN(etc) ? 10 : etc,
+                    is_corrective_action: ateEId('ca').checked,
+                    task_frequency: tf
+                };
+                if (ateIsAdmin) opts.assignor_ids = assignors;
+                document.querySelectorAll('.ate-e-opt').forEach(function (inp) { opts[inp.getAttribute('data-k')] = inp.value.trim(); });
+
+                var body = {
+                    trigger: badge ? 'badge' : 'column',
+                    page: ateEditing.page,
+                    name: ateEId('name').value.trim(),
+                    conditions: conds,
+                    match_mode: ateEId('match').value,
+                    frequencies: ['daily'],
+                    task_title: titles[0] || '',
+                    task_description: ateEId('desc').value,
+                    task_group: ateEId('group').value.trim(),
+                    task_link: ateEId('link').value.trim(),
+                    priority: ateEId('prio').value,
+                    due_in_days: parseInt(ateEId('due').value, 10) || 0,
+                    assignee_mode: ateEId('amode').value,
+                    assignee_id: assignees[0] || null,
+                    task_options: opts
+                };
+
+                if (!body.name) return ateEditShowErr('Give the rule a name.');
+                if (!conds.length) return ateEditShowErr('A rule needs at least one condition.');
+                for (var i = 0; i < conds.length; i++) {
+                    var c = conds[i];
+                    if (c.operator === 'empty' || c.operator === 'not_empty') continue;
+                    if (!String(c.value).trim()) return ateEditShowErr('Enter a value for condition ' + (i + 1) + ' (or use "is empty" / "is not empty").');
+                    if (badge && isNaN(parseFloat(String(c.value).replace(/[\s,$%\u20b9\u20ac\u00a3]/g, '')))) return ateEditShowErr('Enter a number for condition ' + (i + 1) + '.');
+                }
+                if (!body.task_title) return ateEditShowErr('Enter the task.');
+                if (fixed && !assignees.length) return ateEditShowErr('Select at least one assignee.');
+                if (ateIsAdmin && !assignors.length) return ateEditShowErr('Select at least one assignor.');
+                if (!tf.length) return ateEditShowErr('Pick at least one task frequency.');
+
+                var $btn = $('#ate-e-save').prop('disabled', true);
+                $.ajax({
+                    url: '/ace/' + ateEditing.id,
+                    type: 'PUT',
+                    contentType: 'application/json',
+                    dataType: 'json',
+                    headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' },
+                    data: JSON.stringify(body)
+                }).done(function (res) {
+                    if (res && res.ok === false) { ateEditShowErr(res.message || 'Could not save the rule.'); return; }
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('ateEditModal')).hide();
+                    loadAteRules(true);
+                }).fail(function (xhr) {
+                    var j = xhr.responseJSON || {};
+                    var m = j.message || 'Could not save the rule.';
+                    if (j.errors) m = Object.keys(j.errors).map(function (k) { return j.errors[k][0]; }).join(' ');
+                    ateEditShowErr(m);
+                }).always(function () { $btn.prop('disabled', false); });
+            }
+
+            $('#ate-table-body').on('click', 'button[data-ate-edit]', function () { ateOpenEdit($(this).data('id')); });
+            $('#ate-e-conds').on('click', '.ate-e-cdel', function () { $(this).closest('.ate-e-cond').remove(); });
+            $('#ate-e-amode').on('change', ateEditSyncAssign);
+            $('#ate-e-save').on('click', ateEditSave);
 
             $('#ate-filter-search').on('input', renderAteRules);
             $('#ate-filter-status').on('change', renderAteRules);
