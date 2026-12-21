@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\MarketPlace;
 
+use App\Http\Controllers\MarketPlace\Concerns\MirrorsMainRows;
 use App\Models\Tiktok2Order;
 use App\Models\TikTokProductTwo;
 use App\Models\TiktokTwoShopDataView;
@@ -18,6 +19,14 @@ use Illuminate\Support\Facades\Schema;
  */
 class TikTok2DataController extends TikTok1DataController
 {
+    // The item specifics (columns and values) of every SKU are the ones TikTok 1 shows for it.
+    use MirrorsMainRows;
+
+    protected function mainRowsController(): string
+    {
+        return TikTok1DataController::class;
+    }
+
     protected function shopKey(): string
     {
         return 'tiktok2';
@@ -143,6 +152,17 @@ class TikTok2DataController extends TikTok1DataController
      * copied (each shop has its own).
      */
     public function syncFromTikTok1()
+    {
+        try {
+            return $this->runSyncFromTikTok1();
+        } catch (\Throwable $e) {
+            Log::error('TikTok 2 item data: fetch from TikTok 1 failed', ['error' => $e->getMessage(), 'at' => $e->getFile().':'.$e->getLine()]);
+
+            return response()->json(['success' => false, 'message' => 'Fetch from TikTok 1 failed: '.$e->getMessage()], 500);
+        }
+    }
+
+    private function runSyncFromTikTok1()
     {
         foreach (['item_specifics', 'extra_columns', 'column_sources', 'column_groups', 'cell_styles'] as $name) {
             if (! Schema::hasTable($this->t($name)) || ! Schema::hasTable('tiktok1_'.$name)) {
