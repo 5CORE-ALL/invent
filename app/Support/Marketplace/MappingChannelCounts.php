@@ -206,19 +206,55 @@ class MappingChannelCounts
         'tiendamia' => 'Tiendamia',
     ];
 
-    /** Any channel shown on /inactive-listings (mapping channels plus the inactive-only ones). */
+    /** @var array<string, string>|null */
+    private static ?array $dynamicInactiveMemo = null;
+
+    /**
+     * Every other marketplace in Channel Master that the lists above do not cover
+     * (so a marketplace added to Channel Master shows up on /inactive-listings by itself).
+     *
+     * @return array<string, string> slug => channel name
+     */
+    private static function dynamicInactiveSources(): array
+    {
+        if (self::$dynamicInactiveMemo !== null) {
+            return self::$dynamicInactiveMemo;
+        }
+        $out = [];
+        try {
+            if (Schema::hasTable('channel_master')) {
+                $extraAliases = ['ebay1', 'ebayone', 'macy', 'facebookmarketplace', 'shopify', 'shopifyb2b', 'newegg',
+                    'business5coreb2b', 'temutwo', 'temuthree', 'bestbuy', 'tiktok', 'tiktok2'];
+                foreach (ChannelMaster::query()->whereNotNull('channel')->where('channel', '!=', '')->orderBy('id')->get(['channel']) as $row) {
+                    $name = trim((string) $row->channel);
+                    $key = self::normalize($name);
+                    if ($key === '' || isset($out[$key]) || isset(self::$sources[$key]) || isset(self::$inactiveOnlySources[$key])
+                        || in_array($key, $extraAliases, true) || ChannelListingRegistry::get($key) !== null) {
+                        continue;
+                    }
+                    $out[$key] = $name;
+                }
+            }
+        } catch (\Throwable $e) {
+            $out = [];
+        }
+
+        return self::$dynamicInactiveMemo = $out;
+    }
+
+    /** Any channel shown on /inactive-listings (mapping channels, inactive-only ones, and the rest of Channel Master). */
     public static function hasInactiveSource(string $channel): bool
     {
         $key = self::normalize($channel);
 
-        return $key !== '' && (isset(self::$sources[$key]) || isset(self::$inactiveOnlySources[$key]));
+        return $key !== '' && (isset(self::$sources[$key]) || isset(self::$inactiveOnlySources[$key]) || isset(self::dynamicInactiveSources()[$key]));
     }
 
     public static function inactiveLabel(string $channel): ?string
     {
         $key = self::normalize($channel);
 
-        return self::$sources[$key]['label'] ?? self::$inactiveOnlySources[$key] ?? null;
+        return self::$sources[$key]['label'] ?? self::$inactiveOnlySources[$key] ?? self::dynamicInactiveSources()[$key] ?? null;
     }
 
     /** True when the saved master rows lack a channel that is now on the page. */
@@ -1082,7 +1118,7 @@ class MappingChannelCounts
      */
     private static function inactiveChannelOrder(): array
     {
-        return [
+        $order = [
             'amazon', 'ebay', 'ebay2', 'ebay3', 'reverb', 'macys', 'bestbuy',
             'temu', 'temu2', 'temu3', 'shein', 'newegg', 'aliexpress',
             'pls', 'wayfair', 'faire', 'topdawg', 'tiktok', 'tiktok2',
@@ -1094,6 +1130,7 @@ class MappingChannelCounts
             'offerup', 'appscenic', 'yamibuy', 'swgearexchange', 'cjdropshipping',
             'depop', 'vinted', 'dhgate', 'tiendamia',
         ];
+        return array_merge($order, array_keys(self::dynamicInactiveSources()));
     }
 
     /**
@@ -1259,7 +1296,7 @@ class MappingChannelCounts
         $freshAfter = Carbon::now($tz)->subHours(26);
         $out = [];
 
-        foreach (array_merge(array_keys(self::$sources), array_keys(self::$inactiveOnlySources)) as $slug) {
+        foreach (array_merge(array_keys(self::$sources), array_keys(self::$inactiveOnlySources), array_keys(self::dynamicInactiveSources())) as $slug) {
             if (in_array($slug, ['ebaytwo', 'ebaythree', 'bestbuyusa', 'neweggb2c', 'tiktokshop', 'tiktokshop2', 'business5coreb2b'], true)) {
                 continue;
             }
@@ -1686,7 +1723,7 @@ class MappingChannelCounts
 
         $q->get(['channel'])->each(function ($row) use (&$map) {
             $key = self::normalize((string) $row->channel);
-            if ($key !== '' && (isset(self::$sources[$key]) || isset(self::$inactiveOnlySources[$key])) && empty($map[$key])) {
+            if ($key !== '' && self::hasInactiveSource($key) && empty($map[$key])) {
                 $map[$key] = (string) $row->channel;
             }
         });

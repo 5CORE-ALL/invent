@@ -361,12 +361,8 @@ class SyncMarketplaceReturns extends Command
                     'OperationType' => 'GetRMAInfoRequest',
                     'RequestBody' => [
                         'PageInfo' => ['PageIndex' => (string) $page, 'PageSize' => '100'],
-                        'KeywordsType' => '0',
-                        'Status' => '0',
                         'RMADateFrom' => $start->format('Y-m-d'),
                         'RMADateTo' => $cursor->format('Y-m-d'),
-                        'RMAType' => '0',
-                        'ProcessedBy' => '0',
                     ],
                 ]);
                 if (empty($res['ok']) || ! is_array($res['json'])) {

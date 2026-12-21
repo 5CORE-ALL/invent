@@ -556,7 +556,7 @@
     });
 
     // Badge filter: 'gt0' (default) = channels with inactive child SKUs, 'eq0' = channels with none, '' = all.
-    let ilBadgeFilter = 'gt0';
+    let ilBadgeFilter = ''; // show every marketplace by default; clicking Inactive > 0 narrows the table to the ones with inactive SKUs
 
     function applyIlFilters() {
         if (!table) return;
