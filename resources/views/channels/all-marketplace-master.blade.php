@@ -1195,6 +1195,9 @@
                         <span class="badge bg-primary fs-6 p-2 badge-chart-link" data-metric="t_nroi_pct" style="color: white; font-weight: bold; cursor:pointer;" title="TNROI% = Σ (today gross PFT − today ad spend) ÷ Σ today COGS, measured from today's own orders.">
                             <span class="summary-trend-dot none" data-metric="t_nroi" title="Vs L30 NROI%"></span>NROI%: <span id="avg-t-nroi">0.0%</span>
                         </span>
+                        <span class="badge bg-secondary fs-6 p-2" style="color: white; font-weight: bold;" title="T Spend = today ad spend (sum of the T Spend column).">
+                            Spend: <span id="total-t-spend">$0</span>
+                        </span>
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="t_ads_pct" style="background-color: #d63384; color: white; font-weight: bold; cursor:pointer;" title="T Ads% = Σ (Today Sales × ad rate) ÷ Σ Today Sales. Rate = latest measured day’s Ads% where the channel has a daily ad report, else L30 Ads%.">
                             <span class="summary-trend-dot none" data-metric="t_ads" title="Vs L30 Ads%"></span>Ads%: <span id="avg-t-ads">0.0%</span>
                         </span>
@@ -1235,6 +1238,9 @@
                         </span>
                         <span class="badge bg-primary fs-6 p-2 badge-chart-link" data-metric="y_nroi_pct" style="color: white; font-weight: bold; cursor:pointer;" title="YNROI% = (Σ yesterday net PFT $) ÷ (Σ yesterday COGS), measured from yesterday's orders alone.">
                             <span class="summary-trend-dot none" data-metric="y_nroi_pct" title="Rolling history"></span>NROI%: <span id="avg-y-nroi">0.0%</span>
+                        </span>
+                        <span class="badge bg-secondary fs-6 p-2" style="color: white; font-weight: bold;" title="Y Spend = yesterday ad spend (sum of the Y Spend column).">
+                            Spend: <span id="total-y-spend">$0</span>
                         </span>
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="y_ads_pct" style="background-color: #d63384; color: white; font-weight: bold; cursor:pointer;" title="Y Ads% = Σ yesterday ad spend ÷ Σ yesterday sales × 100. Spend is the real one-day campaign spend for channels with a daily ad report, else the channel’s L30 Ads%.">
                             <span class="summary-trend-dot none" data-metric="y_ads_pct" title="Vs L30 Ads%"></span>Ads%: <span id="avg-y-ads">0.0%</span>
@@ -1319,7 +1325,7 @@
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="p_nroi_pct" style="background-color: #0d6efd; color: white; font-weight: bold; cursor:pointer;" title="P-NROI% uses the same projected COGS as P GROI%. P-Sales = (L7 ÷ 7) × 30. Projected COGS = L30 COGS × (P-Sales ÷ L30 Sales). P-NROI% = Σ (P-Sales × GPFT% − ad spend) ÷ Σ projected COGS.">
                             <span class="summary-trend-dot none" data-metric="p_nroi_pct" title="Rolling history"></span>NROI%: <span id="avg-p-nroi">0.0%</span>
                         </span>
-                        <span class="badge fs-6 p-2 badge-chart-link" data-metric="p_ads_pct" style="background-color: #d63384; color: white; font-weight: bold; cursor:pointer;" title="P Ads% = total ad spend ÷ Σ P-Sales × 100. Spend is current L30 ad spend. P-Sales = (L7 ÷ 7) × 30. Click for daily history.">
+                        <span class="badge fs-6 p-2 badge-chart-link" data-metric="p_ads_pct" style="background-color: #d63384; color: white; font-weight: bold; cursor:pointer;" title="P Ads% = total ad spend ÷ Σ P-Sales × 100. Spend is current L30 ad spend (TikTok Shop: L7 ad spend ÷ 7 × 30). P-Sales = (L7 ÷ 7) × 30. Click for daily history.">
                             <span class="summary-trend-dot none" data-metric="p_ads_pct" title="Rolling history"></span>Ads%: <span id="avg-p-ads">0.0%</span>
                         </span>
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="p_npft" style="background-color: #0d6efd; color: white; font-weight: bold; cursor:pointer;" title="Projected NPFT% = blended GPFT% on P-Sales minus Ads% on P-Sales. P-Sales is last-7-day pace × 30; spend is current L30 ad spend.">
@@ -2281,6 +2287,10 @@
             if (chKey === 'temu2') {
                 const adsPct = parseNumber(row['Ads%'] != null ? row['Ads%'] : row['TACOS %']) || 0;
                 return (pSalesFromRow(row) * adsPct) / 100;
+            }
+            // 'L7 Ad Spend' (TikTok Shop): pace spend from the last 7 days, like P-Sales.
+            if (row['L7 Ad Spend'] != null) {
+                return (parseNumber(row['L7 Ad Spend']) / 7) * 30;
             }
             return rowAdSpendFromRow(row);
         }
@@ -4896,7 +4906,7 @@
                     {
                         title: "P Ads $",
                         field: "P Ad Spend",
-                        headerTooltip: "Projected ad spend charged against P-Sales. Current L30 ad spend (Temu 2: Ads% × P-Sales).",
+                        headerTooltip: "Projected ad spend charged against P-Sales. TikTok Shop: (L7 ad spend ÷ 7) × 30. Temu 2: Ads% × P-Sales. Other channels: current L30 ad spend.",
                         hozAlign: "center",
                         sorter: "number",
                         width: 100,
@@ -7387,6 +7397,7 @@
                 let totalYNet = 0;
                 let totalYCogs = 0;
                 let totalYAdSpend = 0;
+                let totalYSpend = 0; // Y Spend column total
                 let totalYAdSales = 0;
                 let totalTodaySales = 0;
                 let totalTodayProfitSales = 0;
@@ -7408,6 +7419,7 @@
                 let totalPft = 0;
                 let totalCogs = 0;
                 let totalAdSpend = 0;
+                let totalPAdSpend = 0; // spend charged against P-Sales
                 let totalViews = 0;
                 let totalMap = 0;
                 let totalMiss = 0;
@@ -7458,6 +7470,7 @@
                     totalYCogs += yCogsFromRow(row);
                     const yAds = yAdsPartsFromRow(row);
                     totalYAdSpend += yAds.spend;
+                    totalYSpend += ySpendFromRow(row);
                     totalYAdSales += yAds.sales;
                     // YNPFT% divides by the same one-day sales the profit was measured
                     // against; the Y Sales badge keeps using the Y Sales column.
@@ -7482,6 +7495,7 @@
                     totalQty += qty;
                     totalClicks += clicks;
                     totalAdSpend += adSpend;
+                    totalPAdSpend += pAdSpendFromRow(row);
                     totalViews += views;
                     totalCogs += cogs;
                     totalMap += mapCount;
@@ -7592,6 +7606,8 @@
                         setBadgeExact($el, null);
                     }
                 })();
+                $('#total-y-spend').text('$' + Math.round(totalYSpend).toLocaleString('en-US'));
+                $('#total-t-spend').text('$' + Math.round(totalTodayAdSpend).toLocaleString('en-US'));
                 (function() {
                     const val = Math.round(totalTodaySales);
                     const $el = $('#total-today-sales');
@@ -7819,7 +7835,7 @@
                     setProjVsL30('p_groi_pct', avgPGroi, avgGroi);
                 })();
                 (function() {
-                    const avgPNpft = totalPSales > 0 ? ((totalPGross - totalAdSpend) / totalPSales) * 100 : 0;
+                    const avgPNpft = totalPSales > 0 ? ((totalPGross - totalPAdSpend) / totalPSales) * 100 : 0;
                     const val = pct1(avgPNpft);
                     const $el = $('#avg-p-npft');
                     $el.text(val.toFixed(1) + '%');
@@ -7846,12 +7862,12 @@
                     setProjVsL30('p_nroi_pct', avgPNroi, avgNroi);
                 })();
                 (function() {
-                    const avgPAds = totalPSales > 0 ? (totalAdSpend / totalPSales) * 100 : 0;
+                    const avgPAds = totalPSales > 0 ? (totalPAdSpend / totalPSales) * 100 : 0;
                     const val = pct1(avgPAds);
                     const $el = $('#avg-p-ads');
                     $el.text(val.toFixed(1) + '%');
                     $el.closest('.badge').attr('title',
-                        'P Ads% = total ad spend ÷ Σ P-Sales × 100. Spend is current L30 ad spend. P-Sales is (L7 ÷ 7) × 30. ' + val.toFixed(1) + '%');
+                        'P Ads% = total ad spend ÷ Σ P-Sales × 100. Spend is current L30 ad spend (TikTok Shop: L7 ad spend ÷ 7 × 30). P-Sales is (L7 ÷ 7) × 30. ' + val.toFixed(1) + '%');
                     setBadgeExact($el, val);
                     prefetchAllBadgeChartDot('p_ads_pct', val);
                     setProjVsL30('p_ads_pct', avgPAds, avgAdsPercent, true);

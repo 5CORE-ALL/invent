@@ -4404,6 +4404,7 @@ class ChannelMasterController extends Controller
         $groi = (int) ($live['groi'] ?? 0);
         $growth = $l60Sales > 0 ? (($l30Sales - $l60Sales) / $l60Sales) * 100 : ($l30Sales > 0 ? 100.0 : 0.0);
         $tiktokAdSpend = $this->tiktokDashboardL30Spend();
+        $tiktokL7AdSpend = $this->tiktokDashboardL7Spend();
 
         foreach ($rows as &$row) {
             $key = $this->allMarketplaceSnapshotKey((string) ($row['Channel '] ?? $row['Channel'] ?? ''));
@@ -4444,10 +4445,34 @@ class ChannelMasterController extends Controller
             if ($l7Sales !== null) {
                 $row['L7 Sales'] = $l7Sales;
             }
+            // Projected ad spend is paced from the last 7 days, like P-Sales.
+            if ($tiktokL7AdSpend !== null) {
+                $row['L7 Ad Spend'] = $tiktokL7AdSpend;
+            }
         }
         unset($row);
 
         return $rows;
+    }
+
+    /**
+     * SUM(cost) of every L7 campaign on /tiktok-dashboard. The sync only stores campaigns with
+     * spend or orders, so no L7 rows means $0. Null when nothing has been synced at all.
+     */
+    private function tiktokDashboardL7Spend(): ?float
+    {
+        try {
+            $campaigns = \App\Services\TikTokGmvMaxCampaignStore::rows('L7');
+            if ($campaigns === [] && \App\Services\TikTokGmvMaxCampaignStore::rows('L30') === []) {
+                return null;
+            }
+
+            return round(array_sum(array_map(fn ($c) => (float) ($c['cost'] ?? 0), $campaigns)), 2);
+        } catch (\Throwable $e) {
+            Log::warning('TikTok dashboard L7 spend lookup failed: '.$e->getMessage());
+
+            return null;
+        }
     }
 
     /**
@@ -22103,12 +22128,20 @@ class ChannelMasterController extends Controller
      * Ad spend to charge against projected (P) sales.
      * Temu 2: its L30 spend is the full Seller Center total while order-feed sales are far smaller,
      * so dollar spend swamps P-Sales (hugely negative P NPFT / P NROI). Charge Ads% × P-Sales
-     * (Ads% = /temu2/ads TAcos%) instead. Every other channel keeps its real spend.
+     * (Ads% = /temu2/ads TAcos%) instead.
+     * TikTok Shop: (L7 ad spend ÷ 7) × 30, the same pace as P-Sales.
+     * Every other channel keeps its real L30 spend.
      */
     private function projectedAdSpend(?string $channel, mixed $l7Sales, mixed $adSpend, mixed $adsPct): float
     {
         if ($channel !== null && $this->allMarketplaceYSalesLookupKey($channel) === 'temu2') {
             return round($this->projectedSalesFromL7($l7Sales) * ((float) $adsPct / 100), 2);
+        }
+        if ($channel !== null && $this->allMarketplaceSnapshotKey($channel) === 'tiktokshop') {
+            $l7AdSpend = $this->tiktokDashboardL7Spend();
+            if ($l7AdSpend !== null) {
+                return round(($l7AdSpend / 7) * 30, 2);
+            }
         }
 
         return (float) $adSpend;

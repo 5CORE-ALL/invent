@@ -49,6 +49,7 @@ class AllMarketplaceMasterBadgeAggregator
         $totalYCogs = 0.0;
         $totalYPctSales = 0.0;
         $totalTodaySales = 0.0;
+        $totalPAdSpend = 0.0;
         $totalPSales = 0.0;
         $totalPGross = 0.0;
         $totalPNet = 0.0;
@@ -112,8 +113,10 @@ class AllMarketplaceMasterBadgeAggregator
             $totalTodaySales += $todaySales;
             $totalPSales += $pSales;
             $totalPGross += ($gprofitPercent / 100) * $pSales;
+            $pAdSpend = self::projectedAdSpend($row, $adSpend);
+            $totalPAdSpend += $pAdSpend;
             if (self::rowNumber($row, 'L7 Sales') > 0) {
-                $totalPNet += ($pSales * $gprofitPercent / 100) - $adSpend;
+                $totalPNet += ($pSales * $gprofitPercent / 100) - $pAdSpend;
                 $totalPCogs += self::yCogsFromParts($pSales, $l30Sales, $gprofitPercent, $cogs);
             }
             $totalL30Orders += $l30Orders;
@@ -149,7 +152,7 @@ class AllMarketplaceMasterBadgeAggregator
         $avgGroi = $totalCogs > 0 ? ($totalPft / $totalCogs) * 100 : 0.0;
         $avgAdsPercent = $totalL30Sales > 0 ? ($totalAdSpend / $totalL30Sales) * 100 : 0.0;
         $avgNpft = $avgGprofit - $avgAdsPercent;
-        $avgPNpft = $totalPSales > 0 ? (($totalPGross - $totalAdSpend) / $totalPSales) * 100 : 0.0;
+        $avgPNpft = $totalPSales > 0 ? (($totalPGross - $totalPAdSpend) / $totalPSales) * 100 : 0.0;
         $avgYNpft = $totalYPctSales > 0 ? ($totalYNet / $totalYPctSales) * 100 : 0.0;
         $avgYGroi = $totalYCogs > 0 ? ($totalYGross / $totalYCogs) * 100 : 0.0;
         $avgYNroi = $totalYCogs > 0 ? ($totalYNet / $totalYCogs) * 100 : 0.0;
@@ -391,7 +394,7 @@ class AllMarketplaceMasterBadgeAggregator
             }
 
             $totalPSales += $pSales;
-            $totalAdSpend += $adSpend;
+            $totalAdSpend += self::projectedAdSpend($row, $adSpend);
             if ($views > 0) {
                 $totalViews += ($l30 > 0 && $pSales > 0) ? $views * ($pSales / $l30) : $views;
             }
@@ -440,6 +443,19 @@ class AllMarketplaceMasterBadgeAggregator
         }
 
         return $ySales * max(0.0, 1.0 - ($gprofitPercent / 100.0));
+    }
+
+    /**
+     * Ad spend charged against P-Sales: (L7 Ad Spend ÷ 7) × 30 where the row has it, else L30 spend.
+     * Mirrors pAdSpendFromRow() on channels/all-marketplace-master.blade.php.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private static function projectedAdSpend(array $row, float $l30AdSpend): float
+    {
+        return isset($row['L7 Ad Spend'])
+            ? (self::parseNumber($row['L7 Ad Spend']) / 7) * 30
+            : $l30AdSpend;
     }
 
     /**
