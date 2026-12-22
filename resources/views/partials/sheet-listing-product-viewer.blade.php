@@ -200,7 +200,8 @@
                 tabText.images.push('Image ' + (idx + 1) + ': ' + u);
                 ihtml += '<div class="spv-img-card"><img src="' + esc(u) + '" alt="" loading="lazy">'
                     + '<div class="u">' + esc(u) + '</div>'
-                    + '<button type="button" class="spv-copy" data-i="' + (copyStore.length - 1) + '">Copy URL' + (idx === 0 ? ' (hero)' : '') + '</button></div>';
+                    + '<div style="display:flex;gap:6px"><button type="button" class="spv-copy" style="flex:1" data-i="' + (copyStore.length - 1) + '">Copy URL' + (idx === 0 ? ' (hero)' : '') + '</button>'
+                    + '<button type="button" class="spv-copy" style="flex:1" data-img="' + (copyStore.length - 1) + '">Copy Image</button></div></div>';
             });
             panes.images = ihtml + '</div>';
         } else {
@@ -244,6 +245,37 @@
         Array.prototype.forEach.call(document.querySelectorAll('#spv-body .spv-pane'), function (d) { d.classList.toggle('active', d.getAttribute('data-pane') === name); });
     }
 
+    // Puts the picture itself on the clipboard (as PNG) so it can be pasted into chats, docs or listing forms.
+    function copyImage(url, btn) {
+        var old = btn.textContent;
+        function flash(text, ok) {
+            btn.textContent = text;
+            btn.classList.toggle('done', !!ok);
+            setTimeout(function () { btn.textContent = old; btn.classList.remove('done'); }, ok ? 1200 : 2200);
+        }
+        if (!navigator.clipboard || !window.ClipboardItem || !window.isSecureContext) {
+            flash('Not supported', false);
+            return;
+        }
+        btn.disabled = true;
+        btn.textContent = 'Copying…';
+        var pngBlob = fetch(url, { mode: 'cors', credentials: 'omit' })
+            .then(function (r) { if (!r.ok) throw new Error('http'); return r.blob(); })
+            .then(function (blob) { return createImageBitmap(blob); })
+            .then(function (bmp) {
+                var c = document.createElement('canvas');
+                c.width = bmp.width;
+                c.height = bmp.height;
+                c.getContext('2d').drawImage(bmp, 0, 0);
+                return new Promise(function (resolve, reject) {
+                    c.toBlob(function (b) { b ? resolve(b) : reject(new Error('png')); }, 'image/png');
+                });
+            });
+        navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })])
+            .then(function () { btn.disabled = false; flash('Copied', true); })
+            .catch(function () { btn.disabled = false; flash('Failed', false); });
+    }
+
     function close() { $('spv-overlay').classList.remove('is-open'); }
 
     window.openSheetProductViewer = function (sku) {
@@ -280,6 +312,10 @@
         if (tab) { setPane(tab.getAttribute('data-pane')); return; }
         var copy = t.closest('.spv-copy');
         if (!copy) return;
+        if (copy.hasAttribute('data-img')) {
+            copyImage(copyStore[Number(copy.getAttribute('data-img'))] || '', copy);
+            return;
+        }
         if (copy.hasAttribute('data-tab')) {
             var lines = tabText[copy.getAttribute('data-tab')] || [];
             copyText(lines.join('\n'), copy);
