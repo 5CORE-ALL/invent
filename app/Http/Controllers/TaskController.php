@@ -591,6 +591,39 @@ class TaskController extends Controller
     }
 
     /**
+     * Save today's TAT and ETC P of every active member (hourly tasks:snapshot-metrics job). The first
+     * run, or $backfillDays, also fills past TAT days from the completed tasks.
+     *
+     * @return array{tat: int, etc_p: int, backfilled: int}
+     */
+    public function snapshotTaskMetrics(int $backfillDays = 0): array
+    {
+        $history = app(\App\Services\Tasks\TaskMetricHistoryService::class);
+        $emails = $this->activeTeamUsersQuery()->pluck('email', 'id')->all();
+
+        if ($backfillDays <= 0 && $history->isEmpty('tat')) {
+            $backfillDays = 90;
+        }
+        $backfilled = $backfillDays > 0 ? $history->backfillTat($emails, $backfillDays) : 0;
+
+        $tatByEmail = $this->salaryTatByAssignee();
+        $pendingByEmail = $history->pendingEtcMinutesByEmail();
+        $tatByUser = [];
+        $etcByUser = [];
+        foreach ($emails as $userId => $email) {
+            $tat = $tatByEmail[strtolower(trim((string) $email))] ?? null;
+            if ($tat) {
+                $tatByUser[(int) $userId] = ['value' => $tat['days'], 'samples' => $tat['count']];
+            }
+            $etcByUser[(int) $userId] = ['value' => (int) round(($pendingByEmail[trim((string) $email)] ?? 0) / 60)];
+        }
+        $history->store('tat', $tatByUser);
+        $history->store('etc_p', $etcByUser);
+
+        return ['tat' => count($tatByUser), 'etc_p' => count($etcByUser), 'backfilled' => $backfilled];
+    }
+
+    /**
      * Checklist flags per user for the /followup table (CL R&R, CL Mgr, CL Gen buttons):
      * designation, whether each checklist has data, and whether the viewer may open it.
      *
@@ -1534,6 +1567,25 @@ class TaskController extends Controller
             app(\App\Services\Tasks\TaskOverdueHistoryService::class)->store($overdueByUser);
         }
 
+        // TAT and ETC P history: same idea, today's values per member.
+        if (\App\Support\SuperAdminAccess::isTaskAdmin($viewer) && \Illuminate\Support\Facades\Cache::add('task_metric_history_page_snapshot', 1, now()->addMinutes(10))) {
+            $tatByUser = [];
+            $etcByUser = [];
+            foreach ($rows as $r) {
+                $userId = (int) ($r['user_id'] ?? 0);
+                if ($userId <= 0) {
+                    continue;
+                }
+                if (($r['tat_l30_days'] ?? null) !== null) {
+                    $tatByUser[$userId] = ['value' => $r['tat_l30_days'], 'samples' => (int) ($r['tat_l30_count'] ?? 0)];
+                }
+                $etcByUser[$userId] = ['value' => (int) ($r['etc_pending_h'] ?? 0)];
+            }
+            $metricHistory = app(\App\Services\Tasks\TaskMetricHistoryService::class);
+            $metricHistory->store('tat', $tatByUser);
+            $metricHistory->store('etc_p', $etcByUser);
+        }
+
         if ($visibleIds !== null) {
             $allowed = array_flip($visibleIds);
             $rows = array_values(array_filter($rows, function (array $r) use ($allowed) {
@@ -1567,9 +1619,19 @@ class TaskController extends Controller
         $yDoneTotal = array_sum(array_map(fn (array $r) => (int) ($r['y_done'] ?? 0), $rows));
         $yDoneDate = $yWindow['label'];
 
+        // The "-" column works like /followup and shares its saved choices.
+        $minimizeFrequencies = FollowupController::FREQUENCIES;
+        $minimizedMembers = Schema::hasTable('followup_minimized')
+            ? DB::table('followup_minimized')
+                ->where('user_id', Auth::id())
+                ->where('hidden_until', '>', now())
+                ->pluck('frequency', 'member_id')
+                ->all()
+            : [];
+
         return view(
             'tasks.task-summary',
-            compact('rows', 'taskDashboardStats', 'visibility', 'canEditTags', 'orgLevelControl', 'canEditIncentives', 'canViewAllIncentives', 'designationOptions', 'yDoneTotal', 'yDoneDate')
+            compact('rows', 'taskDashboardStats', 'visibility', 'canEditTags', 'orgLevelControl', 'canEditIncentives', 'canViewAllIncentives', 'designationOptions', 'yDoneTotal', 'yDoneDate', 'minimizeFrequencies', 'minimizedMembers')
         );
     }
 
@@ -10307,6 +10369,29 @@ class TaskController extends Controller
         ]);
     }
 
+    /** Saved daily values for the history dots in the TAT and ETC P columns (one member). */
+    public function metricHistory(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'metric' => 'required|in:'.implode(',', \App\Services\Tasks\TaskMetricHistoryService::METRICS),
+            'user_id' => 'required|integer|exists:users,id',
+            'days' => 'nullable|integer|in:7,30,60,90',
+        ]);
+        $days = (int) ($validated['days'] ?? 30);
+        $userId = (int) $validated['user_id'];
+
+        $visible = $this->getTaskSummaryVisibleUserIds(Auth::user());
+        if ($visible !== null && ! in_array($userId, $visible, true)) {
+            return response()->json(['success' => false, 'message' => 'You do not have access to this user.'], 403);
+        }
+
+        return response()->json([
+            'success' => true,
+            'days' => $days,
+            'points' => app(\App\Services\Tasks\TaskMetricHistoryService::class)->series($userId, $validated['metric'], $days),
+        ]);
+    }
+
     /**
      * Daily "tasks done" history behind the Y Done dot (one member, or every member the viewer may see).
      * Same rules as the Y Done number: Pacific calendar days, live and deleted Done tasks.
@@ -10799,7 +10884,7 @@ class TaskController extends Controller
     {
         $validated = $request->validate([
             'user_id' => 'required|integer|exists:users,id',
-            'days' => 'nullable|integer|in:30,60,90',
+            'days' => 'nullable|integer|in:30,60,90,180,365',
         ]);
         $days = (int) ($validated['days'] ?? 30);
 
@@ -10907,6 +10992,25 @@ class TaskController extends Controller
                     $h = min((float) ($row->productive_hours ?? $row->active_hours ?? 0), AttL30Metrics::MAX_DAY_HOURS);
                     $attHours[$key] = max($attHours[$key], $h);
                 });
+        }
+
+        // ---- Clicks a minute and keystrokes per day (desktop agent) -------
+        // Same rules as the Clk / Key columns: days without any input are left out.
+        $clicksPerMin = array_fill_keys($dates, null);
+        $keysPerDay = array_fill_keys($dates, null);
+        $inputByDay = $this->dailyInputByUser([(int) $user->id], $fromDate, $toDate)[(int) $user->id] ?? [];
+        if ($inputByDay !== []) {
+            $activeByDay = $this->activeSecondsByUserDay(collect([$user]), $startDay->copy(), $endDay->copy())[(int) $user->id] ?? [];
+            foreach ($inputByDay as $date => $day) {
+                if (! array_key_exists($date, $blank) || ($day['clicks'] <= 0 && $day['keys'] <= 0)) {
+                    continue;
+                }
+                $keysPerDay[$date] = $day['keys'];
+                $seconds = (int) ($activeByDay[$date] ?? 0);
+                if ($seconds > 0) {
+                    $clicksPerMin[$date] = round($day['clicks'] / ($seconds / 60), 1);
+                }
+            }
         }
 
         // ---- DAR submitted per day ---------------------------------------
@@ -11108,6 +11212,8 @@ class TaskController extends Controller
             'labels' => $labels,
             'series' => [
                 'att_hours' => array_map($round1, array_values($attHours)),
+                'clicks_min' => array_values($clicksPerMin),
+                'keys' => array_values($keysPerDay),
                 'dar' => array_values($dar),
                 'assigned' => array_values($assigned),
                 'given' => array_values($given),
@@ -11179,6 +11285,7 @@ class TaskController extends Controller
                 'l30_hrs' => (float) ($row['l30_hrs'] ?? 0),
                 'att_l30_pct' => (int) ($row['att_l30_pct'] ?? 0),
                 'att_l30_target' => (int) ($row['att_l30_target'] ?? 200),
+                'att_l30_band' => (string) ($row['att_l30_band'] ?? 'low'),
                 'assignor_task' => (int) ($row['assignor_task'] ?? 0),
                 'done' => (int) ($row['done'] ?? 0),
                 'overdue' => (int) ($row['overdue'] ?? 0),
@@ -11196,11 +11303,15 @@ class TaskController extends Controller
                 'dar_l30_count' => (int) ($row['dar_l30_count'] ?? 0),
                 'dar_l30_target' => (int) ($row['dar_l30_target'] ?? 25),
                 'dar_l30_pct' => (int) ($row['dar_l30_pct'] ?? 0),
+                'dar_l30_band' => (string) ($row['dar_l30_band'] ?? 'low'),
                 'y_time_seconds' => (int) ($row['y_time_seconds'] ?? 0),
                 'y_done' => (int) ($row['y_done'] ?? 0),
                 'chat_red' => (int) ($row['chat_red'] ?? 0),
                 'chat_yellow' => (int) ($row['chat_yellow'] ?? 0),
                 'ann_unseen' => (int) ($row['ann_unseen'] ?? 0),
+                'clicks_per_min' => $row['clicks_per_min'] ?? null,
+                'avg_keys' => (int) ($row['avg_keys'] ?? 0),
+                'input_tracked' => (bool) ($row['input_tracked'] ?? false),
                 'soi_count' => (int) ($row['soi_count'] ?? 0),
                 'incentive_amount' => (float) ($row['incentive_amount'] ?? 0),
                 'incentive_count' => (int) ($row['incentive_count'] ?? 0),
@@ -11209,12 +11320,13 @@ class TaskController extends Controller
                     'value' => $row['kpi_' . $k] ?? null,
                 ])->filter(fn ($k) => $k['label'] !== null)->values()->all(),
             ] : [
-                'task' => 0, 'l30_hrs' => 0, 'att_l30_pct' => 0, 'att_l30_target' => 200, 'assignor_task' => 0,
+                'task' => 0, 'l30_hrs' => 0, 'att_l30_pct' => 0, 'att_l30_target' => 200, 'att_l30_band' => 'low', 'assignor_task' => 0,
                 'done' => 0, 'overdue' => 0, 'tat_l30_days' => null, 'tat_l30_count' => 0,
                 'atc_l30_h' => 0, 'etc_l30_h' => 0, 'etc_pending_h' => 0,
                 'missed_l30' => 0, 'missed_p30' => 0, 'a_task' => 0, 'a_task_h' => 0, 'need_approval' => 0,
-                'dar_l30_count' => 0, 'dar_l30_target' => 25, 'dar_l30_pct' => 0,
+                'dar_l30_count' => 0, 'dar_l30_target' => 25, 'dar_l30_pct' => 0, 'dar_l30_band' => 'low',
                 'y_time_seconds' => 0, 'y_done' => 0, 'chat_red' => 0, 'chat_yellow' => 0, 'ann_unseen' => 0,
+                'clicks_per_min' => null, 'avg_keys' => 0, 'input_tracked' => false,
                 'soi_count' => 0, 'incentive_amount' => 0, 'incentive_count' => 0, 'kpis' => [],
             ],
             'scores' => [

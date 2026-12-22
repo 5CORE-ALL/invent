@@ -901,43 +901,22 @@
         .ts-member-actions button:hover { background: #f1f5f9; color: #0f172a; }
         .ts-member-actions .ts-member-expand-btn:hover { color: #2563eb; }
         .ts-member-actions .ts-member-minimize-btn:hover { color: #ca8a04; }
-        .ts-member-restore-bar {
-            display: none;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 0.4rem;
-            margin: 0 0 0.65rem;
-            padding: 0.4rem 0.55rem;
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 0.5rem;
+        .task-summary-table tbody tr.task-summary-row.is-ts-min-peek > td { opacity: 0.55; background-color: #f8fafc; }
+        .ts-min-tag { display: block; font-size: 0.65rem; font-weight: 600; color: #64748b; }
+        .ts-min-tag:empty { display: none; }
+        #tsMinMenu {
+            position: fixed; z-index: 2000; min-width: 170px; display: none;
+            background: #fff; border: 1px solid #e2e8f0; border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18); padding: 0.3rem;
         }
-        .ts-member-restore-bar.is-visible { display: flex; }
-        .ts-member-restore-bar__label {
-            font-size: 0.75rem;
-            color: #64748b;
-            font-weight: 600;
-            margin-right: 0.15rem;
+        #tsMinMenu .ts-min-head { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; padding: 0.3rem 0.6rem; }
+        #tsMinMenu button {
+            display: block; width: 100%; text-align: left; border: 0; background: transparent;
+            padding: 0.35rem 0.6rem; border-radius: 6px; font-size: 0.85rem; color: #0f172a;
         }
-        .ts-member-restore-chip {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.3rem;
-            border: 1px solid #cbd5e1;
-            background: #fff;
-            color: #334155;
-            border-radius: 999px;
-            padding: 0.2rem 0.55rem 0.2rem 0.45rem;
-            font-size: 0.75rem;
-            font-weight: 600;
-            line-height: 1.2;
-            cursor: pointer;
-        }
-        .ts-member-restore-chip:hover {
-            border-color: #94a3b8;
-            background: #f8fafc;
-        }
-        .ts-member-restore-chip i { font-size: 0.9rem; }
+        #tsMinMenu button:hover { background: #eef2ff; }
+        #tsMinMenu button.is-current { font-weight: 700; color: #4338ca; }
+        #tsMinMenu .ts-min-restore { color: #15803d; border-top: 1px solid #e2e8f0; margin-top: 0.2rem; border-radius: 0 0 6px 6px; }
         .task-summary-th-sort {
             cursor: pointer;
             user-select: none;
@@ -1426,10 +1405,11 @@
                                 <button type="button"
                                         id="ts-unhide-minimized"
                                         class="ts-unhide-minimized-btn"
-                                        title="Refresh — show members hidden with Minimize"
-                                        aria-label="Refresh"
+                                        title="Show minimized"
+                                        aria-label="Show minimized"
+                                        aria-pressed="false"
                                         disabled>
-                                    <i class="ri-refresh-line" aria-hidden="true"></i>
+                                    <i class="ri-eye-line" aria-hidden="true"></i>
                                     <span id="ts-unhide-minimized-count" class="ts-unhide-minimized-count d-none">0</span>
                                 </button>
                                 @if ($tsShowBotCol)
@@ -1482,10 +1462,7 @@
                         </div>
                         </div>{{-- /.ts-controls-row --}}
                     @endif
-                    <div id="tsMemberRestoreBar" class="ts-member-restore-bar" aria-live="polite">
-                        <span class="ts-member-restore-bar__label">Hidden members</span>
-                        <div id="tsMemberRestoreChips" class="d-flex flex-wrap gap-1"></div>
-                    </div>
+                    <div id="tsMinMenu" role="menu" aria-label="Minimize for"></div>
                     @php
                         $compactDesignationLabel = function (string $name): string {
                             $name = trim($name);
@@ -1631,7 +1608,7 @@
                                     <th scope="col" data-col="inc" data-col-group="other" data-col-title="Inc" title="Incentives — amount in thousands (K)">
                                         Inc
                                     </th>
-                                    <th scope="col" data-col="minimize" data-col-group="basics" data-col-title="Minimize" class="task-summary-col-minimize" title="Minimize — hide this member until Refresh is clicked">
+                                    <th scope="col" data-col="minimize" data-col-group="basics" data-col-title="Minimize" class="task-summary-col-minimize" title="Minimize — hide this row for an hour, a day, a week and so on">
                                         <i class="ri-subtract-line" aria-hidden="true"></i>
                                     </th>
                                 </tr>
@@ -1650,7 +1627,9 @@
                                             ? ''
                                             : (preg_split('/\s+/', $memberFull)[0] ?: $memberFull);
                                     @endphp
-                                    <tr class="task-summary-row"
+                                    @php $minimizedFrequency = $minimizedMembers[(int) ($row['user_id'] ?? 0)] ?? null; @endphp
+                                    <tr class="task-summary-row{{ $minimizedFrequency ? ' is-ts-minimized' : '' }}"
+                                        data-min-frequency="{{ $minimizedFrequency }}"
                                         data-search="{{ e($searchBlob) }}"
                                         data-user-email="{{ e($row['email'] ?? '') }}"
                                         data-user-id="{{ (int) ($row['user_id'] ?? 0) }}"
@@ -2109,6 +2088,12 @@
                                         @endphp
                                         <td class="task-summary-num {{ $tatClass }}"
                                             @if($tat !== null) title="Avg start → done · last 30 days · {{ (int) ($row['tat_l30_count'] ?? 0) }} completed task{{ ((int) ($row['tat_l30_count'] ?? 0) === 1) ? '' : 's' }}" @else title="No tasks completed in the last 30 days" @endif>
+                                            @if ((int) ($row['user_id'] ?? 0) > 0)
+                                                <span class="ts-overdue-hist-dot" data-metric="tat"
+                                                      data-user-id="{{ (int) $row['user_id'] }}" data-user-name="{{ e($row['team_member']) }}"
+                                                      title="TAT history of {{ e($row['team_member']) }}" role="button" tabindex="0"
+                                                      aria-label="TAT history of {{ e($row['team_member']) }}"></span>
+                                            @endif
                                             {{ $tatDisplay }}
                                         </td>
                                         @php
@@ -2122,6 +2107,12 @@
                                         @endphp
                                         <td class="task-summary-num task-summary-col-etc"
                                             title="ETC pending · open tasks · {{ $etcPendingMin }} min · {{ $etcPendingH }}h">
+                                            @if ((int) ($row['user_id'] ?? 0) > 0)
+                                                <span class="ts-overdue-hist-dot" data-metric="etc_p"
+                                                      data-user-id="{{ (int) $row['user_id'] }}" data-user-name="{{ e($row['team_member']) }}"
+                                                      title="ETC P history of {{ e($row['team_member']) }}" role="button" tabindex="0"
+                                                      aria-label="ETC P history of {{ e($row['team_member']) }}"></span>
+                                            @endif
                                             {{ $etcPendingH }}h
                                         </td>
                                         <td class="task-summary-num task-summary-col-etc"
@@ -2224,11 +2215,13 @@
                                             <span class="ts-member-actions" role="group" aria-label="Minimize {{ e($row['team_member']) }}">
                                                 <button type="button"
                                                         class="ts-member-minimize-btn"
-                                                        title="Hide this member until Refresh"
-                                                        aria-label="Minimize {{ e($row['team_member']) }} until Refresh">
+                                                        title="Minimize {{ e($row['team_member']) }}"
+                                                        aria-haspopup="menu"
+                                                        aria-label="Minimize {{ e($row['team_member']) }}">
                                                     <i class="ri-subtract-line" aria-hidden="true"></i>
                                                 </button>
                                             </span>
+                                            <span class="ts-min-tag">{{ $minimizeFrequencies[$minimizedFrequency] ?? '' }}</span>
                                         </td>
                                     </tr>
                                 @empty
@@ -3760,139 +3753,129 @@
         })();
 
         // -------------------------------------------------------------------
-        // Member expand / minimize (stays hidden until Refresh)
+        // Member expand / minimize — same periods and saved choices as /followup
         // -------------------------------------------------------------------
         (function () {
             var tbody = document.querySelector('.task-summary-table tbody');
-            if (!tbody) return;
+            var menu = document.getElementById('tsMinMenu');
+            if (!tbody || !menu) return;
 
-            var STORAGE_MIN = 'taskSummaryMinimizedV1';
+            var FREQS = @json($minimizeFrequencies);
+            var minimizeUrl = @json(route('followup.minimize'));
+            var restoreUrl = @json(route('followup.restore'));
+            var showMinimized = false;
+            var menuRow = null;
+            var menuAnchor = null;
+            var menuAnchorAt = '';
 
-            function readJson(key, fallback) {
-                try {
-                    var raw = localStorage.getItem(key);
-                    if (!raw) return fallback;
-                    var parsed = JSON.parse(raw);
-                    return parsed == null ? fallback : parsed;
-                } catch (e) {
-                    return fallback;
-                }
-            }
-            function writeJson(key, value) {
-                try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* ignore */ }
-            }
+            // Fixed-position menu: keep it outside any transformed or scrolling parent.
+            document.body.appendChild(menu);
+            try { localStorage.removeItem('taskSummaryMinimizedV1'); } catch (e) { /* ignore */ }
 
-            function rowKey(tr) {
-                var id = parseInt(tr.getAttribute('data-user-id'), 10) || 0;
-                if (id) return 'id:' + id;
-                var name = (tr.getAttribute('data-sort-member') || '').trim().toLowerCase();
-                return name ? ('name:' + name) : '';
-            }
-            function rowTitle(tr) {
-                return (tr.getAttribute('data-sort-member') || '').trim() || 'Member';
-            }
             function allRows() {
                 return Array.prototype.slice.call(tbody.querySelectorAll('tr.task-summary-row'));
             }
-            function findRowByKey(key) {
-                return allRows().find(function (tr) { return rowKey(tr) === key; }) || null;
-            }
+            function frequencyOf(tr) { return tr.getAttribute('data-min-frequency') || ''; }
+            function nameOf(tr) { return (tr.getAttribute('data-sort-member') || '').trim() || 'Member'; }
 
-            function getMinimized() {
-                var list = readJson(STORAGE_MIN, []);
-                return Array.isArray(list) ? list.filter(function (id) { return typeof id === 'string'; }) : [];
-            }
-            function setMinimized(list) {
-                writeJson(STORAGE_MIN, Array.from(new Set(list)));
-            }
-            function notifyVisibility() {
+            function applyVisibility() {
+                var n = 0;
+                allRows().forEach(function (tr) {
+                    var freq = frequencyOf(tr);
+                    if (freq) n++;
+                    tr.classList.toggle('is-ts-minimized', !!freq && !showMinimized);
+                    tr.classList.toggle('is-ts-min-peek', !!freq && showMinimized);
+                    var tag = tr.querySelector('.ts-min-tag');
+                    if (tag) tag.textContent = FREQS[freq] || freq;
+                });
+                if (!n) showMinimized = false;
+                syncShowButton(n);
                 if (typeof window.taskSummaryRecomputeBadges === 'function') {
                     window.taskSummaryRecomputeBadges();
                 }
             }
 
-            function renderRestoreBar() {
-                var bar = document.getElementById('tsMemberRestoreBar');
-                var wrap = document.getElementById('tsMemberRestoreChips');
-                if (!bar || !wrap) return;
-                var minimized = getMinimized();
-                wrap.innerHTML = '';
-                var entries = [];
-                minimized.forEach(function (key) {
-                    var tr = findRowByKey(key);
-                    if (!tr) return;
-                    entries.push({ key: key, title: rowTitle(tr) });
-                });
-                if (!entries.length) {
-                    bar.classList.remove('is-visible');
-                    return;
-                }
-                bar.classList.add('is-visible');
-                entries.forEach(function (item) {
-                    var chip = document.createElement('button');
-                    chip.type = 'button';
-                    chip.className = 'ts-member-restore-chip';
-                    chip.title = 'Click to restore member';
-                    chip.innerHTML = '<i class="ri-eye-line"></i><span></span>';
-                    chip.querySelector('span').textContent = item.title;
-                    chip.addEventListener('click', function () { restoreMember(item.key); });
-                    wrap.appendChild(chip);
-                });
-            }
-
-            function applyVisibility() {
-                var minimized = new Set(getMinimized());
-                allRows().forEach(function (tr) {
-                    var key = rowKey(tr);
-                    if (!key) return;
-                    tr.classList.toggle('is-ts-minimized', minimized.has(key));
-                });
-                renderRestoreBar();
-                syncUnhideButton();
-                notifyVisibility();
-            }
-
-            function minimizeMember(key) {
-                if (!key) return;
-                var list = getMinimized();
-                if (list.indexOf(key) === -1) list.push(key);
-                setMinimized(list);
-                applyVisibility();
-            }
-
-            function unhideMinimized() {
-                if (!getMinimized().length) return;
-                setMinimized([]);
-                applyVisibility();
-            }
-
-            function syncUnhideButton() {
+            function syncShowButton(n) {
                 var btn = document.getElementById('ts-unhide-minimized');
                 var countEl = document.getElementById('ts-unhide-minimized-count');
                 if (!btn) return;
-                var n = getMinimized().length;
+                var label = showMinimized ? 'Hide minimized' : 'Show minimized';
                 btn.disabled = n === 0;
                 btn.classList.toggle('has-hidden', n > 0);
-                btn.title = n
-                    ? ('Show ' + n + ' minimized member' + (n === 1 ? '' : 's'))
-                    : 'No minimized members';
+                btn.title = n ? (label + ' (' + n + ')') : 'No minimized members';
+                btn.setAttribute('aria-label', label);
+                btn.setAttribute('aria-pressed', showMinimized ? 'true' : 'false');
+                var icon = btn.querySelector('i');
+                if (icon) icon.className = showMinimized ? 'ri-eye-off-line' : 'ri-eye-line';
                 if (countEl) {
                     countEl.textContent = String(n);
                     countEl.classList.toggle('d-none', n === 0);
                 }
             }
 
-            function restoreMember(key) {
-                if (!key) return;
-                setMinimized(getMinimized().filter(function (id) { return id !== key; }));
-                applyVisibility();
-                var tr = findRowByKey(key);
-                if (tr) {
-                    try { tr.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) { /* ignore */ }
-                    tr.classList.add('is-ts-playback-focus');
-                    setTimeout(function () { tr.classList.remove('is-ts-playback-focus'); }, 1200);
+            function closeMenu() { menu.style.display = 'none'; menuRow = null; }
+
+            function openMenu(anchor, tr) {
+                var current = frequencyOf(tr);
+                menuRow = tr;
+                menu.innerHTML = '';
+                var head = document.createElement('div');
+                head.className = 'ts-min-head';
+                head.textContent = 'Minimize ' + nameOf(tr);
+                menu.appendChild(head);
+                function item(text, cls, freq) {
+                    var b = document.createElement('button');
+                    b.type = 'button';
+                    b.setAttribute('role', 'menuitem');
+                    b.setAttribute('data-freq', freq);
+                    b.className = cls;
+                    b.textContent = text;
+                    menu.appendChild(b);
                 }
+                Object.keys(FREQS).forEach(function (key) {
+                    item(FREQS[key], current === key ? 'is-current' : '', key);
+                });
+                if (current) item('Show now', 'ts-min-restore', '');
+                menu.style.display = 'block';
+                var r = anchor.getBoundingClientRect();
+                var left = Math.min(r.left, window.innerWidth - menu.offsetWidth - 8);
+                var top = r.bottom + 4;
+                if (top + menu.offsetHeight > window.innerHeight - 8) {
+                    top = Math.max(8, r.top - menu.offsetHeight - 4);
+                }
+                menu.style.left = Math.max(8, left) + 'px';
+                menu.style.top = top + 'px';
+                menuAnchor = anchor;
+                menuAnchorAt = Math.round(r.left) + ':' + Math.round(r.top);
             }
+
+            menu.addEventListener('click', function (e) {
+                var b = e.target.closest('button');
+                if (!b || !menuRow) return;
+                var tr = menuRow;
+                var freq = b.getAttribute('data-freq');
+                var body = { member_id: parseInt(tr.getAttribute('data-user-id'), 10) };
+                if (freq) body.frequency = freq;
+                closeMenu();
+                var meta = document.querySelector('meta[name="csrf-token"]');
+                fetch(freq ? minimizeUrl : restoreUrl, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': meta ? meta.getAttribute('content') : '',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: JSON.stringify(body)
+                }).then(function (r) {
+                    return r.json().then(function (j) {
+                        if (!r.ok || j.success === false) throw new Error(j.message || ('Request failed (HTTP ' + r.status + ')'));
+                        tr.setAttribute('data-min-frequency', freq);
+                        applyVisibility();
+                    });
+                }).catch(function (err) { alert(err.message || 'Could not save.'); });
+            });
 
             function expandMember(tr) {
                 if (!tr) return;
@@ -3910,34 +3893,38 @@
                 var expandBtn = e.target && e.target.closest && e.target.closest('.ts-member-expand-btn');
                 var minBtn = e.target && e.target.closest && e.target.closest('.ts-member-minimize-btn');
                 if (!expandBtn && !minBtn) return;
-                if (!tbody.contains(expandBtn || minBtn)) return;
                 e.preventDefault();
                 e.stopPropagation();
                 var tr = (expandBtn || minBtn).closest('tr.task-summary-row');
                 if (!tr) return;
-                var key = rowKey(tr);
                 if (expandBtn) {
                     expandMember(tr);
                     return;
                 }
-                if (minBtn) {
-                    minimizeMember(key);
-                }
+                openMenu(minBtn, tr);
             });
 
-            var unhideBtn = document.getElementById('ts-unhide-minimized');
-            if (unhideBtn) {
-                unhideBtn.addEventListener('click', function () {
-                    unhideMinimized();
+            document.addEventListener('click', function (e) { if (!menu.contains(e.target)) closeMenu(); });
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeMenu(); });
+            window.addEventListener('resize', closeMenu);
+            // Close only when the row's button moves; other things on the page scroll on their own.
+            window.addEventListener('scroll', function () {
+                if (!menuRow) return;
+                var r = menuAnchor.getBoundingClientRect();
+                if (Math.round(r.left) + ':' + Math.round(r.top) !== menuAnchorAt) closeMenu();
+            }, true);
+
+            var showBtn = document.getElementById('ts-unhide-minimized');
+            if (showBtn) {
+                showBtn.addEventListener('click', function () {
+                    showMinimized = !showMinimized;
+                    applyVisibility();
                 });
             }
 
             applyVisibility();
 
             window.TaskSummaryMemberActions = {
-                minimizeMember: minimizeMember,
-                restoreMember: restoreMember,
-                unhideMinimized: unhideMinimized,
                 expandMember: expandMember,
                 applyVisibility: applyVisibility,
             };

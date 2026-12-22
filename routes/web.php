@@ -8711,6 +8711,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/tasks/summary', [\App\Http\Controllers\TaskController::class, 'taskSummary'])->name('tasks.summary');
     Route::get('/tasks/score-history', [\App\Http\Controllers\TaskController::class, 'scoreHistory'])->name('tasks.scoreHistory');
     Route::get('/tasks/overdue-history', [\App\Http\Controllers\TaskController::class, 'overdueHistory'])->name('tasks.overdueHistory');
+    Route::get('/tasks/metric-history', [\App\Http\Controllers\TaskController::class, 'metricHistory'])->name('tasks.metricHistory');
     Route::get('/tasks/overdue-rules', [\App\Http\Controllers\TaskOverdueRuleController::class, 'index'])->name('tasks.overdueRules');
     Route::post('/tasks/overdue-rules', [\App\Http\Controllers\TaskOverdueRuleController::class, 'store'])->name('tasks.overdueRules.store');
     Route::put('/tasks/overdue-rules/{rule}', [\App\Http\Controllers\TaskOverdueRuleController::class, 'update'])->whereNumber('rule')->name('tasks.overdueRules.update');
@@ -8830,6 +8831,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/salary-fab/scope-items', [\App\Http\Controllers\SalaryFabController::class, 'scopeItems'])->middleware('auth')->name('salaryFab.scopeItems');
     Route::get('/salary-fab/overdue-history', [\App\Http\Controllers\SalaryFabController::class, 'overdueHistory'])->middleware('auth')->name('salaryFab.overdueHistory');
     Route::post('/salary-fab/future', [\App\Http\Controllers\SalaryFabController::class, 'setFuture'])->middleware('auth')->name('salaryFab.setFuture');
+    Route::get('/salary-fab/user/{user}', [\App\Http\Controllers\SalaryFabController::class, 'forUser'])->whereNumber('user')->middleware('auth')->name('salaryFab.user');
     // Floating "SOP" icon: the SOP / Do's / Don'ts of the current page (5Core users edit)
     Route::get('/page-sop', [\App\Http\Controllers\PageSopController::class, 'show'])->middleware('auth')->name('pageSop.show');
     Route::post('/page-sop', [\App\Http\Controllers\PageSopController::class, 'save'])->middleware('auth')->name('pageSop.save');

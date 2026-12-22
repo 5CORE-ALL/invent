@@ -243,39 +243,7 @@ class SalaryFabController extends Controller
         } catch (\Throwable $e) {
         }
 
-        // Same figures as the top-bar ₹ incentive badge: the user's own active incentives.
-        try {
-            if (Schema::hasTable('user_incentives')) {
-                $cols = ['id', 'amount'];
-                foreach (['additional_condition', 'achieved_at'] as $col) {
-                    if (Schema::hasColumn('user_incentives', $col)) {
-                        $cols[] = $col;
-                    }
-                }
-                $rows = UserIncentive::query()
-                    ->where('user_id', (int) $user->id)
-                    ->where('is_active', true)
-                    ->get($cols);
-                $out['incentive_count'] = $rows->count();
-                $out['incentive_total'] = (float) $rows->sum('amount');
-                $today = TaskBusinessTime::incentiveToday()->startOfDay();
-                foreach ($rows as $row) {
-                    $raw = trim((string) ($row->additional_condition ?? ''));
-                    if (! empty($row->achieved_at) || $raw === '') {
-                        continue;
-                    }
-                    try {
-                        $days = (int) round((\Carbon\Carbon::parse($raw)->startOfDay()->getTimestamp() - $today->getTimestamp()) / 86400);
-                    } catch (\Throwable $e) {
-                        continue;
-                    }
-                    if ($out['incentive_days_left'] === null || $days < $out['incentive_days_left']) {
-                        $out['incentive_days_left'] = $days;
-                    }
-                }
-            }
-        } catch (\Throwable $e) {
-        }
+        $out = array_merge($out, $this->incentiveSummary($user));
 
         try {
             // Same count as the top-bar SI (Scope of Improvement) button.
@@ -751,6 +719,69 @@ class SalaryFabController extends Controller
         }
 
         return response()->json($data);
+    }
+
+    /**
+     * Salary cards at the top of the Task Summary "Summ" popup. Same privacy rule as this window:
+     * a member sees only their own figures; only the future-salary setter sees other people's.
+     */
+    public function forUser(Request $request, User $user): JsonResponse
+    {
+        $me = $request->user();
+        abort_unless($me->id === $user->id || $this->isSetter($me), 403, 'You can only see your own salary.');
+
+        $user->loadMissing('userSalary');
+        $data = $this->payload(
+            $user,
+            $this->latestRows([$user->id])->get($user->id),
+            SalaryProjection::where('user_id', $user->id)->first()
+        );
+
+        return response()->json(['success' => true, 'employee' => array_merge($data, $this->incentiveSummary($user))]);
+    }
+
+    /**
+     * The user's own active incentives (same figures as the ₹ incentive badge).
+     *
+     * @return array{incentive_total: float, incentive_count: int, incentive_days_left: int|null}
+     */
+    protected function incentiveSummary(User $user): array
+    {
+        $out = ['incentive_total' => 0.0, 'incentive_count' => 0, 'incentive_days_left' => null];
+        try {
+            if (Schema::hasTable('user_incentives')) {
+                $cols = ['id', 'amount'];
+                foreach (['additional_condition', 'achieved_at'] as $col) {
+                    if (Schema::hasColumn('user_incentives', $col)) {
+                        $cols[] = $col;
+                    }
+                }
+                $rows = UserIncentive::query()
+                    ->where('user_id', (int) $user->id)
+                    ->where('is_active', true)
+                    ->get($cols);
+                $out['incentive_count'] = $rows->count();
+                $out['incentive_total'] = (float) $rows->sum('amount');
+                $today = TaskBusinessTime::incentiveToday()->startOfDay();
+                foreach ($rows as $row) {
+                    $raw = trim((string) ($row->additional_condition ?? ''));
+                    if (! empty($row->achieved_at) || $raw === '') {
+                        continue;
+                    }
+                    try {
+                        $days = (int) round((\Carbon\Carbon::parse($raw)->startOfDay()->getTimestamp() - $today->getTimestamp()) / 86400);
+                    } catch (\Throwable $e) {
+                        continue;
+                    }
+                    if ($out['incentive_days_left'] === null || $days < $out['incentive_days_left']) {
+                        $out['incentive_days_left'] = $days;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+
+        return $out;
     }
 
     public function setFuture(Request $request): JsonResponse

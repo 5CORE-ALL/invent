@@ -440,6 +440,8 @@
             var dayNum = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
             return dayNum % DAILY.length;
         }
+        // Today's line, also shown in the Task Summary "Summ" popup.
+        window.salaryDailyBoost = function () { return DAILY[dailyIndex()]; };
 
         function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
         function money(n, cur) {

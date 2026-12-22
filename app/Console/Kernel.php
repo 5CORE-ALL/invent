@@ -2762,6 +2762,15 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log);
 
+        // TAT and ETC P history dots on /tasks/summary: one value per member per day, refreshed every hour.
+        $schedule->command('tasks:snapshot-metrics')
+            ->hourlyAt(17)
+            ->timezone($taskTz)
+            ->name('snapshot-task-metric-history')
+            ->withoutOverlapping(30)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         $schedule->command('tasks:automated-health-alert')
             ->everyThirtyMinutes()
             ->timezone($taskTz)

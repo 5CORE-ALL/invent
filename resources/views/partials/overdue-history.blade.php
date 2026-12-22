@@ -9,6 +9,9 @@
     blue header, range select, line chart with trend-coloured points, value labels, day-on-day change, dashed
     median line and a Now / Avg (Sundays excluded) / Highest / Median / Lowest side panel.
 
+    Dots with data-metric="tat" / "etc_p" (TAT and ETC P columns) open the same graph on task_metric_history
+    (route tasks.metricHistory).
+
     Overdue is a count at a point in time (not a daily total), so one value per day is plotted: the last
     reading of that day, and Sundays are left out. Fewer overdue is better, so the trend colours are the other way round from Y Done:
     down is green, up is red.
@@ -120,14 +123,26 @@
 
 <script>
     (function () {
-        var endpoint = @json(route('tasks.overdueHistory'));
+        // Both metrics are "fewer is better", so they share the trend colours.
+        var METRICS = {
+            overdue: { url: @json(route('tasks.overdueHistory')), title: 'O-Due', label: 'Overdue', dec: 0, unit: '',
+                empty: 'No overdue history yet. Counts are saved every hour, so the line fills in as time passes.' },
+            tat: { url: @json(route('tasks.metricHistory', ['metric' => 'tat'])), title: 'TAT', label: 'TAT', dec: 1, unit: 'd',
+                empty: 'No TAT history yet. It is saved every day once tasks are completed.' },
+            etc_p: { url: @json(route('tasks.metricHistory', ['metric' => 'etc_p'])), title: 'ETC P', label: 'ETC P', dec: 0, unit: 'h',
+                empty: 'No ETC P history yet. It is saved every day from now on.' }
+        };
+        var metric = METRICS.overdue;
         var chart = null;
         var req = 0;
         var current = { userId: 0, userName: '' };
         var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
         function el(id) { return document.getElementById(id); }
-        function fmt(v) { return Math.round(Number(v) || 0).toLocaleString('en-US'); }
+        function fmt(v) {
+            var opts = { minimumFractionDigits: metric.dec, maximumFractionDigits: metric.dec };
+            return (Number(v) || 0).toLocaleString('en-US', opts) + metric.unit;
+        }
         function show(id, on, flex) { var e = el(id); if (e) e.style.display = on ? (flex ? 'flex' : 'block') : 'none'; }
 
         // Fewer overdue is better: down green, up red (the opposite of Y Done), same grey for no change.
@@ -176,7 +191,7 @@
             var mid = Math.floor(sorted.length / 2);
             var median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
             el('ts-oh-highest').textContent = fmt(dataMax);
-            el('ts-oh-median').textContent = Number.isInteger(median) ? fmt(median) : median.toFixed(1);
+            el('ts-oh-median').textContent = metric.dec || Number.isInteger(median) ? fmt(median) : median.toFixed(1);
             el('ts-oh-lowest').textContent = fmt(dataMin);
             el('ts-oh-now').textContent = fmt(data.now);
 
@@ -187,7 +202,7 @@
                 workSum += values[i];
                 workDays++;
             });
-            el('ts-oh-avg').textContent = workDays ? (workSum / workDays).toFixed(1) : '-';
+            el('ts-oh-avg').textContent = workDays ? (workSum / workDays).toFixed(1) + metric.unit : '-';
 
             var range = dataMax - dataMin;
             var yMin, yMax;
@@ -294,7 +309,7 @@
                 data: {
                     labels: labels,
                     datasets: [{
-                        label: 'Overdue',
+                        label: metric.label,
                         data: values,
                         backgroundColor: 'rgba(32, 201, 151, 0.08)',
                         borderColor: '#20c997',
@@ -323,7 +338,7 @@
                             callbacks: {
                                 label: function (ctx) {
                                     var i = ctx.dataIndex;
-                                    var parts = ['Overdue: ' + fmt(ctx.raw)];
+                                    var parts = [metric.label + ': ' + fmt(ctx.raw)];
                                     if (i > 0) {
                                         var diff = ctx.raw - values[i - 1];
                                         parts.push('vs prior: ' + (diff < 0 ? '▼' : diff > 0 ? '▲' : '▬') + ' ' + fmt(Math.abs(diff)));
@@ -337,7 +352,7 @@
                         y: {
                             min: yMin,
                             max: yMax,
-                            ticks: { font: { size: 13, weight: '600' }, precision: 0, callback: function (v) { return fmt(v); } }
+                            ticks: { font: { size: 13, weight: '600' }, precision: metric.dec, callback: function (v) { return fmt(v); } }
                         },
                         x: {
                             offset: true,
@@ -361,7 +376,7 @@
             show('ts-oh-loading', true);
             destroyChart();
 
-            var url = endpoint + '?days=' + encodeURIComponent(days)
+            var url = metric.url + (metric.url.indexOf('?') >= 0 ? '&' : '?') + 'days=' + encodeURIComponent(days)
                 + (current.userId > 0 ? '&user_id=' + encodeURIComponent(current.userId) : '');
 
             fetch(url, {
@@ -382,7 +397,7 @@
                     var pts = Array.isArray(data.points) ? data.points : [];
                     var daily = toDaily(pts);
                     if (!daily.values.length) {
-                        el('ts-oh-nodata-text').textContent = 'No overdue history yet. Counts are saved every hour, so the line fills in as time passes.';
+                        el('ts-oh-nodata-text').textContent = metric.empty;
                         show('ts-oh-nodata', true);
                         return;
                     }
@@ -400,7 +415,8 @@
         function open(dot) {
             current.userId = parseInt(dot.getAttribute('data-user-id'), 10) || 0;
             current.userName = dot.getAttribute('data-user-name') || '';
-            el('ts-oh-user').textContent = (current.userName || 'Team') + ' — O-Due Rolling History';
+            metric = METRICS[dot.getAttribute('data-metric')] || METRICS.overdue;
+            el('ts-oh-user').textContent = (current.userName || 'Team') + ' — ' + metric.title + ' Rolling History';
             el('ts-oh-days').value = '30';
             var m = el('taskSummaryOverdueHistoryModal');
             if (m.parentElement !== document.body) document.body.appendChild(m);
