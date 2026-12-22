@@ -2552,6 +2552,77 @@ class TaskController extends Controller
                 $items[] = [$task, true, 'Missed'];
             });
 
+        $rows = $this->taskGridRows($items, $focusUserId);
+
+        usort($rows, function (array $a, array $b): int {
+            $byName = strcasecmp((string) $a['assignee_name'], (string) $b['assignee_name']);
+            if ($byName !== 0) {
+                return $byName;
+            }
+
+            return strcasecmp((string) $a['title'], (string) $b['title']);
+        });
+
+        return $rows;
+    }
+
+    /**
+     * Auto-expired (missed) tasks of the last 30 days, shown view-only in Task Manager.
+     * Same archive rows the MISSED badge counts. Ids are negative so they never match a live task.
+     *
+     * @param  ?string  $onlyEmail  restrict to one user (assignor or assignee)
+     * @param  array<int, mixed>  $liveIds  ids already in the live list
+     * @return list<array<string, mixed>>
+     */
+    protected function recentMissedGridRows(?string $onlyEmail, array $liveIds): array
+    {
+        $user = Auth::user();
+        $query = DeletedTask::query()
+            ->where('is_missed', 1)
+            ->where('deleted_at', '>=', now()->subDays(30))
+            ->whereNotNull('start_date');
+
+        $emails = \App\Support\SuperAdminAccess::isTaskAdmin($user) ? [] : [$user->email];
+        if ($onlyEmail !== null) {
+            $emails[] = $onlyEmail;
+        }
+        foreach ($emails as $email) {
+            $query->where(function ($q) use ($email) {
+                $q->where('assignor', $email)
+                    ->orWhere('assign_to', 'LIKE', '%'.$email.'%');
+            });
+        }
+
+        $tasks = $query->orderBy('start_date')
+            ->get()
+            ->reject(fn ($task) => isset($liveIds[(int) $task->original_task_id]))
+            ->values();
+
+        $rows = $this->taskGridRows($tasks->map(fn ($task) => [$task, true, 'Missed'])->all());
+
+        foreach ($rows as $i => $row) {
+            $task = $tasks[$i];
+            $rows[$i] = array_merge($row, [
+                'id' => -1 * (int) $task->id,
+                'missed_archived' => 1,
+                'parent_task_id' => null,
+                'schedule_type' => (string) ($task->schedule_type ?? ''),
+                'assignor_email' => (string) ($task->assignor ?? ''),
+                'assignee_email' => (string) ($task->assign_to ?? ''),
+            ]);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Shape [task, isArchived, 'Done'|'Missed'] tuples into Task Manager rows.
+     *
+     * @param  list<array{0: Task|DeletedTask, 1: bool, 2: string}>  $items
+     * @return list<array<string, mixed>>
+     */
+    protected function taskGridRows(array $items, int $focusUserId = 0): array
+    {
         $defaultAvatar = asset('images/users/avatar-2.jpg');
         $teamUsers = User::query()->get(['id', 'name', 'email', 'avatar', 'designation']);
         [$usersByEmail, $usersByName, $usersByFirst] = $this->taskUserLookupMaps($teamUsers);
@@ -2663,15 +2734,6 @@ class TaskController extends Controller
                 'deleted_by' => $deletedBy,
             ];
         }
-
-        usort($rows, function (array $a, array $b): int {
-            $byName = strcasecmp((string) $a['assignee_name'], (string) $b['assignee_name']);
-            if ($byName !== 0) {
-                return $byName;
-            }
-
-            return strcasecmp((string) $a['title'], (string) $b['title']);
-        });
 
         return $rows;
     }
@@ -2917,6 +2979,16 @@ class TaskController extends Controller
 
             return $row;
         })->values();
+
+        // Task Manager only (other screens share this endpoint): add the auto-deleted missed tasks.
+        if ($request->boolean('include_missed')) {
+            $onlyEmail = ($userIdFilter > 0 || $userNameFilter !== '') ? (string) ($filterUser->email ?? '') : null;
+            if ($onlyEmail !== '') {
+                $responseRows = $responseRows->concat(
+                    $this->recentMissedGridRows($onlyEmail, $tasks->pluck('id', 'id')->all())
+                )->values();
+            }
+        }
 
         return response()->json($responseRows)
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')

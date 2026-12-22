@@ -1225,6 +1225,26 @@
             background-color: #fef3c7 !important;
         }
 
+        /* Missed tasks - red background */
+        #tasks-table .tabulator-row.missed-task,
+        #tasks-table .tabulator-row.missed-task .tabulator-cell,
+        #tasks-table .tabulator-row.missed-task.tabulator-row-even .tabulator-cell {
+            background-color: #ffc2c2 !important;
+        }
+
+        #tasks-table .tabulator-row.missed-task:hover,
+        #tasks-table .tabulator-row.missed-task:hover .tabulator-cell {
+            background-color: #ffadad !important;
+        }
+
+        #tasks-table .tabulator-row.missed-archived input[type="checkbox"] {
+            display: none;
+        }
+
+        .mobile-task-card.mobile-task-card-missed {
+            background: #ffc2c2 !important;
+        }
+
         /* Tasks created by an ATE (Auto Task Event) rule - light pink */
         #tasks-table .tabulator-row.ate-task,
         #tasks-table .tabulator-row.ate-task .tabulator-cell {
@@ -4539,10 +4559,19 @@
                 return taskOverdueToday > addDaysYmd(bd, 1);
             }
 
+            // Rows drawn in red: stamped missed and not finished.
+            function isMissedRow(rowData) {
+                if (!rowData || rowData.status === 'Done' || rowData.status === 'Archived') {
+                    return false;
+                }
+                return rowData.status === 'Missed' || rowData.is_missed == 1;
+            }
+
             function isOverdueByBusinessTid(rowData) {
                 // A Done task still in the list = the assignor has not checked and deleted it,
                 // so it is overdue by the same timing as any other task (it counts against the assignor).
-                if (!rowData || rowData.status === 'Archived') {
+                // Auto-deleted missed rows are counted under MISSED only.
+                if (!rowData || rowData.status === 'Archived' || rowData.missed_archived) {
                     return false;
                 }
                 if (!taskOverdueToday) {
@@ -4908,9 +4937,11 @@
                     
                     const overdueAlert = tidAlertHtml(task, 16);
 
-                    var mobileCardKind = (task.is_ate_task == 1 || task.is_ate_task === true || String(task.is_ate_task) === '1')
-                        ? ' mobile-task-card-ate'
-                        : (isAutomatedTask(task) ? ' mobile-task-card-auto' : '');
+                    var mobileCardKind = isMissedRow(task)
+                        ? ' mobile-task-card-missed'
+                        : ((task.is_ate_task == 1 || task.is_ate_task === true || String(task.is_ate_task) === '1')
+                            ? ' mobile-task-card-ate'
+                            : (isAutomatedTask(task) ? ' mobile-task-card-auto' : ''));
                     html += `
                         <div class="mobile-task-card ${statusClass}${mobileCardKind}">
                             <div class="mobile-task-header">
@@ -4951,7 +4982,7 @@
                                 })() : ''}
                             </div>
                             
-                            <div class="mobile-task-actions">
+                            <div class="mobile-task-actions${task.missed_archived ? ' d-none' : ''}">
                                 <button class="btn btn-sm btn-outline-primary" onclick="viewTask(${task.id})">
                                     <i class="mdi mdi-eye"></i> View
                                 </button>
@@ -5090,6 +5121,13 @@
                 return activeRows.slice(start, Math.min(start + size, activeRows.length));
             }
 
+            // Header "select all" skips the view-only missed rows.
+            function getSelectableTaskRowsOnCurrentPage(tbl) {
+                return getTaskTableRowsOnCurrentPage(tbl).filter(function (r) {
+                    return !r.getData().missed_archived;
+                });
+            }
+
             function taskHasChecklist(rowData) {
                 var hasForm = !!(rowData.has_checklist_form && rowData.automate_task_id);
                 if (!hasForm && rowData.automate_task_id && /^CL-\d+$/i.test(String(rowData.cl_id || rowData.link7 || ''))) {
@@ -5169,7 +5207,7 @@
                 defaultColumn: {
                     headerHozAlign: "center",
                 },
-                ajaxURL: "{{ route('tasks.data') }}",
+                ajaxURL: "{{ route('tasks.data', ['include_missed' => 1]) }}",
                 ajaxConfig: {
                     method: "GET",
                     headers: {
@@ -5230,9 +5268,17 @@
                     let isOverdue = isOverdueByBusinessTid(data);
                     
                     // Reset dynamic classes before applying current state
-                    row.getElement().classList.remove('automated-task', 'alt', 'overdue-task', 'ate-task');
+                    row.getElement().classList.remove('automated-task', 'alt', 'overdue-task', 'ate-task', 'missed-task', 'missed-archived');
                     row.getElement().style.backgroundColor = "";
                     row.getElement().style.borderLeft = "";
+
+                    // Missed wins over every other colour: red background.
+                    if (isMissedRow(data)) {
+                        row.getElement().classList.add('missed-task');
+                        row.getElement().classList.toggle('missed-archived', !!data.missed_archived);
+                        row.getElement().style.borderLeft = "4px solid #b02a37";
+                        return;
+                    }
 
                     // Apply styling:
                     // - Automated tasks: always yellow (even if overdue)
@@ -5279,7 +5325,7 @@
                             checkbox.addEventListener("click", function(e) {
                                 e.stopPropagation();
                                 const tbl = cell.getTable();
-                                const pageRows = getTaskTableRowsOnCurrentPage(tbl);
+                                const pageRows = getSelectableTaskRowsOnCurrentPage(tbl);
                                 
                                 if (checkbox.checked) {
                                     pageRows.forEach(row => row.select());
@@ -5294,6 +5340,7 @@
                         headerSort: false, 
                         width: 60,
                         cellClick: function(e, cell) {
+                            if (cell.getRow().getData().missed_archived) return;
                             cell.getRow().toggleSelect();
                         }
                     });
@@ -5414,10 +5461,12 @@
                         headerSort: false,
                         formatter: function(cell) {
                             var id = cell.getRow().getData().id;
+                            if (cell.getRow().getData().missed_archived) return '';
                             return '<button type="button" class="btn btn-link p-0 task-chat-btn" data-id="' + id + '" title="Open task chat" style="line-height:0;">' + taskChatIcon(20) + '</button>';
                         },
                         cellClick: function(e, cell) {
                             e.stopPropagation();
+                            if (cell.getRow().getData().missed_archived) return;
                             window.openTaskChat(cell.getRow().getData().id);
                         }
                     });
@@ -5703,7 +5752,8 @@
                             var displayText = value;
                             
                             // Check if user can update status
-                            var canUpdateStatus = isAdmin || assignorId === currentUserId || currentUserIsAssigneeOnTask(rowData);
+                            var canUpdateStatus = !rowData.missed_archived
+                                && (isAdmin || assignorId === currentUserId || currentUserIsAssigneeOnTask(rowData));
                             
                             var statuses = {
                                 'Todo': {bg: '#0dcaf0', text: '#000'},
@@ -5846,6 +5896,9 @@
                             var rowData = cell.getRow().getData();
                             var id = rowData.id;
                             var st = rowData.status || '';
+                            if (rowData.missed_archived) {
+                                return '<span style="font-size:11px;color:#842029;" title="Auto-deleted because it was missed. View only.">Auto-deleted</span>';
+                            }
                             
                             // Full edit (title, group, date, assignee, etc): assignor + senior override.
                             // Delete of someone else's task: president@5core.com or Ritu only.
@@ -5995,7 +6048,9 @@
 
             // Update statistics based on filtered data
             function updateStatistics() {
-                var filteredData = table.getData("active");
+                var activeData = table.getData("active");
+                // Auto-deleted missed rows only count towards the MISSED badge.
+                var filteredData = activeData.filter(function (t) { return !t.missed_archived; });
                 
                 var stats = {
                     total: filteredData.length,
@@ -6084,7 +6139,7 @@
                             countMissed(t._children);
                         }
                     });
-                })(filteredData);
+                })(activeData);
                 stats.missed_count_30 = missedCount;
                 
                 // Update stat cards (find by stat-value divs in each card)
@@ -6279,7 +6334,7 @@
                 if (!duplicateFilterActive) {
                     return;
                 }
-                var visible = flattenVisibleTasks(table.getData('active'));
+                var visible = flattenVisibleTasks(table.getData('active')).filter(function (t) { return !t.missed_archived; });
                 var counts = {};
                 visible.forEach(function (t) {
                     var key = duplicateGroupKey(t);
@@ -7374,7 +7429,7 @@
                 if (!headerCb || !table) {
                     return;
                 }
-                var pageRows = getTaskTableRowsOnCurrentPage(table);
+                var pageRows = getSelectableTaskRowsOnCurrentPage(table);
                 if (pageRows.length === 0) {
                     headerCb.checked = false;
                     headerCb.indeterminate = false;
