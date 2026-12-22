@@ -33,6 +33,32 @@ class ListingPublishCommonController extends Controller
      * Amazon publish: the fields Amazon said were missing, answered in the "fill the missing attributes" window.
      * POST { sku, values: { "Model Number": "...", ... } } — kept on the Amz Data page, read by the next publish.
      */
+    /**
+     * Alibaba: the live product picked in the "missing details" window, copied for this SKU on the next try.
+     */
+    public function saveAlibabaAttributes(Request $request)
+    {
+        $data = $request->validate([
+            'sku' => 'required|string|max:191',
+            'values' => 'required|array|min:1|max:10',
+            'values.*' => 'nullable|string|max:240',
+        ]);
+        $productId = '';
+        foreach ($data['values'] as $value) {
+            $digits = preg_replace('/\D+/', '', (string) $value) ?? '';
+            if ($digits !== '') {
+                $productId = $digits;
+                break;
+            }
+        }
+        if ($productId === '') {
+            return response()->json(['success' => false, 'message' => 'Pick the Alibaba product to copy first.'], 422);
+        }
+        \App\Services\MarketplaceManager\AlibabaListingPublishService::rememberTemplate(trim($data['sku']), $productId);
+
+        return response()->json(['success' => true, 'saved' => 1, 'message' => 'Will copy Alibaba product '.$productId.' for '.trim($data['sku']).'.']);
+    }
+
     public function saveAmazonAttributes(Request $request)
     {
         $data = $request->validate([
