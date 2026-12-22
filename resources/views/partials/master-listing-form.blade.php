@@ -17,7 +17,7 @@
     .mlf-btn:hover { background: #0d6efd; color: #fff; }
     #mlf-overlay { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, .55); z-index: 20000; align-items: center; justify-content: center; }
     #mlf-overlay.mlf-open { display: flex; }
-    #mlf-box { background: #fff; width: min(1500px, 96vw); height: 90vh; border-radius: 10px; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
+    #mlf-box { background: #fff; width: 100vw; height: 100vh; border-radius: 0; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
     #mlf-head { padding: 12px 16px; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     #mlf-head h5 { margin: 0; font-size: 16px; font-weight: 700; flex: 1 1 auto; }
     #mlf-bar { padding: 8px 16px; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -35,6 +35,9 @@
     #mlf-table td.mlf-empty { background: #fef2f2; }
     #mlf-table th .mlf-blank { display: inline-block; min-width: 20px; margin-left: 6px; padding: 1px 6px; border-radius: 10px; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; text-align: center; vertical-align: middle; }
     #mlf-table td.mlf-aplus { min-width: 340px; max-width: 420px; white-space: normal; }
+    /* Title, Description and Bullets wrap instead of being cut off with "..." */
+    #mlf-table td.mlf-text { min-width: 260px; max-width: 360px; white-space: normal; overflow: visible; text-overflow: clip; word-break: break-word; line-height: 1.4; }
+    #mlf-table td.mlf-text.mlf-desc { min-width: 380px; max-width: 520px; }
     .mlf-aplus-box { max-height: 120px; overflow: auto; font-size: 12px; line-height: 1.4; }
     .mlf-aplus-box img { max-width: 90px; max-height: 70px; height: auto; margin: 0 4px 4px 0; vertical-align: top; border-radius: 4px; }
     .mlf-aplus-box.mlf-code { font-family: Consolas, monospace; font-size: 11px; white-space: pre-wrap; word-break: break-all; }
@@ -103,6 +106,7 @@
     }
 
     // Columns whose blank cells are highlighted (and counted in red on the column head).
+    var WRAPPED = ['title', 'description', 'bullet1', 'bullet2', 'bullet3', 'bullet4', 'bullet5'];
     var CHECKED = ['title', 'bullet1', 'bullet2', 'bullet3', 'bullet4', 'bullet5', 'description', 'aplus', 'aplus_html', 'images', 'price', 'inventory'];
 
     // counts: { columnKey: number of blank cells among the rows shown }
@@ -141,7 +145,8 @@
                         (v ? '<div class="mlf-aplus-box">' + safeHtml(v) + '</div>' : '') + '</td>';
                     return;
                 }
-                html += '<td' + (empty ? ' class="mlf-empty"' : '') + ' title="' + esc(v) + '">' + esc(shown) + '</td>';
+                var cls = (empty ? 'mlf-empty ' : '') + (WRAPPED.indexOf(key) !== -1 ? 'mlf-text ' : '') + (key === 'description' ? 'mlf-desc' : '');
+                html += '<td' + (cls.trim() ? ' class="' + cls.trim() + '"' : '') + ' title="' + esc(v) + '">' + esc(shown) + '</td>';
             });
             html += '</tr>';
         });
