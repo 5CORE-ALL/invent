@@ -421,6 +421,22 @@ document.addEventListener('DOMContentLoaded', function () {
                         headerFilterParams: { values: { Listed: 'Listed', Pending: 'Not Listed' }, clearable: true },
                         headerFilterFunc: '=',
                     },
+                    {
+                        title: 'Inv History',
+                        field: 'inv_7d',
+                        minWidth: 80,
+                        widthGrow: 1,
+                        hozAlign: 'center',
+                        sorter: 'number',
+                        headerTooltip: 'INV of this SKU 7 days ago (Shopify daily snapshot)',
+                        formatter: function (cell) {
+                            const value = cell.getValue();
+                            if (value === null || value === undefined || value === '') return '<span style="color:#adb5bd;" title="No snapshot 7 days ago">-</span>';
+                            const date = (cell.getRow().getData() || {}).inv_7d_date;
+                            return '<span title="' + (date ? 'Snapshot ' + date : '') + '">' + Number(value).toLocaleString('en-US') + '</span>';
+                        },
+                        headerFilter: 'input',
+                    },
                     Object.assign({ title: 'INV', field: 'INV', minWidth: 70, widthGrow: 1, hozAlign: 'center' }, shortFilter()),
                     Object.assign({ title: 'L30', field: 'L30', minWidth: 70, widthGrow: 1, hozAlign: 'center', sorter: 'number', headerTooltip: 'OV L30 (same as CP Master)' }, shortFilter()),
                     Object.assign({
