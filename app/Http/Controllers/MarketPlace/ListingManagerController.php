@@ -3012,6 +3012,7 @@ class ListingManagerController extends Controller
         $draft->save();
 
         $this->applyFaireDraftTitle($draft, $channelName);
+        $this->applyAmazonDraftTitle($draft, $channelName);
         $ready = ListingManagerPublishStatus::readiness(
             $draft->title,
             $draft->price,
@@ -4257,6 +4258,41 @@ class ListingManagerController extends Controller
         }
 
         return $details;
+    }
+
+    /**
+     * Amazon: a draft made before the Title Master was filled keeps a placeholder title (blank, the SKU, or "5 CORE <SKU>").
+     * Publishing that sends no real title, so the listing goes live without one. Take the Title Master title instead.
+     */
+    private function applyAmazonDraftTitle(ListingManagerChannelDraft $draft, string $channelName): void
+    {
+        if (ListingManagerEditorProfile::family(ListingChannelCounts::normalize($channelName)) !== 'amazon') {
+            return;
+        }
+        $sku = trim((string) $draft->seller_sku);
+        $current = trim((string) $draft->title);
+        if ($sku === '') {
+            return;
+        }
+        $compact = static fn (string $v): string => preg_replace('/[^a-z0-9]/', '', strtolower($v)) ?? '';
+        $placeholder = $current === ''
+            || $compact($current) === $compact($sku)
+            || $compact(str_ireplace('5 core', '', $current)) === $compact($sku)
+            || mb_strlen($current) <= mb_strlen($sku) + 10;
+        if (! $placeholder) {
+            return;
+        }
+        try {
+            $loaded = ListingManagerMasterLoader::load($sku, 'title', $channelName);
+        } catch (\Throwable) {
+            return;
+        }
+        $master = trim((string) ($loaded['title'] ?? ''));
+        if ($master === '' || $master === $current) {
+            return;
+        }
+        $draft->title = $master;
+        $draft->save();
     }
 
     private function applyFaireDraftTitle(ListingManagerChannelDraft $draft, string $channelName): void
