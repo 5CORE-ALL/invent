@@ -143,6 +143,7 @@
                             <input type="text" id="vvm-search" class="form-control form-control-sm" style="width:180px; min-width:120px; flex:0 1 180px;" placeholder="Search by Channel..." title="Search (filters as you type)">
                         </div>
                     </div>
+                    <div id="vvm-error" class="alert alert-danger py-1 px-2 mb-2" style="display:none;font-size:0.8rem;"></div>
                     <div id="variations-verify-masters-table" style="height: calc(100vh - 250px);"></div>
                 </div>
             </div>
@@ -299,11 +300,22 @@
                     data: params,
                     timeout: 0,
                     success: resolve,
-                    error: reject,
+                    error: function (xhr, status, err) {
+                        const msg = (xhr.responseJSON && xhr.responseJSON.message)
+                            ? xhr.responseJSON.message
+                            : ('HTTP ' + xhr.status + ' ' + (err || status));
+                        $('#vvm-error').text('Could not load the marketplaces: ' + msg).show();
+                        reject(msg);
+                    },
                 });
             });
         },
         ajaxResponse: function (url, params, response) {
+            if (!response || !response.success || !Array.isArray(response.data)) {
+                $('#vvm-error').text('Could not load the marketplaces: ' + ((response && response.message) || 'unexpected response')).show();
+            } else {
+                $('#vvm-error').hide();
+            }
             allRows = (response && response.success && Array.isArray(response.data))
                 ? response.data
                 : [];
