@@ -23,6 +23,11 @@ class ProductRawImage extends Model
 
     public const KIND_HERO_NOWM_AI = 'hero_nowm_ai';
 
+    /** Hero Image Without Watermark: AI re-frames to 1:1 and 3:4. */
+    public const KIND_HERO_NOWM_R11 = 'hero_nowm_r11';
+
+    public const KIND_HERO_NOWM_R34 = 'hero_nowm_r34';
+
     public const KIND_PKG = 'pkg';
 
     public const KIND_PKG_AI = 'pkg_ai';

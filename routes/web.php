@@ -5101,6 +5101,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/hero-image-without-watermark/template', [RawImagesController::class, 'downloadTemplate'])->name('raw.images.hero.nowm.template');
     Route::post('/hero-image-without-watermark/ai-prompt', [RawImagesController::class, 'aiPrompt'])->name('raw.images.hero.nowm.ai.prompt');
     Route::post('/hero-image-without-watermark/ai-prompt/save', [RawImagesController::class, 'saveAiPrompt'])->name('raw.images.hero.nowm.ai.prompt.save');
+    Route::post('/hero-image-without-watermark/ratio-ai', [RawImagesController::class, 'ratioAi'])->name('raw.images.hero.nowm.ratio.ai');
+    Route::post('/hero-image-without-watermark/ratio-prompt', [RawImagesController::class, 'saveRatioPrompt'])->name('raw.images.hero.nowm.ratio.prompt');
     Route::delete('/hero-image-without-watermark/{id}', [RawImagesController::class, 'destroy'])->name('raw.images.hero.nowm.destroy');
 
     Route::get('/video-master', [VideoMasterController::class, 'index'])->name('video.master');

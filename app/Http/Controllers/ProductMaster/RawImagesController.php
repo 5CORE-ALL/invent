@@ -10,6 +10,7 @@ use App\Models\ProductRawImageAiPrompt;
 use App\Models\ShopifySku;
 use App\Services\BatchCooStampService;
 use App\Services\Hero2EbayImagePushService;
+use App\Services\HeroRatioImageService;
 use App\Services\RawImagesAiImageService;
 use App\Services\ShopifyApiService;
 use App\Services\Support\ImageMasterActivityLog;
@@ -46,6 +47,10 @@ class RawImagesController extends Controller
 
     private const DEFAULT_HERO_NOWM_AI_PROMPT = "Remove every watermark, logo overlay, stamp, seller name and text overlay from this product image.\nRebuild the pixels under the removed marks so the result looks clean and natural.\nKeep the product itself exactly the same (shape, colors, ports, labels printed on the product).\nKeep the same framing and background, square 2000x2000px, realistic so AI cannot detect it.";
 
+    private const DEFAULT_NOWM_R11_PROMPT = "Re-frame this product image as a clean square 1:1 product photo (2000x2000px).\nCenter the product with an even margin on all sides, plain clean background, nothing cropped.\nKeep the product exactly the same.";
+
+    private const DEFAULT_NOWM_R34_PROMPT = "Re-frame this product image as a clean portrait 3:4 product photo (1500x2000px).\nCenter the product with an even margin, plain clean background, nothing cropped.\nKeep the product exactly the same.";
+
     public function index(Request $request): View
     {
         return view('raw-images', $this->pageConfig($this->kindFromRequest($request)));
@@ -64,6 +69,17 @@ class RawImagesController extends Controller
             ->orderBy('id')
             ->get()
             ->groupBy(fn (ProductRawImage $img) => $this->normalizeSku($img->sku));
+
+        $ratioBySku = ['r11' => collect(), 'r34' => collect()];
+        if ($kind === ProductRawImage::KIND_HERO_NOWM) {
+            foreach (['r11' => ProductRawImage::KIND_HERO_NOWM_R11, 'r34' => ProductRawImage::KIND_HERO_NOWM_R34] as $k => $ratioKind) {
+                $ratioBySku[$k] = ProductRawImage::query()
+                    ->where('kind', $ratioKind)
+                    ->orderBy('id')
+                    ->get()
+                    ->groupBy(fn (ProductRawImage $img) => $this->normalizeSku($img->sku));
+            }
+        }
 
         $hasBarcodeColumn = Schema::hasColumn('product_master', 'barcode');
         $ebayGalleryBySku = $this->ebayGalleryBySku();
@@ -120,6 +136,8 @@ class RawImagesController extends Controller
             $row['has_raw_ai_image'] = $aiImages->isNotEmpty();
             $row['raw_ai_image_url'] = $aiImages->first()?->url;
             $row['hero2_ebay_pushes'] = $hero2PushesBySku[$normalizedSku] ?? new \stdClass();
+            $row['ratio11_images'] = ($ratioBySku['r11'][$normalizedSku] ?? collect())->map(fn (ProductRawImage $img) => $img->toUiArray())->values()->all();
+            $row['ratio34_images'] = ($ratioBySku['r34'][$normalizedSku] ?? collect())->map(fn (ProductRawImage $img) => $img->toUiArray())->values()->all();
 
             $upc = $this->extractUpcFromValues($row);
             $storedBarcode = $hasBarcodeColumn
@@ -898,6 +916,125 @@ class RawImagesController extends Controller
         ]);
     }
 
+    private function ratioKind(string $ratio): ?string
+    {
+        return match ($ratio) {
+            '1:1' => ProductRawImage::KIND_HERO_NOWM_R11,
+            '3:4' => ProductRawImage::KIND_HERO_NOWM_R34,
+            default => null,
+        };
+    }
+
+    private function ratioPrompt(string $ratio): string
+    {
+        $kind = $this->ratioKind($ratio);
+        $default = $ratio === '3:4' ? self::DEFAULT_NOWM_R34_PROMPT : self::DEFAULT_NOWM_R11_PROMPT;
+        if ($kind === null) {
+            return $default;
+        }
+        try {
+            if (Schema::hasTable('product_raw_image_ai_prompts')) {
+                $p = trim((string) (ProductRawImageAiPrompt::query()->where('kind', $kind)->value('prompt') ?? ''));
+                if ($p !== '') {
+                    return $p;
+                }
+            }
+        } catch (\Throwable $e) {
+            //
+        }
+
+        return $default;
+    }
+
+    /**
+     * Hero Image Without Watermark: save the prompt of the 1:1 / 3:4 AI column.
+     */
+    public function saveRatioPrompt(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'ratio' => 'required|string|in:1:1,3:4',
+            'prompt' => 'required|string|min:2|max:8000',
+        ]);
+        $this->persistAiPrompt((string) $this->ratioKind($validated['ratio']), $validated['prompt']);
+
+        return response()->json(['success' => true]);
+    }
+
+    /**
+     * Hero Image Without Watermark: make the 1:1 or 3:4 image of one SKU from its watermark-free image
+     * (AI result first, then the manual upload, then the product hero). Replaces the previous image of that ratio.
+     */
+    public function ratioAi(Request $request): JsonResponse
+    {
+        if ($this->kindFromRequest($request) !== ProductRawImage::KIND_HERO_NOWM) {
+            return response()->json(['success' => false, 'message' => 'Only available on Hero Image Without Watermark.'], 422);
+        }
+
+        $validated = $request->validate([
+            'sku' => 'required|string|max:255',
+            'ratio' => 'required|string|in:1:1,3:4',
+            'prompt' => 'nullable|string|max:8000',
+            'hero_image' => 'nullable|string|max:2048',
+        ]);
+
+        $sku = $this->normalizeSku($validated['sku']);
+        $ratio = $validated['ratio'];
+        $ratioKind = (string) $this->ratioKind($ratio);
+        $prompt = trim((string) ($validated['prompt'] ?? ''));
+        if ($prompt === '') {
+            $prompt = $this->ratioPrompt($ratio);
+        } else {
+            $this->persistAiPrompt($ratioKind, $prompt);
+        }
+
+        @set_time_limit(600);
+
+        try {
+            $source = ProductRawImage::query()->where('sku', $sku)->where('kind', ProductRawImage::KIND_HERO_NOWM_AI)->orderByDesc('id')->first()
+                ?? ProductRawImage::query()->where('sku', $sku)->where('kind', ProductRawImage::KIND_HERO_NOWM)->orderByDesc('id')->first();
+
+            if ($source && Storage::disk('public')->exists((string) $source->image_path)) {
+                $bytes = (string) Storage::disk('public')->get((string) $source->image_path);
+            } else {
+                $heroUrl = $this->normalizePublicImageUrl($validated['hero_image'] ?? null) ?: $this->heroUrlForSku($sku);
+                if (! $heroUrl) {
+                    throw new \RuntimeException('No image found for this SKU.');
+                }
+                $bytes = $this->downloadImageBytes($heroUrl);
+            }
+
+            $out = app(HeroRatioImageService::class)->generate($bytes, $prompt, $ratio);
+        } catch (\Throwable $e) {
+            Log::warning('Hero without watermark ratio AI failed', ['sku' => $sku, 'ratio' => $ratio, 'error' => $e->getMessage()]);
+
+            return response()->json(['success' => false, 'message' => $sku.': '.$e->getMessage()], 422);
+        }
+
+        $old = ProductRawImage::query()->where('sku', $sku)->where('kind', $ratioKind)->get();
+        $record = $this->storeRawImageBytes($sku, $ratioKind, $out, $sku.'_'.str_replace(':', 'x', $ratio).'.jpg', 'ratio_'.str_replace(':', 'x', $ratio).'_');
+
+        foreach ($old as $img) {
+            try {
+                if ($img->image_path && Storage::disk('public')->exists($img->image_path)) {
+                    Storage::disk('public')->delete($img->image_path);
+                }
+                if (Storage::disk('public')->exists($img->thumbPath())) {
+                    Storage::disk('public')->delete($img->thumbPath());
+                }
+            } catch (\Throwable $e) {
+                //
+            }
+            $img->delete();
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => $ratio.' image created for '.$sku.'.',
+            'ratio' => $ratio,
+            'images' => [$record->toUiArray()],
+        ]);
+    }
+
     private function savedAiPrompt(string $kind): string
     {
         try {
@@ -1442,6 +1579,12 @@ class RawImagesController extends Controller
                 'cachedImageUrl' => route('raw.images.cached.image'),
                 'savedAiPrompt' => $this->savedAiPrompt($kind),
                 'savedAiLogos' => [],
+                'ratioAiUrl' => route('raw.images.hero.nowm.ratio.ai'),
+                'ratioPromptSaveUrl' => route('raw.images.hero.nowm.ratio.prompt'),
+                'ratioPrompts' => [
+                    '1:1' => $this->ratioPrompt('1:1'),
+                    '3:4' => $this->ratioPrompt('3:4'),
+                ],
             ]);
         }
 
