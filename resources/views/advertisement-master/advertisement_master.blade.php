@@ -502,7 +502,7 @@
                         <div class="adm-panel adm-panel--view">
                             <div class="adm-panel-title">TABLE</div>
                             <div class="adm-panel-grid cols-2">
-                                <span class="adm-stat-badge adm-badge-link" data-metric="missing_ads" data-label="Missing" title="Sum of missing ads — click for trend"><span class="adm-trend-dot is-flat" data-badge-metric="missing_ads" title="vs previous day"></span>Missing: <span id="adm-badge-missing">0</span></span>
+                                <span class="adm-stat-badge adm-badge-link" data-metric="missing_ads" data-label="Missing" title="Sum of missing ads on required (REQ) rows — click for trend"><span class="adm-trend-dot is-flat" data-badge-metric="missing_ads" title="vs previous day"></span>Missing: <span id="adm-badge-missing">0</span></span>
                                 <span class="adm-stat-badge" title="Active campaigns in the ACTIVE column"><span class="adm-trend-dot is-flat" data-badge-metric="active" title="vs previous day"></span>Active: <span id="adm-badge-active">0</span></span>
                                 <span class="adm-stat-badge" title="Sum of the CLICKS column"><span class="adm-trend-dot"></span>Clicks: <span id="adm-badge-col-clicks">0</span></span>
                             </div>
@@ -1132,17 +1132,18 @@
 
             function updateBadges(rows) {
                 let active = 0, clicks = 0, missing = 0;
-                (admAllRows.length ? admAllRows : rows).forEach(function (r) {
-                    if (!r || !r.has_missing_ads || !r.missing_ads_href) return;
-                    if (r.is_group_total || r.is_sum_row) return;
-                    missing += Number(r.missing_ads || 0);
-                });
                 const kind = String((document.getElementById('adm-filter-kind') || {}).value || '');
                 const rnRaw = String((document.getElementById('adm-filter-rn') || {}).value || '').trim().toUpperCase();
                 const rn = (rnRaw === 'REQ' || rnRaw === 'NR') ? rnRaw : '';
                 const channelRaw = String((document.getElementById('adm-filter-channel') || {}).value || '').trim().toLowerCase();
                 const channel = (channelRaw && channelRaw !== 'all') ? channelRaw : '';
                 const typeQ = String((document.getElementById('adm-search') || {}).value || '').trim().toLowerCase();
+                (admAllRows.length ? admAllRows : rows).forEach(function (r) {
+                    if (!r || !r.has_missing_ads || !r.missing_ads_href) return;
+                    if (r.is_group_total || r.is_sum_row) return;
+                    if (rn && String(r.nr_req || 'REQ').toUpperCase() !== rn) return;
+                    missing += Number(r.missing_ads || 0);
+                });
                 (admAllRows.length ? admAllRows : rows).forEach(function (r) {
                     if (!r) return;
                     if (kind === 'total' && !r.is_sum_row) return;

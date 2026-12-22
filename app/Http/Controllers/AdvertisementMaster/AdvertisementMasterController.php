@@ -3518,9 +3518,10 @@ class AdvertisementMasterController extends Controller
                 ->whereDate('snapshot_date', '>=', $from->toDateString())
                 ->whereDate('snapshot_date', '<=', $today->toDateString())
                 ->get(['snapshot_date', 'channel', 'missing_ads']);
+            $nrCanonicals = $this->missingBadgeNrCanonicalSet();
             foreach ($rows as $row) {
                 $canonical = $this->missingBadgeCanonical((string) ($row->channel ?? ''));
-                if ($canonical === null) {
+                if ($canonical === null || isset($nrCanonicals[$canonical])) {
                     continue;
                 }
                 $date = $row->snapshot_date instanceof \DateTimeInterface
@@ -3556,11 +3557,33 @@ class AdvertisementMasterController extends Controller
 
     private function liveMissingBadgeTotal(): int
     {
+        $nrCanonicals = $this->missingBadgeNrCanonicalSet();
+        $today = Carbon::now(self::SNAPSHOT_TIMEZONE)->toDateString();
+        if (Schema::hasTable('advertisement_master_metric_snapshots') && $this->snapshotsHaveMissingAdsColumn()) {
+            $rows = DB::table('advertisement_master_metric_snapshots')
+                ->whereDate('snapshot_date', $today)
+                ->get(['channel', 'missing_ads']);
+            $byCanonical = [];
+            foreach ($rows as $row) {
+                $canonical = $this->missingBadgeCanonical((string) ($row->channel ?? ''));
+                if ($canonical === null || isset($nrCanonicals[$canonical])) {
+                    continue;
+                }
+                $byCanonical[$canonical] = max(
+                    $byCanonical[$canonical] ?? 0,
+                    (int) ($row->missing_ads ?? 0)
+                );
+            }
+            if ($byCanonical !== []) {
+                return (int) array_sum($byCanonical);
+            }
+        }
+
         $seen = [];
         $sum = 0;
         foreach ($this->missingAdsSourceMap() as $key => $source) {
             $canonical = $this->missingBadgeCanonical($key);
-            if ($canonical === null || isset($seen[$canonical]) || empty($source['href'])) {
+            if ($canonical === null || isset($seen[$canonical]) || isset($nrCanonicals[$canonical]) || empty($source['href'])) {
                 continue;
             }
             $seen[$canonical] = true;
@@ -3568,6 +3591,27 @@ class AdvertisementMasterController extends Controller
         }
 
         return $sum;
+    }
+
+    /**
+     * Canonical missing-ads channels currently marked NR on this page.
+     *
+     * @return array<string, true>
+     */
+    private function missingBadgeNrCanonicalSet(): array
+    {
+        $nr = [];
+        foreach ($this->nrReqMap() as $key => $flag) {
+            if ($flag !== 'NR') {
+                continue;
+            }
+            $canonical = $this->missingBadgeCanonical((string) $key);
+            if ($canonical !== null) {
+                $nr[$canonical] = true;
+            }
+        }
+
+        return $nr;
     }
 
     private function missingBadgeCanonical(string $channel): ?string
@@ -3587,6 +3631,7 @@ class AdvertisementMasterController extends Controller
         return match ($norm) {
             'amazonkw', 'amzkw' => 'amazonkw',
             'amazonpt', 'amzpt' => 'amazonpt',
+            'amazonhl', 'amzhl' => 'amazonhl',
             'shopifygoogleshopping' => 'shopifygoogleshopping',
             'shopifygoogleserp' => 'shopifygoogleserp',
             'shopifyyoutubeads' => 'shopifyyoutubeads',
@@ -3597,6 +3642,8 @@ class AdvertisementMasterController extends Controller
             'ebay2' => 'ebay2',
             'ebay3' => 'ebay3',
             'tiktok1' => 'tiktok1',
+            'tiktok2', 'gmvtiktok', 'tiktokgmv' => 'tiktok2',
+            'walmart' => 'walmart',
             default => null,
         };
     }
