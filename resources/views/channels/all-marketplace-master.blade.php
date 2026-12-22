@@ -1,4 +1,8 @@
-@extends('layouts.vertical', ['title' => 'Active Channel', 'sidenav' => 'condensed'])
+@php
+    $c2cOnly = ! empty($c2cOnly);
+    $c2cChannelKeys = array_values($c2cChannelKeys ?? []);
+@endphp
+@extends('layouts.vertical', ['title' => $c2cOnly ? 'Active Channel C2C' : 'Active Channel', 'sidenav' => 'condensed'])
 
 @section('css')
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -1133,8 +1137,8 @@
 @section('content')
     <div class="amm-shell">
     @include('layouts.shared.page-title', [
-        'page_title' => 'Active Channel Master',
-        'sub_title' => 'Channels',
+        'page_title' => $c2cOnly ? 'Active Channel C2C' : 'Active Channel Master',
+        'sub_title' => $c2cOnly ? 'C2C Channels' : 'Channels',
     ])
 
     <div class="toast-container"></div>
@@ -1150,13 +1154,17 @@
                         placeholder="Search Channel..." style="width: 150px; display: inline-block;">
 
                     <!-- Type Filter -->
-                    <select id="type-filter" class="form-select form-select-sm" style="width: auto;" title="Filter by Type" aria-label="Filter by Type">
+                    <select id="type-filter" class="form-select form-select-sm" style="width: auto;" title="Filter by Type" aria-label="Filter by Type" @if($c2cOnly) disabled @endif>
+                        @unless($c2cOnly)
                         <option value="all">All Types</option>
                         <option value="B2C">B2C</option>
                         <option value="B2B">B2B</option>
-                        <option value="C2C">C2C</option>
+                        @endunless
+                        <option value="C2C" @selected($c2cOnly)>C2C</option>
+                        @unless($c2cOnly)
                         <option value="Dropship">DS (Dropship)</option>
                         <option value="Wholesale">Wholesale</option>
+                        @endunless
                     </select>
 
                     <!-- Column Visibility Dropdown -->
@@ -2120,6 +2128,30 @@
             return aliases[k] || k;
         }
 
+        var AMM_C2C_ONLY = @json($c2cOnly);
+        var AMM_C2C_KEYS = @json($c2cChannelKeys);
+        function ammC2cChartParams(params) {
+            params = params || {};
+            if (!AMM_C2C_ONLY) return params;
+            var metric = String(params.metric || '');
+            if (metric.indexOf('fa_') === 0 || metric.indexOf('inv_') === 0
+                || metric === 'inventory' || metric === 'inv_at_lp' || metric === 'inv_at_sp' || metric === 'tat') {
+                return params;
+            }
+            params.type = 'C2C';
+            return params;
+        }
+        function ammFilterC2cYesterdayRows(rows) {
+            if (!AMM_C2C_ONLY) return rows || [];
+            return (rows || []).filter(function(row) {
+                var key = snapshotChannelKey(row.channel || '');
+                return AMM_C2C_KEYS.indexOf(key) !== -1;
+            });
+        }
+        function ammYesterdayMetricsUrl() {
+            return AMM_C2C_ONLY ? '/yesterday-marketplace-metrics?type=C2C' : '/yesterday-marketplace-metrics';
+        }
+
         // Chart points follow the previous day (tooltip "vs Yesterday"):
         // green = up, red = down. Table cell text stays on absolute bands.
         // ACOS & TAcos % invert (lower is better).
@@ -3060,6 +3092,7 @@
                 return m.label + ' = yesterday\u2019s saved ' + m.today + ' (same as the ' + m.today + ' graph for that date). ' + v.toFixed(1) + '%';
             }
             function loadYSavedPct(metric) {
+                if (AMM_C2C_ONLY) return;
                 var m = ySavedPctMeta[metric];
                 if (!m || ySavedPctLoading[metric]) return;
                 if ((metric === 'y_npft_pct' && yNpftSavedVal !== null)
@@ -3070,7 +3103,7 @@
                 $.ajax({
                     url: '/channel-metric-chart-data',
                     method: 'GET',
-                    data: { channel: 'all', metric: metric, days: 30 }
+                    data: ammC2cChartParams({ channel: 'all', metric: metric, days: 30 })
                 }).done(function(response) {
                     var rows = response && response.success && Array.isArray(response.data) ? response.data : [];
                     if (!rows.length) return;
@@ -3306,6 +3339,7 @@
             }).done(function(response) {
                 var channels = response && response.success ? response.channels : null;
                 if (channels && Object.keys(channels).length) {
+                    if (AMM_C2C_ONLY) delete channels.all;
                     applyDotTrendsMap(channels);
                     if (table) {
                         applyL30FallbackDots();
@@ -3445,7 +3479,7 @@
 
             table = new Tabulator("#marketplace-table", {
                 ajaxURL: "/channels-master-data",
-                ajaxParams: { size: 10000, page: 1 },
+                ajaxParams: AMM_C2C_ONLY ? { size: 10000, page: 1, section: 'C2C' } : { size: 10000, page: 1 },
                 ajaxSorting: false,
                 layout: "fitData",
                 height: false,
@@ -3466,6 +3500,11 @@
                 }],
                 ajaxResponse: function(url, params, response) {
                     if (response && response.data) {
+                        if (AMM_C2C_ONLY) {
+                            response.data = (response.data || []).filter(function(row) {
+                                return String(row.type || '').toUpperCase() === 'C2C';
+                            });
+                        }
                         if (response.data.length === 0 && response.message) {
                             showToast('info', response.message || 'No channels to display.');
                         }
@@ -3578,6 +3617,7 @@
                             }
                         }
                         if (response.dot_trends && Object.keys(response.dot_trends).length) {
+                            if (AMM_C2C_ONLY) delete response.dot_trends.all;
                             applyDotTrendsMap(response.dot_trends);
                         }
                         if (!dotTrendsLoadedOnce) {
@@ -3666,14 +3706,15 @@
                                 ['Dropship', 'DS'],
                                 ['Wholesale', 'WS'],
                             ];
-                            const current = $('#type-filter').val() || 'all';
+                            const current = AMM_C2C_ONLY ? 'C2C' : ($('#type-filter').val() || 'all');
                             const wrap = document.createElement('div');
                             wrap.className = 'amm-type-header-wrap';
                             const select = document.createElement('select');
                             select.className = 'amm-type-header-filter' + (current !== 'all' ? ' is-active' : '');
                             select.setAttribute('aria-label', 'Filter by Type');
                             select.title = 'Filter by Type';
-                            options.forEach(function(opt) {
+                            if (AMM_C2C_ONLY) select.disabled = true;
+                            (AMM_C2C_ONLY ? [['C2C', 'C2C']] : options).forEach(function(opt) {
                                 const o = document.createElement('option');
                                 o.value = opt[0];
                                 o.textContent = opt[1];
@@ -7209,6 +7250,7 @@
 
                 function finish(channels) {
                     if (channels && Object.keys(channels).length) {
+                        if (AMM_C2C_ONLY) delete channels.all;
                         applyDotTrendsMap(channels);
                     }
                     applyL30FallbackDots();
@@ -8157,7 +8199,7 @@
             function applyMasterFilters() {
                 if (!table || typeof table.clearFilter !== 'function') return;
                 const q = ($('#channel-search').val() || '').trim().toLowerCase();
-                const typeVal = $('#type-filter').val() || 'all';
+                const typeVal = AMM_C2C_ONLY ? 'C2C' : ($('#type-filter').val() || 'all');
                 const needsFilter = q.length > 0 || (typeVal && typeVal !== 'all');
                 if (!needsFilter) {
                     table.clearFilter(true);
@@ -8191,7 +8233,7 @@
             const COLUMN_VISIBILITY_URL = '/tabulator-column-visibility';
             // Per-user key so each user keeps their own saved column layout and
             // gets their latest selection back when they reopen the page.
-            const COLUMN_VISIBILITY_CHANNEL = 'all_marketplace_master_user_{{ auth()->id() ?? 'guest' }}';
+            const COLUMN_VISIBILITY_CHANNEL = (AMM_C2C_ONLY ? 'all_marketplace_master_c2c_user_' : 'all_marketplace_master_user_') + '{{ auth()->id() ?? 'guest' }}';
             const columnCsrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
             let savedColumnVisibility = {};
 
@@ -8884,7 +8926,7 @@
                 $.ajax({
                     url: '/channel-metric-chart-data',
                     method: 'GET',
-                    data: { channel: 'all', metric: metric, days: 30, badge_value: badgeValue }
+                    data: ammC2cChartParams({ channel: 'all', metric: metric, days: 30, badge_value: badgeValue })
                 }).done(function(response) {
                     var rows = response && response.success && Array.isArray(response.data) ? response.data : [];
                     syncAllBadgeDotWithChart(metric, rows.map(function(r) { return Number(r.value); }));
@@ -8901,7 +8943,7 @@
                 ['fa_msl_lp', 'fa_msl_sp', 'fa_ord', 'fa_mip', 'fa_r2s', 'fa_trn', 'fa_npft', 'fa_nroi', 'fa_avail'].forEach(function(metric) {
                     if (badgeChartDotPrefetched[metric]) return;
                     badgeChartDotPrefetched[metric] = { sig: 'forecast' };
-                    var reqData = { channel: 'all', metric: metric, days: 30 };
+                    var reqData = ammC2cChartParams({ channel: 'all', metric: metric, days: 30 });
                     if (metric === 'fa_avail') {
                         var availVal = parseFloat($('.badge-chart-link[data-metric="fa_avail"]').attr('data-exact-value'));
                         if (isFinite(availVal)) reqData.badge_value = availVal;
@@ -8936,12 +8978,12 @@
                 ySalesAllChartPrefetch = $.ajax({
                     url: '/channel-metric-chart-data',
                     method: 'GET',
-                    data: {
+                    data: ammC2cChartParams({
                         channel: 'all',
                         metric: 'y_sales',
                         days: 30,
                         badge_value: badgeValue
-                    }
+                    })
                 }).done(function(response) {
                     var rows = response && response.success && Array.isArray(response.data) ? response.data : [];
                     syncAllBadgeDotWithChart('y_sales', rows.map(function(r) { return Number(r.value); }));
@@ -9010,11 +9052,11 @@
                 if (currentChartMode === 'metric') {
                     // Channel metric mode — uses ChannelMasterSummary snapshots
                     url = '/channel-metric-chart-data';
-                    params = {
+                    params = ammC2cChartParams({
                         channel: currentChartChannel,
                         metric: currentMetricKey,
                         days: currentChartDays
-                    };
+                    });
                     if (currentCellValue !== null) {
                         params.badge_value = currentCellValue;
                     }
@@ -9180,7 +9222,8 @@
 
                 // Set title
                 const label = metricLabels[metricKey] || metricKey;
-                $('#adChartModalTitle').text(`${channel} - ${label} (Rolling ${adChartRangeLabel(currentChartDays)})`);
+                const chartChannelLabel = (AMM_C2C_ONLY && String(channel).toLowerCase() === 'all') ? 'C2C' : channel;
+                $('#adChartModalTitle').text(`${chartChannelLabel} - ${label} (Rolling ${adChartRangeLabel(currentChartDays)})`);
 
                 // Show modal (getOrCreateInstance — new Modal() throws if one already exists)
                 openAdBreakdownChartModal();
@@ -10751,9 +10794,9 @@
                 $('#yesterdayMpTableFoot').empty();
                 bootstrap.Modal.getOrCreateInstance(el).show();
 
-                $.get('/yesterday-marketplace-metrics')
+                $.get(ammYesterdayMetricsUrl())
                     .done(function(res) {
-                        const rows = (res && res.data && res.data.rows) ? res.data.rows : [];
+                        const rows = ammFilterC2cYesterdayRows((res && res.data && res.data.rows) ? res.data.rows : []);
                         renderYesterdayMarketplaceRows(rows);
                         applyYViewsBadge(rows);
                         applyYOrdersBadge(rows);
@@ -10772,8 +10815,8 @@
             // Y Orders / Y Views / Y CVR badges. The feed can be slow or fail on a cold load, which
             // used to leave the badges on Orders 0 / Views 0 / CVR "-": retry a few times.
             (function loadYesterdayMpBadges(attempt) {
-                $.get('/yesterday-marketplace-metrics').done(function(res) {
-                    const rows = (res && res.data && res.data.rows) ? res.data.rows : [];
+                $.get(ammYesterdayMetricsUrl()).done(function(res) {
+                    const rows = ammFilterC2cYesterdayRows((res && res.data && res.data.rows) ? res.data.rows : []);
                     if (!rows.length && attempt < 3) {
                         setTimeout(function() { loadYesterdayMpBadges(attempt + 1); }, 4000 * attempt);
                         return;
@@ -10789,12 +10832,24 @@
                 });
             })(1);
 
-            $.get('/active-channel-npft-nroi').done(function(res) {
-                if (!res || !res.success) return;
-                if (res.npft_pct != null) $('#amm-fa-npft').text(Math.round(res.npft_pct) + '%');
-                if (res.nroi_pct != null) $('#amm-fa-nroi').text(Math.round(res.nroi_pct) + '%');
-                if (typeof fitAmmBadgeRows === 'function') requestAnimationFrame(fitAmmBadgeRows);
-            });
+            if (AMM_C2C_ONLY) {
+                function fillC2cForecastNpftNroi() {
+                    var npftText = ($('#avg-npft').text() || '').trim();
+                    var nroiText = ($('#avg-nroi').text() || '').trim();
+                    if (npftText && npftText !== '0.0%') $('#amm-fa-npft').text(npftText);
+                    if (nroiText && nroiText !== '0.0%') $('#amm-fa-nroi').text(nroiText);
+                    if (typeof fitAmmBadgeRows === 'function') requestAnimationFrame(fitAmmBadgeRows);
+                }
+                setTimeout(fillC2cForecastNpftNroi, 1200);
+                setTimeout(fillC2cForecastNpftNroi, 3500);
+            } else {
+                $.get('/active-channel-npft-nroi').done(function(res) {
+                    if (!res || !res.success) return;
+                    if (res.npft_pct != null) $('#amm-fa-npft').text(Math.round(res.npft_pct) + '%');
+                    if (res.nroi_pct != null) $('#amm-fa-nroi').text(Math.round(res.nroi_pct) + '%');
+                    if (typeof fitAmmBadgeRows === 'function') requestAnimationFrame(fitAmmBadgeRows);
+                });
+            }
 
             function pMpPct1(value, metric, channel) {
                 if (value === null || value === undefined || value === '' || !isFinite(parseNumber(value))) {

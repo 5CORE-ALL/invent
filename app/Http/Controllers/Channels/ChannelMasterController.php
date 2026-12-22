@@ -8843,7 +8843,102 @@ class ChannelMasterController extends Controller
                 'available_bg' => $availableBg,
                 'available_fg' => $availableFg,
             ],
+            'c2cOnly' => false,
+            'c2cChannelKeys' => [],
         ]);
+    }
+
+    /**
+     * Same Active Channel Master as /all-marketplace-master, limited to C2C channels.
+     */
+    public function allMarketplaceMasterC2c(Request $request)
+    {
+        $view = $this->allMarketplaceMaster($request);
+
+        return $view->with([
+            'c2cOnly' => true,
+            'c2cChannelKeys' => array_keys($this->c2cSnapshotKeySet()),
+        ]);
+    }
+
+    /**
+     * Snapshot keys for Channel Master rows typed C2C.
+     *
+     * @return array<string, true>
+     */
+    private function c2cSnapshotKeySet(): array
+    {
+        $keys = [];
+        foreach (\App\Models\ChannelMaster::query()->whereRaw('UPPER(TRIM(type)) = ?', ['C2C'])->pluck('channel') as $name) {
+            $key = $this->allMarketplaceSnapshotKey((string) $name);
+            if ($key !== '') {
+                $keys[$key] = true;
+            }
+        }
+
+        return $keys;
+    }
+
+    private function requestWantsC2cAllChannels(Request $request, bool $isAll): bool
+    {
+        return $isAll && strtoupper(trim((string) $request->input('type', ''))) === 'C2C';
+    }
+
+    /**
+     * Sum or average per-channel badge history for the C2C Active Channel page.
+     *
+     * @param  array<string, true>  $c2cKeys
+     * @return list<array{date: string, value: float}>
+     */
+    private function c2cAggregatedBadgeHistory(string $metric, int $days, ?float $liveValue, array $c2cKeys): array
+    {
+        $sumMetrics = [
+            't_orders', 't_views', 'y_orders', 'y_views', 'p_orders', 'p_views',
+            'today_sales', 'y_sales', 'l30_sales', 'l30_orders', 'qty', 'total_views',
+            'ad_spend', 'p_sales', 'pft', 'clicks', 'missing_l', 'map', 'nmap', 'reviews',
+        ];
+        $isSum = in_array($metric, $sumMetrics, true);
+        $byDate = [];
+        $counts = [];
+
+        foreach (array_keys($c2cKeys) as $key) {
+            $points = \App\Models\BadgeDataHistory::series(
+                \App\Support\Marketplace\AmmColumnHistory::pageFor($key),
+                $metric,
+                $days > 0 ? $days : 30,
+                null
+            );
+            foreach ($points as $point) {
+                $date = (string) ($point['date'] ?? '');
+                if ($date === '') {
+                    continue;
+                }
+                $byDate[$date] = ($byDate[$date] ?? 0.0) + (float) ($point['value'] ?? 0);
+                $counts[$date] = ($counts[$date] ?? 0) + 1;
+            }
+        }
+
+        $out = [];
+        foreach ($byDate as $date => $value) {
+            $n = max(1, (int) ($counts[$date] ?? 1));
+            $out[] = [
+                'date' => $date,
+                'value' => round($isSum ? $value : ($value / $n), 2),
+            ];
+        }
+
+        if ($liveValue !== null) {
+            if ($out !== []) {
+                $out[array_key_last($out)]['value'] = round($liveValue, 2);
+            } else {
+                $out[] = [
+                    'date' => now(\App\Models\BadgeDataHistory::TZ)->format('M j'),
+                    'value' => round($liveValue, 2),
+                ];
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -9340,7 +9435,7 @@ class ChannelMasterController extends Controller
                 ->orderBy('l30_sales', 'desc');
             
             if ($section && in_array($section, ['B2C', 'B2B', 'C2C', 'Dropship', 'Wholesale'], true)) {
-                $query->where('type', $section);
+                $query->whereRaw('UPPER(TRIM(type)) = ?', [strtoupper($section)]);
             }
 
             $channels = $query->get()->filter(function ($channel) use ($activeChannelKeys) {
@@ -19129,12 +19224,23 @@ class ChannelMasterController extends Controller
     /**
      * Yesterday-only GPFT / GROI / NROI / NPFT / orders per active channel (Pacific calendar day).
      */
-    public function getYesterdayMarketplaceMetrics()
+    public function getYesterdayMarketplaceMetrics(Request $request)
     {
         try {
             // Live build for every active channel; give a cold run room to finish.
             @set_time_limit(120);
             $payload = app(YesterdayMarketplaceMetricsService::class)->build();
+            if (strtoupper(trim((string) $request->input('type', ''))) === 'C2C') {
+                $c2cKeys = $this->c2cSnapshotKeySet();
+                $payload['rows'] = array_values(array_filter(
+                    $payload['rows'] ?? [],
+                    function ($row) use ($c2cKeys) {
+                        $key = $this->allMarketplaceSnapshotKey((string) ($row['channel'] ?? ''));
+
+                        return $key !== '' && isset($c2cKeys[$key]);
+                    }
+                ));
+            }
 
             return response()->json([
                 'status' => 200,
@@ -19273,6 +19379,11 @@ class ChannelMasterController extends Controller
             }
 
             $isAll = ($channel === 'all');
+            $c2cAll = $this->requestWantsC2cAllChannels($request, $isAll);
+            $c2cKeys = $c2cAll ? $this->c2cSnapshotKeySet() : [];
+            $c2cKeepCompanyWide = str_starts_with((string) $metric, 'fa_')
+                || str_starts_with((string) $metric, 'inv_')
+                || in_array($metric, ['inventory', 'inv_at_lp', 'inv_at_sp', 'tat', 'fa_avail'], true);
 
             // Shopify B2C TAcos % uses the /shopify-ads-dashboard TCOS series
             // (rolling L30 ad spend ÷ Shopify L30 sales), not the saved tcos_percent.
@@ -19300,7 +19411,7 @@ class ChannelMasterController extends Controller
                 'y_nroi_pct' => 't_nroi_pct',
                 'y_ads_pct' => 't_ads_pct',
             ];
-            if ($isAll && in_array($metric, ['y_npft_pct', 'y_groi_pct', 'y_nroi_pct'], true)) {
+            if ($isAll && ! $c2cAll && in_array($metric, ['y_npft_pct', 'y_groi_pct', 'y_nroi_pct'], true)) {
                 $marginPoints = $this->yesterdayMarginPointsFromTodayHistory(
                     \App\Support\Marketplace\AmmColumnHistory::pageFor($channel),
                     $yFromTodayMap[$metric],
@@ -19311,7 +19422,7 @@ class ChannelMasterController extends Controller
                     return response()->json(['success' => true, 'data' => $marginPoints]);
                 }
                 // Nothing saved at all: fall through to the snapshot-based chart below.
-            } elseif ($isAll && isset($yFromTodayMap[$metric])) {
+            } elseif ($isAll && ! $c2cAll && isset($yFromTodayMap[$metric])) {
                 $points = \App\Models\BadgeDataHistory::series(
                     \App\Support\Marketplace\AmmColumnHistory::pageFor($channel),
                     $yFromTodayMap[$metric],
@@ -19348,6 +19459,17 @@ class ChannelMasterController extends Controller
                     && $live !== null && $live !== '' && is_numeric($live))
                     ? (float) $live
                     : null;
+                if ($c2cAll && ! $c2cKeepCompanyWide) {
+                    return response()->json([
+                        'success' => true,
+                        'data' => $this->c2cAggregatedBadgeHistory(
+                            $metric,
+                            $days > 0 ? $days : 30,
+                            $liveValue,
+                            $c2cKeys
+                        ),
+                    ]);
+                }
                 $points = \App\Models\BadgeDataHistory::series(
                     \App\Support\Marketplace\AmmColumnHistory::pageFor($channel),
                     $metric,
@@ -19461,7 +19583,7 @@ class ChannelMasterController extends Controller
             if ($metric === 'today_sales') {
                 return response()->json([
                     'success' => true,
-                    'data' => $this->buildTodaySalesChart($channel, $days, $isAll, $request->input('badge_value')),
+                    'data' => $this->buildTodaySalesChart($channel, $days, $isAll, $request->input('badge_value'), $c2cAll ? $c2cKeys : null),
                 ]);
             }
 
@@ -19565,7 +19687,11 @@ class ChannelMasterController extends Controller
             if ($isAll && $metric === 'y_sales' && ! $useDailyWindow && ! $useL7Window) {
                 return response()->json([
                     'success' => true,
-                    'data' => $this->fastAllMarketplaceYSalesChartFromSnapshots($days, $request->input('badge_value')),
+                    'data' => $this->fastAllMarketplaceYSalesChartFromSnapshots(
+                        $days,
+                        $request->input('badge_value'),
+                        $c2cAll ? $c2cKeys : null
+                    ),
                 ]);
             }
 
@@ -19590,6 +19716,13 @@ class ChannelMasterController extends Controller
             }
 
             $history = $query->get();
+            if ($c2cAll && ! $c2cKeepCompanyWide) {
+                $history = $history->filter(function ($row) use ($c2cKeys) {
+                    $key = $this->allMarketplaceSnapshotKey((string) $row->channel);
+
+                    return $key !== '' && isset($c2cKeys[$key]);
+                })->values();
+            }
 
             // One row per Pacific date + canonical channel (bestbuy vs bestbuyusa, etc.).
             $history = $history->groupBy(function ($row) {
@@ -20171,9 +20304,11 @@ class ChannelMasterController extends Controller
                     // a different last point than the badge.
                     $badgeValue = $request->input('badge_value');
                     $hasBadge = ($badgeValue !== null && $badgeValue !== '' && is_numeric($badgeValue));
+                    // C2C page charts already aggregate C2C snapshots. Do not pin the
+                    // last point to the all-channel table total when no badge is sent.
                     $tableRef = $hasBadge
                         ? (float) $badgeValue
-                        : $this->getAllChannelsTableReference($metric);
+                        : (($c2cAll && ! $c2cKeepCompanyWide) ? null : $this->getAllChannelsTableReference($metric));
                     if ($tableRef !== null && $tableRef != 0) {
                         $lastIdx = array_key_last($chartData);
                         if ($lastIdx !== null) {
@@ -20245,7 +20380,7 @@ class ChannelMasterController extends Controller
             // Others block: Rating / Reviews also keep their own daily history in
             // badges_data_histories (written by badges:save-all). Fill any day the
             // channel snapshots are missing so the trend never starts from one point.
-            if ($isAll && in_array($metric, ['rating', 'reviews'], true)) {
+            if ($isAll && ! $c2cAll && in_array($metric, ['rating', 'reviews'], true)) {
                 $chartData = $this->mergeBadgeHistoryIntoChart(
                     $chartData,
                     'all-marketplace-master',
@@ -20431,11 +20566,11 @@ class ChannelMasterController extends Controller
      *
      * @return list<array{date: string, value: float}>
      */
-    private function buildTodaySalesChart(string $channel, int $days, bool $isAll, mixed $badgeValue): array
+    private function buildTodaySalesChart(string $channel, int $days, bool $isAll, mixed $badgeValue, ?array $c2cKeys = null): array
     {
         $days = $days > 0 ? $days : 30;
         $chart = $isAll
-            ? $this->fastAllMarketplaceYSalesChartFromSnapshots($days, null)
+            ? $this->fastAllMarketplaceYSalesChartFromSnapshots($days, null, $c2cKeys)
             : \App\Support\Marketplace\ChartDatePad::fillGapsThroughYesterday(
                 $this->buildDailyYSalesChart($channel, $days, false),
                 $days
@@ -20445,7 +20580,18 @@ class ChannelMasterController extends Controller
         if ($badgeValue !== null && $badgeValue !== '' && is_numeric($badgeValue)) {
             $todayValue = (float) $badgeValue;
         } elseif ($isAll) {
-            $todayValue = (float) \App\Models\ChannelMasterCalculatedData::query()->sum('today_sales');
+            $todayQuery = \App\Models\ChannelMasterCalculatedData::query();
+            if (is_array($c2cKeys)) {
+                $todayValue = 0.0;
+                foreach ($todayQuery->get(['channel', 'today_sales']) as $row) {
+                    $key = $this->allMarketplaceSnapshotKey((string) $row->channel);
+                    if ($key !== '' && isset($c2cKeys[$key])) {
+                        $todayValue += (float) ($row->today_sales ?? 0);
+                    }
+                }
+            } else {
+                $todayValue = (float) $todayQuery->sum('today_sales');
+            }
         } else {
             $todayValue = $this->getSavedTableMetric($channel, 'today_sales') ?? 0.0;
         }
@@ -20466,7 +20612,7 @@ class ChannelMasterController extends Controller
      *
      * @return list<array{date: string, value: float}>
      */
-    private function fastAllMarketplaceYSalesChartFromSnapshots(int $days, mixed $badgeValue = null): array
+    private function fastAllMarketplaceYSalesChartFromSnapshots(int $days, mixed $badgeValue = null, ?array $onlyKeys = null): array
     {
         $days = $days > 0 ? $days : 30;
         $tz = 'America/Los_Angeles';
@@ -20487,6 +20633,9 @@ class ChannelMasterController extends Controller
         foreach ($rows as $row) {
             $key = $this->allMarketplaceSnapshotKey((string) $row->channel);
             if ($key === '') {
+                continue;
+            }
+            if (is_array($onlyKeys) && ! isset($onlyKeys[$key])) {
                 continue;
             }
             $y = $row->y_sales !== null ? (float) $row->y_sales : 0.0;

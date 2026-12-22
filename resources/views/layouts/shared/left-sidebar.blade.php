@@ -213,6 +213,11 @@
                             </a>
                         </li>
                         <li>
+                            <a href="{{ route('all.marketplace.master.c2c') }}" class="{{ request()->routeIs('all.marketplace.master.c2c') ? 'active' : '' }}">
+                                <i class="ri-group-line me-2"></i>Active Channel C2C
+                            </a>
+                        </li>
+                        <li>
                             <a href="{{ route('yesterday.marketplace.master') }}" class="{{ request()->routeIs('yesterday.marketplace.master') ? 'active' : '' }}">
                                 <i class="ri-calendar-check-line me-2"></i>Active Channel Yesterday
                             </a>
