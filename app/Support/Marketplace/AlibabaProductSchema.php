@@ -12,7 +12,7 @@ class AlibabaProductSchema
      * @param  string|null  $description  Listing description (HTML or plain); left as the template's when empty
      * @param  list<string>  $images  Main image URLs; left as the template's when empty
      */
-    public static function rewrite(string $xml, string $title, string $sku, string $price, ?string $description = null, array $images = [], array $fieldValues = [], array $imageAssets = []): string
+    public static function rewrite(string $xml, string $title, string $sku, string $price, ?string $description = null, array $images = [], array $fieldValues = [], array $imageAssets = [], array $labelValues = []): string
     {
         $xml = trim($xml);
         $title = trim($title);
@@ -91,6 +91,8 @@ class AlibabaProductSchema
 
         // A blank category form: the fields every listing needs that this SKU's own data answers.
         self::autoFill($xp, $title);
+        // Defaults for the attribute fields, found by the label Alibaba shows (Place of Origin, Brand Name ...).
+        self::applyLabelValues($xp, $labelValues);
         // Values typed in the "missing details" window (field id => value) win over everything.
         foreach ($fieldValues as $fieldId => $fieldValue) {
             $fieldId = (string) $fieldId;
@@ -107,6 +109,163 @@ class AlibabaProductSchema
         $out = $dom->saveXML($dom->documentElement);
 
         return is_string($out) ? $out : $xml;
+    }
+
+    private static function labelOf(\DOMElement $field): string
+    {
+        $name = strtolower(trim((string) ($field->getAttribute('name') ?: $field->getAttribute('title'))));
+        $name = trim(str_replace('*', '', $name), " \t:");
+
+        return preg_replace('/\s+/', ' ', $name) ?? $name;
+    }
+
+    /**
+     * Fill attribute fields by their label. $rules: regex on the lower case label => ['value' => text, 'complex' => bool];
+     * 'complex' lets a group field (country + region ...) take the value in its first text / pick-list slot.
+     *
+     * @param  array<string, array{value: string, complex?: bool}>  $rules
+     */
+    private static function applyLabelValues(\DOMXPath $xp, array $rules): void
+    {
+        if ($rules === []) {
+            return;
+        }
+        foreach ($xp->query('/itemSchema/field') as $field) {
+            if (! $field instanceof \DOMElement) {
+                continue;
+            }
+            $label = self::labelOf($field);
+            if ($label === '') {
+                continue;
+            }
+            foreach ($rules as $regex => $rule) {
+                $value = trim((string) ($rule['value'] ?? ''));
+                if ($value === '' || preg_match($regex, $label) !== 1) {
+                    continue;
+                }
+                self::setLabelled($field, $value, ! empty($rule['complex']));
+                break;
+            }
+        }
+    }
+
+    private static function setLabelled(\DOMElement $field, string $value, bool $allowComplex): void
+    {
+        $type = strtolower((string) $field->getAttribute('type'));
+        if ($type === 'complex') {
+            if (! $allowComplex) {
+                return;
+            }
+            if (self::setFieldValue($field, $value)) {
+                return;
+            }
+            $xp = new \DOMXPath($field->ownerDocument);
+            $first = null;
+            foreach ($xp->query('./fields/field | ./complex-value/field', $field) as $sub) {
+                if ($sub instanceof \DOMElement && in_array(strtolower((string) $sub->getAttribute('type')), ['input', 'singlecheck'], true)) {
+                    $first = $sub;
+                    break;
+                }
+            }
+            if (! $first instanceof \DOMElement) {
+                return;
+            }
+            $text = strtolower((string) $first->getAttribute('type')) === 'singlecheck' ? (self::optionValue($first, $value) ?? $value) : $value;
+            foreach (iterator_to_array($field->childNodes) as $child) {
+                if ($child instanceof \DOMElement && in_array($child->nodeName, ['value', 'values', 'complex-values', 'complex-value', 'fields'], true)) {
+                    $field->removeChild($child);
+                }
+            }
+            $doc = $field->ownerDocument;
+            $complex = $doc->createElement('complex-value');
+            $slot = $doc->createElement('field');
+            $slot->setAttribute('id', (string) $first->getAttribute('id'));
+            $slot->setAttribute('type', (string) $first->getAttribute('type'));
+            $slotValue = $doc->createElement('value');
+            $slotValue->appendChild($doc->createTextNode($text));
+            $slot->appendChild($slotValue);
+            $complex->appendChild($slot);
+            $field->appendChild($complex);
+
+            return;
+        }
+        self::setFieldValue($field, $value);
+    }
+
+    /**
+     * Required fields (top level, text or pick-list) that are still blank: what Alibaba will want filled.
+     *
+     * @return list<array{id: string, name: string, type: string, options: list<array{value: string, label: string}>}>
+     */
+    public static function requiredBlankFields(string $xml): array
+    {
+        $dom = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $loaded = $dom->loadXML(trim($xml));
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        if (! $loaded) {
+            return [];
+        }
+        $xp = new \DOMXPath($dom);
+        $out = [];
+        foreach ($xp->query('/itemSchema/field') as $field) {
+            if (! $field instanceof \DOMElement) {
+                continue;
+            }
+            $type = strtolower((string) $field->getAttribute('type'));
+            $id = (string) $field->getAttribute('id');
+            if ($id === '' || ! in_array($type, ['input', 'singlecheck', 'multicheck', 'multiinput'], true) || self::fieldHasValue($field)) {
+                continue;
+            }
+            if ($xp->query('./rules/rule[@name="requiredRule"][@value="true"]', $field)->length === 0
+                || $xp->query('./rules/rule[@name="disableRule"][@value="true"]', $field)->length > 0
+                || $xp->query('./rules/rule[@name="readOnlyRule"][@value="true"]', $field)->length > 0) {
+                continue;
+            }
+            $info = self::fieldInfo($xml, $id);
+            $out[] = [
+                'id' => $id,
+                'name' => (string) ($info['name'] ?? '') !== '' ? (string) $info['name'] : $id,
+                'type' => $type,
+                'options' => (array) ($info['options'] ?? []),
+            ];
+            if (count($out) >= 15) {
+                break;
+            }
+        }
+
+        return $out;
+    }
+
+    /** One line per top level field (id, label, type, required, number of choices), for the log. */
+    public static function formOutline(string $xml): string
+    {
+        $dom = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $loaded = $dom->loadXML(trim($xml));
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        if (! $loaded) {
+            return '';
+        }
+        $xp = new \DOMXPath($dom);
+        $lines = [];
+        foreach ($xp->query('/itemSchema/field') as $field) {
+            if (! $field instanceof \DOMElement) {
+                continue;
+            }
+            $req = $xp->query('./rules/rule[@name="requiredRule"][@value="true"]', $field)->length > 0 ? '*' : '';
+            $subs = [];
+            foreach ($xp->query('./fields/field | ./complex-value/field', $field) as $sub) {
+                $subs[] = $sub->getAttribute('id');
+            }
+            $lines[] = $field->getAttribute('id').' | '.$field->getAttribute('name').$req.' | '.$field->getAttribute('type')
+                .' | opts='.$field->getElementsByTagName('option')->length.($subs !== [] ? ' | subs='.implode(',', array_slice($subs, 0, 8)) : '')
+                .(self::fieldHasValue($field) ? ' | has value' : '');
+        }
+
+        return implode("\n", $lines);
     }
 
     /** The fields Alibaba names as missing in an add error: id => its label in the error. */

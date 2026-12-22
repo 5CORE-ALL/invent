@@ -222,8 +222,24 @@ class AlibabaListingPublishService
         }
         $description = trim((string) ($overrides['description'] ?? ''));
         if ($description === '') {
+            // The Description Master text first (what the team wrote for this SKU), then the product master columns.
+            $master = $this->descriptionMaster($sku);
+            $description = $master !== '' ? (preg_match('/<[^>]+>/', $master) === 1 ? $master : nl2br(e($master), false)) : '';
+        }
+        if ($description === '') {
             $description = $this->resolveDescription($product, $title);
         }
+        $shopify = ShopifySku::mapByProductSkus([$sku])->get($sku);
+        $quantity = (int) ($shopify->available_to_sell ?? $shopify->inv ?? 0);
+        // Attribute fields found by their label on the category form.
+        $labelValues = [
+            '/^place of origin$/' => ['value' => 'China', 'complex' => true],
+            '/^brand( name)?$/' => ['value' => '5 Core', 'complex' => true],
+            '/^model( number)?$/' => ['value' => $sku, 'complex' => true],
+            '/^(unit price|price|fob price)( \(.*\))?$/' => ['value' => number_format($price, 2, '.', '')],
+            '/^(inventory|stock|stock quantity|available stock|quantity in stock|inventory quantity)$/' => ['value' => $quantity > 0 ? (string) $quantity : ''],
+            '/^(detailed description|product description|description)$/' => ['value' => $description],
+        ];
         // A new product's photos must be Alibaba photo bank files (file id), not links: upload them first.
         $assets = [];
         $uploadNote = '';
@@ -247,8 +263,25 @@ class AlibabaListingPublishService
             $description !== '' ? $description : null,
             $images,
             self::savedFieldValues($sku, $catId),
-            $assets
+            $assets,
+            $labelValues
         );
+
+        if (! self::$formLogged) {
+            self::$formLogged = true;
+            Log::info('Alibaba category form fields', ['cat_id' => $catId, 'fields' => AlibabaProductSchema::formOutline($xml)]);
+        }
+        // Required attributes nothing answered (Type, Material ...): ask once (twice at most), keep the answers per category.
+        $blank = AlibabaProductSchema::requiredBlankFields($xml);
+        $asksKey = 'alibaba.attrs.asks.v1:'.strtoupper($sku);
+        if ($blank !== [] && (int) \Illuminate\Support\Facades\Cache::get($asksKey, 0) < 2) {
+            \Illuminate\Support\Facades\Cache::put($asksKey, (int) \Illuminate\Support\Facades\Cache::get($asksKey, 0) + 1, now()->addHours(12));
+
+            return [
+                'success' => false,
+                'message' => $sku.': Alibaba needs '.count($blank).' more required detail(s) for this category: '.implode(', ', array_map(static fn ($b) => $b['name'], $blank)).'.',
+            ] + $this->attributeAsks($sku, $catId, $blank);
+        }
         $added = $this->api->addProductSchema($catId, $xml);
         if (empty($added['success']) || trim((string) ($added['product_id'] ?? '')) === '') {
             Log::warning('Alibaba listing add failed', [
@@ -398,6 +431,69 @@ class AlibabaListingPublishService
             'attribute_save_url' => url('/listing-alibaba-attributes/save'),
             'attribute_note' => 'Alibaba requires these fields for this category. Fill them once: they are kept (for every SKU you list in this category, where it makes sense) and the listing is published again.',
         ];
+    }
+
+    private static bool $formLogged = false;
+
+    /**
+     * Questions for required attribute fields of the category form that nothing in the masters answers.
+     *
+     * @param  list<array{id: string, name: string, type: string, options: list<array{value: string, label: string}>}>  $blank
+     * @return array<string, mixed>
+     */
+    private function attributeAsks(string $sku, string $catId, array $blank): array
+    {
+        $asks = [];
+        $asked = [];
+        foreach ($blank as $b) {
+            $options = (array) $b['options'];
+            $asks[] = [
+                'sku' => $sku,
+                'name' => $b['name'].' ['.$b['id'].']',
+                'sensitive' => true,
+                'control' => ($options !== [] && $b['type'] !== 'multicheck') ? 'select' : 'text',
+                'options' => $options,
+                'hint' => 'Required by Alibaba for category '.$catId.'.',
+                'unit' => '',
+            ];
+            $asked[(string) $b['id']] = (string) $b['name'];
+        }
+        \Illuminate\Support\Facades\Cache::put('alibaba.asked.v1:'.strtoupper(trim($sku)), ['cat' => $catId, 'fields' => $asked], now()->addHours(12));
+
+        return [
+            'missing_attributes' => $asks,
+            'attribute_save_url' => url('/listing-alibaba-attributes/save'),
+            'attribute_note' => 'Alibaba needs these product details for this category (Place of Origin, Brand, Model Number, price, stock and description are filled from your masters). Fill them once: they are kept for every SKU of this category and the listing is published again.',
+        ];
+    }
+
+    private function descriptionMaster(string $sku): string
+    {
+        try {
+            $tables = array_values(array_unique(array_merge(
+                ['alibaba_metrics'],
+                array_values(\App\Services\Support\ProductMasterMarketplaceMaps::descriptionTableMap())
+            )));
+            foreach ($tables as $table) {
+                if (! \Illuminate\Support\Facades\Schema::hasTable($table)
+                    || ! \Illuminate\Support\Facades\Schema::hasColumn($table, 'description_master')
+                    || ! \Illuminate\Support\Facades\Schema::hasColumn($table, 'sku')) {
+                    continue;
+                }
+                $text = trim((string) \Illuminate\Support\Facades\DB::table($table)
+                    ->whereRaw('UPPER(TRIM(REPLACE(sku, ?, ?))) = ?', ["\u{00a0}", ' ', strtoupper(trim($sku))])
+                    ->whereNotNull('description_master')
+                    ->where('description_master', '!=', '')
+                    ->value('description_master'));
+                if ($text !== '') {
+                    return $text;
+                }
+            }
+        } catch (\Throwable) {
+            // fall back to the product master columns
+        }
+
+        return '';
     }
 
     private function templateAsk(string $sku, string $catId, string $reason = ''): array
