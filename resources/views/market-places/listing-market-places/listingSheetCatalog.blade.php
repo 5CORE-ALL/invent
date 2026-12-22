@@ -400,6 +400,24 @@ document.addEventListener('DOMContentLoaded', function () {
                         headerFilterFunc: '=',
                     },
                     {
+                        title: 'View',
+                        field: '_view',
+                        minWidth: 60,
+                        widthGrow: 1,
+                        hozAlign: 'center',
+                        headerSort: false,
+                        headerTooltip: 'Open the Listing Manager data of this SKU in a readable view with copy buttons',
+                        formatter: function (cell) {
+                            if (isParentRow(cell.getRow().getData())) return '';
+                            return '<button type="button" class="btn btn-link btn-sm p-0" title="View listing data" style="color:#0a58ca;line-height:1;">'
+                                + '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>';
+                        },
+                        cellClick: function (e, cell) {
+                            e.stopPropagation();
+                            if (window.openSheetProductViewer) window.openSheetProductViewer((cell.getRow().getData() || {}).sku);
+                        },
+                    },
+                    {
                         title: 'Doc',
                         field: 'doc_url',
                         minWidth: 70,
@@ -435,5 +453,6 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 @include('partials.listing-sku-search')
+@include('partials.sheet-listing-product-viewer')
 @include('partials.master-listing-form', ['channel' => $channel, 'label' => $label])
 @endsection
