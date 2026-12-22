@@ -213,6 +213,7 @@
     .tl-modal-empty { padding: 2rem; text-align: center; color: #94a3b8; }
     .es-span { font-size: .78rem; color: #475569; white-space: nowrap; }
     .es-span-updated { font-size: .68rem; color: #94a3b8; }
+    .es-span-absent { color: #b91c1c; font-weight: 600; }
     .es-live-dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; display: inline-block; }
     .es-live-col { text-align: center; }
     .es-live-status {
@@ -681,12 +682,19 @@
                                     @endif
                                 </td>
                                 <td>
+                                    @if(($row['live_status'] ?? 'absent') === 'absent')
+                                    <div class="es-span es-span-absent">Absent</div>
+                                    @if(($row['activity_span'] ?? '—') !== '—')
+                                    <div class="es-span-updated" title="{{ $row['activity_updated'] ?? '' }}">{{ $row['activity_span'] }}</div>
+                                    @endif
+                                    @else
                                     <div class="es-span">
                                         @if($row['activity_is_live'])<span class="es-live-dot me-1"></span>@endif
                                         {{ $row['activity_span'] }}
                                     </div>
                                     @if($row['activity_updated'])
                                     <div class="es-span-updated">{{ $row['activity_updated'] }}</div>
+                                    @endif
                                     @endif
                                 </td>
                                 <td><span class="es-pill blue-text">{{ $row['wt_current_clock'] ?? '00:00' }}</span></td>
@@ -1187,6 +1195,18 @@
             '" aria-label="Open Task Summary for ' + escapeAttr(name) + '">TS</a>';
     }
 
+    function activityCell(row) {
+        const span = row.activity_span || '—';
+        if ((row.live_status || 'absent') === 'absent') {
+            const last = span !== '—'
+                ? `<div class="es-span-updated" title="${escapeAttr(row.activity_updated || '')}">${span}</div>`
+                : '';
+            return `<div class="es-span es-span-absent">Absent</div>${last}`;
+        }
+        return `<div class="es-span">${row.activity_is_live ? '<span class="es-live-dot me-1"></span>' : ''}${span}</div>`
+            + (row.activity_updated ? `<div class="es-span-updated">${row.activity_updated}</div>` : '');
+    }
+
     function inputCells(row) {
         if (!row.input_tracked) {
             const noData = !!row.input_has_activity;
@@ -1277,10 +1297,7 @@
                 <td class="es-live-col"><button type="button" class="es-live-btn" data-live-url="${escapeAttr(row.live_url || '')}" data-name="${escapeAttr(row.name || '')}" title="Watch live screen and record — ${escapeAttr(row.live_label || 'Absent')}"><span class="es-live-status ${row.live_status || 'absent'}"></span></button></td>
                 <td class="es-shot-col">${lastImageCell(row)}</td>
                 <td>${joinCell(row)}</td>
-                <td>
-                    <div class="es-span">${row.activity_is_live ? '<span class="es-live-dot me-1"></span>' : ''}${row.activity_span}</div>
-                    ${row.activity_updated ? `<div class="es-span-updated">${row.activity_updated}</div>` : ''}
-                </td>
+                <td>${activityCell(row)}</td>
                 <td><span class="es-pill blue-text">${row.wt_current_clock || '00:00'}</span></td>
                 <td><span class="es-pill blue-text" title="${escapeAttr(row.work_time_exact_clock || formatClockSeconds(row.work_time_seconds ?? row.including_idle_seconds ?? 0))}">${row.work_time_clock || row.including_idle_clock || '0'}</span></td>
                 <td>${row.manual_clock}</td>

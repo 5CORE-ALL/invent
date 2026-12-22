@@ -64,4 +64,70 @@ class ReadyToShipAndForecastSearchPagesTest extends TestCase
         $response->assertSee('field: "SKU"', false);
         $response->assertSee('Search parent.', false);
     }
+
+    public function test_guest_is_redirected_from_product_ranking(): void
+    {
+        $response = $this->get('/product.ranking');
+
+        $response->assertRedirect();
+    }
+
+    public function test_product_ranking_page_includes_forecast_columns(): void
+    {
+        $this->actingAs($this->actingUser());
+
+        $response = $this->get('/product.ranking');
+
+        $response->assertOk();
+        $response->assertSee('Product Ranking', false);
+        $response->assertSee('id="product-ranking-table"', false);
+        $response->assertSee("title: '#'", false);
+        $response->assertSee("title: 'Parent'", false);
+        $response->assertSee("title: 'SKU'", false);
+        $response->assertSee("title: 'Rank'", false);
+        $response->assertSee("title: 'Points'", false);
+        $response->assertSee('Rank Rules', false);
+        $response->assertSee('id="prRankRulesModal"', false);
+        $response->assertSee('pr-rule-add', false);
+        $response->assertSee('pr-rule-edit', false);
+        $response->assertSee('pr-rule-delete', false);
+        $response->assertSee('pr-rule-column-delete', false);
+        $response->assertSee('pr-rule-column-restore', false);
+        $response->assertSee('Rank 1 is the SKU with the highest points.', false);
+        $response->assertSee('id="pr-edit-nrp"', false);
+        $response->assertSee('id="pr-row-filter"', false);
+        $response->assertSee('id="pr-nrp-filter-btn"', false);
+        $response->assertSee('id="pr-column-visibility"', false);
+        $response->assertSee('id="pr-column-dropdown-menu"', false);
+        $response->assertSee('product_ranking', false);
+        $response->assertSee('class="form-check-input pr-nrp-ms" value="REQ"', false);
+        $response->assertSee('class="form-check-input pr-nrp-ms" value="NR"', false);
+        $response->assertSee('class="form-check-input pr-nrp-ms" value="LATER"', false);
+        $response->assertSee('<option value="parent">Parent</option>', false);
+        $response->assertSee('<option value="sku" selected>SKU</option>', false);
+        $response->assertSee('<option value="both">Both</option>', false);
+        $response->assertSee('id="prNrpEditModal"', false);
+        $response->assertSee("title: 'Multi'", false);
+        $response->assertSee('name="pr-multi-value"', false);
+        $response->assertSee('MULTI_SAVE_URL', false);
+        $response->assertSee('/update-forecast-data', false);
+        $response->assertSee("title: 'Alert'", false);
+        $response->assertSee("title: 'INV'", false);
+        $response->assertSee("title: 'l30'", false);
+        $response->assertSee("title: 'DIL'", false);
+        $response->assertSee("title: 'Return Rate'", false);
+        $response->assertSee("title: 'Days'", false);
+        $response->assertSee("title: 'Monthly Sale'", false);
+        $response->assertSee("title: 'MSL'", false);
+        $response->assertSee("title: 'MOQ'", false);
+        $response->assertSee("title: 'NRP'", false);
+        $response->assertSee("title: 'Rat'", false);
+        $response->assertSee("title: 'TAT'", false);
+        $response->assertSee("title: 'Avg NROI'", false);
+        $response->assertSee("title: 'Avg NPFT'", false);
+        $response->assertSee("title: 'PKG/QC'", false);
+        $response->assertSee("title: 'Edit'", false);
+        $response->assertSee("field: 'row_edit'", false);
+        $response->assertSee('/forecast-analysis-data-view', false);
+    }
 }

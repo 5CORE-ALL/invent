@@ -1824,6 +1824,286 @@ class ForecastAnalysisController extends Controller
         ]);
     }
 
+    public function productRanking()
+    {
+        $settings = $this->loadProductRankingRuleSettings();
+
+        return view('purchase-master.productRanking', [
+            'rankRules' => $settings['rules'],
+            'rankHiddenColumns' => $settings['hiddenColumns'],
+            'multiFlags' => $this->loadProductRankingMultiFlags(),
+        ]);
+    }
+
+    public function saveProductRankingMulti(Request $request)
+    {
+        if (! Schema::hasTable('product_ranking_multi_flags')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Multi table is not ready.',
+            ], 500);
+        }
+
+        $multi = strtoupper(trim((string) $request->input('multi', 'N'))) === 'Y' ? 'Y' : 'N';
+        $skus = $request->input('skus', []);
+        if (! is_array($skus)) {
+            $skus = [$skus];
+        }
+
+        $saved = [];
+        $updatedBy = Auth::user()->email ?? Auth::user()->name ?? null;
+
+        foreach (array_slice($skus, 0, 500) as $sku) {
+            $sku = strtoupper(trim((string) $sku));
+            if ($sku === '' || str_contains($sku, 'PARENT')) {
+                continue;
+            }
+
+            $existing = DB::table('product_ranking_multi_flags')->where('sku', $sku)->first();
+            $payload = [
+                'multi' => $multi,
+                'updated_by' => $updatedBy,
+                'updated_at' => now(),
+            ];
+
+            if ($existing) {
+                DB::table('product_ranking_multi_flags')->where('id', $existing->id)->update($payload);
+            } else {
+                $payload['sku'] = $sku;
+                $payload['created_at'] = now();
+                DB::table('product_ranking_multi_flags')->insert($payload);
+            }
+
+            $saved[$sku] = $multi;
+        }
+
+        if ($saved === []) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Select a child SKU first.',
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'multi' => $multi,
+            'flags' => $saved,
+        ]);
+    }
+
+    public function productRankingRules()
+    {
+        $settings = $this->loadProductRankingRuleSettings();
+
+        return response()->json([
+            'success' => true,
+            'rules' => $settings['rules'],
+            'hiddenColumns' => $settings['hiddenColumns'],
+        ]);
+    }
+
+    public function saveProductRankingRules(Request $request)
+    {
+        $hiddenColumns = $this->normalizeProductRankingHiddenColumns($request->input('hiddenColumns', []));
+        $rules = array_values(array_filter(
+            $this->normalizeProductRankingRules($request->input('rules', [])),
+            fn (array $rule) => ! in_array($rule['column'], $hiddenColumns, true)
+        ));
+
+        if (! Schema::hasTable('product_ranking_rule_settings')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Rank rules table is not ready.',
+            ], 500);
+        }
+
+        $payload = [
+            'rules' => json_encode([
+                'rules' => $rules,
+                'hiddenColumns' => $hiddenColumns,
+            ]),
+            'updated_by' => Auth::user()->email ?? Auth::user()->name ?? null,
+            'updated_at' => now(),
+        ];
+
+        $existing = DB::table('product_ranking_rule_settings')->orderBy('id')->first();
+        if ($existing) {
+            DB::table('product_ranking_rule_settings')->where('id', $existing->id)->update($payload);
+        } else {
+            $payload['created_at'] = now();
+            DB::table('product_ranking_rule_settings')->insert($payload);
+        }
+
+        return response()->json([
+            'success' => true,
+            'rules' => $rules,
+            'hiddenColumns' => $hiddenColumns,
+        ]);
+    }
+
+    /**
+     * @return array{rules: list<array{column: string, min: float|null, max: float|null, points: float}>, hiddenColumns: list<string>}
+     */
+    private function loadProductRankingRuleSettings(): array
+    {
+        if (! Schema::hasTable('product_ranking_rule_settings')) {
+            return ['rules' => [], 'hiddenColumns' => []];
+        }
+
+        $row = DB::table('product_ranking_rule_settings')->orderBy('id')->first();
+        if (! $row || $row->rules === null || $row->rules === '') {
+            return ['rules' => [], 'hiddenColumns' => []];
+        }
+
+        $decoded = is_array($row->rules) ? $row->rules : json_decode((string) $row->rules, true);
+        if (! is_array($decoded)) {
+            return ['rules' => [], 'hiddenColumns' => []];
+        }
+
+        $hiddenColumns = $this->normalizeProductRankingHiddenColumns($decoded['hiddenColumns'] ?? []);
+        $rawRules = array_is_list($decoded) ? $decoded : ($decoded['rules'] ?? []);
+        $rules = array_values(array_filter(
+            $this->normalizeProductRankingRules(is_array($rawRules) ? $rawRules : []),
+            fn (array $rule) => ! in_array($rule['column'], $hiddenColumns, true)
+        ));
+
+        return [
+            'rules' => $rules,
+            'hiddenColumns' => $hiddenColumns,
+        ];
+    }
+
+    /**
+     * @return list<array{column: string, min: float|null, max: float|null, points: float}>
+     */
+    private function loadProductRankingRules(): array
+    {
+        return $this->loadProductRankingRuleSettings()['rules'];
+    }
+
+    /**
+     * @param  mixed  $columns
+     * @return list<string>
+     */
+    private function normalizeProductRankingHiddenColumns($columns): array
+    {
+        if (! is_array($columns)) {
+            return [];
+        }
+
+        $allowed = ['INV', 'L30', 'DIL', 'return_rate', 'days_cover', 'monthly_sale', 'msl', 'MOQ', 'rating', 'TAT', 'avg_nroi_pct', 'avg_npft_pct'];
+        $hidden = [];
+        foreach ($columns as $column) {
+            $column = trim((string) $column);
+            if ($column !== '' && in_array($column, $allowed, true) && ! in_array($column, $hidden, true)) {
+                $hidden[] = $column;
+            }
+        }
+
+        return $hidden;
+    }
+
+    /**
+     * @param  mixed  $rules
+     * @return list<array{column: string, min: float|null, max: float|null, points: float}>
+     */
+    private function normalizeProductRankingRules($rules): array
+    {
+        if (! is_array($rules)) {
+            return [];
+        }
+
+        $columns = ['INV', 'L30', 'DIL', 'return_rate', 'days_cover', 'monthly_sale', 'msl', 'MOQ', 'rating', 'TAT', 'avg_nroi_pct', 'avg_npft_pct'];
+        $flat = [];
+
+        foreach ($rules as $rule) {
+            if (! is_array($rule)) {
+                continue;
+            }
+
+            if (isset($rule['ranges']) && is_array($rule['ranges'])) {
+                foreach ($columns as $column) {
+                    $range = is_array($rule['ranges'][$column] ?? null) ? $rule['ranges'][$column] : [];
+                    $flat[] = [
+                        'column' => $column,
+                        'min' => $range['min'] ?? null,
+                        'max' => $range['max'] ?? null,
+                        'points' => 1,
+                    ];
+                }
+                continue;
+            }
+
+            $flat[] = $rule;
+        }
+
+        $out = [];
+        foreach (array_slice($flat, 0, 200) as $rule) {
+            if (! is_array($rule)) {
+                continue;
+            }
+
+            $column = trim((string) ($rule['column'] ?? ''));
+            if (! in_array($column, $columns, true)) {
+                continue;
+            }
+
+            $min = $this->nullableRankingNumber($rule['min'] ?? null);
+            $max = $this->nullableRankingNumber($rule['max'] ?? null);
+            if ($min === null && $max === null) {
+                continue;
+            }
+            if ($min !== null && $max !== null && $max < $min) {
+                [$min, $max] = [$max, $min];
+            }
+
+            $points = $rule['points'] ?? 1;
+            $points = is_numeric($points) ? round((float) $points, 4) : 1.0;
+
+            $out[] = [
+                'column' => $column,
+                'min' => $min,
+                'max' => $max,
+                'points' => $points,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function loadProductRankingMultiFlags(): array
+    {
+        if (! Schema::hasTable('product_ranking_multi_flags')) {
+            return [];
+        }
+
+        $map = [];
+        foreach (DB::table('product_ranking_multi_flags')->get(['sku', 'multi']) as $row) {
+            $sku = strtoupper(trim((string) $row->sku));
+            if ($sku === '') {
+                continue;
+            }
+            $map[$sku] = strtoupper(trim((string) $row->multi)) === 'Y' ? 'Y' : 'N';
+        }
+
+        return $map;
+    }
+
+    private function nullableRankingNumber($value): ?float
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (! is_numeric($value)) {
+            return null;
+        }
+
+        return round((float) $value, 4);
+    }
+
     public function transit(Request $request)
     {
         $mode = $request->query('mode');

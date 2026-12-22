@@ -3591,6 +3591,9 @@
                             <a href="{{ route('forecast.analysis') }}">Purchase Forecast Analysis</a>
                         </li>
                         <li>
+                            <a href="{{ route('product.ranking') }}">Product Ranking</a>
+                        </li>
+                        <li>
                             <a href="{{ route('potential.sale.loss') }}">Potential Sale Loss</a>
                         </li>
                         <li>

@@ -6425,6 +6425,10 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/shortfall.analysis', action: [ShortFallAnalysisController::class, 'shortFallAnalysis'])->name('shortfall.analysis');
     Route::get('/costprice.analysis', action: [CostpriceAnalysisController::class, 'costpriceAnalysis'])->name('costprice.analysis');
     Route::get('/forecast.analysis', action: [ForecastAnalysisController::class, 'forecastAnalysis'])->name('forecast.analysis');
+    Route::get('/product.ranking', [ForecastAnalysisController::class, 'productRanking'])->name('product.ranking');
+    Route::get('/product.ranking/rules', [ForecastAnalysisController::class, 'productRankingRules'])->name('product.ranking.rules');
+    Route::post('/product.ranking/rules', [ForecastAnalysisController::class, 'saveProductRankingRules'])->name('product.ranking.rules.save');
+    Route::post('/product.ranking/multi', [ForecastAnalysisController::class, 'saveProductRankingMulti'])->name('product.ranking.multi.save');
     Route::get('/potential-sale-loss', [ForecastAnalysisController::class, 'potentialSaleLoss'])->name('potential.sale.loss');
     Route::get('/potential-sale-loss/data', [ForecastAnalysisController::class, 'potentialSaleLossData'])->name('potential.sale.loss.data');
     Route::get('/potential-sale-loss/history', [ForecastAnalysisController::class, 'potentialSaleLossHistory'])->name('potential.sale.loss.history');
