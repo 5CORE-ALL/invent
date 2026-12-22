@@ -33,6 +33,11 @@ class ProductRawImage extends Model
 
     public const KIND_HERO_NOWM_D34 = 'hero_nowm_d34';
 
+    /** Hero Image Without Watermark: 1:1 / 3:4 pictures uploaded by hand (the "+" placeholder columns). */
+    public const KIND_HERO_NOWM_M11 = 'hero_nowm_m11';
+
+    public const KIND_HERO_NOWM_M34 = 'hero_nowm_m34';
+
     public const KIND_PKG = 'pkg';
 
     public const KIND_PKG_AI = 'pkg_ai';

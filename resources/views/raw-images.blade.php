@@ -1061,7 +1061,13 @@
             return url;
         }
 
+        // Hero Without Watermark: hand-uploaded 1:1 / 3:4 pictures ("+" placeholder after each ratio column).
+        function isRatioManualSource(source) { return source === 'm11' || source === 'm34'; }
+        function ratioManualLabel(source) { return source === 'm34' ? '3:4 image' : '1:1 image'; }
+
         function rawImageSourceImages(row, source) {
+            if (source === 'm11') return Array.isArray(row.ratio11_manual_images) ? row.ratio11_manual_images : [];
+            if (source === 'm34') return Array.isArray(row.ratio34_manual_images) ? row.ratio34_manual_images : [];
             if (source === 'ai') return Array.isArray(row.raw_ai_images) ? row.raw_ai_images : [];
             return Array.isArray(row.raw_images) ? row.raw_images : [];
         }
@@ -1074,6 +1080,8 @@
                 ai: 'View ' + rawImagesAiColumnTitle,
                 manual: 'View / add ' + rawImagesManualColumnTitle.toLowerCase()
             };
+            titles.m11 = 'View / add 1:1 image';
+            titles.m34 = 'View / add 3:4 image';
             const title = titles[source] || titles.manual;
             if (source === 'ai' && !images.length && (row.ai_generating || riAiLoadingSkus.has(sku))) {
                 return '<span class="ri-ai-loading" title="Generating AI image…"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i></span>';
@@ -1083,7 +1091,8 @@
                     return '<button type="button" class="btn btn-sm ri-ai-btn ri-cell-ai js-open-ai-prompt" data-sku="' + escapeHtml(sku) + '" title="Add prompt for ' + escapeHtml(rawImagesAiColumnTitle) + '">'
                         + '<i class="fas fa-wand-magic-sparkles me-1"></i> AI</button>';
                 }
-                return '<button type="button" class="ri-cell-plus js-open-raw-modal" data-sku="' + escapeHtml(sku) + '" data-source="manual" title="Add ' + rawImagesManualColumnTitle + '">+</button>';
+                const addTitle = isRatioManualSource(source) ? ratioManualLabel(source) : rawImagesManualColumnTitle;
+                return '<button type="button" class="ri-cell-plus js-open-raw-modal" data-sku="' + escapeHtml(sku) + '" data-source="' + (isRatioManualSource(source) ? source : 'manual') + '" title="Add ' + addTitle + '">+</button>';
             }
             const first = images[0];
             const count = images.length;
@@ -1798,7 +1807,9 @@
                     },
                     ...(rawImagesIsNoWm && rawImagesRatioAiUrl ? [
                         { title: '1:1', headerTooltip: '1:1 image (2000x2000) made by AI from the watermark-free image. Click this header to SAVE the new 1:1 images of all selected SKUs.', headerClick: function () { saveRatioImages('1:1', null); }, field: 'ratio11_images', width: 100, hozAlign: 'center', headerSort: false, formatter: function (cell) { return ratioCellHtml(cell.getData(), '1:1'); } },
-                        { title: '3:4', headerTooltip: '3:4 image (1500x2000) made by AI from the watermark-free image. Click this header to SAVE the new 3:4 images of all selected SKUs.', headerClick: function () { saveRatioImages('3:4', null); }, field: 'ratio34_images', width: 100, hozAlign: 'center', headerSort: false, formatter: function (cell) { return ratioCellHtml(cell.getData(), '3:4'); } }
+                        { title: '1:1 Manual', headerTooltip: 'Add your own 1:1 image (click +)', field: 'ratio11_manual_images', width: 90, hozAlign: 'center', headerSort: false, formatter: function (cell) { return rawImageCellHtml(cell.getData(), 'm11'); } },
+                        { title: '3:4', headerTooltip: '3:4 image (1500x2000) made by AI from the watermark-free image. Click this header to SAVE the new 3:4 images of all selected SKUs.', headerClick: function () { saveRatioImages('3:4', null); }, field: 'ratio34_images', width: 100, hozAlign: 'center', headerSort: false, formatter: function (cell) { return ratioCellHtml(cell.getData(), '3:4'); } },
+                        { title: '3:4 Manual', headerTooltip: 'Add your own 3:4 image (click +)', field: 'ratio34_manual_images', width: 90, hozAlign: 'center', headerSort: false, formatter: function (cell) { return rawImageCellHtml(cell.getData(), 'm34'); } }
                     ] : []),
                     ...(rawImagesIsHero2 && rawImagesSaveImageMasterUrl ? [{
                         title: 'Save',
@@ -2003,7 +2014,7 @@
         }
 
         function resolveModalSource(source) {
-            if (source === 'ai') return source;
+            if (source === 'ai' || isRatioManualSource(source)) return source;
             return 'manual';
         }
 
@@ -2022,7 +2033,9 @@
             renderHero2EbayPushStatus(item);
             const kindLabel = document.getElementById('modalKindLabel');
             if (kindLabel) {
-                kindLabel.textContent = currentModalSource === 'ai' ? rawImagesAiColumnTitle : rawImagesPageTitle;
+                kindLabel.textContent = currentModalSource === 'ai'
+                    ? rawImagesAiColumnTitle
+                    : (isRatioManualSource(currentModalSource) ? rawImagesPageTitle + ' ' + ratioManualLabel(currentModalSource) : rawImagesPageTitle);
             }
             const hint = document.getElementById('rawUploadHint');
             if (hint) {
@@ -2077,7 +2090,7 @@
 
             if (!isAiModalSource(currentModalSource)) {
                 const plusClass = list.length ? 'ri-plus-tile ri-plus-tile-sm' : 'ri-plus-tile';
-                const plusLabel = list.length ? 'Add more' : 'Add ' + rawImagesManualColumnTitle;
+                const plusLabel = list.length ? 'Add more' : 'Add ' + (isRatioManualSource(currentModalSource) ? ratioManualLabel(currentModalSource) : rawImagesManualColumnTitle);
                 html += '<div class="' + plusClass + '" title="' + plusLabel + '">'
                     + '<span class="ri-plus-icon">+</span>'
                     + '<span class="small fw-semibold">' + plusLabel + '</span>'
@@ -2100,6 +2113,7 @@
 
             const form = new FormData();
             form.append('sku', sku);
+            if (isRatioManualSource(currentModalSource)) form.append('ratio_manual', currentModalSource);
             Array.from(fileList).forEach(function (file) {
                 form.append('files[]', file);
             });
@@ -2125,7 +2139,7 @@
                 }
                 setUploadErr('');
                 setUploadMsg(result.data.message || 'Uploaded.');
-                applyImagesToSku(sku, result.data.images || [], 'manual');
+                applyImagesToSku(sku, result.data.images || [], isRatioManualSource(currentModalSource) ? currentModalSource : 'manual');
             })
             .catch(function (err) {
                 setUploadMsg('');
@@ -2137,7 +2151,7 @@
             if (!id || !confirm('Remove this raw image?')) return;
 
             const sku = document.getElementById('modalSku').value;
-            fetch(rawImagesDestroyBaseUrl + '/' + encodeURIComponent(id), {
+            fetch(rawImagesDestroyBaseUrl + '/' + encodeURIComponent(id) + (isRatioManualSource(currentModalSource) ? '?ratio_manual=' + encodeURIComponent(currentModalSource) : ''), {
                 method: 'DELETE',
                 headers: {
                     'X-CSRF-TOKEN': csrfToken,
@@ -2627,7 +2641,9 @@
                     raw_image_count: list.length,
                     has_raw_image: list.length > 0,
                     raw_image_url: list.length ? list[0].url : null
-                }
+                },
+                m11: { ratio11_manual_images: list },
+                m34: { ratio34_manual_images: list }
             };
             const patch = patches[resolved] || patches.manual;
             if (resolved === 'ai') {
