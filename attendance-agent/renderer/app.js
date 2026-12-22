@@ -25,6 +25,7 @@ function showView(name) {
         closeOverduePopup();
         closeDoneTasksPopup();
         closeReminderPopup();
+        closeChatPopup();
     }
 }
 
@@ -372,6 +373,7 @@ async function refresh(opts = {}) {
     if (od.open && !od.busy && !isClockedIn()) closeOverduePopup();
     if (dtp.open && !dtp.busy && !isClockedIn()) closeDoneTasksPopup();
     if (rm.open && !rm.busy && !isClockedIn()) closeReminderPopup();
+    if (chp.open && !chp.busy && !isClockedIn()) closeChatPopup();
     renderDailyDom();
     showView('dash');
     showError($('loginError'), '');
@@ -422,6 +424,7 @@ function showUpdateOverlay(payload) {
 // Then, with overdue tasks: overdue popup -> tick the declaration -> Submit & Clock Out (once a day).
 // Then, with Done tasks they assigned: done-tasks popup -> open them, or clock out.
 // Then, with colleagues still to finish their tasks: reminder popup -> send to all, or clock out.
+// Then, with unread chat messages: chat popup -> open them and reply, or clock out.
 // The server enforces the same rules, so Clock Out does not work without them.
 // ---------------------------------------------------------------------------
 let clockOutFlowBusy = false;
@@ -553,12 +556,13 @@ function openNextPopup(r) {
     else if (r.overdue_required) openOverduePopup(r.overdue);
     else if (r.done_tasks_required) openDoneTasksPopup(r.done_tasks);
     else if (r.task_reminders_required) openReminderPopup(r.task_reminders);
+    else if (r.chat_required) openChatPopup(r.chat_replies);
     else return false;
     return true;
 }
 
 async function startClockOutFlow() {
-    if (clockOutFlowBusy || dar.open || od.open || dtp.open || rm.open || !isClockedIn()) return;
+    if (clockOutFlowBusy || dar.open || od.open || dtp.open || rm.open || chp.open || !isClockedIn()) return;
     clockOutFlowBusy = true;
     clockOutSeen = {};
     const btn = $('btnClockOut');
@@ -570,6 +574,7 @@ async function startClockOutFlow() {
             if (st.overdue) { openOverduePopup(st.overdue); return; }
             if (st.done_tasks) { openDoneTasksPopup(st.done_tasks); return; }
             if (st.task_reminders) { openReminderPopup(st.task_reminders); return; }
+            if (st.chat_replies) { openChatPopup(st.chat_replies); return; }
             if (!confirm('Clock out and stop tracking?')) return;
             const r = await performClockOut();
             if (r.ok || openNextPopup(r)) return;
@@ -587,7 +592,7 @@ async function startClockOutFlow() {
 // After a successful DAR save: clock out, or explain what is left to do.
 async function finishDarAndClockOut({ errorEl, retryLabel }) {
     const r = await performClockOut();
-    if (r.ok || r.overdue_required || r.done_tasks_required || r.task_reminders_required) {
+    if (r.ok || r.overdue_required || r.done_tasks_required || r.task_reminders_required || r.chat_required) {
         darDraft = [{ task: '', minutes: '' }];
         closeDarDialog();
         if (!r.ok) openNextPopup(r);
@@ -675,7 +680,7 @@ async function onOverdueSubmit() {
         $('btnOdSubmit').textContent = 'Clocking out…';
         r = await performClockOut();
         if (r.ok) { closeOverduePopup(); return; }
-        if (r.dar_required || r.done_tasks_required || r.task_reminders_required) { closeOverduePopup(); openNextPopup(r); return; }
+        if (r.dar_required || r.done_tasks_required || r.task_reminders_required || r.chat_required) { closeOverduePopup(); openNextPopup(r); return; }
     }
 
     $('btnOdSubmit').textContent = 'Submit & Clock Out';
@@ -733,7 +738,7 @@ async function onDoneTasksClockOut() {
     setDoneTasksBusy(true);
     const r = await performClockOut({ done_tasks_seen: true });
     if (r.ok) { closeDoneTasksPopup(); return; }
-    if (r.dar_required || r.overdue_required || r.task_reminders_required) { closeDoneTasksPopup(); openNextPopup(r); return; }
+    if (r.dar_required || r.overdue_required || r.task_reminders_required || r.chat_required) { closeDoneTasksPopup(); openNextPopup(r); return; }
     setDoneTasksBusy(false);
     if (r.done_tasks_required) renderDoneTasks(r.done_tasks);
     showError($('dtError'), r.message || 'Clock out failed. Please try again.');
@@ -802,7 +807,7 @@ function showReminderFailure(message) {
 async function clockOutFromReminders(options) {
     const r = await performClockOut(options);
     if (r.ok) { closeReminderPopup(); return; }
-    if (r.dar_required || r.overdue_required || r.done_tasks_required) { closeReminderPopup(); openNextPopup(r); return; }
+    if (r.dar_required || r.overdue_required || r.done_tasks_required || r.chat_required) { closeReminderPopup(); openNextPopup(r); return; }
     if (r.task_reminders_required) renderReminders(r.task_reminders);
     showReminderFailure(r.message || 'Clock out failed. Please try again.');
 }
@@ -837,6 +842,92 @@ function initReminderPopup() {
     $('btnRmCancel').onclick = () => { if (!rm.busy) closeReminderPopup(); };
     document.addEventListener('keydown', (e) => {
         if (rm.open && !rm.busy && e.key === 'Escape') closeReminderPopup();
+    });
+}
+
+// ---- Unread chats popup ----------------------------------------------------
+const chp = { open: false, busy: false };
+
+function renderChats(info) {
+    const chats = Number(info?.chats) || 0;
+    const messages = Number(info?.messages) || 0;
+    $('chTitle').textContent = chats
+        ? `${chats} ${chats === 1 ? 'chat is' : 'chats are'} waiting for your reply`
+        : 'All caught up';
+    $('chText').textContent = chats
+        ? `You have ${messages} unread ${messages === 1 ? 'message' : 'messages'}. Please reply to them all.`
+        : 'You have no unread chat messages. You can clock out.';
+    $('chList').textContent = '';
+    (info?.list || []).forEach((chat) => {
+        const row = document.createElement('li');
+        const link = document.createElement('button');
+        const name = document.createElement('span');
+        const count = document.createElement('span');
+        link.type = 'button';
+        name.textContent = chat.name;
+        count.textContent = `${chat.unread} unread · Reply ↗`;
+        link.append(name, count);
+        link.onclick = () => window.agent.openChat(chat.id);
+        row.appendChild(link);
+        $('chList').appendChild(row);
+    });
+    $('chList').hidden = !chats;
+    $('btnChClockOut').textContent = info?.must_clear ? "I've replied — Clock Out" : 'Clock Out';
+}
+
+function setChatBusy(busy) {
+    chp.busy = busy;
+    ['btnChOpen', 'btnChClockOut', 'btnChCancel'].forEach((id) => { $(id).disabled = busy; });
+    $('chList').querySelectorAll('button').forEach((el) => { el.disabled = busy; });
+}
+
+function openChatPopup(info) {
+    chp.open = true;
+    renderChats(info);
+    showError($('chError'), '');
+    setChatBusy(false);
+    $('chOverlay').classList.remove('hidden');
+    $('chOverlay').setAttribute('aria-hidden', 'false');
+    $('btnChOpen').focus();
+}
+
+function closeChatPopup() {
+    chp.open = false;
+    chp.busy = false;
+    $('chOverlay').classList.add('hidden');
+    $('chOverlay').setAttribute('aria-hidden', 'true');
+}
+
+// Back from replying in the browser: show what is still unread.
+async function refreshChatPopup() {
+    if (!chp.open || chp.busy) return;
+    const st = await window.agent.darStatus();
+    if (st?.ok && chp.open && !chp.busy) renderChats(st.chat_replies);
+}
+
+async function onChatClockOut() {
+    if (chp.busy) return;
+    showError($('chError'), '');
+    setChatBusy(true);
+    const r = await performClockOut({ chat_seen: true });
+    if (r.ok) { closeChatPopup(); return; }
+    if (r.dar_required || r.overdue_required || r.done_tasks_required || r.task_reminders_required) {
+        closeChatPopup();
+        openNextPopup(r);
+        return;
+    }
+    setChatBusy(false);
+    if (r.chat_required) renderChats(r.chat_replies);
+    showError($('chError'), r.message || 'Clock out failed. Please try again.');
+}
+
+function initChatPopup() {
+    $('btnChOpen').onclick = () => window.agent.openChat();
+    $('btnChClockOut').onclick = onChatClockOut;
+    $('btnChCancel').onclick = () => { if (!chp.busy) closeChatPopup(); };
+    window.addEventListener('focus', () => { refreshChatPopup().catch(() => {}); });
+    document.addEventListener('keydown', (e) => {
+        if (chp.open && !chp.busy && e.key === 'Escape') closeChatPopup();
     });
 }
 
@@ -1018,6 +1109,7 @@ async function init() {
     initOverduePopup();
     initDoneTasksPopup();
     initReminderPopup();
+    initChatPopup();
     $('btnClockOut').onclick = () => startClockOutFlow();
     if (typeof window.agent.onRequestClockOut === 'function') {
         // Tray menu "Clock Out": same DAR-first flow as the button.

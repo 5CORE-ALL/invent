@@ -8,6 +8,7 @@ use App\Models\AttendanceScreenshot;
 use App\Models\AttendanceSession;
 use App\Models\User;
 use App\Services\Attendance\AttendanceCameraAccess;
+use App\Services\Attendance\AttendanceChatReplyService;
 use App\Services\Attendance\AttendanceDarService;
 use App\Services\Attendance\AttendanceDeviceService;
 use App\Services\Attendance\AttendanceDoneTasksService;
@@ -407,9 +408,10 @@ class AttendanceAgentController extends Controller
 
     /**
      * Today's DAR state for the desktop app's Clock Out flow, plus what the later popups need:
-     * overdue figures still to be declared, Done tasks still to be cleared and colleagues to remind.
+     * overdue figures still to be declared, Done tasks still to be cleared, colleagues to remind and
+     * unread chats.
      */
-    public function darStatus(Request $request, AttendanceOverdueService $overdueService, AttendanceDoneTasksService $doneTasksService, AttendanceTaskReminderService $reminderService): JsonResponse
+    public function darStatus(Request $request, AttendanceOverdueService $overdueService, AttendanceDoneTasksService $doneTasksService, AttendanceTaskReminderService $reminderService, AttendanceChatReplyService $chatService): JsonResponse
     {
         $version = $request->header('X-Agent-Version');
         $overdue = $overdueService->enforcedForAgent($version)
@@ -422,8 +424,12 @@ class AttendanceAgentController extends Controller
             ? $reminderService->pending($request->user())
             : null;
 
+        $chats = $chatService->enforcedForAgent($version)
+            ? $chatService->pending($request->user())
+            : null;
+
         return response()->json(
-            ['ok' => true, 'overdue' => $overdue, 'done_tasks' => $doneTasks, 'task_reminders' => $reminders]
+            ['ok' => true, 'overdue' => $overdue, 'done_tasks' => $doneTasks, 'task_reminders' => $reminders, 'chat_replies' => $chats]
                 + $this->darService->status($request->user())
         );
     }
@@ -489,7 +495,7 @@ class AttendanceAgentController extends Controller
         ], 422);
     }
 
-    public function clockOut(Request $request, AttendanceOverdueService $overdueService, AttendanceDoneTasksService $doneTasksService, AttendanceTaskReminderService $reminderService): JsonResponse
+    public function clockOut(Request $request, AttendanceOverdueService $overdueService, AttendanceDoneTasksService $doneTasksService, AttendanceTaskReminderService $reminderService, AttendanceChatReplyService $chatService): JsonResponse
     {
         if ($this->darService->enforcedForAgent($request->header('X-Agent-Version'))
             && ! $this->darService->status($request->user())['satisfied']) {
@@ -535,6 +541,19 @@ class AttendanceAgentController extends Controller
                 'task_reminders_required' => true,
                 'task_reminders' => $reminders,
                 'message' => $reminders['people'].' colleague(s) still have to finish tasks you assigned.',
+            ], 422);
+        }
+
+        // `chat_seen` = the popup was shown and the person chose to clock out without replying.
+        $chats = $chatService->enforcedForAgent($request->header('X-Agent-Version'))
+            ? $chatService->pending($request->user())
+            : null;
+        if ($chats !== null && ($chats['must_clear'] || ! $request->boolean('chat_seen'))) {
+            return response()->json([
+                'ok' => false,
+                'chat_required' => true,
+                'chat_replies' => $chats,
+                'message' => $chats['chats'].' chat(s) are waiting for your reply.',
             ], 422);
         }
 

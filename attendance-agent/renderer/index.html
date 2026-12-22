@@ -259,6 +259,23 @@
     </div>
 </div>
 
+<div id="chOverlay" class="update-overlay dar-overlay hidden no-drag" aria-hidden="true">
+    <div class="dar-card" role="alertdialog" aria-modal="true" aria-labelledby="chTitle" aria-describedby="chText">
+        <div class="dar-alert">
+            <div class="dar-badge">💬 Chat messages</div>
+            <h2 id="chTitle">Reply to your chats</h2>
+            <p id="chText"></p>
+        </div>
+        <ul class="rm-list chat-list" id="chList"></ul>
+        <div class="alert alert-error" id="chError" role="alert"></div>
+        <div class="dar-actions">
+            <button type="button" class="btn btn-primary" id="btnChOpen">Open Chat ↗</button>
+            <button type="button" class="btn btn-ghost" id="btnChClockOut">Clock Out</button>
+            <button type="button" class="dar-cancel" id="btnChCancel">Cancel — stay clocked in</button>
+        </div>
+    </div>
+</div>
+
 <script src="camera.js"></script>
 <script src="dar.js"></script>
 <script src="overdue.js"></script>

@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('agent', {
     clockIn: (payload) => ipcRenderer.invoke('clockIn', payload),
     clockOut: (payload) => ipcRenderer.invoke('clockOut', payload),
     openDoneTasks: () => ipcRenderer.invoke('openDoneTasks'),
+    openChat: (channelId) => ipcRenderer.invoke('openChat', channelId),
     sendTaskReminders: (payload) => ipcRenderer.invoke('sendTaskReminders', payload),
     darStatus: () => ipcRenderer.invoke('darStatus'),
     overdueDeclare: () => ipcRenderer.invoke('overdueDeclare'),

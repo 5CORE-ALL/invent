@@ -15,7 +15,7 @@ const { createSpeedTest } = require('./speed-test');
 
 const execFileAsync = promisify(execFile);
 const store = new Store();
-const AGENT_VERSION = '1.5.6';
+const AGENT_VERSION = '1.5.7';
 const UPDATE_SNOOZE_MS = 4 * 60 * 60 * 1000;
 let updateCheckTimer = null;
 let lastUpdatePayload = null;
@@ -1876,12 +1876,13 @@ ipcMain.handle('clockIn', async (_e, { work_location } = {}) => {
     }
 });
 
-ipcMain.handle('clockOut', async (_e, { done_tasks_seen, task_reminders_seen } = {}) => {
+ipcMain.handle('clockOut', async (_e, { done_tasks_seen, task_reminders_seen, chat_seen } = {}) => {
     try {
         const { data } = await controlApi(() => jsonApi(20000).post('/clock-out', {
             ...sessionTotals(),
             done_tasks_seen: !!done_tasks_seen,
             task_reminders_seen: !!task_reminders_seen,
+            chat_seen: !!chat_seen,
         }));
         stopCamera('clock_out');
         lastSessionMeta = null;
@@ -1919,6 +1920,10 @@ ipcMain.handle('clockOut', async (_e, { done_tasks_seen, task_reminders_seen } =
             const { message, task_reminders } = err.response.data;
             return { ok: false, task_reminders_required: true, task_reminders, message };
         }
+        if (err.response?.data?.chat_required) {
+            const { message, chat_replies } = err.response.data;
+            return { ok: false, chat_required: true, chat_replies, message };
+        }
         return { ok: false, message: err.response?.data?.message || err.message || 'Clock out failed' };
     }
 });
@@ -1944,6 +1949,7 @@ ipcMain.handle('darStatus', async () => {
             overdue: data.overdue || null,
             done_tasks: data.done_tasks || null,
             task_reminders: data.task_reminders || null,
+            chat_replies: data.chat_replies || null,
         };
     } catch (err) {
         return { ok: false, message: darErrorMessage(err, 'Could not check your DAR.') };
@@ -1953,6 +1959,13 @@ ipcMain.handle('darStatus', async () => {
 // The Task Manager filtered to the Done tasks this person assigned, in the system browser.
 ipcMain.handle('openDoneTasks', async () => {
     await shell.openExternal(`${getApiBase()}/tasks?review_done=1`);
+    return { ok: true };
+});
+
+// 5Core Chat in the system browser, on one chat when given its number.
+ipcMain.handle('openChat', async (_e, channelId) => {
+    const id = Number(channelId);
+    await shell.openExternal(`${getApiBase()}/chat${Number.isInteger(id) && id > 0 ? `?channel=${id}` : ''}`);
     return { ok: true };
 });
 

@@ -175,6 +175,16 @@ return [
     ],
 
     /*
+    | Popup at clock-out for unread 5Core Chat messages (5 Core Bot included), with links to reply.
+    | Not shown when nothing is unread. They may still clock out unless 'must_clear' is on.
+    */
+    'chat_reply' => [
+        'required' => (bool) env('ATTENDANCE_CHAT_REPLY_POPUP', true),
+        'must_clear' => (bool) env('ATTENDANCE_CHAT_REPLY_MUST_CLEAR', false),
+        'min_agent_version' => env('ATTENDANCE_CHAT_REPLY_MIN_AGENT_VERSION', '1.5.7'),
+    ],
+
+    /*
     | Employee webcam (President-only live view). Never stored: only the latest JPEG lives in the
     | cache for a few seconds. 'required' makes the camera mandatory for the timer (see below).
     */
