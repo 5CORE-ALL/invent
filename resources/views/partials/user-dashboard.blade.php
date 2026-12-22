@@ -385,8 +385,7 @@
 
     /* Team list */
     #ts-udash-team { display: flex; flex-direction: column; --accent: #8b5cf6; }
-    #ts-udash-juniors-list,
-    #ts-udash-juniors-empty { flex: 1 1 0; min-height: 0; overflow: auto; }
+    #ts-udash-juniors-list { flex: 1 1 0; min-height: 0; overflow: auto; }
     .ts-udash-junior-card {
         display: grid;
         grid-template-columns: 30px minmax(0, 1fr);
@@ -425,7 +424,6 @@
     .ts-udash-junior-pills .pill.done { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
     .ts-udash-junior-pills .pill.overdue { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
     .ts-udash-junior-pills .pill.score { background: #ede9fe; color: #4338ca; border-color: #ddd6fe; }
-    #ts-udash-juniors-empty { text-align: center; font-size: 0.76rem; color: #94a3b8; padding: 0.75rem 0.25rem; }
     #ts-udash-formula-hint { font-size: 0.6rem; color: #94a3b8; padding-top: 0.3rem; }
 
     @media (max-width: 1199.98px) {
@@ -433,7 +431,7 @@
         .ts-udash-hero { grid-column: 1 / -1; }
         #ts-udash-content { grid-template-columns: minmax(0, 1fr); }
         #ts-udash-report .ts-udash-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: 160px; }
-        #ts-udash-juniors-list, #ts-udash-juniors-empty { flex: 0 0 auto; max-height: 320px; }
+        #ts-udash-juniors-list { flex: 0 0 auto; max-height: 320px; }
     }
     @media (max-width: 767.98px) {
         .ts-udash-charts { grid-template-columns: minmax(0, 1fr); }
@@ -507,12 +505,6 @@
                             Team <span id="ts-udash-juniors-count" class="badge bg-secondary ms-1">0</span>
                         </div>
                         <div id="ts-udash-juniors-list"></div>
-                        <div id="ts-udash-juniors-empty" class="d-none">
-                            No team members tagged under this user.
-                            @if($canEditTags ?? false)
-                                <br><small class="text-muted">If they're a Mgr or Director, use the Tags dot in the Role column to assign juniors.</small>
-                            @endif
-                        </div>
                         <div id="ts-udash-formula-hint">Score = (CL R&amp;R + CL Gen) / 2. It also drives the manager's combined Mgr score.</div>
                     </div>
                 </div>

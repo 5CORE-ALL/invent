@@ -650,18 +650,14 @@
 
                 // Juniors.
                 var jWrap = el('ts-udash-juniors-list');
-                var jEmpty = el('ts-udash-juniors-empty');
                 var jCount = el('ts-udash-juniors-count');
                 var juniors = Array.isArray(data.juniors) ? data.juniors : [];
                 if (jCount) jCount.textContent = String(juniors.length);
                 if (jWrap) jWrap.innerHTML = juniors.map(renderJunior).join('');
-                if (jEmpty) jEmpty.classList.toggle('d-none', juniors.length > 0);
-                if (jWrap) jWrap.classList.toggle('d-none', juniors.length === 0);
 
-                // The team column only shows for people who have, or can have, a team.
-                var level = String(u.org_level || '').toLowerCase();
+                // The team column only shows when someone is tagged under this person.
                 var box = el('ts-udash-content');
-                if (box) box.classList.toggle('no-team', !juniors.length && level !== 'mgr' && level !== 'director');
+                if (box) box.classList.toggle('no-team', !juniors.length);
             }
 
             function open(userId, userName) {
