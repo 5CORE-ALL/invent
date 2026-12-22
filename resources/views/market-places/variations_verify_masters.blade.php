@@ -136,8 +136,8 @@
                             </span>
                             </div>
                             <select id="vvm-nr-filter" class="form-select form-select-sm" style="width:110px;" title="REQ / N-REQ">
-                                <option value="all">All</option>
-                                <option value="REQ" selected>REQ</option>
+                                <option value="all" selected>All</option>
+                                <option value="REQ">REQ</option>
                                 <option value="N-REQ">N-REQ</option>
                             </select>
                             <input type="text" id="vvm-search" class="form-control form-control-sm" style="width:180px; min-width:120px; flex:0 1 180px;" placeholder="Search by Channel..." title="Search (filters as you type)">
@@ -190,7 +190,7 @@
 
     function applyFilters() {
         if (!table) return;
-        const nrFilter = $('#vvm-nr-filter').val() || 'REQ';
+        const nrFilter = $('#vvm-nr-filter').val() || 'all';
         const q = ($('#vvm-search').val() || '').trim().toLowerCase();
 
         table.setFilter(function (data) {
@@ -205,6 +205,39 @@
                 || String(data.alias || '').toLowerCase().includes(q);
         });
         updateBadges();
+    }
+
+    function sumCalc(values) {
+        return values.reduce(function (s, v) { const n = Number(v); return s + (Number.isFinite(n) ? n : 0); }, 0);
+    }
+    function sumFormat(cell) {
+        return Number(cell.getValue() || 0).toLocaleString('en-US');
+    }
+    // One numeric column of a marketplace's own Listing Variation Verify data.
+    function numCol(title, field, tip, tone, width) {
+        return {
+            title: title,
+            field: field,
+            width: width || 115,
+            hozAlign: 'center',
+            headerHozAlign: 'center',
+            headerTooltip: tip,
+            sorter: function (a, b) {
+                return (a === null || a === undefined ? -1 : a) - (b === null || b === undefined ? -1 : b);
+            },
+            formatter: function (cell) {
+                const v = cell.getValue();
+                if (v === null || v === undefined || v === '') return '<span class="text-muted">—</span>';
+                const n = Number(v) || 0;
+                const txt = n.toLocaleString('en-US');
+                if (tone === 'bad') {
+                    return n > 0 ? '<span style="color:#b42318;font-weight:700;">' + txt + '</span>' : '<span style="color:#198754;font-weight:700;">' + txt + '</span>';
+                }
+                return txt;
+            },
+            bottomCalc: sumCalc,
+            bottomCalcFormatter: sumFormat,
+        };
     }
 
     table = new Tabulator('#variations-verify-masters-table', {
@@ -288,6 +321,9 @@
                     const value = normalizeNrReq(cell.getValue());
                     const cls = value === 'N-REQ' ? 'is-nreq' : 'is-req';
                     const id = Number(row.id) || 0;
+                    if (!id) {
+                        return '<span class="text-muted" title="Not an active channel in Channel Master">' + value + '</span>';
+                    }
                     return `<select class="vvm-nr-select ${cls}" data-id="${id}">
                         <option value="REQ" ${value === 'REQ' ? 'selected' : ''}>REQ</option>
                         <option value="N-REQ" ${value === 'N-REQ' ? 'selected' : ''}>N-REQ</option>
@@ -321,6 +357,27 @@
                         return `<a href="${escapeHtml(verifyUrl)}" title="Open Listing Variation Verify (Mismatch Only)">${chip}</a>`;
                     }
                     return chip;
+                },
+                bottomCalc: sumCalc,
+                bottomCalcFormatter: sumFormat,
+            },
+            numCol('Parents', 'parents', 'Parents (variation families) this marketplace has to list'),
+            numCol('Required SKUs', 'required_children', 'Child SKUs of those parents that must be listed'),
+            numCol('Listed SKUs', 'listed_children', 'Required child SKUs found on the marketplace'),
+            numCol('Missing', 'missing_skus', 'Required child SKUs not on the marketplace', 'bad'),
+            numCol('Extra', 'extra_skus', 'SKUs on the marketplace inside a parent family that are not CP Master children', 'bad'),
+            numCol('Mismatch (Inv > 0)', 'mismatch_inv_gt0_count', 'Mismatched parents that have inventory', 'bad', 130),
+            numCol('Listings', 'listings_count', 'Listing rows of this marketplace stored in the app'),
+            {
+                title: 'Last pulled',
+                field: 'last_pulled_at',
+                width: 150,
+                hozAlign: 'center',
+                headerHozAlign: 'center',
+                sorter: 'string',
+                formatter: function (cell) {
+                    const v = cell.getValue();
+                    return v ? escapeHtml(String(v).replace('T', ' ').slice(0, 16)) : '<span class="text-muted">—</span>';
                 },
             },
         ],
