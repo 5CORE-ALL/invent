@@ -93,6 +93,7 @@ class ReadyToShipAndForecastSearchPagesTest extends TestCase
         $response->assertSee('pr-rule-delete', false);
         $response->assertSee('pr-rule-column-delete', false);
         $response->assertSee('pr-rule-column-restore', false);
+        $response->assertSee('pr-rule-table', false);
         $response->assertSee('Rank 1 is the SKU with the highest points.', false);
         $response->assertSee('id="pr-edit-nrp"', false);
         $response->assertSee('id="pr-row-filter"', false);
