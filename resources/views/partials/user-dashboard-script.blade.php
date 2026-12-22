@@ -66,27 +66,20 @@
             }
 
             function renderMetricTile(label, value, modCls) {
-                return '<div class="ts-udash-tile ' + (modCls || '') + '">'
+                return '<div class="ts-udash-tile ' + (modCls || '') + '" title="' + escapeHtml(label) + '">'
                     + '<div class="val">' + escapeHtml(value) + '</div>'
                     + '<div class="lbl">' + escapeHtml(label) + '</div>'
                     + '</div>';
             }
 
             // ---- Performance report: tiles per group -------------------------
-            function fmtHM(seconds) {
-                seconds = Math.max(0, parseInt(seconds, 10) || 0);
-                return Math.floor(seconds / 3600) + 'h ' + Math.floor((seconds % 3600) / 60) + 'm';
-            }
-
             function attendanceTiles(m) {
                 var attHours = Math.round(Number(m.l30_hrs) || 0);
                 var attTarget = parseInt(m.att_l30_target, 10) || 200;
                 var attPct = (m.att_l30_pct !== undefined && m.att_l30_pct !== null)
                     ? parseInt(m.att_l30_pct, 10)
                     : Math.round((attHours / attTarget) * 100);
-                return renderMetricTile('ATT', attPct + '%')
-                    + renderMetricTile('Hours L30', attHours + '/' + attTarget)
-                    + renderMetricTile('Y Time', fmtHM(m.y_time_seconds));
+                return renderMetricTile('ATT', attPct + '%');
             }
 
             // DAR tile with a magnifier that opens the DAR vs tasks-done-that-day modal.
@@ -95,7 +88,7 @@
                 var pct = parseInt(m.dar_l30_pct, 10) || 0;
                 var count = parseInt(m.dar_l30_count, 10) || 0;
                 var btn = (u && u.id)
-                    ? '<button type="button" class="ts-dar-view-btn" style="position:absolute;top:4px;right:4px;"'
+                    ? '<button type="button" class="ts-dar-view-btn"'
                         + ' data-user-id="' + escapeHtml(String(u.id)) + '"'
                         + ' data-user-name="' + escapeHtml(u.name || '') + '"'
                         + ' data-user-avatar="' + escapeHtml(u.avatar || '') + '"'
@@ -103,9 +96,9 @@
                         + ' data-dar-band="' + escapeHtml(String(m.dar_l30_band || 'low')) + '"'
                         + ' title="View DAR and tasks done, day by day" aria-label="View DAR details"><i class="ri-search-line" aria-hidden="true"></i></button>'
                     : '';
-                return '<div class="ts-udash-tile" style="position:relative;">'
+                return '<div class="ts-udash-tile" title="DAR ' + count + ' of ' + target + '">'
                     + btn
-                    + '<div class="val">' + escapeHtml(pct + '% (' + count + '/' + target + ')') + '</div>'
+                    + '<div class="val">' + pct + '%<small>' + count + '/' + target + '</small></div>'
                     + '<div class="lbl">DAR</div>'
                     + '</div>';
             }
@@ -144,8 +137,8 @@
                 return html;
             }
 
-            function chartCard(key, title) {
-                return '<div class="ts-udash-chart-card">'
+            function chartCard(key, title, hint, modCls) {
+                return '<div class="ts-udash-chart-card ' + (modCls || '') + '" title="' + escapeHtml(hint || '') + '">'
                     + '<div class="ts-udash-chart-head">'
                     +   '<span class="ts-udash-chart-title">' + escapeHtml(title) + '</span>'
                     +   '<span class="ts-udash-chart-sub" id="ts-udash-sub-' + key + '"></span>'
@@ -156,48 +149,36 @@
                     + '</div>';
             }
 
-            function groupBlock(icon, title, bodyHtml) {
-                return '<div class="ts-udash-group">'
-                    + '<div class="ts-udash-section-label"><i class="' + icon + '"></i> ' + escapeHtml(title) + '</div>'
+            function panel(modCls, title, bodyHtml, hint) {
+                return '<div class="ts-udash-panel ' + modCls + '" title="' + escapeHtml(hint || '') + '">'
+                    + '<div class="ts-udash-panel-label">' + escapeHtml(title) + '</div>'
                     + bodyHtml
                     + '</div>';
             }
 
+            // Designation and role are already in the header, so they get no tiles.
             function buildReportHtml(u, mgr) {
                 var m = u.metrics || {};
                 var s = u.scores || {};
-                var pill = rolePill(u.org_level);
+                var metrics = function (html) { return '<div class="ts-udash-metrics">' + html + '</div>'; };
 
-                var basics = '<div class="ts-udash-metrics">'
-                    + renderMetricTile('Designation', u.designation || '—')
-                    + renderMetricTile('Role', pill.text)
-                    + '</div>';
-
-                var attendance = '<div class="ts-udash-metrics">' + attendanceTiles(m) + '</div>'
-                    + '<div class="ts-udash-charts">' + chartCard('att', 'Daily active hours') + '</div>';
-
-                var rrcl = '<div class="ts-udash-scores">' + renderScoresGrid(s, mgr) + '</div>'
-                    + '<div class="ts-udash-charts">' + chartCard('scores', 'CL score history') + '</div>'
-                    + '<div class="ts-udash-note">R&amp;R % is a live value only — it has no history. CL scores are snapshots saved when a checkpoint changes.</div>';
-
-                var tasks = '<div class="ts-udash-metrics">' + taskTiles(m, u) + '</div>'
-                    + '<div class="ts-udash-charts">'
-                    +   chartCard('tat', 'TAT (avg days per day closed)')
-                    +   chartCard('time', 'ETC vs ATC (hours)')
-                    +   chartCard('missed', 'Missed tasks')
-                    +   chartCard('given', 'Tasks given (Task-G)')
+                return '<div class="ts-udash-row">'
+                    +   panel('is-att', 'Attendance', metrics(attendanceTiles(m)))
+                    +   panel('is-tasks', 'Tasks', metrics(taskTiles(m, u)), 'Overdue and Y Done are live values')
                     + '</div>'
-                    + '<div class="ts-udash-note">Overdue and Y Done are live values — Y Done is the last point of the Done chart.</div>';
-
-                var other = '<div class="ts-udash-metrics">' + otherTiles(m) + '</div>'
-                    + '<div class="ts-udash-charts">' + chartCard('si', 'Scope of Improvement added') + '</div>'
-                    + '<div class="ts-udash-note">Chat dots, announcements, incentives and KPIs are live values only.</div>';
-
-                return groupBlock('ri-user-3-line', 'Basics', basics)
-                    + groupBlock('ri-time-line', 'Attendance', attendance)
-                    + groupBlock('ri-checkbox-multiple-line', 'R&R and CL', rrcl)
-                    + groupBlock('ri-task-line', 'Tasks', tasks)
-                    + groupBlock('ri-more-2-line', 'Other', other);
+                    + '<div class="ts-udash-row">'
+                    +   panel('is-scores', 'CL scores', '<div class="ts-udash-scores">' + renderScoresGrid(s, mgr) + '</div>')
+                    +   panel('is-other', 'Other', metrics(otherTiles(m)), 'Chat dots, announcements, incentives and KPIs are live values')
+                    + '</div>'
+                    + '<div class="ts-udash-charts">'
+                    +   chartCard('att', 'Daily active hours', '', 'is-wide')
+                    +   chartCard('scores', 'CL score history', 'Snapshots saved when a checkpoint changes')
+                    +   chartCard('tat', 'TAT (days)', 'Average turnaround of the tasks closed each day')
+                    +   chartCard('time', 'ETC vs ATC', 'Hours')
+                    +   chartCard('missed', 'Missed tasks')
+                    +   chartCard('given', 'Tasks given', 'Task-G')
+                    +   chartCard('si', 'SI added', 'Scope of Improvement added')
+                    + '</div>';
             }
 
             // ---- History charts ---------------------------------------------
@@ -236,7 +217,8 @@
                 var chart = new ApexCharts(mount, {
                     chart: {
                         type: o.type || 'line',
-                        height: 210,
+                        height: Math.max(120, mount.clientHeight),
+                        parentHeightOffset: 0,
                         toolbar: { show: false },
                         zoom: { enabled: false },
                         fontFamily: 'inherit',
@@ -293,7 +275,7 @@
                 drawChart('att', L, [{ name: 'Active hours', data: S.att_hours || [] }],
                     { type: 'bar', decimals: 1, colors: ['#0d9488'] });
 
-                setSub('scores', 'Lifetime snapshots, carried forward');
+                setSub('scores', 'Snapshots');
                 drawChart('scores', L, [
                     { name: 'CL R&R', data: S.clrr || [] },
                     { name: 'CL Mgr', data: S.clmgr || [] },
@@ -370,6 +352,7 @@
                     if (!btn) return;
                     var days = parseInt(btn.getAttribute('data-days'), 10) || 30;
                     if (days === udashState.days) return;
+                    udashState.history = null;
                     udashState.days = days;
                     wrap.querySelectorAll('.ts-udash-range-btn').forEach(function (b) {
                         b.classList.toggle('is-active', b === btn);
@@ -378,6 +361,16 @@
                 });
                 var modal = getModalEl();
                 if (modal) {
+                    // Chart heights come from the layout, so redraw once it is on screen or resized.
+                    var redraw = function () {
+                        if (udashState.history && modal.classList.contains('show')) renderHistory(udashState.history);
+                    };
+                    var resizeTimer = null;
+                    modal.addEventListener('shown.bs.modal', redraw);
+                    window.addEventListener('resize', function () {
+                        clearTimeout(resizeTimer);
+                        resizeTimer = setTimeout(redraw, 200);
+                    });
                     modal.addEventListener('hidden.bs.modal', function () {
                         udashState.token++;
                         destroyUdashCharts();
@@ -385,23 +378,21 @@
                 }
             })();
 
-            function renderScoreCard(modCls, label, pct) {
+            function renderScoreCard(color, label, pct) {
                 pct = parseInt(pct, 10) || 0;
-                return '<div class="ts-udash-score-card ' + modCls + '">'
+                return '<div class="ts-udash-score">'
+                    + '<div class="ts-udash-ring" style="--ring:' + color + ';--pct:' + Math.min(100, Math.max(0, pct)) + ';">'
+                    +   '<span>' + pct + '%</span>'
+                    + '</div>'
                     + '<div class="lbl">' + escapeHtml(label) + '</div>'
-                    + '<div class="pct">' + pct + '%</div>'
-                    + '<div class="bar"><div class="fill" style="width:' + pct + '%;"></div></div>'
                     + '</div>';
             }
 
             function renderScoresGrid(scores, mgr) {
-                var html = ''
-                    + renderScoreCard('is-rr', 'R&R', scores.rr_percent || 0)
-                    + renderScoreCard('is-clrr', 'CL R&R', scores.clrr_percent || 0)
-                    + renderScoreCard('is-clmgr', mgr && mgr.has_mgr_checklist ? 'CL Mgr (Combined)' : 'CL Mgr',
+                return renderScoreCard('#0891b2', 'CL R&R', scores.clrr_percent || 0)
+                    + renderScoreCard('#4f46e5', mgr && mgr.has_mgr_checklist ? 'CL Mgr (Combined)' : 'CL Mgr',
                         mgr ? (mgr.combined_percent || 0) : 0)
-                    + renderScoreCard('is-clgen', 'CL Gen', scores.clgen_percent || 0);
-                return html;
+                    + renderScoreCard('#d97706', 'CL Gen', scores.clgen_percent || 0);
             }
 
             function renderJunior(j) {
@@ -449,6 +440,12 @@
                 if (jCount) jCount.textContent = String(juniors.length);
                 if (jWrap) jWrap.innerHTML = juniors.map(renderJunior).join('');
                 if (jEmpty) jEmpty.classList.toggle('d-none', juniors.length > 0);
+                if (jWrap) jWrap.classList.toggle('d-none', juniors.length === 0);
+
+                // The team column only shows for people who have, or can have, a team.
+                var level = String(u.org_level || '').toLowerCase();
+                var box = el('ts-udash-content');
+                if (box) box.classList.toggle('no-team', !juniors.length && level !== 'mgr' && level !== 'director');
             }
 
             function open(userId, userName) {
@@ -458,6 +455,7 @@
                 }
                 udashState.token++;
                 udashState.userId = null;
+                udashState.history = null;
                 destroyUdashCharts();
                 var loading = el('ts-udash-loading');
                 var content = el('ts-udash-content');

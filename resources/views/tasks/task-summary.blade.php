@@ -1302,8 +1302,37 @@
                                 display: inline-flex;
                                 align-items: center;
                                 justify-content: center;
-                                gap: 0.15rem;
+                                gap: 2px;
                                 white-space: nowrap;
+                            }
+                            /* Compact KPI column: small magnifier and + pill */
+                            .task-summary-table td.task-summary-kpi-index-cell {
+                                width: 1%;
+                                padding-left: 2px;
+                                padding-right: 2px;
+                            }
+                            .task-summary-table .ts-kpi-actions .task-summary-kpi-index-btn {
+                                padding: 0;
+                                line-height: 1;
+                            }
+                            .task-summary-table .ts-kpi-actions .task-magnify-icon {
+                                width: 14px;
+                                height: 14px;
+                            }
+                            .task-summary-table .ts-kpi-actions .kpi-badges-add-btn {
+                                min-width: 18px;
+                                height: 18px;
+                                padding: 0 3px;
+                                gap: 1px;
+                            }
+                            .task-summary-table .ts-kpi-actions .kpi-badges-add-btn i {
+                                font-size: 12px;
+                            }
+                            .task-summary-table .ts-kpi-actions .kpi-badges-count {
+                                margin-left: 0;
+                                padding: 0 3px;
+                                font-size: 10px;
+                                line-height: 12px;
                             }
                             .ts-controls-row {
                                 display: flex;
@@ -1561,11 +1590,11 @@
                                     <th scope="col" data-col="y_time" data-col-group="attendance" data-col-title="Y Time" class="task-summary-th-sort" data-sort-key="y_time" data-sort-type="number" title="Y Time — active attendance time on {{ $yDoneDate ?? '' }} (PT). Shobha and Mariya use Team Logger." role="button" tabindex="0">
                                         Y Time <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" data-col="clicks" data-col-group="attendance" data-col-title="Clicks" class="task-summary-th-sort" data-sort-key="avg_clicks" data-sort-type="number" title="Clicks — average mouse clicks per day over the 30 days to {{ $yDoneDate ?? '' }} (PT), from the desktop agent. Days with no input are left out. A dash means the agent sent no click data." role="button" tabindex="0">
-                                        Clicks <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
+                                    <th scope="col" data-col="clicks" data-col-group="attendance" data-col-title="Clk" class="task-summary-th-sort" data-sort-key="avg_clicks" data-sort-type="float" title="Clk — average mouse clicks per active minute over the 30 days to {{ $yDoneDate ?? '' }} (PT), counting days with input. A dash means there is no click data or active time." role="button" tabindex="0">
+                                        Clk <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" data-col="keys" data-col-group="attendance" data-col-title="Keys" class="task-summary-th-sort" data-sort-key="avg_keys" data-sort-type="number" title="Keys — average keystrokes per day over the 30 days to {{ $yDoneDate ?? '' }} (PT), from the desktop agent. Days with no input are left out. A dash means the agent sent no keyboard data." role="button" tabindex="0">
-                                        Keys <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
+                                    <th scope="col" data-col="keys" data-col-group="attendance" data-col-title="Key" class="task-summary-th-sort" data-sort-key="avg_keys" data-sort-type="number" title="Key — average keystrokes per day over the 30 days to {{ $yDoneDate ?? '' }} (PT), from the desktop agent. Days with no input are left out. A dash means the agent sent no keyboard data." role="button" tabindex="0">
+                                        Key <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
                                     <th scope="col" data-col="y_done" data-col-group="tasks" data-col-title="Y Done" class="task-summary-th-sort" data-sort-key="y_done" data-sort-type="number" title="Y Done — tasks this member completed on {{ $yDoneDate ?? '' }} (PT). Click a badge to open the list. Click the green dot for history." role="button" tabindex="0">
                                         <span class="summary-trend-dot none task-summary-col-history" data-ts-metric="y_done" title="Y Done history" role="button" tabindex="0" aria-label="Y Done history"></span>
@@ -1645,7 +1674,7 @@
                                         data-sort-a_task_h="{{ (int) ($row['a_task_h'] ?? 0) }}"
                                         data-sort-done="{{ (int) ($row['done'] ?? 0) }}"
                                         data-sort-y_time="{{ (int) ($row['y_time_seconds'] ?? 0) }}"
-                                        data-sort-avg_clicks="{{ ! empty($row['input_tracked']) ? (int) ($row['avg_clicks'] ?? 0) : -1 }}"
+                                        data-sort-avg_clicks="{{ ! empty($row['input_tracked']) && isset($row['clicks_per_min']) ? $row['clicks_per_min'] : -1 }}"
                                         data-sort-avg_keys="{{ ! empty($row['input_tracked']) ? (int) ($row['avg_keys'] ?? 0) : -1 }}"
                                         data-sort-y_done="{{ (int) ($row['y_done'] ?? 0) }}"
                                         data-sort-soi_count="{{ (int) ($row['soi_count'] ?? 0) }}"
@@ -2013,8 +2042,9 @@
                                             $inDays = (int) ($row['input_days'] ?? 0);
                                             $inDaysLabel = $inDays.' '.($inDays === 1 ? 'day' : 'days').' with input in the last 30';
                                         @endphp
-                                        <td class="task-summary-num {{ $inTracked ? '' : 'ts-in-empty' }}"
-                                            title="{{ $inTracked ? number_format((int) ($row['avg_clicks'] ?? 0)).' mouse clicks a day on average ('.$inDaysLabel.')' : 'No click data from the desktop agent in the last 30 days (old agent version or no Accessibility permission)' }}">{{ $inTracked ? number_format((int) ($row['avg_clicks'] ?? 0)) : '—' }}</td>
+                                        @php $clkMin = $inTracked && isset($row['clicks_per_min']) ? number_format((float) $row['clicks_per_min'], 1) : null; @endphp
+                                        <td class="task-summary-num {{ $clkMin !== null ? '' : 'ts-in-empty' }}"
+                                            title="{{ $clkMin !== null ? $clkMin.' mouse clicks per active minute ('.$inDaysLabel.', '.number_format((int) ($row['avg_clicks'] ?? 0)).' clicks a day)' : 'No click data or active time in the last 30 days' }}">{{ $clkMin ?? '—' }}</td>
                                         <td class="task-summary-num {{ $inTracked ? '' : 'ts-in-empty' }}"
                                             title="{{ $inTracked ? number_format((int) ($row['avg_keys'] ?? 0)).' keystrokes a day on average ('.$inDaysLabel.')' : 'No keyboard data from the desktop agent in the last 30 days (old agent version or no Accessibility permission)' }}">{{ $inTracked ? number_format((int) ($row['avg_keys'] ?? 0)) : '—' }}</td>
                                         @php $yDone = (int) ($row['y_done'] ?? 0); @endphp

@@ -8,53 +8,51 @@
 --}}
 
 <style>
-    #taskSummaryUserDashboardModal .modal-content {
-        border-radius: 16px;
-        border: none;
-        box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
-    }
+    /* Full-screen, one-page performance report */
+    #taskSummaryUserDashboardModal .modal-content { border: 0; border-radius: 0; background: #eef2f8; }
     #taskSummaryUserDashboardModal .modal-header {
-        background: linear-gradient(135deg, #0f172a, #334155);
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        padding: 0.55rem 1rem;
+        border: 0;
+        border-radius: 0;
         color: #fff;
-        border-bottom: 0;
-        border-top-left-radius: 16px;
-        border-top-right-radius: 16px;
+        background:
+            radial-gradient(600px 140px at 12% 0%, rgba(45, 212, 191, 0.28), transparent 70%),
+            radial-gradient(600px 160px at 85% 0%, rgba(99, 102, 241, 0.32), transparent 70%),
+            #0b1220;
     }
-    #taskSummaryUserDashboardModal .modal-header .btn-close {
-        filter: brightness(0) invert(1);
-    }
-
-    /* User header */
-    #ts-udash-user-header {
+    #taskSummaryUserDashboardModal .modal-header .btn-close { filter: brightness(0) invert(1); margin: 0; }
+    #taskSummaryUserDashboardModal .modal-body {
         display: flex;
-        align-items: center;
-        gap: 0.85rem;
+        flex-direction: column;
+        padding: 0.6rem;
     }
+    #ts-udash-user-header { display: flex; align-items: center; gap: 0.75rem; }
     #ts-udash-user-avatar {
-        width: 64px;
-        height: 64px;
-        border-radius: 50%;
-        border: 3px solid rgba(255, 255, 255, 0.6);
+        width: 48px;
+        height: 48px;
+        border-radius: 14px;
         object-fit: cover;
         flex-shrink: 0;
+        box-shadow: 0 0 0 2px rgba(94, 234, 212, 0.7), 0 6px 18px rgba(0, 0, 0, 0.35);
     }
-    #ts-udash-user-name {
-        font-size: 1.1rem;
-        font-weight: 700;
-        line-height: 1.15;
-        margin-bottom: 0.15rem;
+    #ts-udash-kicker {
+        font-size: 0.58rem;
+        font-weight: 800;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #5eead4;
     }
-    #ts-udash-user-meta {
-        font-size: 0.78rem;
-        opacity: 0.92;
-    }
+    #ts-udash-user-name { font-size: 1.1rem; font-weight: 800; line-height: 1.15; }
+    #ts-udash-user-meta { font-size: 0.74rem; opacity: 0.9; }
     .ts-udash-role-pill {
         display: inline-block;
-        font-size: 0.62rem;
+        font-size: 0.58rem;
         font-weight: 800;
         text-transform: uppercase;
         letter-spacing: 0.06em;
-        padding: 0.12em 0.55em;
+        padding: 0.12em 0.6em;
         border-radius: 999px;
         margin-left: 0.4rem;
         vertical-align: middle;
@@ -64,237 +62,226 @@
     .ts-udash-role-pill.is-exec { background: #fef3c7; color: #92400e; }
     .ts-udash-role-pill.is-none { background: #e2e8f0; color: #475569; }
 
-    /* Section labels */
-    .ts-udash-section-label {
-        font-size: 0.7rem;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.07em;
-        color: #64748b;
-        margin: 1rem 0 0.45rem 0;
+    #ts-udash-range {
+        padding: 3px;
+        gap: 2px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .ts-udash-range-btn {
+        border: 0;
+        background: transparent;
+        color: #cbd5e1;
+        font-size: 0.74rem;
+        font-weight: 700;
+        padding: 0.2rem 0.75rem;
+        border-radius: 999px;
+        cursor: pointer;
+    }
+    .ts-udash-range-btn.is-active { background: #fff; color: #0f172a; }
+    #ts-udash-history-status { font-size: 0.7rem; color: #94a3b8; }
+
+    /* Layout: report on the left, team on the right */
+    #ts-udash-content {
+        flex: 1 0 auto;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 250px;
+        gap: 0.6rem;
+    }
+    #ts-udash-content.no-team { grid-template-columns: minmax(0, 1fr); }
+    #ts-udash-content.no-team #ts-udash-team { display: none; }
+    #ts-udash-report { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
+    .ts-udash-row { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+    .ts-udash-panel {
+        background: #fff;
+        border: 1px solid #e3e8f2;
+        border-radius: 14px;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+        padding: 0.35rem 0.5rem 0.5rem;
+        min-width: 0;
+    }
+    .ts-udash-panel.is-att { --accent: #14b8a6; flex: 0 0 104px; }
+    .ts-udash-panel.is-tasks { --accent: #6366f1; flex: 1 1 640px; }
+    .ts-udash-panel.is-scores { --accent: #0ea5e9; flex: 0 0 auto; }
+    .ts-udash-panel.is-other { --accent: #f59e0b; flex: 1 1 420px; }
+    .ts-udash-panel-label {
         display: flex;
         align-items: center;
-        gap: 0.4rem;
+        gap: 0.35rem;
+        margin-bottom: 0.3rem;
+        font-size: 0.58rem;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: #64748b;
+    }
+    .ts-udash-panel-label::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--accent, #64748b);
+        box-shadow: 0 0 8px var(--accent, #64748b);
     }
 
     /* Metric tiles */
     .ts-udash-metrics {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-        gap: 0.5rem;
+        grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+        gap: 0.35rem;
     }
-
-    /* Performance report chrome */
-    #ts-udash-kicker {
-        font-size: 0.62rem;
-        font-weight: 800;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        color: #7dd3fc;
-        margin-bottom: 0.1rem;
-    }
-    .ts-udash-toolbar {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.6rem;
-        position: sticky;
-        top: -1rem;
-        z-index: 3;
-        background: #fff;
-        margin: -1rem -1rem 0;
-        padding: 0.65rem 1rem;
-        border-bottom: 1px solid #e2e8f0;
-    }
-    .ts-udash-toolbar .lbl {
-        font-size: 0.7rem;
-        font-weight: 800;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: #64748b;
-    }
-    .ts-udash-range-btn {
-        border: 1px solid #cbd5e1;
-        background: #fff;
-        color: #475569;
-        font-size: 0.78rem;
-        font-weight: 700;
-        padding: 0.2rem 0.7rem;
-        border-radius: 999px;
-        cursor: pointer;
-    }
-    .ts-udash-range-btn.is-active {
-        background: #0f172a;
-        border-color: #0f172a;
-        color: #fff;
-    }
-    .ts-udash-group {
-        margin-top: 1.1rem;
-        border: 1px solid #e2e8f0;
-        border-radius: 12px;
-        padding: 0.2rem 0.85rem 0.9rem;
-        background: #fcfdff;
-    }
-    .ts-udash-group > .ts-udash-section-label { margin-top: 0.75rem; }
-    .ts-udash-charts {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.65rem;
-        margin-top: 0.7rem;
-    }
-    @media (max-width: 767.98px) {
-        .ts-udash-charts { grid-template-columns: minmax(0, 1fr); }
-    }
-    .ts-udash-chart-card {
-        background: #fff;
-        border: 1px solid #e2e8f0;
+    .ts-udash-tile {
+        position: relative;
+        background: linear-gradient(180deg, #fff, #f6f8fc);
+        border: 1px solid #e9eef6;
+        border-top: 2px solid var(--accent, #cbd5e1);
         border-radius: 10px;
-        padding: 0.5rem 0.65rem 0.25rem;
+        padding: 0.3rem 0.25rem;
+        text-align: center;
         min-width: 0;
     }
+    .ts-udash-tile .val {
+        font-weight: 800;
+        font-size: 1.1rem;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.2;
+        color: #0f172a;
+        white-space: nowrap;
+    }
+    .ts-udash-tile .val small { font-size: 0.6rem; color: #94a3b8; margin-left: 2px; }
+    .ts-udash-tile .lbl {
+        font-size: 0.56rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #64748b;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .ts-udash-tile.is-done .val { color: #15803d; }
+    .ts-udash-tile.is-overdue .val { color: #dc2626; }
+    .ts-udash-tile .ts-dar-view-btn {
+        position: absolute;
+        top: 1px;
+        right: 1px;
+        width: 15px;
+        height: 15px;
+        font-size: 9px;
+    }
+
+    /* Score rings */
+    .ts-udash-scores { display: flex; gap: 0.9rem; }
+    .ts-udash-score { display: flex; align-items: center; gap: 0.4rem; }
+    .ts-udash-ring {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: conic-gradient(var(--ring) calc(var(--pct) * 1%), #e8edf5 0);
+    }
+    .ts-udash-ring span {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: #fff;
+        font-size: 0.66rem;
+        font-weight: 800;
+        color: #0f172a;
+        font-variant-numeric: tabular-nums;
+    }
+    .ts-udash-score .lbl {
+        max-width: 72px;
+        font-size: 0.6rem;
+        font-weight: 800;
+        line-height: 1.15;
+        text-transform: uppercase;
+        color: #475569;
+    }
+
+    /* Charts fill whatever height is left */
+    .ts-udash-charts {
+        flex: 1 1 auto;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-rows: repeat(2, minmax(170px, 1fr));
+        gap: 0.6rem;
+    }
+    .ts-udash-chart-card {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+        background: #fff;
+        border: 1px solid #e3e8f2;
+        border-radius: 14px;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+        padding: 0.4rem 0.55rem 0;
+    }
+    .ts-udash-chart-card.is-wide { grid-column: span 2; }
     .ts-udash-chart-head {
         display: flex;
         justify-content: space-between;
         align-items: baseline;
         gap: 0.5rem;
+        white-space: nowrap;
     }
-    .ts-udash-chart-title {
-        font-size: 0.78rem;
-        font-weight: 800;
-        color: #0f172a;
-    }
+    .ts-udash-chart-title { font-size: 0.74rem; font-weight: 800; color: #0f172a; }
     .ts-udash-chart-sub {
-        font-size: 0.68rem;
+        font-size: 0.64rem;
         color: #64748b;
         font-variant-numeric: tabular-nums;
-        text-align: right;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
-    .ts-udash-chart-mount { min-height: 200px; }
+    .ts-udash-chart-mount { flex: 1 1 0; min-height: 0; overflow: hidden; }
     .ts-udash-chart-empty {
         display: flex;
         align-items: center;
         justify-content: center;
-        min-height: 200px;
-        font-size: 0.78rem;
-        color: #94a3b8;
-    }
-    .ts-udash-note {
-        font-size: 0.7rem;
-        color: #94a3b8;
-        margin-top: 0.5rem;
-    }
-    .ts-udash-tile {
-        background: #fff;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
-        padding: 0.55rem 0.6rem;
-        text-align: center;
-    }
-    .ts-udash-tile .val {
-        font-weight: 800;
-        font-size: 1.15rem;
-        font-variant-numeric: tabular-nums;
-        line-height: 1.15;
-        color: #0f172a;
-    }
-    .ts-udash-tile .lbl {
-        font-size: 0.65rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: #64748b;
-        margin-top: 0.2rem;
-    }
-    .ts-udash-tile.is-done .val { color: #15803d; }
-    .ts-udash-tile.is-overdue .val { color: #dc2626; }
-
-    /* Score grid */
-    .ts-udash-scores {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 0.5rem;
-    }
-    @media (max-width: 575.98px) {
-        .ts-udash-scores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    .ts-udash-score-card {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
-        padding: 0.55rem 0.6rem;
-        text-align: center;
-        position: relative;
-        overflow: hidden;
-    }
-    .ts-udash-score-card .lbl {
-        font-size: 0.62rem;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: #475569;
-        margin-bottom: 0.25rem;
-    }
-    .ts-udash-score-card .pct {
-        font-size: 1.4rem;
-        font-weight: 800;
-        font-variant-numeric: tabular-nums;
-        line-height: 1.1;
-        color: #0f172a;
-    }
-    .ts-udash-score-card .bar {
-        height: 5px;
-        margin-top: 0.4rem;
-        background: #e2e8f0;
-        border-radius: 999px;
-        overflow: hidden;
-    }
-    .ts-udash-score-card .fill {
         height: 100%;
-        transition: width 0.3s ease;
+        text-align: center;
+        font-size: 0.74rem;
+        color: #94a3b8;
     }
-    .ts-udash-score-card.is-rr     .fill { background: linear-gradient(90deg, #8b5cf6, #6d28d9); }
-    .ts-udash-score-card.is-clrr   .fill { background: linear-gradient(90deg, #06b6d4, #0e7490); }
-    .ts-udash-score-card.is-clmgr  .fill { background: linear-gradient(90deg, #6366f1, #1d4ed8); }
-    .ts-udash-score-card.is-clgen  .fill { background: linear-gradient(90deg, #fbbf24, #b45309); }
 
-    /* Juniors list */
+    /* Team list */
+    #ts-udash-team { display: flex; flex-direction: column; --accent: #8b5cf6; }
+    #ts-udash-juniors-list,
+    #ts-udash-juniors-empty { flex: 1 1 0; min-height: 0; overflow: auto; }
     .ts-udash-junior-card {
         display: grid;
-        grid-template-columns: 36px 1fr auto;
-        gap: 0.55rem;
+        grid-template-columns: 30px minmax(0, 1fr);
+        gap: 0.25rem 0.45rem;
         align-items: center;
-        background: #fff;
-        border: 1px solid #e2e8f0;
+        border: 1px solid #e9eef6;
         border-radius: 10px;
-        padding: 0.55rem 0.7rem;
-        margin-bottom: 0.45rem;
+        padding: 0.4rem 0.45rem;
+        margin-bottom: 0.35rem;
     }
     .ts-udash-junior-card .ts-udash-junior-avatar {
-        width: 36px;
-        height: 36px;
-        border-radius: 50%;
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
         object-fit: cover;
         border: 1px solid #e2e8f0;
     }
-    .ts-udash-junior-name {
-        font-weight: 700;
-        font-size: 0.88rem;
-        color: #0f172a;
-        line-height: 1.2;
-    }
-    .ts-udash-junior-des {
-        font-size: 0.72rem;
-        color: #64748b;
-    }
+    .ts-udash-junior-name { font-weight: 700; font-size: 0.8rem; color: #0f172a; line-height: 1.2; }
+    .ts-udash-junior-des { font-size: 0.66rem; color: #64748b; }
     .ts-udash-junior-pills {
+        grid-column: 1 / -1;
         display: flex;
         flex-wrap: wrap;
-        gap: 0.3rem;
-        font-size: 0.7rem;
-        justify-content: flex-end;
+        gap: 0.25rem;
+        font-size: 0.64rem;
     }
     .ts-udash-junior-pills .pill {
-        padding: 0.1em 0.5em;
+        padding: 0.05em 0.5em;
         border-radius: 999px;
         font-weight: 700;
         border: 1px solid transparent;
@@ -305,12 +292,19 @@
     .ts-udash-junior-pills .pill.done { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
     .ts-udash-junior-pills .pill.overdue { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
     .ts-udash-junior-pills .pill.score { background: #e0e7ff; color: #1e3a8a; border-color: #a5b4fc; }
+    #ts-udash-juniors-empty { text-align: center; font-size: 0.76rem; color: #94a3b8; padding: 0.75rem 0.25rem; }
+    #ts-udash-formula-hint { font-size: 0.6rem; color: #94a3b8; padding-top: 0.3rem; }
 
-    #ts-udash-juniors-empty {
-        text-align: center;
-        font-size: 0.82rem;
-        color: #94a3b8;
-        padding: 1rem;
+    @media (max-width: 1199.98px) {
+        #ts-udash-content { grid-template-columns: minmax(0, 1fr); }
+        .ts-udash-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: 200px; }
+        #ts-udash-juniors-list, #ts-udash-juniors-empty { flex: 0 0 auto; max-height: 320px; }
+    }
+    @media (max-width: 767.98px) {
+        .ts-udash-charts { grid-template-columns: minmax(0, 1fr); }
+        .ts-udash-chart-card.is-wide { grid-column: auto; }
+        .ts-udash-panel.is-scores { flex: 1 1 100%; }
+        .ts-udash-scores { flex-wrap: wrap; }
     }
 
     /* KPI button (new magnifier style — matches the other column dots) */
@@ -334,8 +328,8 @@
     }
 </style>
 
-<div class="modal fade" id="taskSummaryUserDashboardModal" tabindex="-1" aria-labelledby="taskSummaryUserDashboardModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-sm-down">
+<div class="modal fade" id="taskSummaryUserDashboardModal" tabindex="-1" aria-labelledby="ts-udash-user-name" aria-hidden="true">
+    <div class="modal-dialog modal-fullscreen modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
                 <div id="ts-udash-user-header" class="flex-grow-1 min-w-0">
@@ -349,7 +343,13 @@
                         </div>
                     </div>
                 </div>
-                <button type="button" class="btn-close ms-2" data-bs-dismiss="modal" aria-label="Close"></button>
+                <span id="ts-udash-history-status"></span>
+                <div class="d-flex" id="ts-udash-range" role="group" aria-label="History range">
+                    <button type="button" class="ts-udash-range-btn is-active" data-days="30">30 days</button>
+                    <button type="button" class="ts-udash-range-btn" data-days="60">60 days</button>
+                    <button type="button" class="ts-udash-range-btn" data-days="90">90 days</button>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <div id="ts-udash-loading" class="text-center py-4 d-none">
@@ -361,37 +361,23 @@
                 <div id="ts-udash-error" class="alert alert-danger d-none" role="alert"></div>
 
                 <div id="ts-udash-content" class="d-none">
-                    <div class="ts-udash-toolbar">
-                        <span class="lbl"><i class="ri-line-chart-line me-1"></i>History</span>
-                        <div class="d-flex gap-1" id="ts-udash-range" role="group" aria-label="History range">
-                            <button type="button" class="ts-udash-range-btn is-active" data-days="30">30 days</button>
-                            <button type="button" class="ts-udash-range-btn" data-days="60">60 days</button>
-                            <button type="button" class="ts-udash-range-btn" data-days="90">90 days</button>
-                        </div>
-                        <span class="small text-muted ms-auto" id="ts-udash-history-status"></span>
-                    </div>
-
-                    {{-- Filled by JS: Basics, Attendance, R&R and CL, Tasks, Other (same groups as the table) --}}
+                    {{-- Filled by JS: metric tiles, score rings and history charts --}}
                     <div id="ts-udash-report"></div>
 
-                    <div class="ts-udash-section-label" id="ts-udash-juniors-label">
-                        <i class="ri-team-line"></i> Team tagged under this person <span id="ts-udash-juniors-count" class="badge bg-secondary ms-1">0</span>
-                    </div>
-                    <div id="ts-udash-juniors-list"></div>
-                    <div id="ts-udash-juniors-empty" class="d-none">
-                        No team members tagged under this user.
-                        @if($canEditTags ?? false)
-                            <br><small class="text-muted">If they're a Mgr or Director, use the Tags dot in the Role column to assign juniors.</small>
-                        @endif
+                    <div id="ts-udash-team" class="ts-udash-panel">
+                        <div class="ts-udash-panel-label" id="ts-udash-juniors-label">
+                            Team <span id="ts-udash-juniors-count" class="badge bg-secondary ms-1">0</span>
+                        </div>
+                        <div id="ts-udash-juniors-list"></div>
+                        <div id="ts-udash-juniors-empty" class="d-none">
+                            No team members tagged under this user.
+                            @if($canEditTags ?? false)
+                                <br><small class="text-muted">If they're a Mgr or Director, use the Tags dot in the Role column to assign juniors.</small>
+                            @endif
+                        </div>
+                        <div id="ts-udash-formula-hint">Score = (CL R&amp;R + CL Gen) / 2. It also drives the manager's combined Mgr score.</div>
                     </div>
                 </div>
-            </div>
-            <div class="modal-footer">
-                <small class="text-muted me-auto" id="ts-udash-formula-hint">
-                    <i class="ri-information-line me-1"></i>
-                    Junior score pill = (CL R&amp;R + CL Gen) / 2 — also drives the manager's combined Mgr score.
-                </small>
-                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>

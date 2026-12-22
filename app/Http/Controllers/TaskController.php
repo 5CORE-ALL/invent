@@ -788,13 +788,14 @@ class TaskController extends Controller
             $members->pluck('id')->all(),
             $this->yesterdayDoneWindow()['date']
         );
+        $historyEnd = \Carbon\Carbon::today('America/Los_Angeles')->subDay();
+        // Two extra days so the 30-day input window is still covered when it ends on Saturday (Mondays).
+        $activeByUserDay = $this->activeSecondsByUserDay($members, $historyEnd->copy()->subDays(31), $historyEnd);
         $inputByUser = $this->averageDailyInputByUser(
             $members->pluck('id')->all(),
-            $this->yesterdayDoneWindow()['date']
+            $this->yesterdayDoneWindow()['date'],
+            $activeByUserDay
         );
-
-        $historyEnd = \Carbon\Carbon::today('America/Los_Angeles')->subDay();
-        $activeByUserDay = $this->activeSecondsByUserDay($members, $historyEnd->copy()->subDays(29), $historyEnd);
 
         $kpiByUser = TeamMemberKpi::query()
             ->whereIn('user_id', $members->pluck('id'))
@@ -958,6 +959,7 @@ class TaskController extends Controller
                     || array_filter($activeByUserDay[(int) $member->id] ?? []) !== []
                     || ($inputByUser[(int) $member->id]['days'] ?? 0) > 0,
                 'avg_clicks' => (int) ($inputByUser[(int) $member->id]['clicks'] ?? 0),
+                'clicks_per_min' => $inputByUser[(int) $member->id]['clicks_per_min'] ?? null,
                 'avg_keys' => (int) ($inputByUser[(int) $member->id]['keys'] ?? 0),
                 'input_days' => (int) ($inputByUser[(int) $member->id]['days'] ?? 0),
                 'input_tracked' => (bool) ($inputByUser[(int) $member->id]['tracked'] ?? false),
@@ -1987,16 +1989,18 @@ class TaskController extends Controller
      * Average mouse clicks and keystrokes per day over the 30 Pacific days ending on $endDate.
      * Only days with some input are averaged, so days off do not pull the figure down.
      * "tracked" tells a real 0 from an agent that sent no input data (old agent / no Accessibility permission).
+     * "clicks_per_min" is clicks per active minute over the days that have both; null without such a day.
      *
      * @param  list<int>  $userIds
-     * @return array<int, array{clicks: int, keys: int, days: int, tracked: bool}>
+     * @param  array<int, array<string, int>>  $activeByUserDay  active seconds [userId][Pacific date]
+     * @return array<int, array{clicks: int, keys: int, days: int, tracked: bool, clicks_per_min: float|null}>
      */
-    protected function averageDailyInputByUser(array $userIds, string $endDate): array
+    protected function averageDailyInputByUser(array $userIds, string $endDate, array $activeByUserDay): array
     {
         $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds))));
         $out = [];
         foreach ($userIds as $id) {
-            $out[$id] = ['clicks' => 0, 'keys' => 0, 'days' => 0, 'tracked' => false];
+            $out[$id] = ['clicks' => 0, 'keys' => 0, 'days' => 0, 'tracked' => false, 'clicks_per_min' => null];
         }
         if ($userIds === [] || ! Schema::hasTable('attendance_activity_logs')) {
             return $out;
@@ -2005,13 +2009,23 @@ class TaskController extends Controller
         $last = \Carbon\Carbon::parse($endDate, 'America/Los_Angeles');
         $daily = $this->dailyInputByUser($userIds, $last->copy()->subDays(29)->toDateString(), $last->toDateString());
         foreach ($daily as $id => $days) {
-            foreach ($days as $day) {
+            $timedClicks = 0;
+            $timedSeconds = 0;
+            foreach ($days as $date => $day) {
                 if ($day['clicks'] > 0 || $day['keys'] > 0) {
                     $out[$id]['clicks'] += $day['clicks'];
                     $out[$id]['keys'] += $day['keys'];
                     $out[$id]['days']++;
+                    $seconds = (int) ($activeByUserDay[$id][$date] ?? 0);
+                    if ($seconds > 0) {
+                        $timedClicks += $day['clicks'];
+                        $timedSeconds += $seconds;
+                    }
                 }
                 $out[$id]['tracked'] = $out[$id]['tracked'] || $day['tracked'];
+            }
+            if ($timedSeconds > 0) {
+                $out[$id]['clicks_per_min'] = round($timedClicks / ($timedSeconds / 60), 1);
             }
         }
         foreach ($out as $id => $sum) {
