@@ -24,41 +24,51 @@
             color: #084298;
             line-height: 1.1;
         }
-        .sheet-stat { min-width: 110px; }
+        /* Title, counts and actions share one row, with little side padding. */
+        .content-page { padding-left: 4px !important; padding-right: 4px !important; }
+        .content-page .container-fluid { padding-left: 4px !important; padding-right: 4px !important; }
+        .sheet-page { margin-left: 0; margin-right: 0; }
+        .sheet-page > .col-12 { padding-left: 0; padding-right: 0; }
+        .sheet-page .card-body { padding: 8px 6px !important; }
+        #sheet-listing-toolbar #listing-refresh-btn { margin: 0 !important; padding: 0 7px !important; }
+        #sheet-listing-toolbar { gap: 4px; }
+        #sheet-listing-toolbar > * { flex: 0 0 auto; margin: 0; white-space: nowrap; }
+        #sheet-listing-toolbar h4 { font-size: 15px; margin-right: 2px; cursor: help; }
+        #sheet-listing-toolbar .sheet-stat,
+        #sheet-listing-toolbar .btn,
+        #sheet-listing-toolbar .mlf-btn {
+            display: inline-flex;
+            align-items: center;
+            height: 30px;
+            padding: 0 7px;
+            font-size: 12px;
+        }
+        #sheet-listing-toolbar #sheet-search { flex: 1 1 90px; min-width: 90px; max-width: 220px; height: 30px; padding: 0 6px; }
     </style>
 @endsection
 
 @section('content')
-<div class="row">
+<div class="row sheet-page">
     <div class="col-12">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-            <div>
-                <h4 class="mb-1">Listing {{ $label }}</h4>
-                <p class="text-muted mb-0">No API yet. Upload current {{ $label }} listings as CSV; they are matched to CP Master. Missing = CP Master REQ with INV &gt; 0 that are not on the sheet.</p>
-            </div>
-            <div class="d-flex flex-wrap gap-2">
-                <span class="badge bg-success sheet-stat p-2">REQ: <span id="sheet-req">{{ number_format((int) ($counts['REQ'] ?? 0)) }}</span></span>
-                <span class="badge bg-danger sheet-stat p-2">NRL: <span id="sheet-nrl">{{ number_format((int) ($counts['NRL'] ?? 0)) }}</span></span>
-                <span class="badge bg-primary sheet-stat p-2">Listed: <span id="sheet-listed">{{ number_format((int) ($counts['Listed'] ?? 0)) }}</span></span>
-                @php($missingBadgeClass = $channel === 'depop' ? 'bg-danger text-white' : 'bg-warning text-dark')
-                <span class="badge {{ $missingBadgeClass }} sheet-stat p-2" title="Every missing SKU, including the ones with 0 inventory">Missing L = 0: <span id="sheet-missing">{{ number_format((int) ($counts['Pending'] ?? 0)) }}</span></span>
-                <span class="badge {{ $missingBadgeClass }} sheet-stat p-2" title="Missing SKUs that have inventory (INV above 0)">Missing L > 0: <span id="sheet-missing-inv">{{ number_format((int) ($counts['PendingInv'] ?? 0)) }}</span></span>
-            </div>
-        </div>
-
         <div class="card">
             <div class="card-body">
-                <div id="sheet-listing-toolbar" class="d-flex flex-wrap align-items-center gap-2 mb-3">
-                    <input type="search" id="sheet-search" class="form-control form-control-sm" style="max-width:220px;" placeholder="Search SKU">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="sheet-filter-missing" title="Show every missing SKU, including the ones with 0 inventory">Missing L = 0 only</button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="sheet-filter-missing-inv" title="Show missing SKUs that have inventory (INV above 0)">Missing L > 0 only</button>
-                    <a href="{{ url('listing_'.$channel.'/template') }}" class="btn btn-sm btn-outline-primary">Download template</a>
-                    <a href="{{ url('listing_'.$channel.'/export') }}" class="btn btn-sm btn-outline-success">Export current sheet</a>
-                    <label class="btn btn-sm btn-warning mb-0">
-                        Upload current listings
+                <div id="sheet-listing-toolbar" data-tcb-toolbar class="d-flex flex-wrap align-items-center mb-2">
+                    <h4 title="No API yet. Upload current {{ $label }} listings as CSV; they are matched to CP Master. Missing = CP Master REQ with INV &gt; 0 that are not on the sheet.">Listing {{ $label }}</h4>
+                    <span class="badge bg-success sheet-stat">REQ:&nbsp;<span id="sheet-req">{{ number_format((int) ($counts['REQ'] ?? 0)) }}</span></span>
+                    <span class="badge bg-danger sheet-stat">NRL:&nbsp;<span id="sheet-nrl">{{ number_format((int) ($counts['NRL'] ?? 0)) }}</span></span>
+                    <span class="badge bg-primary sheet-stat">Listed:&nbsp;<span id="sheet-listed">{{ number_format((int) ($counts['Listed'] ?? 0)) }}</span></span>
+                    @php($missingBadgeClass = $channel === 'depop' ? 'bg-danger text-white' : 'bg-warning text-dark')
+                    <span class="badge {{ $missingBadgeClass }} sheet-stat" title="Every missing SKU, including the ones with 0 inventory">Missing L = 0:&nbsp;<span id="sheet-missing">{{ number_format((int) ($counts['Pending'] ?? 0)) }}</span></span>
+                    <span class="badge {{ $missingBadgeClass }} sheet-stat" title="Missing SKUs that have inventory (INV above 0)">Missing L > 0:&nbsp;<span id="sheet-missing-inv">{{ number_format((int) ($counts['PendingInv'] ?? 0)) }}</span></span>
+                    <input type="search" id="sheet-search" class="form-control form-control-sm" placeholder="Search SKU">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="sheet-filter-missing" title="Show every missing SKU, including the ones with 0 inventory">Only L = 0</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="sheet-filter-missing-inv" title="Show missing SKUs that have inventory (INV above 0)">Only L > 0</button>
+                    <a href="{{ url('listing_'.$channel.'/template') }}" class="btn btn-sm btn-outline-primary" title="Download template">Template</a>
+                    <a href="{{ url('listing_'.$channel.'/export') }}" class="btn btn-sm btn-outline-success" title="Export current sheet">Export</a>
+                    <label class="btn btn-sm btn-warning mb-0" title="Upload current listings. CSV needs a SKU column. Upload replaces the current {{ $label }} listed set.">
+                        Upload CSV
                         <input type="file" id="sheet-csv" accept=".csv,text/csv,text/plain" hidden>
                     </label>
-                    <span class="text-muted small">CSV needs a SKU column. Upload replaces the current {{ $label }} listed set.</span>
                 </div>
                 <div id="sheet-listing-wrap">
                     <div id="sheet-listing-table"></div>

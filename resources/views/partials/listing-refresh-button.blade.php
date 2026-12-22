@@ -67,7 +67,7 @@
         btn.title = 'Fetch the current listings from the marketplace and update Missing L (also runs automatically once a day)';
         btn.style.cssText = 'flex:0 0 auto;height:30px;font-size:11px;font-weight:700;padding:2px 10px;'
             + 'border:1px solid #2563eb;border-radius:5px;background:#eff6ff;color:#1d4ed8;margin:0 4px;cursor:pointer;white-space:nowrap;';
-        var input = $id('listing-sku-search');
+        var input = $id('listing-sku-search') || $id('sheet-search');
         var anchor = $id('row-data-type');
         if (input && input.parentNode) {
             input.parentNode.insertBefore(btn, input.nextSibling);
