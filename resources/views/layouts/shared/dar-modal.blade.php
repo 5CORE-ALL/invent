@@ -165,7 +165,7 @@
                 </div>
                 <div class="modal-body">
                     <input type="hidden" id="dar_id" name="id">
-                    <input type="hidden" name="report_date" id="dar_report_date">
+                    <input type="hidden" name="report_date" id="dar_report_date" value="{{ now()->toDateString() }}">
                     <input type="hidden" name="user_id" id="dar_user_id" value="{{ auth()->id() }}">
 
                     {{-- Repeatable task rows (Task / Time Taken) --}}
@@ -238,17 +238,10 @@
             const modal = new bootstrap.Modal(modalEl);
             const form  = document.getElementById('darForm');
 
-            function fmtDate(d) {
-                const m = ('0' + (d.getMonth() + 1)).slice(-2);
-                const day = ('0' + d.getDate()).slice(-2);
-                return d.getFullYear() + '-' + m + '-' + day;
-            }
-
-            // Default the report date to one day prior (yesterday).
-            function yesterdayStr() {
-                const d = new Date();
-                d.setDate(d.getDate() - 1);
-                return fmtDate(d);
+            // DAR is filed for the office calendar day, not the browser's local date.
+            const officeToday = @json(now()->toDateString());
+            function todayStr() {
+                return officeToday;
             }
 
             // ---- Repeatable task rows ----
@@ -476,14 +469,14 @@
                 if (row && row.id) {
                     document.getElementById('darModalTitle').textContent = 'Daily Activity report (DAR)';
                     document.getElementById('dar_id').value = row.id;
-                    document.getElementById('dar_report_date').value = row.report_date || yesterdayStr();
+                    document.getElementById('dar_report_date').value = row.report_date || todayStr();
                     document.getElementById('dar_user_id').value = row.user_id || '{{ auth()->id() }}';
                     resetTaskRows([{ task: row.task, time_taken: row.time_taken }]);
                     if (addRowWrap) addRowWrap.style.display = 'none';
                 } else {
                     document.getElementById('darModalTitle').textContent = 'Daily Activity report (DAR)';
                     document.getElementById('dar_id').value = '';
-                    document.getElementById('dar_report_date').value = yesterdayStr();
+                    document.getElementById('dar_report_date').value = todayStr();
                     document.getElementById('dar_user_id').value = '{{ auth()->id() }}';
                     resetTaskRows([]);
                     if (addRowWrap) addRowWrap.style.display = '';

@@ -115,7 +115,16 @@
         #darUserDetailModal .modal-body { background: #fbfcff; padding: 16px 20px; }
         #darUserDetailHead .dar-avatar { width: 46px; height: 46px; }
         .dar-d-day { margin-bottom: 16px; }
-        .dar-d-date { margin-bottom: 6px; }
+        .dar-d-date { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+        .dar-d-spent {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 10px;
+            background: #ecfeff;
+            color: #0f766e;
+            font-size: 12px;
+            font-weight: 700;
+        }
         .dar-d-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
         @media (max-width: 767px) { .dar-d-grid { grid-template-columns: 1fr; } }
         .dar-d-col {
@@ -164,6 +173,21 @@
         .dar-d-times { white-space: nowrap; font-weight: 700; color: #0f766e; font-size: 12px; }
         .dar-d-times small { color: #94a3b8; font-weight: 600; }
         .dar-d-empty { padding: 10px 0; font-size: 12.5px; color: #94a3b8; font-style: italic; }
+        .dar-d-empty.is-missed-dar { color: #dc2626; font-style: normal; font-weight: 700; }
+        .dar-d-item.is-missed .dar-d-text,
+        .dar-d-item.is-missed .dar-d-times,
+        .dar-d-item.is-missed .dar-d-times small { color: #dc2626; }
+        .dar-d-missed-tag {
+            display: inline-block;
+            margin-left: 6px;
+            padding: 0 8px;
+            border-radius: 999px;
+            background: #fee2e2;
+            color: #b91c1c;
+            font-size: 10.5px;
+            font-weight: 700;
+        }
+        .dar-d-col.is-dar.is-missed { border-top-color: #dc2626; }
 
         /* Block per person per day: the group header acts as the block's title bar. */
         .dar-group {
@@ -409,7 +433,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <div class="d-flex align-items-center gap-3" id="darUserDetailHead"></div>
-                    <span class="dar-modal-sub ms-auto me-3 text-muted small">Last 30 days &middot; DAR (left) vs tasks done the same day (right)</span>
+                    <span class="dar-modal-sub ms-auto me-3 text-muted small">Last 30 days &middot; DAR (left) vs tasks the same day (right)</span>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body" id="darUserDetailBody"></div>
@@ -485,6 +509,7 @@
             }
 
             function renderDetailDay(day) {
+                const darMissed = !!day.dar_missed;
                 const darHtml = day.dar.length
                     ? day.dar.map(function (r) {
                         return `<div class="dar-d-item">
@@ -492,30 +517,37 @@
                                     <span class="dar-time-pill">${r.time_taken === null ? '—' : esc(r.time_taken)}</span>
                                 </div>`;
                     }).join('')
-                    : '<div class="dar-d-empty"><i class="fas fa-circle-xmark me-1"></i>No DAR filed</div>';
+                    : (darMissed
+                        ? '<div class="dar-d-empty is-missed-dar">😢 Missed DAR</div>'
+                        : `<div class="dar-d-empty"><i class="fas fa-circle-xmark me-1"></i>${day.weekend ? 'Weekend' : 'No DAR filed yet'}</div>`);
 
                 const taskHtml = day.tasks.length
                     ? day.tasks.map(function (t) {
-                        return `<div class="dar-d-item">
-                                    <div class="dar-d-text">${esc(t.title || '—')}${t.group ? `<span class="dar-d-group">${esc(t.group)}</span>` : ''}</div>
+                        const missed = !!t.missed;
+                        return `<div class="dar-d-item${missed ? ' is-missed' : ''}">
+                                    <div class="dar-d-text">${esc(t.title || '—')}${t.group ? `<span class="dar-d-group">${esc(t.group)}</span>` : ''}${missed ? '<span class="dar-d-missed-tag">Missed</span>' : ''}</div>
                                     <span class="dar-d-times" title="ATC (actual) / ETC (estimated)">${minLabel(t.atc)} <small>/ ${minLabel(t.eta)}</small></span>
                                 </div>`;
                     }).join('')
-                    : '<div class="dar-d-empty"><i class="fas fa-circle-minus me-1"></i>No tasks completed</div>';
+                    : '<div class="dar-d-empty"><i class="fas fa-circle-minus me-1"></i>No tasks</div>';
 
                 const darTotal = day.dar.reduce(function (s, r) { return s + (Number(r.time_taken) || 0); }, 0);
-                const atcTotal = day.tasks.reduce(function (s, t) { return s + (Number(t.atc) || 0); }, 0);
+                const atcTotal = day.tasks.reduce(function (s, t) { return s + (t.missed ? 0 : (Number(t.atc) || 0)); }, 0);
+                const spent = Number(day.time_spent) || 0;
 
                 return `
                     <div class="dar-d-day">
-                        <div class="dar-d-date"><span class="dar-date-chip">${esc(formatDateNoYear(day.date))}</span></div>
+                        <div class="dar-d-date">
+                            <span class="dar-date-chip">${esc(formatDateNoYear(day.date))}</span>
+                            <span class="dar-d-spent" title="Time spent that day">${esc(formatHrsMin(spent))} spent</span>
+                        </div>
                         <div class="dar-d-grid">
-                            <div class="dar-d-col is-dar">
-                                <div class="dar-d-colhead"><span>DAR filed</span><b>${day.dar.length ? esc(formatHrsMin(darTotal)) : ''}</b></div>
+                            <div class="dar-d-col is-dar${darMissed ? ' is-missed' : ''}">
+                                <div class="dar-d-colhead"><span>${darMissed ? 'DAR missed' : 'DAR filed'}</span><b>${day.dar.length ? day.dar.length + ' · ' + esc(formatHrsMin(darTotal)) : ''}</b></div>
                                 ${darHtml}
                             </div>
                             <div class="dar-d-col is-tasks">
-                                <div class="dar-d-colhead"><span>Tasks done that day</span><b>${day.tasks.length ? day.tasks.length + ' · ' + esc(formatHrsMin(atcTotal)) : ''}</b></div>
+                                <div class="dar-d-colhead"><span>Tasks that day</span><b>${day.tasks.length ? day.tasks.length + ' · ' + esc(formatHrsMin(atcTotal)) : ''}</b></div>
                                 ${taskHtml}
                             </div>
                         </div>
@@ -536,10 +568,12 @@
                 detailModal.show();
 
                 $.get(detailUrl, { user_id: row.id }, function (res) {
-                    const days = (res.days || []).filter(function (d) { return d.dar.length || d.tasks.length; });
+                    const days = (res.days || []).filter(function (d, i) {
+                        return i === 0 || d.dar_missed || d.dar.length || d.tasks.length || d.time_spent;
+                    });
                     $body.html(days.length
                         ? days.map(renderDetailDay).join('')
-                        : '<div class="text-center text-muted py-5">No DAR or completed tasks in the last 30 days.</div>');
+                        : '<div class="text-center text-muted py-5">No DAR or tasks in the last 30 days.</div>');
                 }).fail(function () {
                     $body.html('<div class="text-center text-danger py-5">Could not load this user.</div>');
                 });

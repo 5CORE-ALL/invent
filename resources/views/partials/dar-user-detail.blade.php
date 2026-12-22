@@ -47,8 +47,16 @@
     .ts-dd-score.is-low  { background: #fecaca; }
     .ts-dd-day { margin-bottom: 16px; }
     .ts-dd-date {
-        display: inline-block; margin-bottom: 6px; padding: 4px 12px; border-radius: 10px;
+        display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
+        margin-bottom: 6px;
+    }
+    .ts-dd-datechip {
+        display: inline-block; padding: 4px 12px; border-radius: 10px;
         background: #f4f6fb; color: #3b4466; font-size: 12px; font-weight: 700;
+    }
+    .ts-dd-spent {
+        display: inline-block; padding: 4px 10px; border-radius: 10px;
+        background: #ecfeff; color: #0f766e; font-size: 12px; font-weight: 700;
     }
     .ts-dd-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     @media (max-width: 767px) { .ts-dd-grid { grid-template-columns: 1fr; } }
@@ -79,6 +87,15 @@
     .ts-dd-times { white-space: nowrap; font-weight: 700; color: #0f766e; font-size: 12px; }
     .ts-dd-times small { color: #94a3b8; font-weight: 600; }
     .ts-dd-empty { padding: 10px 0; font-size: 12.5px; color: #94a3b8; font-style: italic; }
+    .ts-dd-empty.is-missed-dar { color: #dc2626; font-style: normal; font-weight: 700; }
+    .ts-dd-item.is-missed .ts-dd-text,
+    .ts-dd-item.is-missed .ts-dd-times,
+    .ts-dd-item.is-missed .ts-dd-times small { color: #dc2626; }
+    .ts-dd-missed-tag {
+        display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px;
+        background: #fee2e2; color: #b91c1c; font-size: 10.5px; font-weight: 700;
+    }
+    .ts-dd-col.is-dar.is-missed { border-top-color: #dc2626; }
 </style>
 
 <div class="modal fade" id="tsDarDetailModal" tabindex="-1" aria-hidden="true">
@@ -86,7 +103,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <div class="d-flex align-items-center gap-3" id="tsDarDetailHead"></div>
-                <span class="ms-auto me-3 text-muted small">Last 30 days &middot; DAR (left) vs tasks done the same day (right)</span>
+                <span class="ms-auto me-3 text-muted small">Last 30 days &middot; DAR (left) vs tasks the same day (right)</span>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body" id="tsDarDetailBody"></div>
@@ -133,28 +150,37 @@
     }
 
     function renderDay(day) {
+        var darMissed = !!day.dar_missed;
         var darHtml = day.dar.length
             ? day.dar.map(function (r) {
                 return '<div class="ts-dd-item"><div class="ts-dd-text">' + esc(r.task || '—') + '</div>'
                     + '<span class="ts-dd-pill">' + (r.time_taken === null ? '—' : esc(r.time_taken)) + '</span></div>';
             }).join('')
-            : '<div class="ts-dd-empty"><i class="ri-close-circle-line me-1"></i>No DAR filed</div>';
+            : (darMissed
+                ? '<div class="ts-dd-empty is-missed-dar">😢 Missed DAR</div>'
+                : '<div class="ts-dd-empty"><i class="ri-close-circle-line me-1"></i>' + (day.weekend ? 'Weekend' : 'No DAR filed yet') + '</div>');
 
         var taskHtml = day.tasks.length
             ? day.tasks.map(function (t) {
-                return '<div class="ts-dd-item"><div class="ts-dd-text">' + esc(t.title || '—')
-                    + (t.group ? '<span class="ts-dd-group">' + esc(t.group) + '</span>' : '') + '</div>'
+                var missed = !!t.missed;
+                return '<div class="ts-dd-item' + (missed ? ' is-missed' : '') + '"><div class="ts-dd-text">' + esc(t.title || '—')
+                    + (t.group ? '<span class="ts-dd-group">' + esc(t.group) + '</span>' : '')
+                    + (missed ? '<span class="ts-dd-missed-tag">Missed</span>' : '') + '</div>'
                     + '<span class="ts-dd-times" title="ATC (actual) / ETC (estimated)">' + minLabel(t.atc) + ' <small>/ ' + minLabel(t.eta) + '</small></span></div>';
             }).join('')
-            : '<div class="ts-dd-empty"><i class="ri-subtract-line me-1"></i>No tasks completed</div>';
+            : '<div class="ts-dd-empty"><i class="ri-subtract-line me-1"></i>No tasks</div>';
 
         var darTotal = day.dar.reduce(function (s, r) { return s + (Number(r.time_taken) || 0); }, 0);
-        var atcTotal = day.tasks.reduce(function (s, t) { return s + (Number(t.atc) || 0); }, 0);
+        var atcTotal = day.tasks.reduce(function (s, t) { return s + (t.missed ? 0 : (Number(t.atc) || 0)); }, 0);
+        var darCount = day.dar.length;
+        var taskCount = day.tasks.length;
+        var spent = Number(day.time_spent) || 0;
 
-        return '<div class="ts-dd-day"><span class="ts-dd-date">' + esc(dayLabel(day.date)) + '</span>'
+        return '<div class="ts-dd-day"><div class="ts-dd-date"><span class="ts-dd-datechip">' + esc(dayLabel(day.date)) + '</span>'
+            + '<span class="ts-dd-spent" title="Time spent that day">' + esc(hm(spent)) + ' spent</span></div>'
             + '<div class="ts-dd-grid">'
-            +   '<div class="ts-dd-col is-dar"><div class="ts-dd-colhead"><span>DAR filed</span><b>' + (day.dar.length ? esc(hm(darTotal)) : '') + '</b></div>' + darHtml + '</div>'
-            +   '<div class="ts-dd-col is-tasks"><div class="ts-dd-colhead"><span>Tasks done that day</span><b>' + (day.tasks.length ? (day.tasks.length + ' · ' + esc(hm(atcTotal))) : '') + '</b></div>' + taskHtml + '</div>'
+            +   '<div class="ts-dd-col is-dar' + (darMissed ? ' is-missed' : '') + '"><div class="ts-dd-colhead"><span>' + (darMissed ? 'DAR missed' : 'DAR filed') + '</span><b>' + (darCount ? (darCount + ' · ' + esc(hm(darTotal))) : '') + '</b></div>' + darHtml + '</div>'
+            +   '<div class="ts-dd-col is-tasks"><div class="ts-dd-colhead"><span>Tasks that day</span><b>' + (taskCount ? (taskCount + ' · ' + esc(hm(atcTotal))) : '') + '</b></div>' + taskHtml + '</div>'
             + '</div></div>';
     }
 
@@ -187,10 +213,12 @@
                     + '<div><div class="ts-dd-name">' + esc(res.user.name) + '</div>'
                     + '<span class="ts-dd-score is-' + esc(res.user.dar_band) + '">DAR ' + (Number(res.user.dar_pct) || 0) + '% &middot; ' + res.user.dar_count + '/' + res.user.dar_target + '</span></div>';
             }
-            var days = (res.days || []).filter(function (d) { return d.dar.length || d.tasks.length; });
+            var days = (res.days || []).filter(function (d, i) {
+                return i === 0 || d.dar_missed || d.dar.length || d.tasks.length || d.time_spent;
+            });
             body.innerHTML = days.length
                 ? days.map(renderDay).join('')
-                : '<div class="text-center text-muted py-5">No DAR or completed tasks in the last 30 days.</div>';
+                : '<div class="text-center text-muted py-5">No DAR or tasks in the last 30 days.</div>';
         }).catch(function () {
             if (my !== token) return;
             body.innerHTML = '<div class="text-center text-danger py-5">Could not load this user.</div>';
