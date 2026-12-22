@@ -66,6 +66,9 @@
                     <span class="badge {{ $missingBadgeClass }} sheet-stat" title="Every missing SKU, including the ones with 0 inventory">Missing L = 0:&nbsp;<span id="sheet-missing">{{ number_format((int) ($counts['Pending'] ?? 0)) }}</span></span>
                     <span class="badge {{ $missingBadgeClass }} sheet-stat" title="Missing SKUs that have inventory (INV above 0)">Missing L > 0:&nbsp;<span id="sheet-missing-inv">{{ number_format((int) ($counts['PendingInv'] ?? 0)) }}</span></span>
                     <input type="search" id="sheet-search" class="form-control form-control-sm" placeholder="Search SKU">
+                    <span class="badge bg-secondary sheet-stat" title="Rows ticked in the first column">Selected:&nbsp;<span id="sheet-selected">0</span></span>
+                    <button type="button" class="btn btn-sm btn-outline-primary js-sheet-bulk" data-field="listed" data-value="Listed" title="Mark every selected row as Listed">Mark Listed</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger js-sheet-bulk" data-field="listed" data-value="Pending" title="Mark every selected row as Not Listed">Mark Not Listed</button>
                     <select id="sheet-listed-filter" class="form-select form-select-sm" style="width:auto;height:30px;" title="Filter rows by Listed status">
                         <option value="">Listed: All</option>
                         <option value="listed">Listed</option>
@@ -98,6 +101,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const dataUrl = @json(url('listing_'.$channel.'/view-data'));
     const saveUrl = @json(url('listing_'.$channel.'/save-status'));
     const docUrl = @json(url('listing_'.$channel.'/doc'));
+    const bulkUrl = @json(url('listing_'.$channel.'/save-status-bulk'));
     let table = null;
     // ?missing=1 / ?missing=inv (links from Missing Listing) keep showing only missing rows.
     const missingParam = new URLSearchParams(location.search).get('missing');
@@ -153,10 +157,61 @@ document.addEventListener('DOMContentLoaded', function () {
                 const next = select.value;
                 const row = cell.getRow();
                 select.disabled = true;
-                saveRowField(row, field, next, function () { select.value = current; select.disabled = false; });
+                const selected = table ? table.getSelectedRows() : [];
+                const revert = function () { select.value = current; select.disabled = false; };
+                if (selected.length > 1 && selected.indexOf(row) !== -1) {
+                    saveBulk(selected, field, next, revert);
+                } else {
+                    saveRowField(row, field, next, revert);
+                }
             });
             return select;
         };
+    }
+
+    // Same value for every selected row, one request, one recount.
+    function saveBulk(rows, field, value, revert) {
+        const skus = rows.map(function (r) { return String((r.getData() || {}).sku || ''); }).filter(Boolean);
+        if (!skus.length) { if (revert) revert(); return; }
+        const payload = { skus: skus };
+        payload[field] = value;
+        fetch(bulkUrl, {
+            method: 'POST',
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrf,
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify(payload),
+        })
+        .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }, function () { return { ok: r.ok, data: {} }; }); })
+        .then(function (res) {
+            if (!res.ok) {
+                if (revert) revert();
+                const errs = res.data && res.data.errors ? Object.values(res.data.errors).join(' ') : '';
+                alert(errs || (res.data && (res.data.message || res.data.error)) || 'Could not save the selected rows.');
+                return;
+            }
+            const patch = {};
+            patch[field] = value;
+            rows.forEach(function (r) { r.update(patch); });
+            applyCounts(res.data && res.data.counts);
+            if (table) {
+                table.refreshFilter();
+                paintSheetHeadCounts();
+            }
+        })
+        .catch(function () {
+            if (revert) revert();
+            alert('Could not save the selected rows.');
+        });
+    }
+
+    function updateSelectedCount() {
+        const el = document.getElementById('sheet-selected');
+        if (el && table) el.textContent = String(table.getSelectedRows().length);
     }
 
     const PEN_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
@@ -324,6 +379,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 },
                 columns: [
                     {
+                        formatter: 'rowSelection',
+                        titleFormatter: 'rowSelection',
+                        hozAlign: 'center',
+                        vertAlign: 'middle',
+                        headerSort: false,
+                        width: 40,
+                    },
+                    {
                         title: 'Image',
                         field: 'image_path',
                         width: 64,
@@ -429,6 +492,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     },
                 ],
             });
+            table.on('rowSelectionChanged', updateSelectedCount);
             const invSelect = document.getElementById('sheet-inv-filter');
             if (invSelect) invSelect.value = invMode;
             applyMissingFilter();
@@ -437,6 +501,19 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('sheet-search').addEventListener('input', function () {
         searchQ = this.value.trim().toLowerCase();
         applyMissingFilter();
+    });
+
+    Array.prototype.forEach.call(document.querySelectorAll('.js-sheet-bulk'), function (btn) {
+        btn.addEventListener('click', function () {
+            if (!table) return;
+            const rows = table.getSelectedRows();
+            if (!rows.length) { alert('Tick the rows first (first column).'); return; }
+            const label = btn.getAttribute('data-value') === 'Listed' ? 'Listed' : 'Not Listed';
+            if (!confirm('Mark ' + rows.length + ' selected row(s) as ' + label + '?')) return;
+            btn.disabled = true;
+            saveBulk(rows, btn.getAttribute('data-field'), btn.getAttribute('data-value'), null);
+            setTimeout(function () { btn.disabled = false; }, 1500);
+        });
     });
 
     document.getElementById('sheet-listed-filter').addEventListener('change', function () {

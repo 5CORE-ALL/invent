@@ -115,7 +115,7 @@ class SheetListingCatalogService
      * @param  array<string, mixed>  $fields
      * @return array{REQ: int, NRL: int, Listed: int, Pending: int}
      */
-    public function saveStatusFields(string $channel, string $sku, array $fields): array
+    public function saveStatusFields(string $channel, string $sku, array $fields, bool $refreshCounts = true): array
     {
         $slug = ListingChannelCounts::normalize($channel);
         $cfg = SheetListingCatalog::get($slug);
@@ -165,7 +165,17 @@ class SheetListingCatalogService
 
         $statusClass::updateOrCreate(['sku' => $canonical], ['value' => $value]);
 
-        return $this->refreshMissingListing($slug);
+        return $refreshCounts ? $this->refreshMissingListing($slug) : [];
+    }
+
+    /**
+     * Recount REQ / NR / Listed / Missing L once (after a bulk save).
+     *
+     * @return array<string, int>
+     */
+    public function refreshCounts(string $channel): array
+    {
+        return $this->refreshMissingListing(ListingChannelCounts::normalize($channel));
     }
 
     /**

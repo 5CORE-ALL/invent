@@ -40,6 +40,49 @@ class ListingSheetCatalogController extends Controller
     }
 
     /**
+     * Bulk Listed / Not Listed and NR / REQ for the selected rows (one recount at the end).
+     */
+    public function saveStatusBulk(Request $request, string $channel): JsonResponse
+    {
+        $slug = $this->requireSlug($channel);
+        $statusClass = SheetListingCatalog::statusClass($slug);
+        if ($statusClass === null || ! Schema::hasTable((new $statusClass)->getTable())) {
+            return response()->json(['error' => 'Listing table is not ready. Run migrations.'], 503);
+        }
+
+        $validated = $request->validate([
+            'skus' => 'required|array|min:1|max:3000',
+            'skus.*' => 'required|string',
+            'nr_req' => 'nullable|string',
+            'listed' => 'nullable|string',
+        ]);
+
+        $fields = [];
+        foreach (['nr_req', 'listed'] as $field) {
+            if ($request->exists($field)) {
+                $fields[$field] = $validated[$field] ?? '';
+            }
+        }
+        if ($fields === []) {
+            return response()->json(['error' => 'Nothing to save.'], 422);
+        }
+
+        @set_time_limit(300);
+        $service = app(SheetListingCatalogService::class);
+        $saved = 0;
+        foreach (array_unique($validated['skus']) as $sku) {
+            $sku = trim((string) $sku);
+            if ($sku === '') {
+                continue;
+            }
+            $service->saveStatusFields($slug, $sku, $fields, false);
+            $saved++;
+        }
+
+        return response()->json(['status' => 'success', 'saved' => $saved, 'counts' => $service->refreshCounts($slug)]);
+    }
+
+    /**
      * Doc column: upload / replace (file) or clear (remove=1) the document of one SKU.
      */
     public function saveDoc(Request $request, string $channel): JsonResponse
