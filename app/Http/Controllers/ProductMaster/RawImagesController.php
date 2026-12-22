@@ -143,6 +143,7 @@ class RawImagesController extends Controller
             $row['hero2_ebay_pushes'] = $hero2PushesBySku[$normalizedSku] ?? new \stdClass();
             $row['ratio11_images'] = ($ratioBySku['r11'][$normalizedSku] ?? collect())->map(fn (ProductRawImage $img) => $img->toUiArray())->values()->all();
             $row['ratio34_images'] = ($ratioBySku['r34'][$normalizedSku] ?? collect())->map(fn (ProductRawImage $img) => $img->toUiArray())->values()->all();
+
             $row['ratio11_draft'] = ($ratioBySku['d11'][$normalizedSku] ?? collect())->last()?->toUiArray();
             $row['ratio34_draft'] = ($ratioBySku['d34'][$normalizedSku] ?? collect())->last()?->toUiArray();
 
@@ -176,6 +177,11 @@ class RawImagesController extends Controller
         }
 
         $kind = $this->imageKindFromRequest($request);
+        $pageKind = $kind;
+        $manualRatioKind = $this->manualRatioKind($request, $kind);
+        if ($manualRatioKind !== null) {
+            $kind = $manualRatioKind;
+        }
 
         $validated = $request->validate([
             'sku' => 'required|string|max:255',
@@ -239,12 +245,12 @@ class RawImagesController extends Controller
             ], 422);
         }
 
-        self::forgetMissingSidebarCountCache($kind);
+        self::forgetMissingSidebarCountCache($pageKind);
 
         return response()->json([
             'success' => true,
             'message' => count($uploaded) === 1 ? 'Raw image uploaded.' : count($uploaded).' raw images uploaded.',
-            'images' => $this->imagesForSku($sku, $kind),
+            'images' => $manualRatioKind !== null ? $this->manualRatioImages($sku, $manualRatioKind) : $this->imagesForSku($sku, $kind),
         ]);
     }
 
@@ -436,8 +442,9 @@ class RawImagesController extends Controller
     public function destroy(Request $request, int $id): JsonResponse
     {
         $kind = $this->kindFromRequest($request);
+        $manualRatioKind = $this->manualRatioKind($request, $kind);
         $image = ProductRawImage::query()
-            ->whereIn('kind', [$kind, ProductRawImage::aiKindFor($kind)])
+            ->whereIn('kind', $manualRatioKind !== null ? [$manualRatioKind] : [$kind, ProductRawImage::aiKindFor($kind)])
             ->find($id);
         if (! $image) {
             return response()->json(['success' => false, 'message' => 'Raw image not found.'], 404);
@@ -466,6 +473,15 @@ class RawImagesController extends Controller
         self::forgetMissingSidebarCountCache($kind);
         if ($kind === ProductRawImage::KIND_HERO_2 && $this->imagesForSku($sku, $kind, false) === [] && $this->imagesForSku($sku, $kind, true) === []) {
             app(Hero2EbayImagePushService::class)->forgetStampsForSku($sku);
+        }
+
+        if ($manualRatioKind !== null) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Image removed.',
+                'source' => $manualRatioKind === ProductRawImage::KIND_HERO_NOWM_R34 ? 'm34' : 'm11',
+                'images' => $this->manualRatioImages($sku, $manualRatioKind),
+            ]);
         }
 
         return response()->json([
@@ -1040,21 +1056,25 @@ class RawImagesController extends Controller
             return response()->json(['success' => false, 'message' => $sku.': '.$e->getMessage()], 422);
         }
 
-        // The result is a draft until Save moves it into the column; a new run replaces the previous draft only.
-        $draftKind = (string) $this->ratioDraftKind($ratio);
-        $oldDrafts = ProductRawImage::query()->where('sku', $sku)->where('kind', $draftKind)->get();
-        $record = $this->storeRawImageBytes($sku, $draftKind, $out, $sku.'_'.str_replace(':', 'x', $ratio).'.jpg', 'ratio_'.str_replace(':', 'x', $ratio).'_');
+        // The result is saved straight into the next column. A new run replaces the previous AI picture of that
+        // ratio only; pictures added by hand (the "+" box) stay.
+        $oldAi = ProductRawImage::query()
+            ->where('sku', $sku)
+            ->where('kind', $ratioKind)
+            ->get()
+            ->filter(fn (ProductRawImage $img) => str_starts_with(basename((string) $img->image_path), 'ratio_'));
+        $this->storeRawImageBytes($sku, $ratioKind, $out, $sku.'_'.str_replace(':', 'x', $ratio).'.jpg', 'ratio_'.str_replace(':', 'x', $ratio).'_');
 
-        foreach ($oldDrafts as $img) {
+        foreach ($oldAi as $img) {
             $this->deleteRawImageFiles($img);
             $img->delete();
         }
 
         return response()->json([
             'success' => true,
-            'message' => $ratio.' image created for '.$sku.' (not saved yet).',
+            'message' => $ratio.' image created and saved for '.$sku.'.',
             'ratio' => $ratio,
-            'draft' => $record->toUiArray(),
+            'images' => $this->manualRatioImages($sku, $ratioKind),
         ]);
     }
 
@@ -1142,7 +1162,7 @@ class RawImagesController extends Controller
             ->orderBy('id')
             ->get();
         if ($images->isEmpty()) {
-            return response()->json(['success' => false, 'message' => 'No saved '.$ratio.' images for the selected SKUs. Generate and Save them first.'], 404);
+            return response()->json(['success' => false, 'message' => 'No '.$ratio.' images for the selected SKUs yet. Make them with the AI button first.'], 404);
         }
 
         $tmp = tempnam(sys_get_temp_dir(), 'ri_zip_');
@@ -1152,12 +1172,15 @@ class RawImagesController extends Controller
         }
 
         $added = 0;
+        $used = [];
         $suffix = str_replace(':', 'x', $ratio);
         foreach ($images as $image) {
             if (! $image->image_path || ! Storage::disk('public')->exists($image->image_path)) {
                 continue;
             }
-            $name = (preg_replace('/[^A-Za-z0-9._-]+/', '_', (string) $image->sku) ?: 'sku').'_'.$suffix.'.jpg';
+            $base = (preg_replace('/[^A-Za-z0-9._-]+/', '_', (string) $image->sku) ?: 'sku').'_'.$suffix;
+            $used[$base] = ($used[$base] ?? 0) + 1;
+            $name = $base.($used[$base] > 1 ? '_'.$used[$base] : '').'.jpg';
             $zip->addFromString($name, Storage::disk('public')->get($image->image_path));
             $added++;
         }
@@ -1854,6 +1877,43 @@ class RawImagesController extends Controller
             ProductRawImage::KIND_HERO_NOWM => 'hero images without watermark',
             default => 'raw images',
         };
+    }
+
+    /**
+     * Hero Without Watermark only: the "+" placeholder next to 1:1 / 3:4 sends ratio_manual = m11 | m34.
+     */
+    private function manualRatioKind(Request $request, string $pageKind): ?string
+    {
+        if ($pageKind !== ProductRawImage::KIND_HERO_NOWM) {
+            return null;
+        }
+
+        return match (strtolower(trim((string) $request->input('ratio_manual', '')))) {
+            'm11' => ProductRawImage::KIND_HERO_NOWM_R11,
+            'm34' => ProductRawImage::KIND_HERO_NOWM_R34,
+            default => null,
+        };
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function manualRatioImages(string $sku, string $kind): array
+    {
+        return ProductRawImage::query()
+            ->where('sku', $sku)
+            ->where('kind', $kind)
+            ->orderBy('id')
+            ->get()
+            ->map(function (ProductRawImage $img) {
+                if ($img->isPreviewable() && ! $img->thumbUrl()) {
+                    $this->writeImageThumb($img);
+                }
+
+                return $img->toUiArray();
+            })
+            ->values()
+            ->all();
     }
 
     private function imageKindFromRequest(Request $request): string
