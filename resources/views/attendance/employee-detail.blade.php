@@ -483,7 +483,7 @@
                     @if($from !== $to)
                     · {{ count($activityDays) }} days
                     @endif
-                    · {{ $day_reset }} to next day
+                    · {{ \App\Services\Attendance\AttendanceTimelineService::dayResetOptions($timezone)[$day_reset] ?? ($day_reset.' to next day') }}
                 </div>
 
                 <div class="act-table-scroll">

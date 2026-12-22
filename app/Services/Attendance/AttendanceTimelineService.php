@@ -23,10 +23,25 @@ class AttendanceTimelineService
   }
 
   /**
-   * Day reset in the display timezone that matches 12:30 PM IST.
-   * In California that is 00:00 during PDT and 23:00 during PST.
+   * Attendance days follow the selected timezone's calendar date (midnight to midnight).
+   * California work is therefore grouped by the California date. An optional env override
+   * can still pin a different reset time.
    */
   public static function defaultDayReset(?string $timezone = null): string
+  {
+    $configured = config('attendance.timeline_day_reset');
+    if (is_string($configured) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $configured)) {
+      return $configured;
+    }
+
+    return '00:00';
+  }
+
+  /**
+   * The reset clock time in $timezone that matches 12:30 PM IST. Kept as a selectable
+   * Day reset option; it is no longer the default.
+   */
+  public static function istAlignedDayReset(?string $timezone = null): string
   {
     $timezone = $timezone ?: self::defaultTimezone();
     $ist = (string) config('attendance.timeline_day_reset_ist', '12:30');
@@ -82,7 +97,7 @@ class AttendanceTimelineService
   public static function dayResetOptions(?string $timezone = null): array
   {
     $timezone = $timezone ?: self::defaultTimezone();
-    $istEquivalent = self::defaultDayReset($timezone);
+    $istEquivalent = self::istAlignedDayReset($timezone);
     $options = [
       '00:00' => '00:00 to 23:59',
       '04:00' => '04:00 to 03:59 Next day',

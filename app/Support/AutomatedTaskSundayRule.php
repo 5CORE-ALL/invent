@@ -34,6 +34,48 @@ class AutomatedTaskSundayRule
     }
 
     /**
+     * Whether a stored task start/created value falls on Sunday in the office calendar.
+     */
+    public static function dateIsSunday(mixed $startDate): bool
+    {
+        if ($startDate === null || $startDate === '') {
+            return false;
+        }
+
+        try {
+            return TaskBusinessTime::parse($startDate)->isSunday();
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * China users, Candy and Sruthi still work on Sunday.
+     * A shared task counts as Sunday work when at least one assignee is exempt.
+     */
+    public static function assigneeWorksSunday(?string $assignTo): bool
+    {
+        $exempt = self::exemptUsers();
+        foreach (preg_split('/[,;]+/', (string) $assignTo) ?: [] as $one) {
+            $one = strtolower(trim($one));
+            if ($one !== '' && isset($exempt[$one])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Sunday is a week off for everyone except China users, Candy and Sruthi.
+     * Those Sunday tasks must not be created, kept on the assignee list, or counted as missed.
+     */
+    public static function isSundayOffTask(mixed $startDate, ?string $assignTo): bool
+    {
+        return self::dateIsSunday($startDate) && ! self::assigneeWorksSunday($assignTo);
+    }
+
+    /**
      * Whether an automated task for $assignTo may be created now.
      * Any day except Sunday: yes. Sunday: only when an assignee is a China user (or Candy / Sruthi).
      * A task shared by several people (comma separated) is created when at least one of them works on Sunday.
@@ -44,15 +86,7 @@ class AutomatedTaskSundayRule
             return true;
         }
 
-        $exempt = self::exemptUsers();
-        foreach (preg_split('/[,;]+/', (string) $assignTo) ?: [] as $one) {
-            $one = strtolower(trim($one));
-            if ($one !== '' && isset($exempt[$one])) {
-                return true;
-            }
-        }
-
-        return false;
+        return self::assigneeWorksSunday($assignTo);
     }
 
     /**

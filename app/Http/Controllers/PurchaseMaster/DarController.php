@@ -11,6 +11,7 @@ use App\Models\DeletedTask;
 use App\Models\Task;
 use App\Models\User;
 use App\Support\AttL30Metrics;
+use App\Support\AutomatedTaskSundayRule;
 use App\Support\UserOverdueNudge;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -254,7 +255,11 @@ class DarController extends Controller
                 ->whereBetween('start_date', [$startAt, $endAt])
                 ->whereRaw('LOWER(assign_to) LIKE ?', [$like])
                 ->get(['id', 'title', 'group', 'assign_to', 'start_date', 'etc_done', 'eta_time', 'status'])
-                ->each(fn ($t) => $collectMissed($t, false));
+                ->each(function ($t) use ($collectMissed) {
+                    if (! AutomatedTaskSundayRule::isSundayOffTask($t->start_date, $t->assign_to)) {
+                        $collectMissed($t, false);
+                    }
+                });
 
             if (Schema::hasTable('deleted_tasks')) {
                 DeletedTask::query()
@@ -265,7 +270,11 @@ class DarController extends Controller
                     })
                     ->whereRaw('LOWER(assign_to) LIKE ?', [$like])
                     ->get(['original_task_id', 'title', 'group', 'assign_to', 'start_date', 'deleted_at', 'etc_done', 'eta_time', 'status', 'is_missed'])
-                    ->each(fn ($t) => $collectMissed($t, true));
+                    ->each(function ($t) use ($collectMissed) {
+                        if (! AutomatedTaskSundayRule::isSundayOffTask($t->start_date, $t->assign_to)) {
+                            $collectMissed($t, true);
+                        }
+                    });
             }
         }
 

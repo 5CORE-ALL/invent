@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\AutomateTaskChecklistForm;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\AutomatedTaskSundayRule;
 use App\Support\TaskBusinessTime;
 use Carbon\Carbon;
 use Exception;
@@ -64,6 +65,24 @@ class ExpireMissedAutomatedTasks extends Command
                 ->chunkById(100, function ($tasks) use ($now, $tz, $cutoffTime, $dryRun, $checklistAutomateTaskIds, $hasReportColumn, &$expired, &$archived, &$failed) {
                     foreach ($tasks as $task) {
                         try {
+                            // Sunday is off for everyone except China users, Candy and Sruthi.
+                            // Drop those leftover Sunday tasks immediately, and never as Missed.
+                            if (AutomatedTaskSundayRule::isSundayOffTask($task->start_date, $task->assign_to)) {
+                                $this->warn("✗ Removing Sunday off task (not missed): #{$task->id} {$task->title}");
+                                if ($dryRun) {
+                                    $expired++;
+                                    continue;
+                                }
+                                DB::transaction(function () use ($task, $now, $hasReportColumn, &$archived) {
+                                    if ($this->archiveToDeletedTasks($task, $now, $hasReportColumn, false)) {
+                                        $archived++;
+                                    }
+                                    $task->delete();
+                                });
+                                $expired++;
+                                continue;
+                            }
+
                             $cutoff = $this->cutoffFor($task, $tz, $cutoffTime);
                             if ($cutoff === null || $now->lt($cutoff)) {
                                 continue;
@@ -99,7 +118,7 @@ class ExpireMissedAutomatedTasks extends Command
 
                                 $task->refresh();
 
-                            if ($this->archiveToDeletedTasks($task, $now, $hasReportColumn)) {
+                            if ($this->archiveToDeletedTasks($task, $now, $hasReportColumn, true)) {
                                 $archived++;
                             }
 
@@ -185,7 +204,7 @@ class ExpireMissedAutomatedTasks extends Command
      * Best-effort copy of saveDeletedTask logic, adapted for system use (no Auth).
      * Includes the task report if the deleted_tasks table has a report column.
      */
-    private function archiveToDeletedTasks(Task $task, Carbon $now, bool $hasReportColumn): bool
+    private function archiveToDeletedTasks(Task $task, Carbon $now, bool $hasReportColumn, bool $asMissed = true): bool
     {
         try {
             $str = function ($v, $max = 255) {
@@ -224,7 +243,7 @@ class ExpireMissedAutomatedTasks extends Command
                 'description' => $task->description !== null ? $str((string) $task->description, 65535) : null,
                 'group' => $str($task->group),
                 'priority' => $str($task->priority),
-                'status' => 'Missed',
+                'status' => $asMissed ? 'Missed' : 'Deleted',
                 'assignor' => $str($task->assignor),
                 'assign_to' => $str($assignToRaw),
                 'assignor_name' => $str($assignorUser ? $assignorUser->name : $task->assignor),
@@ -235,8 +254,8 @@ class ExpireMissedAutomatedTasks extends Command
                 'completion_date' => $date($task->completion_date),
                 'completion_day' => $task->completion_day !== null && $task->completion_day !== '' ? (int) $task->completion_day : null,
                 'split_tasks' => (int) $splitTasks,
-                'is_missed' => 1,
-                'is_missed_track' => 1,
+                'is_missed' => $asMissed ? 1 : 0,
+                'is_missed_track' => $asMissed ? 1 : 0,
                 'link1' => $str($task->link1),
                 'link2' => $str($task->link2),
                 'link3' => $str($task->link3),
@@ -250,7 +269,7 @@ class ExpireMissedAutomatedTasks extends Command
                 'task_type' => $str($task->task_type),
                 'rework_reason' => $task->rework_reason !== null ? $str((string) $task->rework_reason, 65535) : null,
                 'deleted_by_email' => 'system@auto',
-                'deleted_by_name' => 'Auto Expire (Missed)',
+                'deleted_by_name' => $asMissed ? 'Auto Expire (Missed)' : 'Sunday off',
                 'deleted_at' => $nowStr,
                 'created_at' => $nowStr,
                 'updated_at' => $nowStr,
@@ -270,11 +289,11 @@ class ExpireMissedAutomatedTasks extends Command
                     'title' => $str($task->title ?? '', 255),
                     'assignor' => $str($task->assignor),
                     'assign_to' => $str($assignToRaw),
-                    'status' => 'Missed',
-                    'is_missed' => 1,
-                    'is_missed_track' => 1,
+                    'status' => $asMissed ? 'Missed' : 'Deleted',
+                    'is_missed' => $asMissed ? 1 : 0,
+                    'is_missed_track' => $asMissed ? 1 : 0,
                     'deleted_by_email' => 'system@auto',
-                    'deleted_by_name' => 'Auto Expire (Missed)',
+                    'deleted_by_name' => $asMissed ? 'Auto Expire (Missed)' : 'Sunday off',
                     'deleted_at' => $nowStr,
                     'created_at' => $nowStr,
                     'updated_at' => $nowStr,

@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\DeletedTask;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\AutomatedTaskSundayRule;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -94,9 +95,12 @@ final class UserMissedYesterday
                 [$yesterday, $yesterday]
             )
             ->orderBy('id')
-            ->get(['title']);
+            ->get(['title', 'start_date', 'assign_to']);
 
         foreach ($live as $task) {
+            if (AutomatedTaskSundayRule::isSundayOffTask($task->start_date, $task->assign_to ?? $email)) {
+                continue;
+            }
             self::pushTitle($titles, (string) ($task->title ?? ''));
         }
 
@@ -113,9 +117,12 @@ final class UserMissedYesterday
                     self::whereAssignee($query, $email);
                 })
                 ->orderBy('id')
-                ->get(['title']);
+                ->get(['title', 'start_date', 'assign_to']);
 
             foreach ($archived as $task) {
+                if (AutomatedTaskSundayRule::isSundayOffTask($task->start_date, $task->assign_to ?? $email)) {
+                    continue;
+                }
                 self::pushTitle($titles, (string) ($task->title ?? ''));
             }
         }

@@ -30,6 +30,7 @@ class AttendanceTodayScreenshotsTest extends TestCase
             'session.driver' => 'array',
             'app.timezone' => 'America/Los_Angeles',
             'attendance.timeline_timezone' => 'America/Los_Angeles',
+            'attendance.timeline_day_reset' => '00:00',
             'attendance.timeline_day_reset_ist' => '12:30',
         ]);
         DB::purge('sqlite');
@@ -60,13 +61,13 @@ class AttendanceTodayScreenshotsTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_shots_from_the_open_attendance_day_show_on_today_before_the_reset(): void
+    public function test_california_calendar_day_shows_todays_shots_on_todays_date(): void
     {
         $tz = 'America/Los_Angeles';
         Carbon::setTestNow(Carbon::parse('2026-12-22 13:48:00', $tz));
 
-        $this->assertSame('23:00', AttendanceTimelineService::defaultDayReset($tz));
-        $this->assertSame('2026-12-21', AttendanceTimelineService::currentDate($tz, '23:00'));
+        $this->assertSame('00:00', AttendanceTimelineService::defaultDayReset($tz));
+        $this->assertSame('2026-12-22', AttendanceTimelineService::currentDate($tz));
 
         $employee = User::forceCreate(['name' => 'Pankti', 'email' => 'pankti@example.com', 'password' => 'x']);
         $session = AttendanceSession::create([
@@ -91,21 +92,17 @@ class AttendanceTodayScreenshotsTest extends TestCase
             '2026-12-21',
             '2026-12-22',
             $tz,
-            '23:00',
         );
         $byDate = collect($days['days'])->keyBy('date');
 
-        $this->assertTrue($byDate['2026-12-21']['is_today']);
-        $this->assertFalse($byDate['2026-12-22']['is_today']);
-        $this->assertSame(1, $byDate['2026-12-21']['screenshot_count']);
-        $this->assertTrue($byDate['2026-12-21']['is_live']);
-        $this->assertSame(0, $byDate['2026-12-22']['screenshot_count']);
-        $this->assertFalse($byDate['2026-12-22']['is_live']);
-        $this->assertSame('—', $byDate['2026-12-22']['login_label']);
+        $this->assertFalse($byDate['2026-12-21']['is_today']);
+        $this->assertTrue($byDate['2026-12-22']['is_today']);
+        $this->assertSame(0, $byDate['2026-12-21']['screenshot_count']);
+        $this->assertSame(1, $byDate['2026-12-22']['screenshot_count']);
+        $this->assertTrue($byDate['2026-12-22']['is_live']);
+        $this->assertSame('09:05', $byDate['2026-12-22']['login_label']);
 
-        $openDay = app(AttendanceTimelineService::class)->employeeScreenshots($employee, '2026-12-21', 1, $tz, '23:00');
-        $calendarToday = app(AttendanceTimelineService::class)->employeeScreenshots($employee, '2026-12-22', 1, $tz, '23:00');
-        $this->assertSame(1, $openDay['total']);
-        $this->assertSame(1, $calendarToday['total']);
+        $todayShots = app(AttendanceTimelineService::class)->employeeScreenshots($employee, '2026-12-22', 1, $tz);
+        $this->assertSame(1, $todayShots['total']);
     }
 }

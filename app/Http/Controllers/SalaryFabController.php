@@ -16,6 +16,7 @@ use App\Services\PayrollService;
 use App\Support\AttendanceAccess;
 use App\Support\Badges\BadgeDataCatalog;
 use App\Support\DarL30Metrics;
+use App\Support\AutomatedTaskSundayRule;
 use App\Support\MissedPeriodMetrics;
 use App\Support\TaskBusinessTime;
 use App\Support\UserOverdueNudge;
@@ -341,7 +342,7 @@ class SalaryFabController extends Controller
                 ->where('assign_to', 'LIKE', '%'.$email.'%')
                 ->get(['assign_to', 'start_date'])
                 ->each(function ($task) use ($assignedToUser, $count) {
-                    if ($assignedToUser($task->assign_to)) {
+                    if ($assignedToUser($task->assign_to) && ! AutomatedTaskSundayRule::isSundayOffTask($task->start_date, $task->assign_to)) {
                         $count($task->start_date);
                     }
                 });
@@ -367,7 +368,7 @@ class SalaryFabController extends Controller
                 })
                 ->get(['assign_to', 'deleted_at', 'start_date'])
                 ->each(function ($row) use ($assignedToUser, $count) {
-                    if ($assignedToUser($row->assign_to)) {
+                    if ($assignedToUser($row->assign_to) && ! AutomatedTaskSundayRule::isSundayOffTask($row->start_date, $row->assign_to)) {
                         $count($row->start_date ?: $row->deleted_at);
                     }
                 });

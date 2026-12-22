@@ -252,7 +252,8 @@ return [
     | Team timeline (monitor) defaults.
     */
     'timeline_timezone' => env('ATTENDANCE_TIMELINE_TIMEZONE', 'America/Los_Angeles'),
-    'timeline_day_reset' => env('ATTENDANCE_TIMELINE_DAY_RESET'),
+    // Midnight of the selected timezone, so California pages use the California calendar date.
+    'timeline_day_reset' => env('ATTENDANCE_TIMELINE_DAY_RESET', '00:00'),
     'timeline_day_reset_ist' => env('ATTENDANCE_TIMELINE_DAY_RESET_IST', '12:30'),
 
     /*

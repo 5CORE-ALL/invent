@@ -79,8 +79,8 @@ class AttendanceMonitorController extends Controller
 
         [$from, $to, $periodKey] = $this->resolveEmployeePeriod($request, $timezone);
 
-        // `$to` can be the calendar date while the attendance day is still the previous date
-        // (before the 23:00 PT reset). Captures and the live header follow the day in progress.
+        // `$to` can be ahead of the attendance day when a non-midnight reset is selected.
+        // Captures and the live header follow the day that is actually in progress.
         $date = AttendanceTimelineService::clampDateToCurrentAttendanceDay($to, $timezone, $dayReset);
 
         $period = $this->timelineService->employeePeriodStats($user, $from, $to, $timezone, $dayReset);

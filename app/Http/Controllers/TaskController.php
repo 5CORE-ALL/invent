@@ -47,6 +47,7 @@ use App\Support\ChatWorkspace;
 use App\Support\AutomatedTaskAccess;
 use App\Support\AutomatedTaskChecklistIds;
 use App\Support\AutomatedTaskSchedule;
+use App\Support\AutomatedTaskSundayRule;
 use App\Support\Badges\BadgeDataCatalog;
 use App\Support\DarL30Metrics;
 use App\Support\IncentiveChatNotices;
@@ -220,7 +221,9 @@ class TaskController extends Controller
                          ->whereNotIn('status', ['Done', 'Archived']);
                   });
             });
-        $missedTasks = $missedQuery->toBase()->get(['start_date']);
+        $missedTasks = $missedQuery->toBase()->get(['start_date', 'assign_to'])
+            ->reject(fn ($task) => AutomatedTaskSundayRule::isSundayOffTask($task->start_date, $task->assign_to ?? null))
+            ->values();
 
         // Also include daily-auto tasks that the system already auto-expired into deleted_tasks
         // (see App\Console\Commands\ExpireDailyAutomatedTasks). Without this, the Missed badge would
@@ -235,7 +238,9 @@ class TaskController extends Controller
                       ->orWhere('assign_to', 'LIKE', '%' . $user->email . '%');
             });
         }
-        $archivedMissedTasks = $archivedMissedQuery->toBase()->get(['start_date']);
+        $archivedMissedTasks = $archivedMissedQuery->toBase()->get(['start_date', 'assign_to'])
+            ->reject(fn ($task) => AutomatedTaskSundayRule::isSundayOffTask($task->start_date, $task->assign_to ?? null))
+            ->values();
 
         $stats['missed_count_30'] = $missedTasks->count() + $archivedMissedTasks->count();
 
@@ -775,7 +780,7 @@ class TaskController extends Controller
                 }
 
                 // Live is_missed (rare after nightly expire) — last 30 vs prior 30.
-                if (! empty($task->is_missed)) {
+                if (! empty($task->is_missed) && ! AutomatedTaskSundayRule::isSundayOffTask($task->start_date, $task->assign_to ?? $email)) {
                     $this->addMissedPeriodCount($byEmail, $defaultCounts, $email, $task->start_date, $now);
                 }
             }
@@ -1073,7 +1078,7 @@ class TaskController extends Controller
         foreach ($archived as $row) {
             $when = $row->start_date ?: $row->deleted_at;
             $assignTo = trim((string) ($row->assign_to ?? ''));
-            if ($assignTo === '') {
+            if ($assignTo === '' || AutomatedTaskSundayRule::isSundayOffTask($row->start_date, $assignTo)) {
                 continue;
             }
             foreach (array_map('trim', explode(',', $assignTo)) as $email) {
@@ -1897,8 +1902,12 @@ class TaskController extends Controller
                 ->where('is_missed', 1)
                 ->whereBetween('start_date', [$window['tid_start'], $window['tid_end']])
                 ->orderBy('start_date')
-                ->get(['id', 'title', 'assign_to', 'completion_date'])
-                ->each(fn ($task) => $push($task, false, 'Missed'));
+                ->get(['id', 'title', 'assign_to', 'start_date', 'completion_date'])
+                ->each(function ($task) use ($push) {
+                    if (! AutomatedTaskSundayRule::isSundayOffTask($task->start_date, $task->assign_to)) {
+                        $push($task, false, 'Missed');
+                    }
+                });
 
             DeletedTask::query()
                 ->whereBetween('deleted_at', [$window['start'], $window['end']])
@@ -1909,8 +1918,12 @@ class TaskController extends Controller
                         ->orWhere('status', '!=', 'Done');
                 })
                 ->orderBy('deleted_at')
-                ->get(['original_task_id', 'title', 'assign_to', 'assignee_name', 'completion_date', 'deleted_by_name', 'deleted_by_email', 'deleted_at'])
-                ->each(fn ($task) => $push($task, true, 'Missed'));
+                ->get(['original_task_id', 'title', 'assign_to', 'assignee_name', 'start_date', 'completion_date', 'deleted_by_name', 'deleted_by_email', 'deleted_at'])
+                ->each(function ($task) use ($push) {
+                    if (! AutomatedTaskSundayRule::isSundayOffTask($task->start_date, $task->assign_to)) {
+                        $push($task, true, 'Missed');
+                    }
+                });
         }
 
         usort($records, function (array $a, array $b): int {
@@ -2368,6 +2381,8 @@ class TaskController extends Controller
             ->whereNotNull('start_date')
             ->where('start_date', '>=', now()->subDays(30))
             ->whereNotIn('status', ['Done', 'Archived'])
+            ->get(['start_date', 'assign_to'])
+            ->reject(fn ($task) => AutomatedTaskSundayRule::isSundayOffTask($task->start_date, $task->assign_to ?? null))
             ->count();
         $missedArchived = DeletedTask::query()
             ->where('is_missed', 1)
@@ -2378,6 +2393,8 @@ class TaskController extends Controller
                     $query->orWhere('assign_to', 'LIKE', '%'.$email.'%');
                 }
             })
+            ->get(['start_date', 'assign_to'])
+            ->reject(fn ($task) => AutomatedTaskSundayRule::isSundayOffTask($task->start_date, $task->assign_to ?? null))
             ->count();
 
         return [
@@ -2527,6 +2544,9 @@ class TaskController extends Controller
                 if (! $matches($task) || isset($liveIds[(int) $task->id])) {
                     return;
                 }
+                if (AutomatedTaskSundayRule::isSundayOffTask($task->start_date, $task->assign_to ?? null)) {
+                    return;
+                }
                 $liveIds[(int) $task->id] = true;
                 $items[] = [$task, false, 'Missed'];
             });
@@ -2547,6 +2567,9 @@ class TaskController extends Controller
                     return;
                 }
                 if (! $matches($task)) {
+                    return;
+                }
+                if (AutomatedTaskSundayRule::isSundayOffTask($task->start_date, $task->assign_to ?? null)) {
                     return;
                 }
                 $items[] = [$task, true, 'Missed'];
@@ -2596,6 +2619,7 @@ class TaskController extends Controller
         $tasks = $query->orderBy('start_date')
             ->get()
             ->reject(fn ($task) => isset($liveIds[(int) $task->original_task_id]))
+            ->reject(fn ($task) => AutomatedTaskSundayRule::isSundayOffTask($task->start_date, $task->assign_to ?? null))
             ->values();
 
         $rows = $this->taskGridRows($tasks->map(fn ($task) => [$task, true, 'Missed'])->all());
@@ -2787,7 +2811,12 @@ class TaskController extends Controller
             ->orderByRaw('(start_date IS NULL) ASC, DATE(start_date) ASC')
             ->orderBy('start_date', 'asc')
             ->orderBy('id', 'asc')
-            ->get();
+            ->get()
+            ->reject(function ($task) {
+                return ! empty($task->is_automate_task)
+                    && AutomatedTaskSundayRule::isSundayOffTask($task->start_date, $task->assign_to ?? null);
+            })
+            ->values();
 
         // Map emails/names to user records (older tasks store assignor as a display name)
         $defaultAvatar = asset('images/users/avatar-2.jpg');
@@ -7543,11 +7572,13 @@ class TaskController extends Controller
                   ->orWhereNull('status')
                   ->orWhere('status', '');
             });
-        $stats['missed_count_30'] = $missedQuery->count();
+        $missedTasks = $missedQuery->get()
+            ->reject(fn ($task) => AutomatedTaskSundayRule::isSundayOffTask($task->start_date, $task->assign_to ?? null))
+            ->values();
+        $stats['missed_count_30'] = $missedTasks->count();
 
         // Daily missed count for line chart (last 30 days): date => count of missed tasks deleted on that day
         $missedByDay = [];
-        $missedTasks = $missedQuery->get();
         foreach ($missedTasks as $task) {
             $day = \Carbon\Carbon::parse($task->deleted_at)->format('Y-m-d');
             $missedByDay[$day] = ($missedByDay[$day] ?? 0) + 1;
@@ -11190,7 +11221,7 @@ class TaskController extends Controller
                 }
             }
 
-            if (! empty($task->is_missed)) {
+            if (! empty($task->is_missed) && ! AutomatedTaskSundayRule::isSundayOffTask($task->start_date, $task->assign_to ?? $email)) {
                 $mk = $dayKey($task->start_date);
                 if ($mk !== null) {
                     $missed[$mk]++;
@@ -11216,7 +11247,7 @@ class TaskController extends Controller
                         $atcMin[$dk] += (float) ($row->etc_done ?? 0);
                     }
                     $notDone = ! empty($row->is_missed) || ($row->status ?? '') !== 'Done';
-                    if ($notDone) {
+                    if ($notDone && ! AutomatedTaskSundayRule::isSundayOffTask($row->start_date, $row->assign_to ?? $email)) {
                         $mk = $dayKey($row->start_date ?: $row->deleted_at);
                         if ($mk !== null) {
                             $missed[$mk]++;
