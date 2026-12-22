@@ -295,6 +295,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function applyMissingFilter() {
         if (!table) return;
         table.setFilter(function (data) {
+            if (isParentRow(data)) return false;   // PARENT rows are not listed
             const inv = Number(data.INV || 0);
             if (invMode === 'zero' && inv > 0) return false;
             if (invMode === 'pos' && inv <= 0) return false;
