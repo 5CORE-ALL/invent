@@ -17,7 +17,7 @@
     .mlf-btn:hover { background: #0d6efd; color: #fff; }
     #mlf-overlay { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, .55); z-index: 20000; align-items: center; justify-content: center; }
     #mlf-overlay.mlf-open { display: flex; }
-    #mlf-box { background: #fff; width: min(1500px, 96vw); height: 90vh; border-radius: 10px; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
+    #mlf-box { background: #fff; width: 100vw; height: 100vh; border-radius: 0; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
     #mlf-head { padding: 12px 16px; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     #mlf-head h5 { margin: 0; font-size: 16px; font-weight: 700; flex: 1 1 auto; }
     #mlf-bar { padding: 8px 16px; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
