@@ -19,6 +19,9 @@ use Illuminate\Support\Facades\Schema;
  *   - Channels      (channel_master.channel)
  *   - REQ / N-REQ   (channel_master.nr; default REQ)
  *   - Mismatch      (mismatch_count from each channel's Listing Variation Verify page)
+ *   - Parents, Required / Listed / Missing / Extra SKUs, Listings, Last pulled (each channel's own Listing Variation Verify data)
+ *
+ * Every marketplace that has a Listing Variation Verify page is listed, also when it is not an active channel in Channel Master.
  */
 class VariationsVerifyMasterController extends Controller
 {
@@ -89,6 +92,7 @@ class VariationsVerifyMasterController extends Controller
 
             $verifyByKey = $this->listingVariationVerifyMap();
             $mismatchByRoute = [];
+            $seenRoutes = [];
             $totalMismatch = 0;
             $reqCount = 0;
             $nreqCount = 0;
@@ -100,6 +104,7 @@ class VariationsVerifyMasterController extends Controller
                 $hasNr,
                 $verifyByKey,
                 &$mismatchByRoute,
+                &$seenRoutes,
                 &$totalMismatch,
                 &$reqCount,
                 &$nreqCount
@@ -115,14 +120,17 @@ class VariationsVerifyMasterController extends Controller
                     : null;
 
                 $mismatch = null;
+                $stats = [];
                 if ($routeName && $controllerClass) {
                     if (! array_key_exists($routeName, $mismatchByRoute)) {
-                        $mismatchByRoute[$routeName] = $this->fetchMismatchCount($routeName, $controllerClass);
+                        $mismatchByRoute[$routeName] = $this->fetchStats($routeName, $controllerClass);
                     }
-                    $mismatch = $mismatchByRoute[$routeName];
+                    $stats = $mismatchByRoute[$routeName] ?? [];
+                    $mismatch = $stats['mismatch_count'] ?? null;
                     if (is_int($mismatch)) {
                         $totalMismatch += $mismatch;
                     }
+                    $seenRoutes[$routeName] = true;
                 }
 
                 $nrReq = $hasNr
@@ -143,8 +151,33 @@ class VariationsVerifyMasterController extends Controller
                     'verify_url' => $verifyUrl,
                     'nr_req' => $nrReq,
                     'mismatch_count' => $mismatch,
-                ];
-            })->values();
+                ] + $this->statColumns($stats);
+            })->values()->all();
+
+            // Marketplaces that have a Listing Variation Verify page but no active row in Channel Master.
+            foreach ($this->listingVariationVerifyPages() as $routeName => $page) {
+                if (isset($seenRoutes[$routeName])) {
+                    continue;
+                }
+                $stats = $this->fetchStats($routeName, $page['controller']) ?? [];
+                $mismatch = $stats['mismatch_count'] ?? null;
+                if (is_int($mismatch)) {
+                    $totalMismatch += $mismatch;
+                }
+                $reqCount++;
+                $data[] = [
+                    'id' => null,
+                    'image' => null,
+                    'channel' => $page['label'],
+                    'alias' => null,
+                    'seller_link' => null,
+                    'verify_url' => Route::has($routeName) ? route($routeName) : null,
+                    'nr_req' => 'REQ',
+                    'mismatch_count' => $mismatch,
+                    'not_in_master' => true,
+                ] + $this->statColumns($stats);
+            }
+            $data = collect($data)->sortBy(fn ($r) => strtolower((string) $r['channel']))->values();
 
             try {
                 Cache::put(self::TOTAL_MISMATCH_CACHE_KEY, $totalMismatch, now()->addDay());
@@ -232,14 +265,17 @@ class VariationsVerifyMasterController extends Controller
     }
 
     /**
-     * Pull mismatch_count from each channel LVV controller meta (cached briefly).
+     * Each marketplace's own Listing Variation Verify figures, from its data() response (cached briefly):
+     * parents, required / listed children, missing and extra SKUs, mismatch, listings in the app and the last pull.
+     *
+     * @return array<string, mixed>|null
      */
-    private function fetchMismatchCount(string $routeName, string $controllerClass): ?int
+    private function fetchStats(string $routeName, string $controllerClass): ?array
     {
-        $cacheKey = 'variations_verify_masters.mismatch.'.$routeName;
+        $cacheKey = 'variations_verify_masters.stats.'.$routeName;
 
         try {
-            return Cache::remember($cacheKey, now()->addMinutes(5), function () use ($controllerClass, $routeName) {
+            return Cache::remember($cacheKey, now()->addMinutes(5), function () use ($controllerClass) {
                 if (! class_exists($controllerClass) || ! method_exists($controllerClass, 'data')) {
                     return null;
                 }
@@ -251,18 +287,41 @@ class VariationsVerifyMasterController extends Controller
                     ? $response->getData(true)
                     : (is_array($response) ? $response : []);
 
-                $count = $payload['meta']['mismatch_count'] ?? null;
-                if ($count === null && isset($payload['data']) && is_array($payload['data'])) {
-                    $count = count(array_filter(
-                        $payload['data'],
-                        static fn ($r) => ($r['match_status'] ?? null) === false
-                    ));
+                $meta = is_array($payload['meta'] ?? null) ? $payload['meta'] : [];
+                $rows = is_array($payload['data'] ?? null) ? $payload['data'] : [];
+
+                $required = 0;
+                $listed = 0;
+                $missing = 0;
+                $extra = 0;
+                $mismatchRows = 0;
+                foreach ($rows as $r) {
+                    $required += (int) ($r['child_sku_total'] ?? $r['child_sku_required'] ?? 0);
+                    $listed += (int) ($r['child_sku_available_count'] ?? 0);
+                    $missing += (int) ($r['missing_count'] ?? 0);
+                    $extra += (int) ($r['extra_count'] ?? 0);
+                    if (($r['match_status'] ?? null) === false) {
+                        $mismatchRows++;
+                    }
                 }
 
-                return is_numeric($count) ? (int) $count : null;
+                $mismatch = $meta['mismatch_count'] ?? $mismatchRows;
+                $lastPulled = $meta['last_pulled_at'] ?? null;
+
+                return [
+                    'mismatch_count' => is_numeric($mismatch) ? (int) $mismatch : null,
+                    'mismatch_inv_gt0_count' => is_numeric($meta['mismatch_inv_gt0_count'] ?? null) ? (int) $meta['mismatch_inv_gt0_count'] : null,
+                    'parents' => is_numeric($meta['required_parent_count'] ?? null) ? (int) $meta['required_parent_count'] : count($rows),
+                    'required_children' => is_numeric($meta['required_child_count'] ?? null) ? (int) $meta['required_child_count'] : $required,
+                    'listed_children' => $listed,
+                    'missing_skus' => $missing,
+                    'extra_skus' => $extra,
+                    'listings_count' => is_numeric($meta['listings_count'] ?? null) ? (int) $meta['listings_count'] : null,
+                    'last_pulled_at' => $lastPulled ? (string) $lastPulled : null,
+                ];
             });
         } catch (\Throwable $e) {
-            Log::warning('Variations Verify Masters: mismatch fetch failed', [
+            Log::warning('Variations Verify Masters: stats fetch failed', [
                 'route' => $routeName,
                 'controller' => $controllerClass,
                 'error' => $e->getMessage(),
@@ -270,6 +329,65 @@ class VariationsVerifyMasterController extends Controller
 
             return null;
         }
+    }
+
+    /**
+     * The table columns of a marketplace's figures (null where the page gives none).
+     *
+     * @param  array<string, mixed>  $stats
+     * @return array<string, mixed>
+     */
+    private function statColumns(array $stats): array
+    {
+        return [
+            'parents' => $stats['parents'] ?? null,
+            'required_children' => $stats['required_children'] ?? null,
+            'listed_children' => $stats['listed_children'] ?? null,
+            'missing_skus' => $stats['missing_skus'] ?? null,
+            'extra_skus' => $stats['extra_skus'] ?? null,
+            'mismatch_inv_gt0_count' => $stats['mismatch_inv_gt0_count'] ?? null,
+            'listings_count' => $stats['listings_count'] ?? null,
+            'last_pulled_at' => $stats['last_pulled_at'] ?? null,
+        ];
+    }
+
+    /**
+     * Every Listing Variation Verify page once: route => label + controller.
+     *
+     * @return array<string, array{label: string, controller: class-string}>
+     */
+    private function listingVariationVerifyPages(): array
+    {
+        $labels = [
+            'amz.listing.variation.verify' => 'Amazon',
+            'ebay.listing.variation.verify' => 'eBay',
+            'ebay2.listing.variation.verify' => 'eBay 2',
+            'ebay3.listing.variation.verify' => 'eBay 3',
+            'shopify.b2c.listing.variation.verify' => 'Shopify B2C',
+            'shopify.b2b.listing.variation.verify' => 'Shopify B2B',
+            'macys.listing.variation.verify' => "Macy's",
+            'bestbuy.listing.variation.verify' => 'Best Buy USA',
+            'temu2.listing.variation.verify' => 'Temu 2',
+            'tiktok.listing.variation.verify' => 'TikTok 1',
+            'tiktok2.listing.variation.verify' => 'TikTok 2',
+            'aliexpress.listing.variation.verify' => 'AliExpress',
+            'faire.listing.variation.verify' => 'Faire',
+            'shein.listing.variation.verify' => 'Shein',
+            'wayfair.listing.variation.verify' => 'Wayfair',
+            'pls.listing.variation.verify' => 'Shopify PLS',
+            'purchasing.power.listing.variation.verify' => 'Purchasing Power',
+            'newegg.listing.variation.verify' => 'Newegg',
+        ];
+
+        $out = [];
+        foreach ($this->listingVariationVerifyMap() as $entry) {
+            $route = $entry['route'];
+            if (! isset($out[$route])) {
+                $out[$route] = ['label' => $labels[$route] ?? $route, 'controller' => $entry['controller']];
+            }
+        }
+
+        return $out;
     }
 
     /**
