@@ -97,6 +97,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const importUrl = @json(url('listing_'.$channel.'/import'));
     const dataUrl = @json(url('listing_'.$channel.'/view-data'));
     const saveUrl = @json(url('listing_'.$channel.'/save-status'));
+    const docUrl = @json(url('listing_'.$channel.'/doc'));
     let table = null;
     // ?missing=1 / ?missing=inv (links from Missing Listing) keep showing only missing rows.
     const missingParam = new URLSearchParams(location.search).get('missing');
@@ -156,6 +157,71 @@ document.addEventListener('DOMContentLoaded', function () {
             });
             return select;
         };
+    }
+
+    const PEN_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+    const FILE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+
+    function docFormatter(cell) {
+        const data = cell.getRow().getData() || {};
+        if (isParentRow(data)) return '';
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:6px;';
+        if (data.doc_url) {
+            const a = document.createElement('a');
+            a.href = data.doc_url;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.title = data.doc_name || 'Open doc';
+            a.style.cssText = 'color:#0a58ca;display:inline-flex;';
+            a.innerHTML = FILE_SVG;
+            a.addEventListener('click', function (e) { e.stopPropagation(); });
+            wrap.appendChild(a);
+        }
+        const pen = document.createElement('button');
+        pen.type = 'button';
+        pen.title = data.doc_url ? 'Replace doc' : 'Add doc';
+        pen.style.cssText = 'border:0;background:transparent;color:#495057;padding:2px;display:inline-flex;cursor:pointer;';
+        pen.innerHTML = PEN_SVG;
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.hidden = true;
+        input.accept = '.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.webp,.zip';
+        pen.addEventListener('click', function (e) { e.stopPropagation(); input.click(); });
+        input.addEventListener('change', function () {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            const body = new FormData();
+            body.append('sku', String(data.sku || ''));
+            body.append('file', file);
+            pen.disabled = true;
+            pen.style.opacity = '.4';
+            fetch(docUrl, {
+                method: 'POST',
+                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin',
+                body: body,
+            })
+            .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }, function () { return { ok: r.ok, data: {} }; }); })
+            .then(function (res) {
+                pen.disabled = false;
+                pen.style.opacity = '';
+                if (!res.ok) {
+                    const errs = res.data && res.data.errors ? Object.values(res.data.errors).join(' ') : '';
+                    alert(errs || (res.data && (res.data.error || res.data.message)) || 'Could not upload the doc.');
+                    return;
+                }
+                cell.getRow().update({ doc_url: res.data.doc_url, doc_name: res.data.doc_name });
+            })
+            .catch(function () {
+                pen.disabled = false;
+                pen.style.opacity = '';
+                alert('Could not upload the doc.');
+            });
+        });
+        wrap.appendChild(pen);
+        wrap.appendChild(input);
+        return wrap;
     }
 
     function saveRowField(row, field, value, revert) {
@@ -331,6 +397,16 @@ document.addEventListener('DOMContentLoaded', function () {
                         headerFilter: 'list',
                         headerFilterParams: { values: { REQ: 'REQ', NR: 'NR' }, clearable: true },
                         headerFilterFunc: '=',
+                    },
+                    {
+                        title: 'Doc',
+                        field: 'doc_url',
+                        minWidth: 70,
+                        widthGrow: 1,
+                        hozAlign: 'center',
+                        headerSort: false,
+                        headerTooltip: 'Click the pen to add or replace a doc file',
+                        formatter: docFormatter,
                     },
                 ],
             });

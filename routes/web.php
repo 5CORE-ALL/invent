@@ -7407,6 +7407,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         ->where('channel', \App\Support\Marketplace\SheetListingCatalog::routePattern());
     Route::post('/listing_{channel}/save-status', [ListingSheetCatalogController::class, 'saveStatus'])
         ->where('channel', \App\Support\Marketplace\SheetListingCatalog::routePattern());
+    Route::post('/listing_{channel}/doc', [ListingSheetCatalogController::class, 'saveDoc'])
+        ->where('channel', \App\Support\Marketplace\SheetListingCatalog::routePattern())
+        ->name('listing.sheet.doc');
     Route::post('/listing_{channel}/import', [ListingSheetCatalogController::class, 'import'])
         ->where('channel', \App\Support\Marketplace\SheetListingCatalog::routePattern())
         ->name('listing.sheet.import');

@@ -169,6 +169,50 @@ class SheetListingCatalogService
     }
 
     /**
+     * Attach (or clear, when $path is null) the Doc file of one SKU on a sheet listing page.
+     *
+     * @return array{doc_path: ?string, doc_name: ?string, old_path: ?string}
+     */
+    public function saveDoc(string $channel, string $sku, ?string $path, ?string $name): array
+    {
+        $slug = ListingChannelCounts::normalize($channel);
+        $cfg = SheetListingCatalog::get($slug);
+        if ($cfg === null) {
+            throw new \InvalidArgumentException('Unknown sheet listing channel: '.$channel);
+        }
+
+        $statusClass = $cfg['status'];
+        if (! Schema::hasTable((new $statusClass)->getTable())) {
+            throw new \RuntimeException('Listing table is not ready. Run migrations.');
+        }
+
+        $sku = trim($sku);
+        $exact = ProductMaster::query()
+            ->whereNull('deleted_at')
+            ->where('sku', $sku)
+            ->value('sku');
+        $canonical = is_string($exact) && trim($exact) !== ''
+            ? trim($exact)
+            : ($this->canonicalMasterSku($sku, $this->productMasterLookup()) ?? $sku);
+
+        $status = $statusClass::query()->where('sku', $canonical)->first()
+            ?: $statusClass::query()->where('sku', $sku)->first();
+        $value = $status && is_array($status->value) ? $status->value : [];
+        $oldPath = isset($value['doc_path']) && $value['doc_path'] !== '' ? (string) $value['doc_path'] : null;
+
+        if ($path === null) {
+            unset($value['doc_path'], $value['doc_name']);
+        } else {
+            $value['doc_path'] = $path;
+            $value['doc_name'] = $name;
+        }
+
+        $statusClass::updateOrCreate(['sku' => $canonical], ['value' => $value]);
+
+        return ['doc_path' => $path, 'doc_name' => $name, 'old_path' => $oldPath];
+    }
+
+    /**
      * @param  class-string<Model>  $statusClass
      * @param  array<string, array{sku: string, listing_id: string, buyer_link: string, seller_link: string}>  $listedCanonical
      * @param  array<string, string>  $masterByKey
