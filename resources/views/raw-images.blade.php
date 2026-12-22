@@ -1745,7 +1745,7 @@
                             return thumbHtml(src, 'Hero', value);
                         }
                     },
-                    {
+                    ...(rawImagesIsNoWm ? [] : [{
                         title: 'Ebay H Img',
                         field: 'ebay_hero_image',
                         width: 90,
@@ -1754,7 +1754,7 @@
                         formatter: function (cell) {
                             return ebayHeroCellHtml(cell.getData());
                         }
-                    },
+                    }]),
                     {
                         title: rawImagesAiColumnTitle,
                         field: 'has_raw_ai_image',
