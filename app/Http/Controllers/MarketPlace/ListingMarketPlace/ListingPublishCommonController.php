@@ -43,20 +43,35 @@ class ListingPublishCommonController extends Controller
             'values' => 'required|array|min:1|max:10',
             'values.*' => 'nullable|string|max:240',
         ]);
+        $sku = trim($data['sku']);
         $productId = '';
-        foreach ($data['values'] as $value) {
-            $digits = preg_replace('/\D+/', '', (string) $value) ?? '';
-            if ($digits !== '') {
+        $fields = [];
+        foreach ($data['values'] as $name => $value) {
+            $value = trim((string) $value);
+            if ($value === '') {
+                continue;
+            }
+            // Required fields of the category form are asked as "Label [fieldId]".
+            if (preg_match('/\[([A-Za-z0-9_]+)\]\s*$/', (string) $name, $m) === 1) {
+                $fields[$m[1]] = $value;
+                continue;
+            }
+            $digits = preg_replace('/\D+/', '', $value) ?? '';
+            if ($digits !== '' && $productId === '') {
                 $productId = $digits;
-                break;
             }
         }
-        if ($productId === '') {
-            return response()->json(['success' => false, 'message' => 'Pick the Alibaba product to copy first.'], 422);
+        if ($productId === '' && $fields === []) {
+            return response()->json(['success' => false, 'message' => 'Fill the requested values first.'], 422);
         }
-        \App\Services\MarketplaceManager\AlibabaListingPublishService::rememberTemplate(trim($data['sku']), $productId);
+        if ($productId !== '') {
+            \App\Services\MarketplaceManager\AlibabaListingPublishService::rememberTemplate($sku, $productId);
+        }
+        if ($fields !== []) {
+            \App\Services\MarketplaceManager\AlibabaListingPublishService::rememberFieldValues($sku, $fields);
+        }
 
-        return response()->json(['success' => true, 'saved' => 1, 'message' => 'Will copy Alibaba product '.$productId.' for '.trim($data['sku']).'.']);
+        return response()->json(['success' => true, 'saved' => count($fields) + ($productId !== '' ? 1 : 0), 'message' => 'Saved for '.$sku.'.']);
     }
 
     public function saveAmazonAttributes(Request $request)

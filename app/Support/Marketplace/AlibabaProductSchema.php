@@ -12,7 +12,7 @@ class AlibabaProductSchema
      * @param  string|null  $description  Listing description (HTML or plain); left as the template's when empty
      * @param  list<string>  $images  Main image URLs; left as the template's when empty
      */
-    public static function rewrite(string $xml, string $title, string $sku, string $price, ?string $description = null, array $images = []): string
+    public static function rewrite(string $xml, string $title, string $sku, string $price, ?string $description = null, array $images = [], array $fieldValues = []): string
     {
         $xml = trim($xml);
         $title = trim($title);
@@ -38,9 +38,10 @@ class AlibabaProductSchema
 
         $titleSet = false;
         foreach (['productTitle', 'subject', 'productName'] as $id) {
-            foreach ($xp->query('//field[@id="'.$id.'"]/value') as $value) {
-                self::setText($value, $title);
-                $titleSet = true;
+            foreach ($xp->query('//field[@id="'.$id.'"]') as $titleField) {
+                if ($titleField instanceof \DOMElement && self::setFieldValue($titleField, $title)) {
+                    $titleSet = true;
+                }
             }
         }
         if (! $titleSet) {
@@ -88,9 +89,194 @@ class AlibabaProductSchema
             }
         }
 
+        // A blank category form: the fields every listing needs that this SKU's own data answers.
+        self::autoFill($xp, $title);
+        // Values typed in the "missing details" window (field id => value) win over everything.
+        foreach ($fieldValues as $fieldId => $fieldValue) {
+            $fieldId = (string) $fieldId;
+            if (preg_match('/^[A-Za-z0-9_]+$/', $fieldId) !== 1 || trim((string) $fieldValue) === '') {
+                continue;
+            }
+            foreach ($xp->query('//field[@id="'.$fieldId.'"]') as $target) {
+                if ($target instanceof \DOMElement) {
+                    self::setFieldValue($target, (string) $fieldValue);
+                }
+            }
+        }
+
         $out = $dom->saveXML($dom->documentElement);
 
         return is_string($out) ? $out : $xml;
+    }
+
+    /** The fields Alibaba names as missing in an add error: id => its label in the error. */
+    public static function missingFieldsFromError(string $message): array
+    {
+        $out = [];
+        if (preg_match_all('/isv\.missing-parameter:([A-Za-z0-9_]+):([^;:]*)/u', $message, $m, PREG_SET_ORDER)) {
+            foreach ($m as $hit) {
+                $out[$hit[1]] ??= trim($hit[2]);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * What the form says about one field: type, name and the choices of a pick-list.
+     *
+     * @return array{type: string, name: string, options: list<array{value: string, label: string}>}|null
+     */
+    public static function fieldInfo(string $xml, string $id): ?array
+    {
+        if (preg_match('/^[A-Za-z0-9_]+$/', $id) !== 1) {
+            return null;
+        }
+        $dom = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $loaded = $dom->loadXML(trim($xml));
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        if (! $loaded) {
+            return null;
+        }
+        $field = (new \DOMXPath($dom))->query('//field[@id="'.$id.'"]')->item(0);
+        if (! $field instanceof \DOMElement) {
+            return null;
+        }
+        $options = [];
+        foreach ($field->getElementsByTagName('option') as $option) {
+            $value = trim((string) $option->getAttribute('value'));
+            $label = trim((string) ($option->getAttribute('displayName') ?: $option->getAttribute('display-name') ?: $option->getAttribute('name') ?: $value));
+            if ($value !== '') {
+                $options[] = ['value' => $value, 'label' => $label !== '' ? $label : $value];
+            }
+        }
+
+        return [
+            'type' => strtolower((string) $field->getAttribute('type')),
+            'name' => trim((string) ($field->getAttribute('name') ?: $field->getAttribute('title'))),
+            'options' => $options,
+        ];
+    }
+
+    private static function fieldHasValue(\DOMElement $field): bool
+    {
+        foreach ($field->childNodes as $child) {
+            if (! $child instanceof \DOMElement) {
+                continue;
+            }
+            if (in_array($child->nodeName, ['complex-values', 'complex-value'], true)) {
+                return true;
+            }
+            if (in_array($child->nodeName, ['value', 'values'], true) && trim($child->textContent) !== '') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Put a text into a simple field (input, multi input, pick-list). Pick-list answers may be the option's label.
+     * Returns false for a field of another kind (a group of fields, a label).
+     */
+    public static function setFieldValue(\DOMElement $field, string $text): bool
+    {
+        $type = strtolower((string) $field->getAttribute('type'));
+        if (! in_array($type, ['input', 'textarea', 'richtext', 'multiinput', 'singlecheck', 'multicheck'], true)) {
+            return false;
+        }
+        $multi = in_array($type, ['multiinput', 'multicheck'], true);
+        $parts = $multi
+            ? array_values(array_filter(array_map('trim', preg_split('/[\r\n,;]+/', $text) ?: [])))
+            : [trim($text)];
+        if ($parts === [] || $parts[0] === '') {
+            return false;
+        }
+        if (in_array($type, ['singlecheck', 'multicheck'], true)) {
+            $mapped = [];
+            foreach ($parts as $part) {
+                $mapped[] = self::optionValue($field, $part) ?? $part;
+            }
+            $parts = $mapped;
+        }
+        foreach (iterator_to_array($field->childNodes) as $child) {
+            if ($child instanceof \DOMElement && in_array($child->nodeName, ['value', 'values', 'complex-values', 'complex-value'], true)) {
+                $field->removeChild($child);
+            }
+        }
+        $doc = $field->ownerDocument;
+        if ($multi) {
+            $values = $doc->createElement('values');
+            foreach ($parts as $part) {
+                $value = $doc->createElement('value');
+                $value->appendChild($doc->createTextNode($part));
+                $values->appendChild($value);
+            }
+            $field->appendChild($values);
+        } else {
+            $value = $doc->createElement('value');
+            $value->appendChild($doc->createTextNode($parts[0]));
+            $field->appendChild($value);
+        }
+
+        return true;
+    }
+
+    /** The value of the option a typed word / label stands for, or null. */
+    private static function optionValue(\DOMElement $field, string $word): ?string
+    {
+        $word = strtolower(trim($word));
+        $options = [];
+        foreach ($field->getElementsByTagName('option') as $option) {
+            $options[] = [
+                'value' => (string) $option->getAttribute('value'),
+                'label' => strtolower((string) ($option->getAttribute('displayName') ?: $option->getAttribute('display-name') ?: $option->getAttribute('name'))),
+            ];
+        }
+        foreach ($options as $o) {
+            if (strtolower($o['value']) === $word || $o['label'] === $word) {
+                return $o['value'];
+            }
+        }
+        foreach ($options as $o) {
+            if ($word !== '' && ($o['label'] !== '' && str_contains($o['label'], $word))) {
+                return $o['value'];
+            }
+        }
+
+        return null;
+    }
+
+    /** Keywords for a product from its title: short phrases from the first words. */
+    public static function keywordsFromTitle(string $title): array
+    {
+        $words = preg_split('/[^\p{L}\p{N}\-]+/u', mb_strtolower($title), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $skip = ['for', 'and', 'the', 'with', 'from', 'core', 'pack', 'new'];
+        $clean = array_values(array_filter($words, static fn ($w) => mb_strlen($w) > 2 && ! in_array($w, $skip, true) && ! ctype_digit($w)));
+        $phrases = [
+            implode(' ', array_slice($clean, 0, 3)),
+            implode(' ', array_slice($clean, 1, 2)),
+            implode(' ', array_slice($clean, 0, 2)),
+        ];
+
+        return array_values(array_unique(array_filter($phrases, static fn ($p) => $p !== '')));
+    }
+
+    /** Required fields of a blank category form that the title / SKU answers: keywords, price unit. */
+    private static function autoFill(\DOMXPath $xp, string $title): void
+    {
+        foreach ($xp->query('//field[@id="productKeywords"]') as $field) {
+            if ($field instanceof \DOMElement && ! self::fieldHasValue($field)) {
+                self::setFieldValue($field, implode("\n", self::keywordsFromTitle($title)));
+            }
+        }
+        foreach ($xp->query('//field[@id="priceUnit"]') as $field) {
+            if ($field instanceof \DOMElement && ! self::fieldHasValue($field)) {
+                self::setFieldValue($field, 'piece');
+            }
+        }
     }
 
     /** Field ids (lower case, no _ or -) Alibaba uses for the listing title. */
@@ -99,7 +285,7 @@ class AlibabaProductSchema
     /** Field ids (lower case, no _ or -) Alibaba uses for the listing description. */
     public const DESCRIPTION_IDS = ['description', 'productdescription', 'detaildescription', 'detail', 'richtextdescription'];
 
-    public const MAIN_IMAGE_IDS = ['mainimage', 'mainimages', 'mainpicture', 'mainpictures', 'productimage', 'productimages', 'images'];
+    public const MAIN_IMAGE_IDS = ['mainimage', 'mainimages', 'mainpicture', 'mainpictures', 'productimage', 'productimages', 'images', 'scimages'];
 
     /**
      * Incremental schema XML that sets one text field (title or description) of an existing listing.

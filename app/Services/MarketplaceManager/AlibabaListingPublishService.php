@@ -68,6 +68,7 @@ class AlibabaListingPublishService
         $fail = [];
         $listed = [];
         $missing = [];
+        $note = '';
         $lastId = null;
         foreach ($skus as $sku) {
             $one = $this->publishOne($sku, $parentHint, $categoryId, strcasecmp($sku, $skus[0]) === 0 ? $overrides : []);
@@ -84,6 +85,9 @@ class AlibabaListingPublishService
                 foreach ((array) ($one['missing_attributes'] ?? []) as $ask) {
                     $missing[] = $ask;
                 }
+                if ($note === '' && ! empty($one['attribute_note'])) {
+                    $note = (string) $one['attribute_note'];
+                }
             }
         }
 
@@ -93,7 +97,7 @@ class AlibabaListingPublishService
                 'message' => 'Alibaba needs one more detail before this can be published.',
                 'missing_attributes' => $missing,
                 'attribute_save_url' => url('/listing-alibaba-attributes/save'),
-                'attribute_note' => self::TEMPLATE_NOTE,
+                'attribute_note' => $note !== '' ? $note : self::TEMPLATE_NOTE,
             ];
         }
 
@@ -226,7 +230,8 @@ class AlibabaListingPublishService
             $sku,
             number_format($price, 2, '.', ''),
             $description !== '' ? $description : null,
-            $images
+            $images,
+            self::savedFieldValues($sku, $catId)
         );
         $added = $this->api->addProductSchema($catId, $xml);
         if (empty($added['success']) || trim((string) ($added['product_id'] ?? '')) === '') {
@@ -237,10 +242,13 @@ class AlibabaListingPublishService
                 'message' => $added['message'] ?? '',
             ]);
 
+            $addMessage = (string) ($added['message'] ?? 'Alibaba did not create the product.');
+
+            // Fields Alibaba names as required but missing: ask for them, keep the answers, publish again.
             return [
                 'success' => false,
-                'message' => $sku.': '.((string) ($added['message'] ?? 'Alibaba did not create the product.')),
-            ];
+                'message' => $sku.': '.$addMessage,
+            ] + $this->fieldAsks($sku, $catId, (string) $schema['xml'], $addMessage);
         }
 
         $productId = trim((string) $added['product_id']);
@@ -285,6 +293,92 @@ class AlibabaListingPublishService
      *
      * @return array<string, mixed>
      */
+    /** Fields that belong to one SKU: never kept for the whole category. */
+    private const SKU_FIELDS = ['productTitle', 'subject', 'productName', 'scImages', 'productKeywords', 'productDescription', 'description'];
+
+    /**
+     * Values typed in the window for the required fields (field id => value): for the SKU, and for the category too
+     * (except what is specific to one SKU), so the next SKU of the category does not ask again.
+     *
+     * @param  array<string, string>  $values
+     */
+    public static function rememberFieldValues(string $sku, array $values): void
+    {
+        $cache = \Illuminate\Support\Facades\Cache::class;
+        $skuKey = 'alibaba.fields.sku.v1:'.strtoupper(trim($sku));
+        $asked = $cache::get('alibaba.asked.v1:'.strtoupper(trim($sku)));
+        $catId = is_array($asked) ? (string) ($asked['cat'] ?? '') : '';
+        $own = $cache::get($skuKey, []);
+        $cache::forever($skuKey, array_merge(is_array($own) ? $own : [], $values));
+        if ($catId !== '') {
+            $shared = array_diff_key($values, array_flip(self::SKU_FIELDS));
+            if ($shared !== []) {
+                $catKey = 'alibaba.fields.cat.v1:'.$catId;
+                $old = $cache::get($catKey, []);
+                $cache::forever($catKey, array_merge(is_array($old) ? $old : [], $shared));
+            }
+        }
+    }
+
+    /** @return array<string, string> */
+    public static function savedFieldValues(string $sku, string $catId): array
+    {
+        $cache = \Illuminate\Support\Facades\Cache::class;
+        $cat = $catId !== '' ? $cache::get('alibaba.fields.cat.v1:'.$catId, []) : [];
+        $own = $cache::get('alibaba.fields.sku.v1:'.strtoupper(trim($sku)), []);
+
+        return array_merge(is_array($cat) ? $cat : [], is_array($own) ? $own : []);
+    }
+
+    /**
+     * The "missing details" questions for the fields Alibaba's add error names as required but missing.
+     *
+     * @return array<string, mixed>
+     */
+    private function fieldAsks(string $sku, string $catId, string $xml, string $message): array
+    {
+        $missing = AlibabaProductSchema::missingFieldsFromError($message);
+        if ($missing === []) {
+            return [];
+        }
+        $known = [
+            'productTitle' => 'Product title',
+            'scImages' => 'Product images (image URLs, comma separated)',
+            'productKeywords' => 'Product keywords (comma separated)',
+            'priceUnit' => 'Price unit',
+        ];
+        $asks = [];
+        $asked = [];
+        foreach ($missing as $id => $zh) {
+            $info = AlibabaProductSchema::fieldInfo($xml, (string) $id);
+            $label = $known[$id] ?? '';
+            if ($label === '') {
+                $label = (string) ($info['name'] ?? '');
+            }
+            if ($label === '') {
+                $label = (string) $id;
+            }
+            $options = (array) ($info['options'] ?? []);
+            $asks[] = [
+                'sku' => $sku,
+                'name' => $label.' ['.$id.']',
+                'sensitive' => true,
+                'control' => ($options !== [] && ($info['type'] ?? '') !== 'multicheck') ? 'select' : 'text',
+                'options' => $options,
+                'hint' => 'Required by Alibaba for category '.$catId.($zh !== '' ? ' ('.$zh.')' : '').'.',
+                'unit' => '',
+            ];
+            $asked[(string) $id] = $label;
+        }
+        \Illuminate\Support\Facades\Cache::put('alibaba.asked.v1:'.strtoupper(trim($sku)), ['cat' => $catId, 'fields' => $asked], now()->addHours(12));
+
+        return [
+            'missing_attributes' => $asks,
+            'attribute_save_url' => url('/listing-alibaba-attributes/save'),
+            'attribute_note' => 'Alibaba requires these fields for this category. Fill them once: they are kept (for every SKU you list in this category, where it makes sense) and the listing is published again.',
+        ];
+    }
+
     private function templateAsk(string $sku, string $catId, string $reason = ''): array
     {
         $options = [];
