@@ -123,6 +123,99 @@ class VerificationAdjustmentRemarkIsolationTest extends TestCase
         $this->createdIds[] = $accepted->id;
     }
 
+    public function test_saving_a_remark_does_not_overwrite_an_outgoing_replacement_entry(): void
+    {
+        $previous = Inventory::create([
+            'sku' => $this->sku,
+            'verified_stock' => 2,
+            'to_adjust' => -2,
+            'reason' => 'Replacement (All Issues)',
+            'comment' => 'Auto from All Issues #2869',
+            'remarks' => null,
+            'is_approved' => true,
+            'approved_by' => 'Riya Sheth',
+            'approved_at' => now()->subDay(),
+            'is_verified' => true,
+            'is_hide' => 0,
+            'type' => 'outgoing',
+        ]);
+        $this->createdIds[] = $previous->id;
+
+        $response = $this->actingAs($this->user)
+            ->withoutMiddleware(\App\Http\Middleware\VerifyCsrfToken::class)
+            ->postJson('/save-remark', [
+                'sku' => $this->sku,
+                'remark' => 'TEST HRIT',
+            ]);
+
+        $response->assertOk()->assertJsonPath('success', true);
+
+        $previous->refresh();
+        $this->assertNull($previous->remarks);
+        $this->assertSame('Riya Sheth', $previous->approved_by);
+        $this->assertSame('outgoing', $previous->type);
+        $this->assertSame('Auto from All Issues #2869', $previous->comment);
+
+        $saved = Inventory::where('sku', $this->sku)
+            ->where('id', '!=', $previous->id)
+            ->orderByDesc('id')
+            ->first();
+
+        $this->assertNotNull($saved);
+        $this->assertSame('TEST HRIT', $saved->remarks);
+        $this->assertFalse((bool) $saved->is_approved);
+        $this->createdIds[] = $saved->id;
+    }
+
+    public function test_sku_history_keeps_each_entrys_own_remark(): void
+    {
+        $riya = Inventory::create([
+            'sku' => $this->sku,
+            'verified_stock' => 2,
+            'to_adjust' => -2,
+            'reason' => 'Replacement (All Issues)',
+            'comment' => 'Auto from All Issues #2869',
+            'remarks' => null,
+            'is_approved' => true,
+            'approved_by' => 'Riya Sheth',
+            'approved_at' => now()->subDays(2),
+            'is_verified' => true,
+            'is_hide' => 0,
+            'type' => 'outgoing',
+        ]);
+        $this->createdIds[] = $riya->id;
+
+        $own = Inventory::create([
+            'sku' => $this->sku,
+            'on_hand' => 216,
+            'verified_stock' => 215,
+            'to_adjust' => -1,
+            'reason' => 'Count',
+            'remarks' => 'TEST HRIT',
+            'is_approved' => true,
+            'approved_by' => $this->user->name,
+            'approved_at' => now()->subDay(),
+            'is_verified' => true,
+            'is_hide' => 0,
+        ]);
+        $this->createdIds[] = $own->id;
+
+        $response = $this->actingAs($this->user)
+            ->getJson('/sku-adjustment-history?sku='.urlencode($this->sku));
+
+        $response->assertOk();
+        $rows = collect($response->json('data'));
+
+        $riyaRow = $rows->first(fn ($row) => (int) ($row['verified_stock'] ?? 0) === 2
+            && ($row['reason'] ?? '') === 'Replacement (All Issues)');
+        $ownRow = $rows->first(fn ($row) => ($row['remarks'] ?? '') === 'TEST HRIT');
+
+        $this->assertNotNull($riyaRow);
+        $this->assertNotSame('TEST HRIT', $riyaRow['remarks'] ?? null);
+        $this->assertNotNull($ownRow);
+        $this->assertSame('TEST HRIT', $ownRow['remarks']);
+    }
+
     public function test_empty_remark_blur_does_not_wipe_existing_remarks(): void
     {
         $previous = Inventory::create([

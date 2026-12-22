@@ -2064,8 +2064,8 @@ GQL;
                 ->first();
 
             // Remarks belong to the entry they were written for. Never rewrite an
-            // already-approved history row (that copied one person's comment onto
-            // someone else's earlier Count / Replacement entry).
+            // already-approved history row, and never rewrite a stock-movement
+            // row such as an All Issues Replacement / Wrong Item outgoing.
             $canUpdateOwnDraft = $latest
                 && ! $latest->is_approved
                 && empty($latest->type)
