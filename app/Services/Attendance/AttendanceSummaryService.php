@@ -606,6 +606,47 @@ class AttendanceSummaryService
     }
 
     /**
+     * The same live status Team Monitoring shows, for pages that only need the dot.
+     *
+     * @param  list<int>  $userIds
+     * @return array<int, array{status: string, label: string, sort: int}>
+     */
+    public function liveStatusForUsers(array $userIds): array
+    {
+        $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds))));
+        if ($userIds === []) {
+            return [];
+        }
+
+        $sessions = AttendanceSession::query()
+            ->whereIn('user_id', $userIds)
+            ->whereIn('status', ['active', 'paused'])
+            ->orderByDesc('started_at')
+            ->get()
+            ->unique('user_id')
+            ->keyBy('user_id');
+
+        // Only people who are clocked in need their latest heartbeat.
+        $logs = $sessions->isEmpty()
+            ? collect()
+            : AttendanceActivityLog::query()
+                ->whereIn('id', AttendanceActivityLog::query()
+                    ->selectRaw('MAX(id)')
+                    ->whereIn('user_id', $sessions->keys()->all())
+                    ->groupBy('user_id'))
+                ->get()
+                ->keyBy('user_id');
+
+        $now = now();
+        $out = [];
+        foreach ($userIds as $id) {
+            $out[$id] = $this->liveStatus($sessions->get($id), $logs->get($id), $now);
+        }
+
+        return $out;
+    }
+
+    /**
      * @return array{status: string, label: string, sort: int}
      */
     private function liveStatus(?AttendanceSession $activeSession, ?AttendanceActivityLog $latestLog, Carbon $now): array

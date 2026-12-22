@@ -92,10 +92,17 @@
             padding-left: 0.15rem;
             padding-right: 0.15rem;
         }
-        .task-summary-table th.task-summary-col-monitor .task-magnify-icon {
-            width: 16px;
-            height: 16px;
+        .ts-live-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #cbd5e1;
         }
+        .ts-live-dot.is-working { background: #22c55e; }
+        .ts-live-dot.is-idle { background: #eab308; }
+        .ts-live-dot.is-break { background: #f97316; }
+        .ts-live-dot.is-absent { background: #ef4444; }
         .task-summary-designation-cell {
             white-space: nowrap;
         }
@@ -856,23 +863,22 @@
         }
         .task-summary-table tbody tr.task-summary-row-playback-hidden,
         .task-summary-table tbody tr.task-summary-row.task-summary-row-role-hidden,
-        .task-summary-table tbody tr.task-summary-row.is-ts-minimized,
-        .task-summary-table tbody tr.task-summary-row.is-ts-snoozed {
+        .task-summary-table tbody tr.task-summary-row.is-ts-minimized {
             display: none !important;
         }
         .task-summary-table tbody tr.task-summary-row.is-ts-playback-focus > td {
             background-color: #eff6ff !important;
             box-shadow: inset 3px 0 0 #2563eb;
         }
-        .task-summary-table th.task-summary-col-snooze,
-        .task-summary-table td.task-summary-col-snooze,
+        .task-summary-table th.task-summary-col-actions,
+        .task-summary-table td.task-summary-col-actions,
         .task-summary-table th.task-summary-col-minimize,
         .task-summary-table td.task-summary-col-minimize {
             width: 1%;
             padding-left: 0.25rem;
             padding-right: 0.25rem;
         }
-        .task-summary-col-snooze .ts-member-actions {
+        .task-summary-col-actions .ts-member-actions {
             margin-left: 0;
             justify-content: center;
         }
@@ -895,7 +901,6 @@
         .ts-member-actions button:hover { background: #f1f5f9; color: #0f172a; }
         .ts-member-actions .ts-member-expand-btn:hover { color: #2563eb; }
         .ts-member-actions .ts-member-minimize-btn:hover { color: #ca8a04; }
-        .ts-member-actions .ts-member-snooze-btn:hover { color: #7c3aed; }
         .ts-member-restore-bar {
             display: none;
             flex-wrap: wrap;
@@ -931,11 +936,6 @@
         .ts-member-restore-chip:hover {
             border-color: #94a3b8;
             background: #f8fafc;
-        }
-        .ts-member-restore-chip--snooze {
-            border-color: #ddd6fe;
-            background: #f5f3ff;
-            color: #5b21b6;
         }
         .ts-member-restore-chip i { font-size: 0.9rem; }
         .task-summary-th-sort {
@@ -1164,6 +1164,8 @@
     @php
         $tsIsPresident = strtolower(trim((string) (auth()->user()->email ?? ''))) === 'president@5core.com';
         $tsShowBotCol = (bool) (auth()->user() && auth()->user()->isDirector());
+        // Row actions (create task / send message) exist only for the preset-message editor.
+        $tsShowActionsCol = \App\Http\Controllers\DynamicMessageController::canManage();
         $taskDashboardStats = $taskDashboardStats ?? [
             'total_tasks' => 0,
             'assigned_members' => 0,
@@ -1296,6 +1298,13 @@
                            
                         </div>
                         <style>
+                            .ts-kpi-actions {
+                                display: inline-flex;
+                                align-items: center;
+                                justify-content: center;
+                                gap: 0.15rem;
+                                white-space: nowrap;
+                            }
                             .ts-controls-row {
                                 display: flex;
                                 flex-wrap: wrap;
@@ -1480,17 +1489,20 @@
                         <table class="table table-hover table-striped table-bordered mb-0 task-summary-table">
                             <thead class="table-light">
                                 <tr>
-                                    <th scope="col" data-col="snooze" data-col-group="basics" data-col-title="Snooze" class="task-summary-col-snooze" title="Snooze — hide this member until midnight PT">
-                                        <i class="ri-timer-line" aria-hidden="true"></i>
-                                    </th>
+                                    @if ($tsShowActionsCol)
+                                        <th scope="col" data-col="actions" data-col-group="basics" data-col-title="Actions" class="task-summary-col-actions" title="Create a task for, or send a message to, this member"></th>
+                                    @endif
                                     <th scope="col" data-col="team" data-col-group="basics" data-col-title="Team" class="task-summary-th-sort" data-sort-key="member" data-sort-type="text" title="Team — sort by team member" role="button" tabindex="0">
                                         Team <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
                                     <th scope="col" data-col="member" data-col-group="basics" data-col-title="Member" class="task-summary-th-sort task-summary-col-member" data-sort-key="member" data-sort-type="text" title="Member — sort by team member name" role="button" tabindex="0">
                                         Member <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" data-col="monitor" data-col-group="basics" data-col-title="Monitor" class="task-summary-col-monitor" title="Monitor — open Team Monitoring for this employee (new tab)">
-                                        <img src="{{ asset('assets/images/task-magnify-icon.png') }}" alt="Monitor" class="task-magnify-icon" aria-hidden="true">
+                                    <th scope="col" data-col="summ" data-col-group="basics" data-col-title="Summ" title="Summary — open the team-member dashboard (own metrics + tagged juniors)">
+                                        Summ
+                                    </th>
+                                    <th scope="col" data-col="monitor" data-col-group="basics" data-col-title="Live" class="task-summary-col-monitor" title="Live status: green Working, yellow Idle, orange On break, red Absent. Click a dot to open Team Monitoring (new tab).">
+                                        Live
                                     </th>
                                     <th scope="col" data-col="desig" data-col-group="basics" data-col-title="Desig" class="task-summary-th-sort" data-sort-key="designation" data-sort-type="text" title="Designation — click a name to change it. Click the header to sort." role="button" tabindex="0">
                                         <abbr title="Designation" class="task-summary-desig-abbr">Desig</abbr> <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
@@ -1581,13 +1593,7 @@
                                     <th scope="col" data-col="a_task_h" data-col-group="tasks" data-col-title="A Task H" class="task-summary-th-sort task-summary-col-a-task-h" data-sort-key="a_task_h" data-sort-type="number" title="Sort by automated task ETC hours (rounded)" role="button" tabindex="0">
                                         A Task H <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" data-col="summ" data-col-group="other" data-col-title="Summ" title="Summary — open the team-member dashboard (own metrics + tagged juniors)">
-                                        Summ
-                                    </th>
-                                    <th scope="col" data-col="kpi_add" data-col-group="other" data-col-title="Add KPI (+)" title="Add or manage KPI badges for this team member">
-                                        +
-                                    </th>
-                                    <th scope="col" data-col="kpi" data-col-group="other" data-col-title="KPI" title="KPI — open Key Performance Index badges with history">
+                                    <th scope="col" data-col="kpi" data-col-group="other" data-col-title="KPI" title="KPI — magnifier opens the Key Performance Index with history, + adds or manages KPI badges">
                                         KPI
                                     </th>
                                     <th scope="col" data-col="si" data-col-group="other" data-col-title="SI" class="task-summary-th-sort" data-sort-key="soi_count" data-sort-type="number" title="SI — Scope of Improvement count" role="button" tabindex="0">
@@ -1652,21 +1658,18 @@
                                                     ? 'task-summary-tm-badge-mgr'
                                                     : ($tmLevel === 'exec' ? 'task-summary-tm-badge-exec' : ''));
                                         @endphp
-                                        <td class="task-summary-col-snooze text-center">
-                                            <span class="ts-member-actions" role="group" aria-label="Member row actions">
-                                                <button type="button" class="ts-member-snooze-btn" title="Hide until midnight PT (PST/PDT)" aria-label="Snooze {{ e($row['team_member']) }} until midnight PT">
-                                                    <i class="ri-timer-line" aria-hidden="true"></i>
-                                                </button>
-                                                @if(\App\Http\Controllers\DynamicMessageController::canManage())
+                                        @if ($tsShowActionsCol)
+                                            <td class="task-summary-col-actions text-center">
+                                                <span class="ts-member-actions" role="group" aria-label="Member row actions">
                                                     <button type="button" class="ts-dyn-task-btn" title="Create a preset task for {{ e($row['team_member']) }} (assignor: Amarjit)" aria-label="Create task for {{ e($row['team_member']) }}">
                                                         <i class="ri-task-line" aria-hidden="true"></i>
                                                     </button>
                                                     <button type="button" class="ts-dyn-msg-btn" title="Send a preset message to {{ e($row['team_member']) }}" aria-label="Send message to {{ e($row['team_member']) }}">
                                                         <i class="ri-mail-send-line" aria-hidden="true"></i>
                                                     </button>
-                                                @endif
-                                            </span>
-                                        </td>
+                                                </span>
+                                            </td>
+                                        @endif
                                         <td class="task-summary-avatar-cell">
                                             <span class="task-summary-avatar-wrap">
                                                 <img src="{{ $avatarUrl }}" alt="" class="task-summary-avatar no-img-hover" loading="lazy" data-no-img-hover />
@@ -1680,20 +1683,44 @@
                                                 @endif
                                             </span>
                                         </td>
+                                        <td>
+                                            @php
+                                                $kpiData = [];
+                                                for ($k = 1; $k <= 5; $k++) {
+                                                    $kpiData[] = [
+                                                        'label' => $row['kpi_' . $k . '_label'] ?? ('KPI ' . $k),
+                                                        'value' => $row['kpi_' . $k] ?? null,
+                                                    ];
+                                                }
+                                            @endphp
+                                            <button type="button"
+                                                    class="kpi-search-icon-btn task-summary-kpi-btn"
+                                                    data-user-id="{{ (int) ($row['user_id'] ?? 0) }}"
+                                                    data-user-name="{{ e($row['team_member']) }}"
+                                                    data-kpi="{{ e(json_encode($kpiData)) }}"
+                                                    title="Open dashboard for {{ e($row['team_member']) }} (own metrics + tagged juniors)"
+                                                    aria-label="Open dashboard for {{ e($row['team_member']) }}">
+                                                <img src="{{ asset('assets/images/task-magnify-icon.png') }}" alt="" class="task-magnify-icon" aria-hidden="true">
+                                            </button>
+                                        </td>
                                         <td class="task-summary-col-monitor text-center">
-                                            @php $monitorUserId = (int) ($row['user_id'] ?? 0); @endphp
+                                            @php
+                                                $monitorUserId = (int) ($row['user_id'] ?? 0);
+                                                $liveStatus = $row['live_status'] ?? 'absent';
+                                                $liveLabel = $row['live_label'] ?? 'Absent';
+                                            @endphp
                                             @if($monitorUserId > 0)
                                                 <a href="{{ route('attendance.summary', ['executive' => $monitorUserId]) }}"
                                                    target="_blank"
                                                    rel="noopener noreferrer"
                                                    class="task-summary-monitor-btn"
-                                                   title="Open Team Monitoring for {{ e($row['team_member']) }}"
-                                                   aria-label="Open Team Monitoring for {{ e($row['team_member']) }}">
-                                                    <img src="{{ asset('assets/images/task-magnify-icon.png') }}" alt="" class="task-magnify-icon" aria-hidden="true">
+                                                   title="{{ $row['team_member'] }}: {{ $liveLabel }} — open Team Monitoring"
+                                                   aria-label="{{ $row['team_member'] }} is {{ $liveLabel }}. Open Team Monitoring">
+                                                    <span class="ts-live-dot is-{{ $liveStatus }}" aria-hidden="true"></span>
                                                 </a>
                                             @else
                                                 <span class="task-summary-monitor-btn is-disabled" title="No user record found for this row" aria-hidden="true">
-                                                    <img src="{{ asset('assets/images/task-magnify-icon.png') }}" alt="" class="task-magnify-icon">
+                                                    <span class="ts-live-dot"></span>
                                                 </span>
                                             @endif
                                         </td>
@@ -2084,48 +2111,28 @@
                                             {{ $missP30 }}
                                         </td>
                                         <td class="task-summary-num task-summary-col-a-task-h" title="Total ETC hours (assignee) for automated tasks, rounded">{{ (int) ($row['a_task_h'] ?? 0) }}</td>
-                                        <td>
-                                            @php
-                                                $kpiData = [];
-                                                for ($k = 1; $k <= 5; $k++) {
-                                                    $kpiData[] = [
-                                                        'label' => $row['kpi_' . $k . '_label'] ?? ('KPI ' . $k),
-                                                        'value' => $row['kpi_' . $k] ?? null,
-                                                    ];
-                                                }
-                                            @endphp
-                                            <button type="button"
-                                                    class="kpi-search-icon-btn task-summary-kpi-btn"
-                                                    data-user-id="{{ (int) ($row['user_id'] ?? 0) }}"
-                                                    data-user-name="{{ e($row['team_member']) }}"
-                                                    data-kpi="{{ e(json_encode($kpiData)) }}"
-                                                    title="Open dashboard for {{ e($row['team_member']) }} (own metrics + tagged juniors)"
-                                                    aria-label="Open dashboard for {{ e($row['team_member']) }}">
-                                                <img src="{{ asset('assets/images/task-magnify-icon.png') }}" alt="" class="task-magnify-icon" aria-hidden="true">
-                                            </button>
-                                        </td>
-                                        <td class="task-summary-kpi-badges-cell text-center">
-                                            <button type="button"
-                                                    class="kpi-badges-add-btn task-summary-kpi-badges-btn"
-                                                    data-user-id="{{ (int) ($row['user_id'] ?? 0) }}"
-                                                    data-user-name="{{ e($row['team_member']) }}"
-                                                    data-designation="{{ e($row['designation'] ?? '') }}"
-                                                    data-badge-count="{{ (int) ($row['kpi_count'] ?? 0) }}"
-                                                    @if((int) ($row['user_id'] ?? 0) === 0) disabled title="No user record found for this row" @else title="Add KPI badges for {{ e($row['team_member']) }}" @endif
-                                                    aria-label="Add KPI badges for {{ e($row['team_member']) }}">
-                                                <i class="ri-add-line" aria-hidden="true"></i>@if((int) ($row['kpi_count'] ?? 0) > 0)<span class="kpi-badges-count">{{ (int) $row['kpi_count'] }}</span>@endif
-                                            </button>
-                                        </td>
                                         <td class="task-summary-kpi-index-cell text-center">
-                                            <button type="button"
-                                                    class="kpi-search-icon-btn task-summary-kpi-index-btn"
-                                                    data-user-id="{{ (int) ($row['user_id'] ?? 0) }}"
-                                                    data-user-name="{{ e($row['team_member']) }}"
-                                                    data-designation="{{ e($row['designation'] ?? '') }}"
-                                                    @if((int) ($row['user_id'] ?? 0) === 0) disabled title="No user record found for this row" @else title="Key Performance Index of {{ e($row['team_member']) }}" @endif
-                                                    aria-label="Open Key Performance Index of {{ e($row['team_member']) }}">
-                                                <img src="{{ asset('assets/images/task-magnify-icon.png') }}" alt="" class="task-magnify-icon" aria-hidden="true">
-                                            </button>
+                                            <div class="ts-kpi-actions">
+                                                <button type="button"
+                                                        class="kpi-search-icon-btn task-summary-kpi-index-btn"
+                                                        data-user-id="{{ (int) ($row['user_id'] ?? 0) }}"
+                                                        data-user-name="{{ e($row['team_member']) }}"
+                                                        data-designation="{{ e($row['designation'] ?? '') }}"
+                                                        @if((int) ($row['user_id'] ?? 0) === 0) disabled title="No user record found for this row" @else title="Key Performance Index of {{ e($row['team_member']) }}" @endif
+                                                        aria-label="Open Key Performance Index of {{ e($row['team_member']) }}">
+                                                    <img src="{{ asset('assets/images/task-magnify-icon.png') }}" alt="" class="task-magnify-icon" aria-hidden="true">
+                                                </button>
+                                                <button type="button"
+                                                        class="kpi-badges-add-btn task-summary-kpi-badges-btn"
+                                                        data-user-id="{{ (int) ($row['user_id'] ?? 0) }}"
+                                                        data-user-name="{{ e($row['team_member']) }}"
+                                                        data-designation="{{ e($row['designation'] ?? '') }}"
+                                                        data-badge-count="{{ (int) ($row['kpi_count'] ?? 0) }}"
+                                                        @if((int) ($row['user_id'] ?? 0) === 0) disabled title="No user record found for this row" @else title="Add KPI badges for {{ e($row['team_member']) }}" @endif
+                                                        aria-label="Add KPI badges for {{ e($row['team_member']) }}">
+                                                    <i class="ri-add-line" aria-hidden="true"></i>@if((int) ($row['kpi_count'] ?? 0) > 0)<span class="kpi-badges-count">{{ (int) $row['kpi_count'] }}</span>@endif
+                                                </button>
+                                            </div>
                                         </td>
                                         @php $soiCount = (int) ($row['soi_count'] ?? 0); @endphp
                                         <td class="text-center task-summary-col-soi">
@@ -2196,7 +2203,7 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="{{ $tsShowBotCol ? 38 : 37 }}" class="text-center text-muted py-4">
+                                        <td colspan="{{ ($tsShowBotCol ? 37 : 36) - ($tsShowActionsCol ? 0 : 1) }}" class="text-center text-muted py-4">
                                             @if (($visibility['scope'] ?? 'all') !== 'all')
                                                 No team members visible to you. Ask an admin to update your Role (Mgr/Director) or tag juniors under you.
                                             @else
@@ -2207,7 +2214,7 @@
                                 @endforelse
                                 @if (!empty($rows) && count($rows))
                                     <tr id="task-summary-filter-empty" class="d-none">
-                                        <td colspan="{{ $tsShowBotCol ? 38 : 37 }}" class="text-center text-muted py-4">No matching team members.</td>
+                                        <td colspan="{{ ($tsShowBotCol ? 37 : 36) - ($tsShowActionsCol ? 0 : 1) }}" class="text-center text-muted py-4">No matching team members.</td>
                                     </tr>
                                 @endif
                             </tbody>
@@ -2573,7 +2580,6 @@
                     + ':not(.task-summary-row-role-hidden)'
                     + ':not(.task-summary-row-playback-hidden)'
                     + ':not(.is-ts-minimized)'
-                    + ':not(.is-ts-snoozed)'
                 )).map(function (tr) {
                     return {
                         member: (tr.getAttribute('data-sort-member') || '').trim(),
@@ -2976,7 +2982,6 @@
                     + ':not(.task-summary-row-role-hidden)'
                     + ':not(.task-summary-row-playback-hidden)'
                     + ':not(.is-ts-minimized)'
-                    + ':not(.is-ts-snoozed)'
                 );
                 var sum = { task: 0, overdue: 0, done: 0, y_done: 0, members: 0, incentive: 0 };
                 rows.forEach(function (tr) {
@@ -3597,7 +3602,6 @@
                     + ':not(.d-none)'
                     + ':not(.task-summary-row-role-hidden)'
                     + ':not(.is-ts-minimized)'
-                    + ':not(.is-ts-snoozed)'
                 ));
             }
 
@@ -3726,16 +3730,13 @@
         })();
 
         // -------------------------------------------------------------------
-        // Member expand / minimize (stays hidden until Refresh) / snooze-until-midnight-PT
+        // Member expand / minimize (stays hidden until Refresh)
         // -------------------------------------------------------------------
         (function () {
             var tbody = document.querySelector('.task-summary-table tbody');
             if (!tbody) return;
 
             var STORAGE_MIN = 'taskSummaryMinimizedV1';
-            var STORAGE_SNOOZE = 'taskSummarySnoozedUntilV1';
-            var TZ = 'America/Los_Angeles';
-            var snoozeTimer = null;
 
             function readJson(key, fallback) {
                 try {
@@ -3767,49 +3768,6 @@
                 return allRows().find(function (tr) { return rowKey(tr) === key; }) || null;
             }
 
-            function getParts(ms) {
-                var parts = new Intl.DateTimeFormat('en-US', {
-                    timeZone: TZ,
-                    year: 'numeric', month: '2-digit', day: '2-digit',
-                    hour: '2-digit', minute: '2-digit', second: '2-digit',
-                    hourCycle: 'h23',
-                }).formatToParts(new Date(ms));
-                var map = {};
-                parts.forEach(function (p) {
-                    if (p.type !== 'literal') map[p.type] = p.value;
-                });
-                return {
-                    year: parseInt(map.year, 10),
-                    month: parseInt(map.month, 10),
-                    day: parseInt(map.day, 10),
-                    hour: parseInt(map.hour, 10),
-                    minute: parseInt(map.minute, 10),
-                    second: parseInt(map.second, 10),
-                };
-            }
-
-            function nextMidnightPstMs(fromMs) {
-                var now = fromMs == null ? Date.now() : fromMs;
-                var cur = getParts(now);
-                var lo = now + 1000;
-                var hi = now + 40 * 3600 * 1000;
-                for (var t = lo; t <= hi; t += 60 * 1000) {
-                    var p = getParts(t);
-                    if (p.hour === 0 && p.minute === 0 && (p.day !== cur.day || p.month !== cur.month || p.year !== cur.year)) {
-                        return t - (p.second * 1000);
-                    }
-                }
-                var msSince = ((cur.hour * 60 + cur.minute) * 60 + cur.second) * 1000;
-                return now + (24 * 3600 * 1000 - msSince);
-            }
-
-            function formatPstCountdown(untilMs) {
-                var p = getParts(untilMs);
-                var hh = String(p.hour).padStart(2, '0');
-                var mm = String(p.minute).padStart(2, '0');
-                return 'until ' + p.month + '/' + p.day + ' ' + hh + ':' + mm + ' PT';
-            }
-
             function getMinimized() {
                 var list = readJson(STORAGE_MIN, []);
                 return Array.isArray(list) ? list.filter(function (id) { return typeof id === 'string'; }) : [];
@@ -3817,29 +3775,6 @@
             function setMinimized(list) {
                 writeJson(STORAGE_MIN, Array.from(new Set(list)));
             }
-            function getSnoozed() {
-                var map = readJson(STORAGE_SNOOZE, {});
-                return map && typeof map === 'object' ? map : {};
-            }
-            function setSnoozed(map) {
-                writeJson(STORAGE_SNOOZE, map);
-            }
-
-            function purgeExpiredSnoozes() {
-                var now = Date.now();
-                var map = getSnoozed();
-                var changed = false;
-                Object.keys(map).forEach(function (id) {
-                    var until = Number(map[id]);
-                    if (!until || until <= now) {
-                        delete map[id];
-                        changed = true;
-                    }
-                });
-                if (changed) setSnoozed(map);
-                return map;
-            }
-
             function notifyVisibility() {
                 if (typeof window.taskSummaryRecomputeBadges === 'function') {
                     window.taskSummaryRecomputeBadges();
@@ -3851,21 +3786,12 @@
                 var wrap = document.getElementById('tsMemberRestoreChips');
                 if (!bar || !wrap) return;
                 var minimized = getMinimized();
-                var snoozed = purgeExpiredSnoozes();
                 wrap.innerHTML = '';
                 var entries = [];
                 minimized.forEach(function (key) {
-                    if (snoozed[key] && Number(snoozed[key]) > Date.now()) return;
                     var tr = findRowByKey(key);
                     if (!tr) return;
-                    entries.push({ key: key, title: rowTitle(tr), kind: 'min' });
-                });
-                Object.keys(snoozed).forEach(function (key) {
-                    var until = Number(snoozed[key]);
-                    if (!until || until <= Date.now()) return;
-                    var tr = findRowByKey(key);
-                    if (!tr) return;
-                    entries.push({ key: key, title: rowTitle(tr), kind: 'snooze', until: until });
+                    entries.push({ key: key, title: rowTitle(tr) });
                 });
                 if (!entries.length) {
                     bar.classList.remove('is-visible');
@@ -3875,16 +3801,10 @@
                 entries.forEach(function (item) {
                     var chip = document.createElement('button');
                     chip.type = 'button';
-                    chip.className = 'ts-member-restore-chip' + (item.kind === 'snooze' ? ' ts-member-restore-chip--snooze' : '');
-                    chip.title = item.kind === 'snooze'
-                        ? ('Snoozed ' + formatPstCountdown(item.until) + ' — click to show now')
-                        : 'Click to restore member';
-                    chip.innerHTML = item.kind === 'snooze'
-                        ? '<i class="ri-timer-line"></i><span></span>'
-                        : '<i class="ri-eye-line"></i><span></span>';
-                    chip.querySelector('span').textContent = item.kind === 'snooze'
-                        ? (item.title + ' · ' + formatPstCountdown(item.until))
-                        : item.title;
+                    chip.className = 'ts-member-restore-chip';
+                    chip.title = 'Click to restore member';
+                    chip.innerHTML = '<i class="ri-eye-line"></i><span></span>';
+                    chip.querySelector('span').textContent = item.title;
                     chip.addEventListener('click', function () { restoreMember(item.key); });
                     wrap.appendChild(chip);
                 });
@@ -3892,14 +3812,10 @@
 
             function applyVisibility() {
                 var minimized = new Set(getMinimized());
-                var snoozed = purgeExpiredSnoozes();
                 allRows().forEach(function (tr) {
                     var key = rowKey(tr);
                     if (!key) return;
-                    var isSnoozed = snoozed[key] && Number(snoozed[key]) > Date.now();
-                    var isMin = minimized.has(key);
-                    tr.classList.toggle('is-ts-snoozed', !!isSnoozed);
-                    tr.classList.toggle('is-ts-minimized', !!isMin && !isSnoozed);
+                    tr.classList.toggle('is-ts-minimized', minimized.has(key));
                 });
                 renderRestoreBar();
                 syncUnhideButton();
@@ -3911,11 +3827,6 @@
                 var list = getMinimized();
                 if (list.indexOf(key) === -1) list.push(key);
                 setMinimized(list);
-                var snoozed = getSnoozed();
-                if (snoozed[key]) {
-                    delete snoozed[key];
-                    setSnoozed(snoozed);
-                }
                 applyVisibility();
             }
 
@@ -3941,25 +3852,9 @@
                 }
             }
 
-            function snoozeMember(key) {
-                if (!key) return;
-                var until = nextMidnightPstMs();
-                var snoozed = getSnoozed();
-                snoozed[key] = until;
-                setSnoozed(snoozed);
-                setMinimized(getMinimized().filter(function (id) { return id !== key; }));
-                applyVisibility();
-                scheduleSnoozeWake();
-            }
-
             function restoreMember(key) {
                 if (!key) return;
                 setMinimized(getMinimized().filter(function (id) { return id !== key; }));
-                var snoozed = getSnoozed();
-                if (snoozed[key]) {
-                    delete snoozed[key];
-                    setSnoozed(snoozed);
-                }
                 applyVisibility();
                 var tr = findRowByKey(key);
                 if (tr) {
@@ -3981,33 +3876,14 @@
                 if (tmBtn) tmBtn.click();
             }
 
-            function scheduleSnoozeWake() {
-                if (snoozeTimer) {
-                    clearTimeout(snoozeTimer);
-                    snoozeTimer = null;
-                }
-                var snoozed = purgeExpiredSnoozes();
-                var times = Object.keys(snoozed).map(function (k) { return Number(snoozed[k]); }).filter(function (n) {
-                    return n > Date.now();
-                });
-                if (!times.length) return;
-                var next = Math.min.apply(null, times);
-                var delay = Math.min(next - Date.now() + 250, 2147483647);
-                snoozeTimer = setTimeout(function () {
-                    applyVisibility();
-                    scheduleSnoozeWake();
-                }, Math.max(delay, 1000));
-            }
-
             tbody.addEventListener('click', function (e) {
                 var expandBtn = e.target && e.target.closest && e.target.closest('.ts-member-expand-btn');
                 var minBtn = e.target && e.target.closest && e.target.closest('.ts-member-minimize-btn');
-                var snoozeBtn = e.target && e.target.closest && e.target.closest('.ts-member-snooze-btn');
-                if (!expandBtn && !minBtn && !snoozeBtn) return;
-                if (!tbody.contains(expandBtn || minBtn || snoozeBtn)) return;
+                if (!expandBtn && !minBtn) return;
+                if (!tbody.contains(expandBtn || minBtn)) return;
                 e.preventDefault();
                 e.stopPropagation();
-                var tr = (expandBtn || minBtn || snoozeBtn).closest('tr.task-summary-row');
+                var tr = (expandBtn || minBtn).closest('tr.task-summary-row');
                 if (!tr) return;
                 var key = rowKey(tr);
                 if (expandBtn) {
@@ -4016,10 +3892,6 @@
                 }
                 if (minBtn) {
                     minimizeMember(key);
-                    return;
-                }
-                if (snoozeBtn) {
-                    snoozeMember(key);
                 }
             });
 
@@ -4031,11 +3903,9 @@
             }
 
             applyVisibility();
-            scheduleSnoozeWake();
 
             window.TaskSummaryMemberActions = {
                 minimizeMember: minimizeMember,
-                snoozeMember: snoozeMember,
                 restoreMember: restoreMember,
                 unhideMinimized: unhideMinimized,
                 expandMember: expandMember,

@@ -56,7 +56,7 @@
                         field: field,
                         title: th.getAttribute('data-col-title'),
                         menuTitle: th.getAttribute('title') || '',
-                        frozen: field === 'snooze' || field === 'minimize'
+                        frozen: field === 'actions' || field === 'minimize'
                     };
                 },
                 getSubColumns: function () { return []; },
@@ -100,9 +100,13 @@
             var previous = null;
             order.forEach(function (field) {
                 if (!headRow.querySelector('[data-col="' + field + '"]')) return;
-                if (field === 'snooze' || field === 'minimize') return;
+                if (field === 'actions' || field === 'minimize') return;
                 if (previous) move(field, previous, true);
-                else if (headRow.cells[1].getAttribute('data-col') !== field) move(field, headRow.cells[1].getAttribute('data-col'), false);
+                else {
+                    // The first one goes right after the fixed Actions column, when there is one.
+                    var first = headRow.cells[headRow.cells[0].getAttribute('data-col') === 'actions' ? 1 : 0].getAttribute('data-col');
+                    if (first !== field) move(field, first, false);
+                }
                 previous = field;
             });
         }

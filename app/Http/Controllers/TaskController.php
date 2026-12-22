@@ -1502,6 +1502,16 @@ class TaskController extends Controller
 
         $rows = $this->getTaskSummaryMemberRows();
 
+        // Live status dot: the same Working / Idle / On break / Absent that Team Monitoring shows.
+        $liveByUser = app(\App\Services\Attendance\AttendanceSummaryService::class)
+            ->liveStatusForUsers(array_column($rows, 'user_id'));
+        foreach ($rows as &$liveRow) {
+            $live = $liveByUser[(int) ($liveRow['user_id'] ?? 0)] ?? null;
+            $liveRow['live_status'] = $live['status'] ?? 'absent';
+            $liveRow['live_label'] = $live['label'] ?? 'Absent';
+        }
+        unset($liveRow);
+
         // O-Due arrow: compare with each member's last snapshot from an earlier day.
         $overduePrev = app(\App\Services\Tasks\TaskOverdueHistoryService::class)->previousDayByUser();
         foreach ($rows as &$overdueRow) {
