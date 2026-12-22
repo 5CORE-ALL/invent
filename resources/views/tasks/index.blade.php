@@ -1225,24 +1225,9 @@
             background-color: #fef3c7 !important;
         }
 
-        /* Missed tasks - red background */
-        #tasks-table .tabulator-row.missed-task,
-        #tasks-table .tabulator-row.missed-task .tabulator-cell,
-        #tasks-table .tabulator-row.missed-task.tabulator-row-even .tabulator-cell {
-            background-color: #ffc2c2 !important;
-        }
-
-        #tasks-table .tabulator-row.missed-task:hover,
-        #tasks-table .tabulator-row.missed-task:hover .tabulator-cell {
-            background-color: #ffadad !important;
-        }
-
+        /* Auto-deleted missed tasks are view-only: no checkbox. */
         #tasks-table .tabulator-row.missed-archived input[type="checkbox"] {
             display: none;
-        }
-
-        .mobile-task-card.mobile-task-card-missed {
-            background: #ffc2c2 !important;
         }
 
         /* Tasks created by an ATE (Auto Task Event) rule - light pink */
@@ -4559,12 +4544,17 @@
                 return taskOverdueToday > addDaysYmd(bd, 1);
             }
 
-            // Rows drawn in red: stamped missed and not finished.
-            function isMissedRow(rowData) {
+            // Red alert triangle beside the task name: unfinished, and either stamped missed or past due.
+            function missedAlertHtml(rowData, size) {
                 if (!rowData || rowData.status === 'Done' || rowData.status === 'Archived') {
-                    return false;
+                    return '';
                 }
-                return rowData.status === 'Missed' || rowData.is_missed == 1;
+                var missed = rowData.status === 'Missed' || rowData.is_missed == 1;
+                if (!missed && !isOverdueByBusinessTid(rowData)) {
+                    return '';
+                }
+                var label = missed ? 'Missed' : 'Overdue';
+                return '<i class="mdi mdi-alert task-missed-alert" title="' + label + '" aria-label="' + label + '" style="color:#dc3545;font-size:' + size + 'px;margin-right:4px;vertical-align:middle;"></i>';
             }
 
             function isOverdueByBusinessTid(rowData) {
@@ -4935,13 +4925,11 @@
                         }
                     }
                     
-                    const overdueAlert = tidAlertHtml(task, 16);
+                    const overdueAlert = missedAlertHtml(task, 16) || tidAlertHtml(task, 16);
 
-                    var mobileCardKind = isMissedRow(task)
-                        ? ' mobile-task-card-missed'
-                        : ((task.is_ate_task == 1 || task.is_ate_task === true || String(task.is_ate_task) === '1')
-                            ? ' mobile-task-card-ate'
-                            : (isAutomatedTask(task) ? ' mobile-task-card-auto' : ''));
+                    var mobileCardKind = (task.is_ate_task == 1 || task.is_ate_task === true || String(task.is_ate_task) === '1')
+                        ? ' mobile-task-card-ate'
+                        : (isAutomatedTask(task) ? ' mobile-task-card-auto' : '');
                     html += `
                         <div class="mobile-task-card ${statusClass}${mobileCardKind}">
                             <div class="mobile-task-header">
@@ -5268,17 +5256,10 @@
                     let isOverdue = isOverdueByBusinessTid(data);
                     
                     // Reset dynamic classes before applying current state
-                    row.getElement().classList.remove('automated-task', 'alt', 'overdue-task', 'ate-task', 'missed-task', 'missed-archived');
+                    row.getElement().classList.remove('automated-task', 'alt', 'overdue-task', 'ate-task');
                     row.getElement().style.backgroundColor = "";
                     row.getElement().style.borderLeft = "";
-
-                    // Missed wins over every other colour: red background.
-                    if (isMissedRow(data)) {
-                        row.getElement().classList.add('missed-task');
-                        row.getElement().classList.toggle('missed-archived', !!data.missed_archived);
-                        row.getElement().style.borderLeft = "4px solid #b02a37";
-                        return;
-                    }
+                    row.getElement().classList.toggle('missed-archived', !!data.missed_archived);
 
                     // Apply styling:
                     // - Automated tasks: always yellow (even if overdue)
@@ -5440,7 +5421,7 @@
 
                             // Show full text with auto wrapping (no line limit)
                             return '<div style="word-wrap: break-word; overflow-wrap: break-word; white-space: normal; line-height: 1.4; text-align: left;">' +
-                                   typeBadge + '<strong style="font-size: 13px;">' + htmlTitle + '</strong>' + subtaskBadge +
+                                   missedAlertHtml(rowData, 16) + typeBadge + '<strong style="font-size: 13px;">' + htmlTitle + '</strong>' + subtaskBadge +
                                    '</div>';
                         }
                     });
