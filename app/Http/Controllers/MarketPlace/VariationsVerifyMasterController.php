@@ -93,6 +93,7 @@ class VariationsVerifyMasterController extends Controller
             $verifyByKey = $this->listingVariationVerifyMap();
             $mismatchByRoute = [];
             $seenRoutes = [];
+            $statsPending = false;
             $totalMismatch = 0;
             $reqCount = 0;
             $nreqCount = 0;
@@ -105,6 +106,7 @@ class VariationsVerifyMasterController extends Controller
                 $verifyByKey,
                 &$mismatchByRoute,
                 &$seenRoutes,
+                &$statsPending,
                 &$totalMismatch,
                 &$reqCount,
                 &$nreqCount
@@ -123,9 +125,10 @@ class VariationsVerifyMasterController extends Controller
                 $stats = [];
                 if ($routeName && $controllerClass) {
                     if (! array_key_exists($routeName, $mismatchByRoute)) {
-                        $mismatchByRoute[$routeName] = $this->fetchStats($routeName, $controllerClass);
+                        $mismatchByRoute[$routeName] = $this->cachedStats($routeName);
                     }
                     $stats = $mismatchByRoute[$routeName] ?? [];
+                    $statsPending = $statsPending || $mismatchByRoute[$routeName] === null;
                     $mismatch = $stats['mismatch_count'] ?? null;
                     if (is_int($mismatch)) {
                         $totalMismatch += $mismatch;
@@ -151,7 +154,9 @@ class VariationsVerifyMasterController extends Controller
                     'verify_url' => $verifyUrl,
                     'nr_req' => $nrReq,
                     'mismatch_count' => $mismatch,
-                ] + $this->statColumns($stats);
+                    'route' => $routeName,
+                    'stats_pending' => $routeName !== null && ($mismatchByRoute[$routeName] ?? null) === null,
+                ] + $this->statColumns($stats ?: []);
             })->values()->all();
 
             // Marketplaces that have a Listing Variation Verify page but no active row in Channel Master.
@@ -159,7 +164,9 @@ class VariationsVerifyMasterController extends Controller
                 if (isset($seenRoutes[$routeName])) {
                     continue;
                 }
-                $stats = $this->fetchStats($routeName, $page['controller']) ?? [];
+                $stats = $this->cachedStats($routeName);
+                $statsPending = $statsPending || $stats === null;
+                $stats = $stats ?? [];
                 $mismatch = $stats['mismatch_count'] ?? null;
                 if (is_int($mismatch)) {
                     $totalMismatch += $mismatch;
@@ -175,18 +182,17 @@ class VariationsVerifyMasterController extends Controller
                     'nr_req' => 'REQ',
                     'mismatch_count' => $mismatch,
                     'not_in_master' => true,
+                    'route' => $routeName,
+                    'stats_pending' => ! $stats,
                 ] + $this->statColumns($stats);
             }
             $data = collect($data)->sortBy(fn ($r) => strtolower((string) $r['channel']))->values();
 
-            try {
-                Cache::put(self::TOTAL_MISMATCH_CACHE_KEY, $totalMismatch, now()->addDay());
-            } catch (\Throwable $e) {
-                // ignore cache write failures
+            // The figures of each marketplace are filled in one by one by stats() so this list opens at once.
+            // The sidebar total / daily snapshot are only written once every marketplace's figures are known.
+            if (! $statsPending) {
+                $this->persistTotals((int) $totalMismatch);
             }
-
-            // Daily California snapshot for Listing Catalogue rolling history
-            ListingCatalogueController::persistTodaySnapshot((int) $totalMismatch);
 
             return response()->json([
                 'success' => true,
@@ -262,6 +268,65 @@ class VariationsVerifyMasterController extends Controller
         }
 
         return 'N-REQ';
+    }
+
+    /**
+     * One marketplace's own Listing Variation Verify figures (computed once, then cached 5 minutes).
+     */
+    public function stats(Request $request)
+    {
+        $routeName = (string) $request->query('route', '');
+        $page = $this->listingVariationVerifyPages()[$routeName] ?? null;
+        if (! $page) {
+            return response()->json(['success' => false, 'message' => 'Unknown marketplace.'], 404);
+        }
+
+        @set_time_limit(0);
+        $stats = $this->fetchStats($routeName, $page['controller']);
+
+        // Once every marketplace is known, refresh the sidebar total and the daily snapshot.
+        $total = 0;
+        $complete = true;
+        foreach (array_keys($this->listingVariationVerifyPages()) as $r) {
+            $s = $this->cachedStats($r);
+            if ($s === null) {
+                $complete = false;
+                break;
+            }
+            $total += (int) ($s['mismatch_count'] ?? 0);
+        }
+        if ($complete) {
+            $this->persistTotals($total);
+        }
+
+        return response()->json([
+            'success' => $stats !== null,
+            'route' => $routeName,
+            'stats' => $stats ? ($this->statColumns($stats) + ['mismatch_count' => $stats['mismatch_count'] ?? null]) : null,
+        ]);
+    }
+
+    private function cachedStats(string $routeName): ?array
+    {
+        try {
+            $v = Cache::get('variations_verify_masters.stats.'.$routeName);
+
+            return is_array($v) ? $v : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    private function persistTotals(int $totalMismatch): void
+    {
+        try {
+            Cache::put(self::TOTAL_MISMATCH_CACHE_KEY, $totalMismatch, now()->addDay());
+        } catch (\Throwable $e) {
+            // ignore cache write failures
+        }
+
+        // Daily California snapshot for Listing Catalogue rolling history
+        ListingCatalogueController::persistTodaySnapshot($totalMismatch);
     }
 
     /**

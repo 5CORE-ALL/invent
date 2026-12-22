@@ -4830,6 +4830,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     // Variations Verify Masters — active channel_master rows (Channel Image + Channels)
     Route::get('/variations-verify-masters', [\App\Http\Controllers\MarketPlace\VariationsVerifyMasterController::class, 'index'])->name('variations.verify.masters');
     Route::get('/variations-verify-masters/data', [\App\Http\Controllers\MarketPlace\VariationsVerifyMasterController::class, 'data'])->name('variations.verify.masters.data');
+    Route::get('/variations-verify-masters/stats', [\App\Http\Controllers\MarketPlace\VariationsVerifyMasterController::class, 'stats'])->name('variations.verify.masters.stats');
     Route::post('/variations-verify-masters/update-nr-req', [\App\Http\Controllers\MarketPlace\VariationsVerifyMasterController::class, 'updateNrReq'])->name('variations.verify.masters.update.nr.req');
 
     // Promotions — active channel_master rows (Img + Channels + Status)

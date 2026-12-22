@@ -207,6 +207,44 @@
         updateBadges();
     }
 
+    // Each marketplace's own figures come from its Listing Variation Verify page; fetch them two at a time
+    // so the list opens at once and fills in as every marketplace answers.
+    let statsQueueStarted = false;
+    function loadPendingStats() {
+        if (statsQueueStarted) return;
+        const queue = allRows.filter(function (r) { return r.stats_pending && r.route; });
+        if (!queue.length) return;
+        statsQueueStarted = true;
+
+        // Several channels can share one page: ask once per route.
+        const byRoute = {};
+        queue.forEach(function (r) { (byRoute[r.route] = byRoute[r.route] || []).push(r); });
+        const routes = Object.keys(byRoute);
+        let next = 0;
+
+        function applyResult(route, stats) {
+            byRoute[route].forEach(function (r) {
+                r.stats_pending = false;
+                if (stats) Object.assign(r, stats);
+                const tr = table.getRows().find(function (x) { return x.getData() === r || (x.getData().route === route && x.getData().channel === r.channel); });
+                if (tr) tr.update(Object.assign({ stats_pending: false }, stats || {}));
+            });
+            table.recalc();
+            updateBadges();
+        }
+
+        function worker() {
+            if (next >= routes.length) return;
+            const route = routes[next++];
+            $.ajax({ url: '{{ route("variations.verify.masters.stats") }}', data: { route: route }, timeout: 0 })
+                .done(function (res) { applyResult(route, res && res.success ? res.stats : null); })
+                .fail(function () { applyResult(route, null); })
+                .always(worker);
+        }
+        worker();
+        worker();
+    }
+
     function sumCalc(values) {
         return values.reduce(function (s, v) { const n = Number(v); return s + (Number.isFinite(n) ? n : 0); }, 0);
     }
@@ -227,7 +265,11 @@
             },
             formatter: function (cell) {
                 const v = cell.getValue();
-                if (v === null || v === undefined || v === '') return '<span class="text-muted">—</span>';
+                if (v === null || v === undefined || v === '') {
+                    return cell.getRow().getData().stats_pending
+                        ? '<span class="text-muted"><i class="fas fa-spinner fa-spin"></i></span>'
+                        : '<span class="text-muted">—</span>';
+                }
                 const n = Number(v) || 0;
                 const txt = n.toLocaleString('en-US');
                 if (tone === 'bad') {
@@ -269,6 +311,7 @@
         },
         dataLoaded: function () {
             applyFilters();
+            loadPendingStats();
         },
         columns: [
             {
@@ -346,6 +389,9 @@
                     const verifyUrl = (row.verify_url || '').trim();
 
                     if (value === null || value === undefined || value === '') {
+                        if (row.stats_pending) {
+                            return '<span class="text-muted"><i class="fas fa-spinner fa-spin"></i></span>';
+                        }
                         return '<span class="vvm-mismatch-chip vvm-mismatch-chip--na" title="No Variations Verify page for this channel">—</span>';
                     }
 
