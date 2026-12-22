@@ -1014,6 +1014,7 @@
                 </a>
                 <div class="collapse" id="sidebarChannelItemData">
                     <ul class="side-nav-second-level">
+                        <li><a href="{{ route('channel.item.data.master') }}">Channel Item Data Masters</a></li>
                         <li><a href="{{ route('amz.item.data') }}">Amz Data</a></li>
                         <li><a href="{{ route('ebay1.data') }}">Ebay1 Data</a></li>
                         <li><a href="{{ route('ebay2.item.data') }}">Ebay2 Data</a></li>

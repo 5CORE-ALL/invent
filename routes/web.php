@@ -5347,6 +5347,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/technical-specifications/column-groups', [TechnicalSpecificationsController::class, 'saveColumnGroups'])->name('technical.specifications.column.groups');
     Route::post('/technical-specifications/hidden-fields', [TechnicalSpecificationsController::class, 'hideField'])->name('technical.specifications.hidden.fields');
     Route::post('/technical-specifications/hidden-fields/restore', [TechnicalSpecificationsController::class, 'restoreHiddenFields'])->name('technical.specifications.hidden.fields.restore');
+    Route::get('/channel-item-data-masters', [\App\Http\Controllers\MarketPlace\ChannelItemDataMasterController::class, 'index'])->name('channel.item.data.master');
+    Route::get('/channel-item-data-masters/data', [\App\Http\Controllers\MarketPlace\ChannelItemDataMasterController::class, 'data'])->name('channel.item.data.master.data');
     Route::get('/ebay1-data', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'index'])->name('ebay1.data');
     Route::get('/ebay1-data/rows', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'rows'])->name('ebay1.data.rows');
     Route::get('/ebay1-data/column-options', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'columnOptions'])->name('ebay1.data.column.options');
