@@ -66,8 +66,11 @@
                     <span class="badge {{ $missingBadgeClass }} sheet-stat" title="Every missing SKU, including the ones with 0 inventory">Missing L = 0:&nbsp;<span id="sheet-missing">{{ number_format((int) ($counts['Pending'] ?? 0)) }}</span></span>
                     <span class="badge {{ $missingBadgeClass }} sheet-stat" title="Missing SKUs that have inventory (INV above 0)">Missing L > 0:&nbsp;<span id="sheet-missing-inv">{{ number_format((int) ($counts['PendingInv'] ?? 0)) }}</span></span>
                     <input type="search" id="sheet-search" class="form-control form-control-sm" placeholder="Search SKU">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="sheet-filter-missing" title="Show every missing SKU, including the ones with 0 inventory">Only L = 0</button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="sheet-filter-missing-inv" title="Show missing SKUs that have inventory (INV above 0)">Only L > 0</button>
+                    <select id="sheet-inv-filter" class="form-select form-select-sm" style="width:auto;height:30px;" title="Filter rows by inventory">
+                        <option value="">INV: All</option>
+                        <option value="zero">INV = 0</option>
+                        <option value="pos">INV &gt; 0</option>
+                    </select>
                     <a href="{{ url('listing_'.$channel.'/template') }}" class="btn btn-sm btn-outline-primary" title="Download template">Template</a>
                     <a href="{{ url('listing_'.$channel.'/export') }}" class="btn btn-sm btn-outline-success" title="Export current sheet">Export</a>
                 </div>
@@ -90,17 +93,11 @@ document.addEventListener('DOMContentLoaded', function () {
     const dataUrl = @json(url('listing_'.$channel.'/view-data'));
     const saveUrl = @json(url('listing_'.$channel.'/save-status'));
     let table = null;
-    // '' = no filter, 'all' = Missing L = 0, 'inv' = Missing L > 0.
+    // ?missing=1 / ?missing=inv (links from Missing Listing) keep showing only missing rows.
     const missingParam = new URLSearchParams(location.search).get('missing');
-    let missingMode = missingParam === 'inv' ? 'inv' : (missingParam === '1' ? 'all' : '');
-    function syncMissingButtons() {
-        [['sheet-filter-missing', 'all'], ['sheet-filter-missing-inv', 'inv']].forEach(function (pair) {
-            const btn = document.getElementById(pair[0]);
-            if (!btn) return;
-            btn.classList.toggle('btn-warning', missingMode === pair[1]);
-            btn.classList.toggle('btn-outline-secondary', missingMode !== pair[1]);
-        });
-    }
+    const missingOnly = missingParam === 'inv' || missingParam === '1';
+    let invMode = missingParam === 'inv' ? 'pos' : '';   // '' = All, 'zero' = INV = 0, 'pos' = INV > 0
+    let searchQ = '';
 
     function shortFilter() {
         return { headerFilter: 'input' };
@@ -225,15 +222,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function applyMissingFilter() {
         if (!table) return;
-        if (missingMode) {
-            table.setFilter(function (data) {
-                return (missingMode === 'all' || Number(data.INV || 0) > 0)
-                    && String(data.nr_req || 'REQ').toUpperCase() === 'REQ'
+        table.setFilter(function (data) {
+            const inv = Number(data.INV || 0);
+            if (invMode === 'zero' && inv > 0) return false;
+            if (invMode === 'pos' && inv <= 0) return false;
+            if (searchQ && String(data.sku || '').toLowerCase().indexOf(searchQ) === -1) return false;
+            if (missingOnly) {
+                return String(data.nr_req || 'REQ').toUpperCase() === 'REQ'
                     && String(data.listed || '') !== 'Listed';
-            });
-        } else {
-            table.clearFilter();
-        }
+            }
+            return true;
+        });
     }
 
     fetch(dataUrl, { headers: { 'Accept': 'application/json' } })
@@ -276,26 +275,19 @@ document.addEventListener('DOMContentLoaded', function () {
                     },
                 ],
             });
+            const invSelect = document.getElementById('sheet-inv-filter');
+            if (invSelect) invSelect.value = invMode;
             applyMissingFilter();
-            syncMissingButtons();
         });
 
     document.getElementById('sheet-search').addEventListener('input', function () {
-        const q = this.value.trim().toLowerCase();
-        if (!table) return;
-        if (!q) {
-            applyMissingFilter();
-            return;
-        }
-        table.setFilter('sku', 'like', q);
+        searchQ = this.value.trim().toLowerCase();
+        applyMissingFilter();
     });
 
-    [['sheet-filter-missing', 'all'], ['sheet-filter-missing-inv', 'inv']].forEach(function (pair) {
-        document.getElementById(pair[0]).addEventListener('click', function () {
-            missingMode = missingMode === pair[1] ? '' : pair[1];
-            syncMissingButtons();
-            applyMissingFilter();
-        });
+    document.getElementById('sheet-inv-filter').addEventListener('change', function () {
+        invMode = this.value;
+        applyMissingFilter();
     });
 
 
