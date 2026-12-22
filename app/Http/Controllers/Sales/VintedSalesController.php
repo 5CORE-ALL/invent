@@ -67,6 +67,10 @@ class VintedSalesController extends Controller
                     'sku_in_pm' => $skuKey !== '' && $pmBySku->has($skuKey),
                     'pmt_recd_conf' => (string) ($row->pmt_recd_conf ?? ''),
                     'delivery_conf' => (string) ($row->delivery_conf ?? ''),
+                    'order_status' => self::orderStatusFromConfirmations(
+                        (string) ($row->pmt_recd_conf ?? ''),
+                        (string) ($row->delivery_conf ?? '')
+                    ),
                     'quantity' => $quantity,
                     'price' => round($unitPrice, 2),
                     'sale_amount' => round($saleAmount, 2),
@@ -184,8 +188,28 @@ class VintedSalesController extends Controller
             'success' => true,
             'field' => $data['field'],
             'value' => $value ?? '',
+            'order_status' => self::orderStatusFromConfirmations(
+                (string) ($row->pmt_recd_conf ?? ''),
+                (string) ($row->delivery_conf ?? '')
+            ),
             'message' => 'Saved.',
         ]);
+    }
+
+    /**
+     * Same Order Status as /vinted/analytics: Delivered when Delivery Conf is Yes,
+     * Paid when Pmt Recd Conf is Yes, otherwise Pending.
+     */
+    public static function orderStatusFromConfirmations(string $pmtRecdConf, string $deliveryConf): string
+    {
+        if (strcasecmp(trim($deliveryConf), 'Yes') === 0) {
+            return 'Delivered';
+        }
+        if (strcasecmp(trim($pmtRecdConf), 'Yes') === 0) {
+            return 'Paid';
+        }
+
+        return 'Pending';
     }
 
     /**

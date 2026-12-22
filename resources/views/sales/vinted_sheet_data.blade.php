@@ -88,6 +88,19 @@
         if (v === 'No') return '<span style="background:#f8d7da;color:#842029;padding:1px 8px;border-radius:4px;font-weight:600;">No</span>';
         return '<span style="color:#adb5bd;">—</span>';
     }
+    function orderStatusFromRow(row) {
+        var delivery = String((row && row.delivery_conf) || '').trim();
+        var pmt = String((row && row.pmt_recd_conf) || '').trim();
+        if (delivery.toLowerCase() === 'yes') return 'Delivered';
+        if (pmt.toLowerCase() === 'yes') return 'Paid';
+        return 'Pending';
+    }
+    function orderStatusFormatter(cell) {
+        var v = String(cell.getValue() || orderStatusFromRow(cell.getRow().getData()));
+        var bg = v === 'Delivered' ? '#d1e7dd' : (v === 'Paid' ? '#cff4fc' : '#fff3cd');
+        var color = v === 'Delivered' ? '#0f5132' : (v === 'Paid' ? '#055160' : '#664d03');
+        return '<span style="background:' + bg + ';color:' + color + ';padding:1px 8px;border-radius:4px;font-weight:600;">' + v + '</span>';
+    }
     $(document).ready(function() {
         $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
         table = new Tabulator("#vinted-table", {
@@ -146,6 +159,11 @@
                     headerTooltip: "Delivery confirmation. Double-click to choose Yes / No (clear it to unset).",
                     formatter: confFormatter
                 },
+                {
+                    title: "Order Status", field: "order_status", width: 120,
+                    headerTooltip: "Delivered when Delivery Conf is Yes, Paid when Pmt Recd Conf is Yes, otherwise Pending.",
+                    formatter: orderStatusFormatter
+                },
             ],
             dataLoaded: function() { updateSummary(); },
             ajaxError: function(e) { showToast("Error loading data", "error"); }
@@ -159,6 +177,7 @@
                 $.post("{{ route('vinted.sheet.save.confirmation') }}", { id: crow.getData().id, field: f, value: val })
                     .done(function(res) {
                         cell.setValue(res.value, true);
+                        crow.update({ order_status: res.order_status || orderStatusFromRow(crow.getData()) });
                         showToast('Saved.', 'success');
                     })
                     .fail(function(xhr) {
