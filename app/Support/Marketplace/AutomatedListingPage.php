@@ -207,6 +207,12 @@ class AutomatedListingPage
             if ($item->nr_req === 'REQ' && $status !== []) {
                 $item->nr_req = ListingCountsEngine::nrReqFromDataView($status);
             }
+            if ($status !== []) {
+                $manualNrReq = ListingCountsEngine::manualNrReq($status);
+                if ($manualNrReq !== null) {
+                    $item->nr_req = $manualNrReq;
+                }
+            }
 
             $listingId = ListingCountsEngine::listingIdFromMap($listedMap, $childSku);
             $item->page_created = ListingCountsEngine::isPageCreatedId($listingId);

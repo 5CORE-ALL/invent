@@ -150,7 +150,7 @@ class ListingCountsEngine
                     if (! is_array($value)) {
                         $value = is_string($value) ? (json_decode($value, true) ?: []) : [];
                     }
-                    if (! self::statusValueIsListed($value) || self::nrReqFromDataView($value) !== 'REQ') {
+                    if (! self::statusValueIsListed($value) || (self::manualNrReq($value) ?? self::nrReqFromDataView($value)) !== 'REQ') {
                         return;
                     }
                     foreach (array_merge(self::skuIndexKeys($sku), self::skuLookupKeys($sku)) as $key) {
@@ -250,6 +250,22 @@ class ListingCountsEngine
             'Pending' => $missingL,
             'MissingL' => $missingL,
         ];
+    }
+
+    /**
+     * NR / REQ chosen by hand on a listing page (the row dropdown). It works even while NRL_DISABLED is on,
+     * because it only reads values that were saved with nr_req_manual = true.
+     * Returns null when nobody chose a value for this SKU.
+     *
+     * @param  array<string, mixed>  $status
+     */
+    public static function manualNrReq(array $status): ?string
+    {
+        if (empty($status['nr_req_manual'])) {
+            return null;
+        }
+
+        return in_array(strtoupper(trim((string) ($status['nr_req'] ?? ''))), ['NR', 'NRL'], true) ? 'NR' : 'REQ';
     }
 
     /**
