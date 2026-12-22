@@ -74,7 +74,11 @@
                     if (a.control === 'select' && (a.options || []).length) {
                         html += '<select class="form-select form-select-sm" id="' + id + '" data-sku="' + esc(sku) + '" data-name="' + esc(a.name) + '" data-required="' + (need ? 1 : 0) + '">' +
                             '<option value="">Select…</option>' +
-                            a.options.map(function (o) { return '<option value="' + esc(o) + '">' + esc(o) + '</option>'; }).join('') +
+                            a.options.map(function (o) {
+                                const ov = (o && typeof o === 'object') ? o.value : o;
+                                const ol = (o && typeof o === 'object') ? (o.label || o.value) : o;
+                                return '<option value="' + esc(ov) + '">' + esc(ol) + '</option>';
+                            }).join('') +
                             '</select>';
                     } else {
                         html += '<input type="text" class="form-control form-control-sm" id="' + id + '" data-sku="' + esc(sku) + '" data-name="' + esc(a.name) + '" data-required="' + (need ? 1 : 0) + '" maxlength="200" placeholder="Type the value' + (a.unit ? ' (' + esc(a.unit) + ')' : '') + '">';

@@ -51,7 +51,7 @@ class AmazonRequiredAttributes
 
     private const CACHE_HOURS = 12;
 
-    private const CACHE_PREFIX = 'lm:amz-required-attrs:v3:';
+    private const CACHE_PREFIX = 'lm:amz-required-attrs:v4:';
 
     public const AMZ_TABLE = 'amz1_item_specifics';
 
@@ -164,6 +164,16 @@ class AmazonRequiredAttributes
             $title = trim((string) ($def['title'] ?? '')) ?: ucwords(str_replace('_', ' ', $key));
             $field = self::plainField($key, $title, $def, $isRequired);
             if ($field === null) {
+                // A field made of several parts (cable: type + length ...): each part is asked for on its own,
+                // with the choices Amazon lists for it.
+                $parts = self::groupFields($key, $title, $def, $isRequired);
+                if ($parts !== []) {
+                    foreach ($parts as $part) {
+                        $fields[] = $part;
+                    }
+
+                    continue;
+                }
                 if ($isRequired) {
                     $unsupported[] = $title;
                 }
@@ -228,6 +238,169 @@ class AmazonRequiredAttributes
             'units' => $units,
             'type_enum' => $typeEnum,
         ];
+    }
+
+    /**
+     * The value of one part of a multi-part field: a plain value, or {value, unit, language_tag}, alone or in a list.
+     *
+     * @param  array<string, mixed>  $def
+     * @return array<string, mixed>|null
+     */
+    private static function leafOf(array $def): ?array
+    {
+        $array = false;
+        if (($def['type'] ?? '') === 'array' && is_array($def['items'] ?? null)) {
+            $array = true;
+            $def = $def['items'];
+        }
+        $object = false;
+        $hasUnit = false;
+        $units = [];
+        $lang = false;
+        $value = $def;
+        if (is_array($def['properties'] ?? null)) {
+            $props = $def['properties'];
+            if (! is_array($props['value'] ?? null)) {
+                return null;
+            }
+            if (array_diff(array_keys($props), ['value', 'unit', 'language_tag', 'marketplace_id']) !== []) {
+                return null;
+            }
+            $object = true;
+            $value = $props['value'];
+            $lang = array_key_exists('language_tag', $props);
+            if (array_key_exists('unit', $props)) {
+                $hasUnit = true;
+                $units = is_array($props['unit']['enum'] ?? null) ? array_values(array_map('strval', $props['unit']['enum'])) : [];
+            }
+        }
+        $type = (string) ($value['type'] ?? 'string');
+        if (! in_array($type, ['string', 'integer', 'number', 'boolean'], true)) {
+            return null;
+        }
+        $enum = is_array($value['enum'] ?? null) ? array_values(array_map('strval', $value['enum'])) : [];
+        $names = is_array($value['enumNames'] ?? null) ? array_values(array_map('strval', $value['enumNames'])) : [];
+
+        return [
+            'array' => $array,
+            'object' => $object,
+            'has_unit' => $hasUnit,
+            'units' => $units,
+            'lang' => $lang,
+            'type' => $type,
+            'enum' => count($enum) > 300 ? [] : $enum,
+            'enum_names' => count($names) === count($enum) && count($enum) <= 300 ? $names : [],
+            'max_length' => isset($value['maxLength']) ? (int) $value['maxLength'] : 0,
+        ];
+    }
+
+    /**
+     * The parts of a field that is made of several (e.g. cable = type + length with a unit), one entry per part,
+     * a part with a unit as two (the number and the unit). Keys look like cable__type.
+     *
+     * @param  array<string, mixed>  $def
+     * @return list<array<string, mixed>>
+     */
+    private static function groupFields(string $key, string $title, array $def, bool $parentRequired): array
+    {
+        $items = is_array($def['items'] ?? null) ? $def['items'] : [];
+        $props = is_array($items['properties'] ?? null) ? $items['properties'] : [];
+        if ($props === []) {
+            return [];
+        }
+        $itemRequired = array_flip(array_map('strval', (array) ($items['required'] ?? [])));
+        $hasMarketplace = array_key_exists('marketplace_id', $props);
+        $out = [];
+        foreach ($props as $sub => $subDef) {
+            $sub = (string) $sub;
+            if (in_array($sub, self::VALUE_KEYS, true) || ! is_array($subDef) || preg_match('/^[a-z][a-z0-9_]*$/', $sub) !== 1) {
+                continue;
+            }
+            $leaf = self::leafOf($subDef);
+            if ($leaf === null) {
+                continue;
+            }
+            $subTitle = trim((string) ($subDef['title'] ?? '')) ?: ucwords(str_replace('_', ' ', $sub));
+            $needed = isset($itemRequired[$sub]);
+            $base = [
+                'key' => $key.'__'.$sub,
+                'title' => $subTitle,
+                'description' => mb_substr(trim((string) ($subDef['description'] ?? '')), 0, 300),
+                'type' => $leaf['type'],
+                'enum' => $leaf['enum'],
+                'enum_names' => $leaf['enum_names'],
+                'multi' => false,
+                'max_items' => 1,
+                'lang' => false,
+                'max_length' => $leaf['max_length'],
+                'required' => $parentRequired && $needed,
+                'sub_required' => $needed,
+                'group' => $key,
+                'group_title' => $title,
+                'group_marketplace' => $hasMarketplace,
+                'sub' => $sub,
+                'part' => 'value',
+                'leaf_array' => $leaf['array'],
+                'leaf_object' => $leaf['object'],
+                'leaf_lang' => $leaf['lang'],
+                'has_unit' => $leaf['has_unit'],
+            ];
+            $out[] = $base;
+            if ($leaf['has_unit']) {
+                $out[] = array_merge($base, [
+                    'key' => $key.'__'.$sub.'__unit',
+                    'title' => $subTitle.' Unit',
+                    'description' => '',
+                    'type' => 'string',
+                    'enum' => count($leaf['units']) > 300 ? [] : $leaf['units'],
+                    'enum_names' => [],
+                    'max_length' => 0,
+                    'part' => 'unit',
+                ]);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The parts of a multi-part field that a "'Cable Length Unit' is required" message is about: the field named by
+     * the attribute Amazon gave, or the one the title starts with.
+     *
+     * @param  list<array<string, mixed>>  $fields
+     * @return list<array<string, mixed>>
+     */
+    private static function groupFieldsFor(array $fields, string $key, string $title): array
+    {
+        $groups = [];
+        foreach ($fields as $f) {
+            if (is_array($f) && ! empty($f['group'])) {
+                $groups[(string) $f['group']][] = $f;
+            }
+        }
+        $normalized = self::normalizeTitle($title);
+        $best = '';
+        foreach (array_keys($groups) as $group) {
+            $groupNorm = self::normalizeTitle($group);
+            $hit = $group === $key || (strlen($groupNorm) >= 4 && str_starts_with($normalized, $groupNorm));
+            if ($hit && strlen($group) > strlen($best)) {
+                $best = $group;
+            }
+        }
+        if ($best === '') {
+            return [];
+        }
+        $groupWords = preg_split('/[^a-z0-9]+/', strtolower((string) ($groups[$best][0]['group_title'] ?? $best))) ?: [];
+        $words = array_values(array_diff(array_filter(preg_split('/[^a-z0-9]+/', strtolower($title)) ?: []), $groupWords));
+        $pick = [];
+        foreach ($groups[$best] as $f) {
+            $own = preg_split('/[^a-z0-9]+/', strtolower((string) ($f['title'] ?? ''))) ?: [];
+            if (! empty($f['sub_required']) || array_intersect($words, $own) !== []) {
+                $pick[] = $f;
+            }
+        }
+
+        return $pick !== [] ? $pick : array_slice($groups[$best], 0, 6);
     }
 
     /**
@@ -451,6 +624,19 @@ class AmazonRequiredAttributes
             if (preg_match('/^item[\s_]*(depth|width|height|length)/i', $title) === 1) {
                 continue;
             }
+            // A part of a multi-part field (cable type, cable length unit): ask for it with Amazon's own choices.
+            $parts = self::groupFieldsFor((array) ($definition['fields'] ?? []), $key, $title);
+            if ($parts !== []) {
+                $have = array_column($out, 'key');
+                foreach ($parts as $part) {
+                    if (! in_array($part['key'], $have, true)) {
+                        $part['from_error'] = true;
+                        $out[] = $part;
+                    }
+                }
+
+                continue;
+            }
             $guess = self::guessField($key, $title);
             $guess['from_error'] = true;
             $out[] = $guess;
@@ -498,7 +684,7 @@ class AmazonRequiredAttributes
                 'name' => $title,
                 'sensitive' => true,
                 'control' => $enum !== [] ? 'select' : 'text',
-                'options' => $enum,
+                'options' => self::labelledOptions($enum, array_values(array_map('strval', (array) ($field['enum_names'] ?? [])))),
                 'hint' => $hint,
                 'unit' => '',
             ];
@@ -512,6 +698,26 @@ class AmazonRequiredAttributes
         }
 
         return $asks;
+    }
+
+    /**
+     * Choices for the window: plain values, or value + label when Amazon gives readable names.
+     *
+     * @param  list<string>  $enum
+     * @param  list<string>  $names
+     * @return list<string|array{value: string, label: string}>
+     */
+    private static function labelledOptions(array $enum, array $names): array
+    {
+        if ($names === [] || count($names) !== count($enum)) {
+            return $enum;
+        }
+        $out = [];
+        foreach ($enum as $i => $value) {
+            $out[] = ['value' => $value, 'label' => $names[$i] !== '' ? $names[$i] : $value];
+        }
+
+        return $out;
     }
 
     /**
@@ -786,6 +992,58 @@ class AmazonRequiredAttributes
         }
         if ($extras === []) {
             return $attributes;
+        }
+
+        // Parts of a multi-part field (cable__type, cable__length_longer_edge + __unit) are put back together.
+        $groups = [];
+        foreach ($extras as $key => $raw) {
+            $part = $meta[(string) $key] ?? null;
+            if (! is_array($part) || empty($part['group'])) {
+                continue;
+            }
+            unset($extras[$key]);
+            $values = self::cleanValues($raw);
+            if ($values !== []) {
+                $groups[(string) $part['group']][(string) $part['sub']][(string) ($part['part'] ?? 'value')] = ['field' => $part, 'value' => $values[0]];
+            }
+        }
+        foreach ($groups as $group => $subs) {
+            if (isset($attributes[$group]) || self::isHandled($group)) {
+                continue;
+            }
+            $item = [];
+            $withMarketplace = false;
+            foreach ($subs as $sub => $parts) {
+                if (! isset($parts['value'])) {
+                    continue;
+                }
+                $field = $parts['value']['field'];
+                $withMarketplace = $withMarketplace || ! empty($field['group_marketplace']);
+                $cast = self::castValue((string) $parts['value']['value'], (string) ($field['type'] ?? 'string'));
+                if ($cast === null) {
+                    continue;
+                }
+                $leaf = $cast;
+                if (! empty($field['leaf_object'])) {
+                    $leaf = ['value' => $cast];
+                    if (! empty($field['has_unit'])) {
+                        if (! isset($parts['unit'])) {
+                            continue;
+                        }
+                        $leaf['unit'] = (string) $parts['unit']['value'];
+                    }
+                    if (! empty($field['leaf_lang'])) {
+                        $leaf['language_tag'] = 'en_US';
+                    }
+                }
+                $item[(string) $sub] = ! empty($field['leaf_array']) ? [$leaf] : $leaf;
+            }
+            if ($item !== []) {
+                if ($withMarketplace) {
+                    $item['marketplace_id'] = $marketplaceId;
+                }
+                $attributes[$group] = [$item];
+            }
         }
 
         foreach ($extras as $key => $raw) {
