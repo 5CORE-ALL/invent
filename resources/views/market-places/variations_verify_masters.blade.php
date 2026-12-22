@@ -321,10 +321,7 @@
                 : [];
             return allRows;
         },
-        dataLoaded: function () {
-            applyFilters();
-            loadPendingStats();
-        },
+
         columns: [
             {
                 title: 'Channel Image',
@@ -439,6 +436,16 @@
                 },
             },
         ],
+    });
+
+    // Tabulator 6 has no callback options: events are attached with table.on().
+    table.on('dataLoaded', function () {
+        applyFilters();
+        loadPendingStats();
+    });
+    table.on('dataFiltered', updateBadges);
+    table.on('tableBuilt', function () {
+        updateBadges();
     });
 
     $(document).on('change', '.vvm-nr-select', function () {
