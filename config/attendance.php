@@ -122,7 +122,7 @@ return [
     'agent_mac_arm64_path' => env('ATTENDANCE_AGENT_MAC_ARM64_PATH'),
     'agent_mac_x64_path' => env('ATTENDANCE_AGENT_MAC_X64_PATH'),
     'screenshots_enabled' => env('ATTENDANCE_SCREENSHOTS_ENABLED', true),
-    'screenshot_interval_seconds' => (int) env('ATTENDANCE_SCREENSHOT_INTERVAL', 120),
+    'screenshot_interval_seconds' => (int) env('ATTENDANCE_SCREENSHOT_INTERVAL', 60),
     'screenshot_max_kb' => (int) env('ATTENDANCE_SCREENSHOT_MAX_KB', 5120),
     'screenshot_grid_limit' => (int) env('ATTENDANCE_SCREENSHOT_GRID_LIMIT', 300),
     'screenshot_page_size' => (int) env('ATTENDANCE_SCREENSHOT_PAGE_SIZE', 48),

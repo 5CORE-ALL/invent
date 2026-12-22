@@ -364,7 +364,7 @@
         <div class="period-stat input" title="Average mouse clicks per active minute for {{ $from }} → {{ $to }}">
             <div class="label">Avg CLK</div>
             @if($periodActiveMinutes > 0)
-            <div class="value">{{ number_format($avgClicksPerMin, 1) }}</div>
+            <div class="value">{{ number_format($avgClicksPerMin, 0) }}</div>
             @else
             <div class="value is-empty" title="{{ $periodInputTracked ? 'No active time in this period' : 'No click data in this period' }}">—</div>
             @endif
@@ -372,7 +372,7 @@
         <div class="period-stat input" title="Average keystrokes per active minute for {{ $from }} → {{ $to }}">
             <div class="label">Avg Key</div>
             @if($periodActiveMinutes > 0)
-            <div class="value">{{ number_format($avgKeysPerMin, 1) }}</div>
+            <div class="value">{{ number_format($avgKeysPerMin, 0) }}</div>
             @else
             <div class="value is-empty" title="{{ $periodInputTracked ? 'No active time in this period' : 'No keyboard data in this period' }}">—</div>
             @endif
@@ -517,14 +517,14 @@
                         $clicksCell = number_format((int) ($activityDay['click_count'] ?? 0));
                         $keysCell = number_format((int) ($activityDay['key_count'] ?? 0));
                         if ($dayActiveMin > 0) {
-                            $avgClicksCell = number_format(((int) ($activityDay['click_count'] ?? 0)) / $dayActiveMin, 1);
-                            $avgKeysCell = number_format(((int) ($activityDay['key_count'] ?? 0)) / $dayActiveMin, 1);
+                            $avgClicksCell = number_format(((int) ($activityDay['click_count'] ?? 0)) / $dayActiveMin, 0);
+                            $avgKeysCell = number_format(((int) ($activityDay['key_count'] ?? 0)) / $dayActiveMin, 0);
                         }
                         $inputEmpty = false;
                         $inputTip = '';
                     } elseif (!empty($activityDay['input_has_activity']) || $dayActiveMin > 0) {
                         // Agent reported no click/key counts: shown as 0, not as "no data".
-                        $clicksCell = '0'; $keysCell = '0'; $avgClicksCell = '0.0'; $avgKeysCell = '0.0';
+                        $clicksCell = '0'; $keysCell = '0'; $avgClicksCell = '0'; $avgKeysCell = '0';
                         $inputEmpty = false; $inputTip = '';
                     } else {
                         $clicksCell = '—'; $keysCell = '—'; $inputEmpty = true; $inputTip = 'No activity recorded that day';
@@ -596,9 +596,9 @@
                                 $segTip = $activityDay['date_label'].' · '.ucfirst($seg['state']).' · '.$seg['start_label'].' – '.$seg['end_label'];
                                 if ($seg['state'] !== 'break') {
                                     if (!empty($seg['input_known'])) {
-                                        $segTip .= ' · Clicks/min '.number_format((float) ($seg['clicks_per_min'] ?? 0), 1).' · Keys/min '.number_format((float) ($seg['keys_per_min'] ?? 0), 1);
+                                        $segTip .= ' · Clicks/min '.number_format((float) ($seg['clicks_per_min'] ?? 0), 0).' · Keys/min '.number_format((float) ($seg['keys_per_min'] ?? 0), 0);
                                     } else {
-                                        $segTip .= ' · Clicks/min 0.0 · Keys/min 0.0';
+                                        $segTip .= ' · Clicks/min 0 · Keys/min 0';
                                     }
                                     if (!empty($seg['low_input'])) {
                                         $lowTip = 'Low input: only '.number_format((int) $seg['click_count']).' clicks and '.number_format((int) $seg['key_count']).' keys in '.(int) ($seg['span_minutes'] ?? 0).' min of working time ('.$seg['start_label'].' – '.$seg['end_label'].')';

@@ -254,7 +254,7 @@ function forceRemoteSignOut(message) {
 
 let config = {
     heartbeat_interval_seconds: 15,
-    screenshot_interval_seconds: 120,
+    screenshot_interval_seconds: 60,
     idle_threshold_seconds: 30,
     idle_prompt_seconds: 31536000,
     idle_prompt_timeout_seconds: 60,
@@ -587,7 +587,6 @@ function applyLiveWatch(liveWatch) {
         liveStreaming = true;
         sendLiveFrame().catch(() => {});
         sendScreenshot().catch(() => {});
-        restartScreenshotTimer(1000);
     } else if (!requested && liveStreaming) {
         liveStreaming = false;
         restartScreenshotTimer();
@@ -606,7 +605,13 @@ async function pollLiveCommand() {
             forceRemoteSignOut(data.message);
             return;
         }
-        if (data?.config) config = { ...config, ...data.config };
+        if (data?.config) {
+            const previousInterval = Number(config.screenshot_interval_seconds) || 60;
+            config = { ...config, ...data.config };
+            if ((Number(config.screenshot_interval_seconds) || 60) !== previousInterval) {
+                applyScreenshotIntervalFromConfig();
+            }
+        }
         applyLiveWatch(data?.live_watch);
         applyCameraAccess(data);
     } catch (err) {
@@ -647,11 +652,21 @@ async function sendLiveFrame() {
     }
 }
 
+function screenshotIntervalMs() {
+    // Stored attendance shots stay at the configured cadence. Live view uses /live-frame.
+    return Math.max(30000, (Number(config.screenshot_interval_seconds) || 60) * 1000);
+}
+
 function restartScreenshotTimer(ms) {
     if (screenshotTimer) { clearInterval(screenshotTimer); screenshotTimer = null; }
     if (!lastSessionMeta || lastSessionMeta.status !== 'active') return;
-    const interval = ms || Math.max(1000, (Number(config.screenshot_interval_seconds) || 120) * 1000);
+    const interval = ms || screenshotIntervalMs();
     screenshotTimer = setInterval(() => { sendScreenshot().catch(() => {}); }, interval);
+}
+
+function applyScreenshotIntervalFromConfig() {
+    if (!screenshotTimer) return;
+    restartScreenshotTimer();
 }
 
 function startLiveWatchPoll() {
@@ -1115,7 +1130,13 @@ async function sendHeartbeat(force = false) {
             if (!lastSessionMeta || lastSessionMeta.status !== 'active') return;
 
             mergeServerStats(data);
-            if (data.config) config = { ...config, ...data.config };
+            if (data.config) {
+                const previousInterval = Number(config.screenshot_interval_seconds) || 60;
+                config = { ...config, ...data.config };
+                if ((Number(config.screenshot_interval_seconds) || 60) !== previousInterval) {
+                    applyScreenshotIntervalFromConfig();
+                }
+            }
             applyLiveWatch(data.live_watch);
             applyCameraAccess(data);
             if (data.agent_update) {
@@ -1251,7 +1272,7 @@ function startTracking() {
     pollActiveWindow().catch(() => {});
     windowPollTimer = setInterval(() => { pollActiveWindow().catch(() => {}); }, 3000);
     heartbeatTimer = setInterval(() => { sendHeartbeat().catch(() => {}); }, hb);
-    restartScreenshotTimer(liveStreaming ? 1000 : undefined);
+    restartScreenshotTimer();
     idleCheckTimer = setInterval(checkIdleState, 2000);
     uiTickTimer = setInterval(tickLocalStats, 1000);
     startInputCounting();

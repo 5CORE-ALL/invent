@@ -297,7 +297,6 @@
     .es-alert-cell { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: .25rem .4rem; max-width: 100%; }
     .es-alert-badge { display: inline-block; max-width: 100%; padding: .1rem .55rem; border-radius: 999px; background: #dc2626; color: #fff; font-size: .68rem; font-weight: 700; line-height: 1.35; white-space: normal; text-align: center; }
     tr.es-late-row .es-name { color: #b91c1c; }
-    .es-pct { min-width: 90px; }
     .es-table thead th.es-input-col { min-width: 96px; padding-left: .4rem; }
     .es-input-col { min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .es-live-toggles {
@@ -538,13 +537,10 @@
                                 <th class="es-sort es-join-col" data-sort="join" data-type="num" style="width:9%" title="First login of the checked day, in California (PT) and India (IST) time. Red = after the joining time.">Joining PT / IST</th>
                                 <th class="es-sort" data-sort="span" data-type="num" style="width:12%">Activity</th>
                                 <th class="es-sort" data-sort="wtCurrent" data-type="num" style="width:9%" title="Current month so far: Login time − Idle">WT Current</th>
-                                <th class="es-sort" data-sort="including" data-type="num" style="width:9%">L30</th>
+                                <th class="es-sort" data-sort="including" data-type="num" style="width:9%" title="Work time for {{ $from }} → {{ $to }}, rounded to the nearest hour">L30</th>
                                 <th class="es-sort" data-sort="manual" data-type="num" style="width:10%">Manual</th>
-                                <th class="es-sort" data-sort="inputPct" data-type="num" style="width:10%" title="(Clicks + Keystrokes) ÷ 60 for {{ $from }} → {{ $to }}">% Min</th>
-                                <th class="es-sort es-input-col" data-sort="clicks" data-type="num" style="width:6%" title="Mouse clicks for {{ $from }} → {{ $to }}">Clicks</th>
-                                <th class="es-sort es-input-col" data-sort="keys" data-type="num" style="width:6%" title="Keystrokes for {{ $from }} → {{ $to }}">Keys</th>
-                                <th class="es-sort es-input-col" data-sort="clicksL30" data-type="num" style="width:7%" title="Mouse clicks for the last 30 days (rolling, ending on the last day of the Range), whatever Range is chosen">Clicks L30</th>
-                                <th class="es-sort es-input-col" data-sort="keysL30" data-type="num" style="width:7%" title="Keystrokes for the last 30 days (rolling, ending on the last day of the Range), whatever Range is chosen">Keys L30</th>
+                                <th class="es-sort es-input-col" data-sort="clicks" data-type="num" style="width:7%" title="Average mouse clicks per active minute for {{ $from }} → {{ $to }}">CLK/MIN</th>
+                                <th class="es-sort es-input-col" data-sort="keys" data-type="num" style="width:7%" title="Average keystrokes per active minute for {{ $from }} → {{ $to }}">KEY/MIN</th>
                                 <th class="es-sort" data-sort="worked" data-type="num" style="width:11%">L30 T</th>
                                 <th class="es-sort es-th-idle" data-sort="idle" data-type="num" style="width:9%">Idle L30</th>
                                 <th class="es-sort es-th-idle" data-sort="idleCount" data-type="num" style="width:7%" title="Separate idle episodes for {{ $from }} → {{ $to }}">Idle Count</th>
@@ -564,11 +560,8 @@
                                 data-worked="{{ (int) ($row['worked_seconds'] ?? 0) }}"
                                 data-meeting="{{ (int) ($row['meeting_seconds'] ?? 0) }}"
                                 data-manual="{{ (int) ($row['manual_seconds'] ?? 0) }}"
-                                data-input-pct="{{ !empty($row['input_tracked']) ? (int) ($row['input_pct'] ?? 0) : (!empty($row['input_has_activity']) ? 0 : -1) }}"
-                                data-clicks="{{ !empty($row['input_tracked']) ? (int) ($row['click_count'] ?? 0) : (!empty($row['input_has_activity']) ? 0 : -1) }}"
-                                data-keys="{{ !empty($row['input_tracked']) ? (int) ($row['key_count'] ?? 0) : (!empty($row['input_has_activity']) ? 0 : -1) }}"
-                                data-clicks-l30="{{ !empty($row['input_tracked_l30']) ? (int) ($row['click_count_l30'] ?? 0) : (!empty($row['input_has_activity_l30']) ? 0 : -1) }}"
-                                data-keys-l30="{{ !empty($row['input_tracked_l30']) ? (int) ($row['key_count_l30'] ?? 0) : (!empty($row['input_has_activity_l30']) ? 0 : -1) }}"
+                                data-clicks="{{ !empty($row['input_tracked']) ? (isset($row['clicks_per_min']) ? (int) $row['clicks_per_min'] : -1) : (!empty($row['input_has_activity']) ? 0 : -1) }}"
+                                data-keys="{{ !empty($row['input_tracked']) ? (isset($row['keys_per_min']) ? (int) $row['keys_per_min'] : -1) : (!empty($row['input_has_activity']) ? 0 : -1) }}"
                                 data-idle="{{ (int) ($row['idle_seconds'] ?? 0) }}"
                                 data-idle-count="{{ (int) ($row['idle_count'] ?? 0) }}"
                                 data-wt-current="{{ (int) ($row['wt_current_seconds'] ?? 0) }}"
@@ -697,34 +690,20 @@
                                     @endif
                                 </td>
                                 <td><span class="es-pill blue-text">{{ $row['wt_current_clock'] ?? '00:00' }}</span></td>
-                                <td><span class="es-pill blue-text">{{ $row['work_time_clock'] ?? $row['including_idle_clock'] }}</span></td>
+                                <td><span class="es-pill blue-text" title="{{ $row['work_time_exact_clock'] ?? '' }}">{{ $row['work_time_clock'] ?? $row['including_idle_clock'] }}</span></td>
                                 <td>{{ $row['manual_clock'] }}</td>
-                                @if(!empty($row['input_tracked']))
-                                <td class="es-pct">{{ number_format((int) ($row['input_pct'] ?? 0)) }}%</td>
-                                @elseif(!empty($row['input_has_activity']))
-                                <td class="es-pct text-muted" title="Agent sent no click/keyboard data (update the desktop agent and allow Accessibility / Input Monitoring)">0%</td>
-                                @else
-                                <td class="es-pct text-muted" title="No activity recorded in this period">—</td>
-                                @endif
-                                @if(!empty($row['input_tracked']))
-                                <td class="es-input-col">{{ number_format((int) ($row['click_count'] ?? 0)) }}</td>
-                                <td class="es-input-col">{{ number_format((int) ($row['key_count'] ?? 0)) }}</td>
+                                @if(!empty($row['input_tracked']) && isset($row['clicks_per_min'], $row['keys_per_min']))
+                                <td class="es-input-col" title="{{ number_format((int) ($row['click_count'] ?? 0)) }} clicks · {{ number_format((int) $row['clicks_per_min']) }} per active minute">{{ number_format((int) $row['clicks_per_min']) }}</td>
+                                <td class="es-input-col" title="{{ number_format((int) ($row['key_count'] ?? 0)) }} keystrokes · {{ number_format((int) $row['keys_per_min']) }} per active minute">{{ number_format((int) $row['keys_per_min']) }}</td>
+                                @elseif(!empty($row['input_tracked']))
+                                <td class="es-input-col text-muted" title="No active time in this period">—</td>
+                                <td class="es-input-col text-muted" title="No active time in this period">—</td>
                                 @elseif(!empty($row['input_has_activity']))
                                 <td class="es-input-col text-muted" title="Agent sent no click/keyboard data (update the desktop agent and allow Accessibility / Input Monitoring)">0</td>
                                 <td class="es-input-col text-muted" title="Agent sent no click/keyboard data (update the desktop agent and allow Accessibility / Input Monitoring)">0</td>
                                 @else
                                 <td class="es-input-col text-muted" title="No activity recorded in this period">—</td>
                                 <td class="es-input-col text-muted" title="No activity recorded in this period">—</td>
-                                @endif
-                                @if(!empty($row['input_tracked_l30']))
-                                <td class="es-input-col">{{ number_format((int) ($row['click_count_l30'] ?? 0)) }}</td>
-                                <td class="es-input-col">{{ number_format((int) ($row['key_count_l30'] ?? 0)) }}</td>
-                                @elseif(!empty($row['input_has_activity_l30']))
-                                <td class="es-input-col text-muted" title="Agent sent no click/keyboard data (update the desktop agent and allow Accessibility / Input Monitoring)">0</td>
-                                <td class="es-input-col text-muted" title="Agent sent no click/keyboard data (update the desktop agent and allow Accessibility / Input Monitoring)">0</td>
-                                @else
-                                <td class="es-input-col text-muted" title="No activity recorded in the last 30 days">—</td>
-                                <td class="es-input-col text-muted" title="No activity recorded in the last 30 days">—</td>
                                 @endif
                                 <td><span class="es-pill blue">{{ $row['worked_clock'] }}</span></td>
                                 <td><span class="es-pill red">{{ $row['idle_clock'] }}</span></td>
@@ -733,7 +712,7 @@
                             @endforeach
                             @if(count($rows) === 0)
                             <tr class="es-empty-row">
-                                <td colspan="{{ ($canSeeAlerts ? 22 : 21) - ($canSeeTaskSummary ? 0 : 1) }}" class="text-center text-muted py-4">No employees match the current filters.</td>
+                                <td colspan="{{ ($canSeeAlerts ? 19 : 18) - ($canSeeTaskSummary ? 0 : 1) }}" class="text-center text-muted py-4">No employees match the current filters.</td>
                             </tr>
                             @endif
                         </tbody>
@@ -770,27 +749,38 @@
     </div>
 </div>
 <div class="modal fade" id="shotModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl">
         <div class="modal-content">
             <div class="modal-header py-2">
                 <h5 class="modal-title" id="shotModalTitle">Screenshots</h5>
                 <span class="small text-muted ms-2" id="shotCounter"></span>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body p-0 shot-scroll" id="shotScroll">
+            <div class="modal-body p-0 shot-viewer" id="shotScroll">
+                <button type="button" class="shot-nav shot-nav-prev" id="shotPrev" title="Previous (older) screenshot" aria-label="Previous screenshot">&#8249;</button>
                 <div class="shot-stage" id="shotStage"></div>
+                <button type="button" class="shot-nav shot-nav-next" id="shotNext" title="Next (newer) screenshot" aria-label="Next screenshot">&#8250;</button>
             </div>
         </div>
     </div>
 </div>
 <style>
-    .shot-scroll { background: #0f172a; max-height: calc(100vh - 7rem); overflow-y: auto; }
-    .shot-stage { width: 100%; }
-    .shot-card { margin: 0; padding: .85rem 1rem 1.1rem; border-bottom: 1px solid rgba(255,255,255,.08); }
-    .shot-card.is-current { background: rgba(37, 99, 235, .18); }
+    .shot-viewer { position: relative; background: #0f172a; min-height: 18rem; max-height: calc(100vh - 7rem); overflow: hidden; }
+    .shot-stage { width: 100%; max-height: calc(100vh - 7rem); overflow: hidden; }
+    .shot-card { margin: 0; padding: .85rem 3.4rem 1.1rem; }
     .shot-cap { color: #cbd5e1; font-size: .8rem; margin-bottom: .45rem; }
-    .shot-card img { width: 100%; height: auto; display: block; border-radius: 4px; background: #020617; }
+    .shot-card img { width: 100%; max-height: calc(100vh - 11rem); object-fit: contain; display: block; border-radius: 4px; background: #020617; }
     .shot-stage .shot-msg { color: #94a3b8; padding: 3rem 1rem; text-align: center; }
+    .shot-nav {
+        position: absolute; top: 50%; transform: translateY(-50%); z-index: 2;
+        width: 44px; height: 44px; border: 0; border-radius: 50%;
+        background: rgba(255,255,255,.16); color: #fff; font-size: 1.8rem; line-height: 1;
+        display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .shot-nav:hover:not(:disabled) { background: rgba(255,255,255,.3); }
+    .shot-nav:disabled { opacity: .28; cursor: default; }
+    .shot-nav-prev { left: 10px; }
+    .shot-nav-next { right: 10px; }
 </style>
 <script>
 (function () {
@@ -1099,6 +1089,13 @@
         setLiveFilter(btn.dataset.liveFilter || 'all');
     });
 
+    function formatClockSeconds(seconds) {
+        const total = Math.max(0, Number(seconds) || 0);
+        const h = Math.floor(total / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+    }
+
     function escapeAttr(value) {
         return String(value || '').replace(/[&<>"']/g, ch => ({
             '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -1190,16 +1187,6 @@
             '" aria-label="Open Task Summary for ' + escapeAttr(name) + '">TS</a>';
     }
 
-    function pctCell(row) {
-        if (row.input_tracked) {
-            return '<td class="es-pct">' + Number(row.input_pct || 0).toLocaleString() + '%</td>';
-        }
-        if (row.input_has_activity) {
-            return '<td class="es-pct text-muted" title="Agent sent no click/keyboard data (update the desktop agent and allow Accessibility / Input Monitoring)">0%</td>';
-        }
-        return '<td class="es-pct text-muted" title="No activity recorded in this period">—</td>';
-    }
-
     function inputCells(row) {
         if (!row.input_tracked) {
             const noData = !!row.input_has_activity;
@@ -1209,22 +1196,15 @@
             const v = noData ? '0' : '—';
             return '<td class="es-input-col text-muted" title="' + t + '">' + v + '</td><td class="es-input-col text-muted" title="' + t + '">' + v + '</td>';
         }
-        const fmt = n => Number(n || 0).toLocaleString();
-        return '<td class="es-input-col">' + fmt(row.click_count) + '</td><td class="es-input-col">' + fmt(row.key_count) + '</td>';
-    }
-
-    // Clicks / Keys for the rolling last 30 days (independent of the Range filter).
-    function inputCellsL30(row) {
-        if (!row.input_tracked_l30) {
-            const noData = !!row.input_has_activity_l30;
-            const t = noData
-                ? 'Agent sent no click/keyboard data (update the desktop agent and allow Accessibility / Input Monitoring)'
-                : 'No activity recorded in the last 30 days';
-            const v = noData ? '0' : '—';
-            return '<td class="es-input-col text-muted" title="' + t + '">' + v + '</td><td class="es-input-col text-muted" title="' + t + '">' + v + '</td>';
+        if (row.clicks_per_min == null || row.keys_per_min == null) {
+            const t = 'No active time in this period';
+            return '<td class="es-input-col text-muted" title="' + t + '">—</td><td class="es-input-col text-muted" title="' + t + '">—</td>';
         }
         const fmt = n => Number(n || 0).toLocaleString();
-        return '<td class="es-input-col">' + fmt(row.click_count_l30) + '</td><td class="es-input-col">' + fmt(row.key_count_l30) + '</td>';
+        const clicks = fmt(row.clicks_per_min);
+        const keys = fmt(row.keys_per_min);
+        return '<td class="es-input-col" title="' + fmt(row.click_count) + ' clicks · ' + clicks + ' per active minute">' + clicks + '</td>'
+            + '<td class="es-input-col" title="' + fmt(row.key_count) + ' keystrokes · ' + keys + ' per active minute">' + keys + '</td>';
     }
 
     // First login of the checked day in California and India time, red "Late" when after the joining time.
@@ -1280,11 +1260,11 @@
         if (!body) return;
         const selectedId = String(executiveSelect?.value || 0);
         if (!rows.length) {
-            body.innerHTML = '<tr class="es-empty-row"><td colspan="' + ((canSeeAlerts ? 22 : 21) - (canSeeTaskSummary ? 0 : 1)) + '" class="text-center text-muted py-4">No employees match the current filters.</td></tr>';
+            body.innerHTML = '<tr class="es-empty-row"><td colspan="' + ((canSeeAlerts ? 19 : 18) - (canSeeTaskSummary ? 0 : 1)) + '" class="text-center text-muted py-4">No employees match the current filters.</td></tr>';
             return;
         }
         body.innerHTML = rows.map(row => `
-            <tr class="es-selectable${selectedId !== '0' && String(row.user_id) === selectedId ? ' es-selected' : ''}${row.join_late ? ' es-late-row' : ''}" data-user-id="${row.user_id || ''}" data-late="${row.join_late ? '1' : '0'}" data-join="${row.join_late ? (row.join_late_minutes || 0) : -1}" data-name="${(row.name || '').toLowerCase()}" data-display-name="${escapeAttr(row.name || '')}" data-email="${(row.email || '').toLowerCase()}" data-has-worked="${row.has_worked ? '1' : '0'}" data-span="${row.activity_start_minutes ?? -1}" data-worked="${row.worked_seconds || 0}" data-meeting="${row.meeting_seconds || 0}" data-manual="${row.manual_seconds || 0}" data-input-pct="${row.input_tracked ? (row.input_pct || 0) : (row.input_has_activity ? 0 : -1)}" data-clicks="${row.input_tracked ? (row.click_count || 0) : (row.input_has_activity ? 0 : -1)}" data-keys="${row.input_tracked ? (row.key_count || 0) : (row.input_has_activity ? 0 : -1)}" data-clicks-l30="${row.input_tracked_l30 ? (row.click_count_l30 || 0) : (row.input_has_activity_l30 ? 0 : -1)}" data-keys-l30="${row.input_tracked_l30 ? (row.key_count_l30 || 0) : (row.input_has_activity_l30 ? 0 : -1)}" data-idle="${row.idle_seconds || 0}" data-idle-count="${row.idle_count || 0}" data-wt-current="${row.wt_current_seconds || 0}" data-including="${row.work_time_seconds ?? row.including_idle_seconds ?? 0}" data-live="${row.live_sort ?? 3}" data-live-status="${escapeAttr(row.live_status || 'absent')}" data-last-image="${row.last_image_sort || 0}" data-late-count="${row.has_shift ? (row.late_count || 0) : -1}" data-alert-score="${row.fraud_alert ? (Number(row.fraud_alert.count) || 0) : 0}" data-has-alert="${row.fraud_alert ? '1' : '0'}">
+            <tr class="es-selectable${selectedId !== '0' && String(row.user_id) === selectedId ? ' es-selected' : ''}${row.join_late ? ' es-late-row' : ''}" data-user-id="${row.user_id || ''}" data-late="${row.join_late ? '1' : '0'}" data-join="${row.join_late ? (row.join_late_minutes || 0) : -1}" data-name="${(row.name || '').toLowerCase()}" data-display-name="${escapeAttr(row.name || '')}" data-email="${(row.email || '').toLowerCase()}" data-has-worked="${row.has_worked ? '1' : '0'}" data-span="${row.activity_start_minutes ?? -1}" data-worked="${row.worked_seconds || 0}" data-meeting="${row.meeting_seconds || 0}" data-manual="${row.manual_seconds || 0}" data-clicks="${row.input_tracked ? (row.clicks_per_min ?? -1) : (row.input_has_activity ? 0 : -1)}" data-keys="${row.input_tracked ? (row.keys_per_min ?? -1) : (row.input_has_activity ? 0 : -1)}" data-idle="${row.idle_seconds || 0}" data-idle-count="${row.idle_count || 0}" data-wt-current="${row.wt_current_seconds || 0}" data-including="${row.work_time_seconds ?? row.including_idle_seconds ?? 0}" data-live="${row.live_sort ?? 3}" data-live-status="${escapeAttr(row.live_status || 'absent')}" data-last-image="${row.last_image_sort || 0}" data-late-count="${row.has_shift ? (row.late_count || 0) : -1}" data-alert-score="${row.fraud_alert ? (Number(row.fraud_alert.count) || 0) : 0}" data-has-alert="${row.fraud_alert ? '1' : '0'}">
                 <td class="es-avatar-col">${avatarCell(row)}</td>
                 <td>
                     <div class="es-name">${row.name}</div>
@@ -1302,11 +1282,9 @@
                     ${row.activity_updated ? `<div class="es-span-updated">${row.activity_updated}</div>` : ''}
                 </td>
                 <td><span class="es-pill blue-text">${row.wt_current_clock || '00:00'}</span></td>
-                <td><span class="es-pill blue-text">${row.work_time_clock || row.including_idle_clock}</span></td>
+                <td><span class="es-pill blue-text" title="${escapeAttr(row.work_time_exact_clock || formatClockSeconds(row.work_time_seconds ?? row.including_idle_seconds ?? 0))}">${row.work_time_clock || row.including_idle_clock || '0'}</span></td>
                 <td>${row.manual_clock}</td>
-                ${pctCell(row)}
                 ${inputCells(row)}
-                ${inputCellsL30(row)}
                 <td><span class="es-pill blue">${row.worked_clock}</span></td>
                 <td><span class="es-pill red">${row.idle_clock}</span></td>
                 <td><span class="es-pill red">${Number(row.idle_count || 0).toLocaleString()}</span></td>
@@ -1421,9 +1399,9 @@
         }
     }
 
-    // ---- Screenshot viewer: every image for that person, newest first, scroll to move through them ----
+    // ---- Screenshot viewer: one image at a time, newest first. Left = older, right = newer. ----
     const shotEl = document.getElementById('shotModal');
-    const shotState = { api: '', shots: [], page: 0, hasMore: false, loading: false, token: 0, name: '', focusId: '' };
+    const shotState = { api: '', shots: [], page: 0, hasMore: false, loading: false, token: 0, name: '', focusId: '', index: 0 };
 
     function showShotModal() {
         if (window.bootstrap && bootstrap.Modal) {
@@ -1440,12 +1418,19 @@
         }
         const src = s.image_url || s.thumb_url || '';
         const id = String(s.id || '');
-        const current = id !== '' && id === String(shotState.focusId) ? ' is-current' : '';
-        return '<figure class="shot-card' + current + '" id="shot-card-' + escapeAttr(id) + '">'
+        return '<figure class="shot-card" id="shot-card-' + escapeAttr(id) + '">'
             + '<figcaption class="shot-cap">' + escapeAttr(bits.join(' — ') || 'Screenshot') + '</figcaption>'
             + '<a href="' + escapeAttr(src) + '" target="_blank" rel="noopener">'
-            + '<img src="' + escapeAttr(src) + '" alt="" loading="lazy">'
+            + '<img src="' + escapeAttr(src) + '" alt="">'
             + '</a></figure>';
+    }
+
+    function updateShotNav() {
+        const prev = document.getElementById('shotPrev');
+        const next = document.getElementById('shotNext');
+        const last = Math.max(0, shotState.shots.length - 1);
+        if (prev) prev.disabled = shotState.shots.length === 0 || (shotState.index >= last && !shotState.hasMore);
+        if (next) next.disabled = shotState.shots.length === 0 || shotState.index <= 0;
     }
 
     function updateShotCounter() {
@@ -1453,18 +1438,52 @@
         if (!el) return;
         if (!shotState.shots.length && shotState.loading) {
             el.textContent = 'Loading…';
+            updateShotNav();
             return;
         }
-        el.textContent = shotState.shots.length + (shotState.hasMore ? '+' : '') + ' images · scroll';
+        if (!shotState.shots.length) {
+            el.textContent = '';
+            updateShotNav();
+            return;
+        }
+        el.textContent = (shotState.index + 1) + ' / ' + shotState.shots.length + (shotState.hasMore ? '+' : '');
+        updateShotNav();
     }
 
-    function scrollShotIntoView() {
+    function renderCurrentShot() {
+        const stage = document.getElementById('shotStage');
+        if (!stage) return;
+        const shot = shotState.shots[shotState.index];
+        if (!shot) {
+            stage.innerHTML = '<div class="shot-msg">' + (shotState.loading ? 'Loading screenshots…' : 'No screenshots found.') + '</div>';
+            updateShotCounter();
+            return;
+        }
+        shotState.focusId = String(shot.id || '');
+        stage.innerHTML = shotCard(shot);
+        updateShotCounter();
+    }
+
+    function focusShotIndex() {
         const id = String(shotState.focusId || '');
-        if (!id) return false;
-        const el = document.getElementById('shot-card-' + id);
-        if (!el) return false;
-        el.scrollIntoView({ block: 'start' });
-        return true;
+        if (!id) {
+            shotState.index = 0;
+            return;
+        }
+        const found = shotState.shots.findIndex(s => String(s.id) === id);
+        shotState.index = found >= 0 ? found : 0;
+    }
+
+    async function goShot(delta) {
+        if (!shotState.shots.length) return;
+        const nextIndex = shotState.index + delta;
+        if (nextIndex < 0) return;
+        if (nextIndex >= shotState.shots.length) {
+            if (!shotState.hasMore || shotState.loading) return;
+            return;
+        }
+        shotState.index = nextIndex;
+        renderCurrentShot();
     }
 
     async function fetchShotPage(page) {
@@ -1476,13 +1495,12 @@
 
     async function loadAllShots(token) {
         const stage = document.getElementById('shotStage');
-        const scroll = document.getElementById('shotScroll');
-        if (scroll) scroll.scrollTop = 0;
         stage.innerHTML = '<div class="shot-msg">Loading screenshots…</div>';
         shotState.shots = [];
         shotState.page = 0;
         shotState.hasMore = true;
         shotState.loading = true;
+        shotState.index = 0;
         updateShotCounter();
         let focused = false;
         let guard = 0;
@@ -1501,18 +1519,24 @@
             shotState.page = data.page || shotState.page + 1;
             shotState.hasMore = !!data.has_more && more.length > 0;
             if (!more.length) break;
-            if (!shotState.shots.length) stage.innerHTML = '';
             shotState.shots = shotState.shots.concat(more);
-            stage.insertAdjacentHTML('beforeend', more.map(shotCard).join(''));
-            updateShotCounter();
-            if (!focused) focused = scrollShotIntoView();
+            if (!focused) {
+                focusShotIndex();
+                if (shotState.shots[shotState.index] && String(shotState.shots[shotState.index].id) === String(shotState.focusId || shotState.shots[0].id)) {
+                    focused = true;
+                    renderCurrentShot();
+                }
+            } else {
+                updateShotCounter();
+            }
         }
         if (token !== shotState.token) return;
         shotState.loading = false;
         if (!shotState.shots.length) {
             stage.innerHTML = '<div class="shot-msg">No screenshots found.</div>';
-        } else if (!focused) {
-            scrollShotIntoView();
+        } else {
+            if (!focused) focusShotIndex();
+            renderCurrentShot();
         }
         updateShotCounter();
     }
@@ -1537,12 +1561,25 @@
             shotState.shots = [one];
             shotState.hasMore = false;
             shotState.loading = false;
-            stage.innerHTML = shotCard(one);
-            updateShotCounter();
+            shotState.index = 0;
+            renderCurrentShot();
             return;
         }
         loadAllShots(token);
     }
+
+    document.getElementById('shotPrev')?.addEventListener('click', function() { goShot(1); });
+    document.getElementById('shotNext')?.addEventListener('click', function() { goShot(-1); });
+    document.addEventListener('keydown', function(e) {
+        if (!shotEl || !shotEl.classList.contains('show')) return;
+        if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            goShot(1);
+        } else if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            goShot(-1);
+        }
+    });
 
     document.getElementById('summaryBody')?.addEventListener('click', function(e) {
         const thumb = e.target.closest('.es-shot-thumb');

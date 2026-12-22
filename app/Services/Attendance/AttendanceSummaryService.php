@@ -166,6 +166,9 @@ class AttendanceSummaryService
             // sent heartbeats without input data (old agent / no Accessibility permission).
             $inputTracked = (int) ($input?->tracked_beats ?? 0) > 0 || $clickCount > 0 || $keyCount > 0;
             $inputBeats = (int) ($input?->beats ?? 0);
+            $activeMinutes = $active / 60;
+            $clicksPerMin = ($inputTracked && $activeMinutes > 0) ? (int) round($clickCount / $activeMinutes) : null;
+            $keysPerMin = ($inputTracked && $activeMinutes > 0) ? (int) round($keyCount / $activeMinutes) : null;
 
             $inputL30 = $inputL30ByUser->get($employee->id);
             $clickCountL30 = (int) ($inputL30?->clicks_total ?? 0);
@@ -233,6 +236,8 @@ class AttendanceSummaryService
                 'input_pct' => (int) round(($clickCount + $keyCount) / 60),
                 'click_count' => $clickCount,
                 'key_count' => $keyCount,
+                'clicks_per_min' => $clicksPerMin,
+                'keys_per_min' => $keysPerMin,
                 'input_tracked' => $inputTracked,
                 'input_has_activity' => $inputBeats > 0,
                 'click_count_l30' => $clickCountL30,
@@ -248,9 +253,10 @@ class AttendanceSummaryService
                 'wt_current_seconds' => $wtCurrent,
                 'wt_current_clock' => $this->formatClock($wtCurrent),
                 'work_time_seconds' => $workTime,
-                'work_time_clock' => $this->formatClock($workTime),
+                'work_time_clock' => $this->formatHoursRounded($workTime),
+                'work_time_exact_clock' => $this->formatClock($workTime),
                 'including_idle_seconds' => $workTime,
-                'including_idle_clock' => $this->formatClock($workTime),
+                'including_idle_clock' => $this->formatHoursRounded($workTime),
                 'has_worked' => $worked > 0 || $manualSeconds > 0,
                 'detail_url' => route('attendance.employee', $employee).'?period=custom&from='.$from.'&to='.$to,
                 'timeline_url' => url('/attendance/employee/'.$employee->id).'?period=custom&from='.$from.'&to='.$to.'&timezone='.$timezone,
@@ -694,6 +700,11 @@ class AttendanceSummaryService
         $m = intdiv($seconds % 3600, 60);
 
         return sprintf('%02d:%02d', $h, $m);
+    }
+
+    public function formatHoursRounded(int $seconds): string
+    {
+        return (string) (int) round(max(0, $seconds) / 3600);
     }
 
     public function formatDurationLong(int $seconds): string

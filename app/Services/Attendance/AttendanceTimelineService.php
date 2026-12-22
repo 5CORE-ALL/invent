@@ -381,7 +381,7 @@ class AttendanceTimelineService
     int $heartbeatInterval,
   ): array {
     $gapSeconds = max(120, $heartbeatInterval * 8);
-    $shotGapSeconds = max(300, ((int) config('attendance.screenshot_interval_seconds', 120)) * 2 + 30);
+    $shotGapSeconds = max(300, ((int) config('attendance.screenshot_interval_seconds', 60)) * 2 + 30);
     $cap = $now->lt($dayEnd) ? $now : $dayEnd;
     $logsBySession = $logs->groupBy('attendance_session_id');
     $shotsBySession = $shots->groupBy('attendance_session_id');

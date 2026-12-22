@@ -330,7 +330,7 @@ class AttendanceAiMisuseService
 
         $marathonHours = (float) ($cfg['marathon_hours'] ?? 14);
         $minRatio = (float) ($cfg['min_screenshot_ratio'] ?? 0.4);
-        $shotInterval = max(30, (int) config('attendance.screenshot_interval_seconds', 120));
+        $shotInterval = max(30, (int) config('attendance.screenshot_interval_seconds', 60));
 
         $heartbeatInterval = max(1, (int) config('attendance.heartbeat_interval_seconds', 15));
         // Silence longer than this between two heartbeats ends a continuous stretch.

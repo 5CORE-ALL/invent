@@ -914,23 +914,24 @@ class AttendanceAgentController extends Controller
         ]);
 
         $file = $request->file('screenshot');
-        if ($this->liveWatchService->isWatchRequested($user->id)) {
+        $watchRequested = $this->liveWatchService->isWatchRequested($user->id);
+        if ($watchRequested) {
             $this->liveWatchService->storeFrame($user, $file, [
                 'window_title' => $request->input('window_title'),
                 'app_name' => $request->input('app_name'),
             ]);
+        }
 
-            $recent = \App\Models\AttendanceScreenshot::query()
-                ->where('user_id', $user->id)
-                ->where('captured_at', '>=', now()->subSeconds(90))
-                ->exists();
-            if ($recent) {
-                return response()->json($this->withLiveWatch([
-                    'ok' => true,
-                    'live' => true,
-                    'captured_at' => now()->toIso8601String(),
-                ], $user, $device));
-            }
+        // Live view may upload frames every second. Stored attendance shots stay at the
+        // configured cadence (1 per minute) even if an older agent keeps a 1-second timer
+        // after the viewer leaves.
+        if ($this->recentScreenshotExists($user->id)) {
+            return response()->json($this->withLiveWatch([
+                'ok' => true,
+                'skipped' => true,
+                'live' => $watchRequested,
+                'captured_at' => now()->toIso8601String(),
+            ], $user, $device));
         }
 
         $shot = $this->screenshotService->store(
@@ -1071,11 +1072,7 @@ class AttendanceAgentController extends Controller
     private function agentConfig(?User $user = null): array
     {
         $base = rtrim((string) config('app.url'), '/');
-        $user ??= request()->user();
-        $interval = (int) config('attendance.screenshot_interval_seconds', 120);
-        if ($user && $this->liveWatchService->isWatchRequested($user->id)) {
-            $interval = 1;
-        }
+        $interval = $this->screenshotIntervalSeconds();
 
         return [
             'heartbeat_interval_seconds' => (int) config('attendance.heartbeat_interval_seconds', 15),
@@ -1120,6 +1117,21 @@ class AttendanceAgentController extends Controller
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
+    private function screenshotIntervalSeconds(): int
+    {
+        return max(30, (int) config('attendance.screenshot_interval_seconds', 60));
+    }
+
+    private function recentScreenshotExists(int $userId): bool
+    {
+        $minGap = max(1, $this->screenshotIntervalSeconds() - 5);
+
+        return AttendanceScreenshot::query()
+            ->where('user_id', $userId)
+            ->where('captured_at', '>=', now()->subSeconds($minGap))
+            ->exists();
+    }
+
     private function withLiveWatch(array $payload, User $user, ?AttendanceDevice $device = null): array
     {
         $onDuty = $this->attendanceService->onDutySession($user, $device) !== null;
