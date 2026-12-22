@@ -274,6 +274,12 @@
         #mlMetricChartModal .modal-content { border: 0; box-shadow: 0 30px 80px -20px rgba(124, 58, 237, .5); }
         #mlMetricChartModal .modal-header { background: linear-gradient(135deg, #7c3aed 0%, #ff3d81 100%) !important; }
         #mlMetricChartModal #mlChartRefPanel { border-radius: 0 16px 16px 0; background: #faf8ff; }
+        @if($c2c)
+        /* C2C page: larger Missing L badges */
+        .ml-stat.ml-mode-badge { font-size: 1.15rem; gap: 10px; padding: 0.6rem 0.95rem; border-radius: 10px; }
+        .ml-stat.ml-mode-badge .ml-stat-text { gap: 8px; }
+        .ml-stat.ml-mode-badge .ml-dot { width: 13px; height: 13px; }
+        @endif
     </style>
 @endsection
 
@@ -283,11 +289,14 @@
         'sub_title'  => '',
     ])
 
-    <div class="mb-2">
-        <a href="{{ route('marketplace.export') }}" class="btn btn-sm btn-success" title="For marketplaces with no API (or an API that does not work): fill the marketplace's own upload sheet from our masters and download it.">
-            <i class="fas fa-file-export"></i> Marketplace Export (upload sheets)
-        </a>
-    </div>
+    {{-- C2C keeps this button in the badge row below, to save space. --}}
+    @unless($c2c)
+        <div class="mb-2">
+            <a href="{{ route('marketplace.export') }}" class="btn btn-sm btn-success" title="For marketplaces with no API (or an API that does not work): fill the marketplace's own upload sheet from our masters and download it.">
+                <i class="fas fa-file-export"></i> Marketplace Export (upload sheets)
+            </a>
+        </div>
+    @endunless
 
     <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1080;"></div>
 
@@ -295,6 +304,11 @@
         <div class="card shadow-sm">
             <div class="card-body ml-hero">
                 <div class="d-flex align-items-center flex-nowrap gap-2" style="overflow-x:auto;">
+                    @if($c2c)
+                        <a href="{{ route('marketplace.export') }}" class="btn btn-sm btn-success text-nowrap flex-shrink-0" title="For marketplaces with no API (or an API that does not work): fill the marketplace's own upload sheet from our masters and download it.">
+                            <i class="fas fa-file-export"></i> Marketplace Export (upload sheets)
+                        </a>
+                    @endif
                     <div class="badge bg-danger ml-stat ml-mode-badge" id="stat-missing-listing" data-metric="missing_l" title="Missing L = 0: every REQ SKU not listed, including the ones with 0 inventory. Same count as the Missing L = 0 badge on each listing page.">
                         <span class="ml-stat-text">
                             <span class="ml-stat-label">Missing L = 0</span>
