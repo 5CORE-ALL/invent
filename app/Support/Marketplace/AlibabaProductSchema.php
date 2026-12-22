@@ -505,6 +505,26 @@ class AlibabaProductSchema
             }
         };
         $walk($payload);
+        if ($found !== '') {
+            return $found;
+        }
+
+        // schema/add answers {"result":{"success":true,"data":<new product id>}}.
+        $walkResult = function (mixed $node) use (&$walkResult, &$found): void {
+            if ($found !== '' || ! is_array($node)) {
+                return;
+            }
+            if (! empty($node['success']) && isset($node['data']) && is_scalar($node['data']) && preg_match('/^\d{8,20}$/', trim((string) $node['data'])) === 1) {
+                $found = trim((string) $node['data']);
+
+                return;
+            }
+            foreach ($node as $child) {
+                $walkResult($child);
+            }
+        };
+        $walkResult($payload);
+
         return $found;
     }
 
