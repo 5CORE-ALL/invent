@@ -17,7 +17,7 @@
             padding: 0 6px;
             min-width: 0;
         }
-        #sheet-listing-wrap .sheet-row-select { height: 26px; padding: 0 22px 0 8px; font-size: 12px; font-weight: 600; min-width: 96px; }
+        #sheet-listing-wrap .sheet-row-select { height: 26px; padding: 0 14px 0 4px; font-size: 11px; font-weight: 600; min-width: 0; width: 100%; background-position: right 3px center; background-size: 10px; }
         #sheet-listing-wrap .sheet-row-select.sheet-listed-listed { color: #0a58ca; background-color: #e7f1ff; }
         #sheet-listing-wrap .sheet-row-select.sheet-listed-pending { color: #b02a37; background-color: #fdecea; }
         #sheet-listing-wrap .sheet-row-select.sheet-nr_req-req { color: #146c43; background-color: #e8f5ee; }
@@ -241,19 +241,19 @@ document.addEventListener('DOMContentLoaded', function () {
         .then(function (res) {
             table = new Tabulator('#sheet-listing-table', {
                 data: res.data || [],
-                layout: 'fitColumns',
+                layout: 'fitData',
                 height: 'calc(100vh - 280px)',
                 placeholder: 'No CP Master SKUs',
                 dataProcessed: function () {
                     paintSheetHeadCounts();
                 },
                 columns: [
-                    Object.assign({ title: 'Parent', field: 'parent', minWidth: 140 }, shortFilter()),
-                    Object.assign({ title: 'SKU', field: 'sku', minWidth: 160 }, shortFilter()),
+                    Object.assign({ title: 'Parent', field: 'parent', width: 60 }, shortFilter()),
+                    Object.assign({ title: 'SKU', field: 'sku', width: 80 }, shortFilter()),
                     {
                         title: 'Listed',
                         field: 'listed',
-                        width: 140,
+                        width: 64,
                         hozAlign: 'center',
                         headerSort: true,
                         headerTooltip: 'Choose Listed or Not Listed for each row',
@@ -262,11 +262,11 @@ document.addEventListener('DOMContentLoaded', function () {
                         headerFilterParams: { values: { Listed: 'Listed', Pending: 'Not Listed' }, clearable: true },
                         headerFilterFunc: '=',
                     },
-                    Object.assign({ title: 'INV', field: 'INV', width: 90, hozAlign: 'center' }, shortFilter()),
+                    Object.assign({ title: 'INV', field: 'INV', width: 44, hozAlign: 'center' }, shortFilter()),
                     {
                         title: 'NR / REQ',
                         field: 'nr_req',
-                        width: 120,
+                        width: 60,
                         hozAlign: 'center',
                         headerTooltip: 'Choose REQ or NR for each row',
                         formatter: dropdownFormatter('nr_req', [['REQ', 'REQ'], ['NR', 'NR']]),
