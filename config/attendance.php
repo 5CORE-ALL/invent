@@ -136,13 +136,22 @@ return [
 
     /*
     | DAR (Daily Activity Report) before clock-out. The desktop app asks for the day's DAR when the
-    | employee clicks Clock Out; they must file it or press "Skip for Today". Only enforced for agent
+    | employee clicks Clock Out; they must file it (there is no skip). Only enforced for agent
     | builds that have the DAR screen (older ones could not show it). Auto clock-out for inactivity
     | is never blocked.
     */
     'dar' => [
         'required' => (bool) env('ATTENDANCE_DAR_REQUIRED', true),
         'min_agent_version' => env('ATTENDANCE_DAR_MIN_AGENT_VERSION', '1.5.0'),
+    ],
+
+    /*
+    | Overdue tasks before clock-out: someone with overdue tasks has to tick and submit a declaration
+    | (once a day). Only enforced for agent builds that have the popup.
+    */
+    'overdue' => [
+        'required' => (bool) env('ATTENDANCE_OVERDUE_DECLARATION_REQUIRED', true),
+        'min_agent_version' => env('ATTENDANCE_OVERDUE_MIN_AGENT_VERSION', '1.5.4'),
     ],
 
     /*

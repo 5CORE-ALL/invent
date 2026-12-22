@@ -3,15 +3,13 @@
 namespace App\Services\Attendance;
 
 use App\Models\Dar;
-use App\Models\DarSkip;
 use App\Models\User;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
  * DAR (Daily Activity Report) gate for the desktop attendance app.
  *
- * Clocking out needs the day's DAR to be either filed or explicitly skipped. "Today" is the
+ * Clocking out needs the day's DAR to be filed; it cannot be skipped. "Today" is the
  * application calendar day, the same day the attendance "Today" totals use.
  */
 class AttendanceDarService
@@ -22,7 +20,7 @@ class AttendanceDarService
     }
 
     /**
-     * @return array{date: string, filed: bool, skipped: bool, satisfied: bool, entries: int}
+     * @return array{date: string, filed: bool, satisfied: bool, entries: int}
      */
     public function status(User $user): array
     {
@@ -33,16 +31,10 @@ class AttendanceDarService
             ->whereDate('report_date', $date)
             ->count();
 
-        $skipped = DarSkip::query()
-            ->where('user_id', $user->id)
-            ->whereDate('skip_date', $date)
-            ->exists();
-
         return [
             'date' => $date,
             'filed' => $entries > 0,
-            'skipped' => $skipped,
-            'satisfied' => $entries > 0 || $skipped,
+            'satisfied' => $entries > 0,
             'entries' => $entries,
         ];
     }
@@ -84,24 +76,6 @@ class AttendanceDarService
         });
 
         return $created;
-    }
-
-    public function skip(User $user): void
-    {
-        $date = $this->today();
-
-        $exists = DarSkip::query()
-            ->where('user_id', $user->id)
-            ->whereDate('skip_date', $date)
-            ->exists();
-
-        if (! $exists) {
-            try {
-                DarSkip::create(['user_id' => $user->id, 'skip_date' => $date]);
-            } catch (UniqueConstraintViolationException) {
-                // Two skip requests raced: the day is already skipped, which is all we wanted.
-            }
-        }
     }
 
     /**

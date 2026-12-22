@@ -15,7 +15,7 @@ const { createSpeedTest } = require('./speed-test');
 
 const execFileAsync = promisify(execFile);
 const store = new Store();
-const AGENT_VERSION = '1.5.3';
+const AGENT_VERSION = '1.5.4';
 const UPDATE_SNOOZE_MS = 4 * 60 * 60 * 1000;
 let updateCheckTimer = null;
 let lastUpdatePayload = null;
@@ -1898,9 +1898,14 @@ ipcMain.handle('clockOut', async () => {
         pushStatsToUi();
         return { ok: true, today: todayPayload() };
     } catch (err) {
-        // The server refuses to clock out until today's DAR is filed or skipped.
+        // The server refuses to clock out until today's DAR is filed.
         if (err.response?.data?.dar_required) {
             return { ok: false, dar_required: true, message: err.response.data.message };
+        }
+        // ...and, with overdue tasks, until the declaration is submitted.
+        if (err.response?.data?.overdue_required) {
+            const { message, overdue } = err.response.data;
+            return { ok: false, overdue_required: true, overdue, message };
         }
         return { ok: false, message: err.response?.data?.message || err.message || 'Clock out failed' };
     }
@@ -1920,9 +1925,18 @@ function darErrorMessage(err, fallback) {
 ipcMain.handle('darStatus', async () => {
     try {
         const { data } = await controlApi(() => jsonApi(15000).get('/dar/status'));
-        return { ok: true, filed: !!data.filed, skipped: !!data.skipped, satisfied: !!data.satisfied };
+        return { ok: true, filed: !!data.filed, satisfied: !!data.satisfied, overdue: data.overdue || null };
     } catch (err) {
         return { ok: false, message: darErrorMessage(err, 'Could not check your DAR.') };
+    }
+});
+
+ipcMain.handle('overdueDeclare', async () => {
+    try {
+        await controlApi(() => jsonApi(20000).post('/overdue/declare', { accepted: true }));
+        return { ok: true };
+    } catch (err) {
+        return { ok: false, message: darErrorMessage(err, 'Could not submit your declaration.') };
     }
 });
 
@@ -1932,15 +1946,6 @@ ipcMain.handle('darSubmit', async (_e, { tasks } = {}) => {
         return { ok: true };
     } catch (err) {
         return { ok: false, message: darErrorMessage(err, 'Could not save your DAR.') };
-    }
-});
-
-ipcMain.handle('darSkip', async () => {
-    try {
-        await controlApi(() => jsonApi(15000).post('/dar/skip', {}));
-        return { ok: true };
-    } catch (err) {
-        return { ok: false, message: darErrorMessage(err, 'Could not skip the DAR.') };
     }
 });
 

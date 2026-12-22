@@ -46,6 +46,7 @@ Route::prefix('attendance/desktop-api')->name('attendance.desktop-api.')->group(
         Route::get('/dar/status', [AttendanceAgentController::class, 'darStatus'])->name('dar.status');
         Route::post('/dar', [AttendanceAgentController::class, 'darSubmit'])->name('dar.submit');
         Route::post('/dar/skip', [AttendanceAgentController::class, 'darSkip'])->name('dar.skip');
+        Route::post('/overdue/declare', [AttendanceAgentController::class, 'overdueDeclare'])->name('overdue.declare');
         Route::post('/pause', [AttendanceAgentController::class, 'pause'])->name('pause');
         Route::post('/resume', [AttendanceAgentController::class, 'resume'])->name('resume');
         Route::prefix('speed-test')->middleware('throttle:15,1,speed-test')->group(function () {

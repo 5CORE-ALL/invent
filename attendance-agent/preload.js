@@ -10,8 +10,8 @@ contextBridge.exposeInMainWorld('agent', {
     clockIn: (payload) => ipcRenderer.invoke('clockIn', payload),
     clockOut: () => ipcRenderer.invoke('clockOut'),
     darStatus: () => ipcRenderer.invoke('darStatus'),
+    overdueDeclare: () => ipcRenderer.invoke('overdueDeclare'),
     darSubmit: (payload) => ipcRenderer.invoke('darSubmit', payload),
-    darSkip: () => ipcRenderer.invoke('darSkip'),
     onRequestClockOut: (cb) => {
         ipcRenderer.on('request-clock-out', () => cb());
     },

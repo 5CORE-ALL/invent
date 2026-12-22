@@ -11,6 +11,7 @@ use App\Services\Attendance\AttendanceCameraAccess;
 use App\Services\Attendance\AttendanceDarService;
 use App\Services\Attendance\AttendanceDeviceService;
 use App\Services\Attendance\AttendanceLiveWatchService;
+use App\Services\Attendance\AttendanceOverdueService;
 use App\Services\Attendance\AttendanceScreenshotService;
 use App\Services\Attendance\AttendanceService;
 use App\Services\Attendance\SpeedTestService;
@@ -403,11 +404,31 @@ class AttendanceAgentController extends Controller
     }
 
     /**
-     * Today's DAR state for the desktop app's Clock Out flow.
+     * Today's DAR state for the desktop app's Clock Out flow, plus the overdue figures when the
+     * person still has to make the overdue declaration.
      */
-    public function darStatus(Request $request): JsonResponse
+    public function darStatus(Request $request, AttendanceOverdueService $overdueService): JsonResponse
     {
-        return response()->json(['ok' => true] + $this->darService->status($request->user()));
+        $overdue = $overdueService->enforcedForAgent($request->header('X-Agent-Version'))
+            ? $overdueService->pending($request->user())
+            : null;
+
+        return response()->json(['ok' => true, 'overdue' => $overdue] + $this->darService->status($request->user()));
+    }
+
+    /**
+     * The ticked "I will fix my overdue tasks" checkbox from the Clock Out popup.
+     */
+    public function overdueDeclare(Request $request, AttendanceOverdueService $overdueService): JsonResponse
+    {
+        $request->validate(
+            ['accepted' => 'required|accepted'],
+            ['accepted.*' => 'Please tick the declaration before submitting.'],
+        );
+
+        $overdueService->declare($request->user());
+
+        return response()->json(['ok' => true]);
     }
 
     /**
@@ -433,23 +454,37 @@ class AttendanceAgentController extends Controller
     }
 
     /**
-     * "Skip for Today": lets the person clock out today without filing a DAR.
+     * Skipping is no longer allowed. The route stays because installed agents up to 1.5.3 still
+     * show a "Skip for Today" button, and they display this message when it is pressed.
      */
-    public function darSkip(Request $request): JsonResponse
+    public function darSkip(): JsonResponse
     {
-        $this->darService->skip($request->user());
-
-        return response()->json(['ok' => true] + $this->darService->status($request->user()));
+        return response()->json([
+            'ok' => false,
+            'message' => 'Skipping the DAR is no longer allowed. Please file your DAR to clock out.',
+        ], 422);
     }
 
-    public function clockOut(Request $request): JsonResponse
+    public function clockOut(Request $request, AttendanceOverdueService $overdueService): JsonResponse
     {
         if ($this->darService->enforcedForAgent($request->header('X-Agent-Version'))
             && ! $this->darService->status($request->user())['satisfied']) {
             return response()->json([
                 'ok' => false,
                 'dar_required' => true,
-                'message' => 'Please fill your DAR (or choose Skip for Today) before clocking out.',
+                'message' => 'Please file your DAR before clocking out.',
+            ], 422);
+        }
+
+        $overdue = $overdueService->enforcedForAgent($request->header('X-Agent-Version'))
+            ? $overdueService->pending($request->user())
+            : null;
+        if ($overdue !== null) {
+            return response()->json([
+                'ok' => false,
+                'overdue_required' => true,
+                'overdue' => $overdue,
+                'message' => 'Please submit your overdue declaration before clocking out.',
             ], 422);
         }
 

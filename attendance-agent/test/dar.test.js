@@ -3,12 +3,22 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { buildDarTasks, formatTotalMinutes } = require('../renderer/dar.js');
+const { buildDarTasks, formatTotalMinutes, pickDarAlert, DAR_ALERTS } = require('../renderer/dar.js');
 
 test('requires at least one task', () => {
     const r = buildDarTasks([{ task: '  ', minutes: '' }, { task: '', minutes: '' }]);
     assert.equal(r.ok, false);
-    assert.match(r.message, /Skip for Today/);
+    assert.match(r.message, /cannot clock out without a DAR/);
+});
+
+test('the alert changes tone every time', () => {
+    let last = '';
+    for (let i = 0; i < 100; i++) {
+        const alert = pickDarAlert(last);
+        assert.notEqual(alert.tone, last);
+        assert.ok(DAR_ALERTS[alert.tone] && alert.badge && alert.title && alert.text);
+        last = alert.tone;
+    }
 });
 
 test('ignores empty rows and trims tasks', () => {
@@ -42,9 +52,10 @@ test('clock out UI is wired to the DAR flow', () => {
     const main = fs.readFileSync(path.join(__dirname, '../main.js'), 'utf8');
     assert.match(app, /\$\('btnClockOut'\)\.onclick = \(\) => startClockOutFlow\(\)/);
     assert.doesNotMatch(app, /await window\.agent\.clockOut\(\);\s*await refresh\(\);\s*};/);
-    for (const id of ['darOverlay', 'btnDarSubmit', 'btnDarSkip', 'btnDarCancel', 'btnDarSkipConfirm']) {
+    for (const id of ['darOverlay', 'darCard', 'darBadge', 'darTitle', 'darAlertText', 'btnDarSubmit', 'btnDarCancel']) {
         assert.ok(html.includes(`id="${id}"`), id);
     }
+    assert.doesNotMatch(html + app + main, /btnDarSkip|darSkip/);
     // The tray menu must not clock out behind the DAR dialog's back.
     assert.doesNotMatch(main, /label: 'Clock Out',\s*click: async \(\) => \{\s*await api\(\)\.post\('\/clock-out'/);
     assert.match(main, /request-clock-out/);

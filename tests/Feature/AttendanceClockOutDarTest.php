@@ -16,7 +16,7 @@ use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 /**
- * Clock Out in the desktop app asks for the day's DAR first: it has to be filed or skipped.
+ * Clock Out in the desktop app asks for the day's DAR first: it has to be filed.
  * Throw-away sqlite file + array cache only, never a real database.
  */
 class AttendanceClockOutDarTest extends TestCase
@@ -119,7 +119,7 @@ class AttendanceClockOutDarTest extends TestCase
         return AttendanceSession::where('user_id', $u->id)->whereIn('status', ['active', 'paused'])->count();
     }
 
-    public function test_clock_out_is_refused_until_the_dar_is_filed_or_skipped(): void
+    public function test_clock_out_is_refused_until_the_dar_is_filed(): void
     {
         $u = $this->onDuty();
 
@@ -149,17 +149,17 @@ class AttendanceClockOutDarTest extends TestCase
         $this->assertSame(0, $this->openSessions($u));
     }
 
-    public function test_skip_for_today_allows_clock_out_without_a_dar(): void
+    public function test_the_dar_cannot_be_skipped(): void
     {
         $u = $this->onDuty();
 
-        $this->agent($u)->postJson(self::DESKTOP.'/dar/skip')->assertOk()->assertJsonPath('skipped', true);
-        $this->agent($u)->postJson(self::DESKTOP.'/dar/skip')->assertOk(); // idempotent
-        $this->assertSame(1, DarSkip::where('user_id', $u->id)->count());
-        $this->assertSame(0, Dar::count());
+        $this->agent($u)->postJson(self::DESKTOP.'/dar/skip')->assertStatus(422)->assertJsonPath('ok', false);
+        $this->assertSame(0, DarSkip::count());
 
-        $this->agent($u)->postJson(self::DESKTOP.'/clock-out')->assertOk()->assertJsonPath('ok', true);
-        $this->assertSame(0, $this->openSessions($u));
+        // A skip saved before skipping was removed does not count either.
+        DarSkip::create(['user_id' => $u->id, 'skip_date' => now()->toDateString()]);
+        $this->agent($u)->postJson(self::DESKTOP.'/clock-out')->assertStatus(422)->assertJsonPath('dar_required', true);
+        $this->assertSame(1, $this->openSessions($u));
     }
 
     public function test_a_skip_from_another_day_does_not_count(): void
