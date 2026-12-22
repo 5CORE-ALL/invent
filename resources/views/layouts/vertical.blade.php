@@ -1519,6 +1519,9 @@
     {{-- Floating "Rule Book" icon: all rules + presentation mode; only President / Software 5 can edit (opt out with 'hideRuleBookFab' => true) --}}
     @include('layouts.shared.rule-book-fab')
 
+    {{-- Floating "PFMS" icon: the user's Task Summary link; left of Rules (every page; opt out with 'hidePfmsFab' => true) --}}
+    @include('layouts.shared.pfms-fab')
+
     {{-- Shared dock that lays the four floating buttons above out in a wrapping row (must come after them) --}}
     @include('layouts.shared.fab-dock')
 

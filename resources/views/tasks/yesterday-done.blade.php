@@ -91,7 +91,9 @@
                     <div class="page-title-right">
                         <ol class="breadcrumb m-0">
                             <li class="breadcrumb-item"><a href="{{ route('tasks.index') }}">Task Manager</a></li>
+                            @if (\App\Support\TaskSummaryAccess::allows())
                             <li class="breadcrumb-item"><a href="{{ route('tasks.summary') }}">Task Summary</a></li>
+                            @endif
                             <li class="breadcrumb-item active">Y Done</li>
                         </ol>
                     </div>

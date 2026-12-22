@@ -501,7 +501,7 @@ class InventChatBot
 
         return "✅ You have {$count} tasks in Done (more than ".UserDoneNudge::DONE_LIMIT.").\n"
             .$msg."\n"
-            .'Open Task Summary: '.route('tasks.summary');
+            .'Open Task Summary: '.TaskSummaryAccess::urlFor($user);
     }
 
     public static function dailyMissedYesterdayBody(User $user): ?string

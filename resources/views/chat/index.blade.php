@@ -564,7 +564,9 @@
                     <div class="slack-menu__sec">Tasks</div>
                     <a href="{{ url('tasks') }}">Tasks Manager</a>
                     <a href="{{ route('tasks.automated') }}">Tasks Automated</a>
+                    @if (\App\Support\TaskSummaryAccess::allows())
                     <a href="{{ route('tasks.summary') }}">Tasks Summary</a>
+                    @endif
                     <a href="{{ route('dar.index') }}">Tasks DAR</a>
                     <a href="{{ route('daily-closeout.index') }}">Daily Closeout</a>
                     <a href="{{ route('incentives.index') }}">Incentives</a>

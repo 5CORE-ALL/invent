@@ -1524,16 +1524,17 @@ class TaskController extends Controller
     /**
      * Task summary page (same data as {@see getTaskSummaryMemberRows()}).
      *
-     * Row visibility is gated by the viewer's org_level (Task Summary
-     * "Role" column) — see {@see getTaskSummaryVisibleUserIds()}:
-     *  - Admin (system role) or Director → sees every row.
-     *  - Manager (org_level='mgr')        → sees self + their juniors only.
-     *  - Executive / no role              → sees only their own row.
+     * The accounts in {@see \App\Support\TaskSummaryAccess} see the page, with rows as per
+     * {@see getTaskSummaryVisibleUserIds()}. Everyone else may only open their own row
+     * (?user_id=<own id>, linked from the floating PFMS icon).
      */
     public function taskSummary()
     {
         $viewer = Auth::user();
-        $visibleIds = $this->getTaskSummaryVisibleUserIds($viewer);
+        $fullAccess = \App\Support\TaskSummaryAccess::allows($viewer);
+        abort_unless($fullAccess || (int) request()->query('user_id', 0) === (int) $viewer->id, 403);
+
+        $visibleIds = $fullAccess ? $this->getTaskSummaryVisibleUserIds($viewer) : [(int) $viewer->id];
 
         $rows = $this->getTaskSummaryMemberRows();
 
@@ -1602,7 +1603,9 @@ class TaskController extends Controller
 
         $taskDashboardStats = $this->getTaskDashboardAggregates();
 
-        $visibility = $this->describeTaskSummaryVisibility($viewer, $visibleIds, count($rows));
+        $visibility = $fullAccess
+            ? $this->describeTaskSummaryVisibility($viewer, $visibleIds, count($rows))
+            : ['scope' => 'self', 'label' => 'Showing only your own row.', 'role_label' => 'Personal', 'viewer' => $viewer->name, 'shown' => count($rows)];
         $canEditTags = $this->canEditOrgTags($viewer);
 
         // Permission flags consumed by the Role-column dropdown — see

@@ -20,7 +20,9 @@
                     <h3 class="mb-0">5 Core Bot — {{ $target->name }}</h3>
                     <p class="text-muted mb-0">Read-only view of this user's bot chat (last 300 messages).</p>
                 </div>
-                <a href="{{ route('tasks.summary') }}" class="btn btn-light">Back to Task Summary</a>
+                @if (\App\Support\TaskSummaryAccess::allows())
+                    <a href="{{ route('tasks.summary') }}" class="btn btn-light">Back to Task Summary</a>
+                @endif
             </div>
 
             <div class="bot-tr__list">

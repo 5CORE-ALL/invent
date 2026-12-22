@@ -513,7 +513,10 @@
                 </select>
                 </div>
 
-                @php $canSeeAlerts = \App\Support\AttendanceAccess::canSeeFraudAlerts(); @endphp
+                @php
+                    $canSeeAlerts = \App\Support\AttendanceAccess::canSeeFraudAlerts();
+                    $canSeeTaskSummary = \App\Support\TaskSummaryAccess::allows();
+                @endphp
                 @include('attendance.partials.fraud-alert', ['alert' => null])
                 <div class="table-responsive">
                     <table class="table table-hover es-table{{ $canSeeAlerts ? ' has-alert-col' : '' }}" id="summaryTable">
@@ -526,7 +529,9 @@
                                 <th class="es-sort es-alert-col" data-sort="alertScore" data-type="num" style="width:90px" title="Red triangle: open fraud-check alerts in the last 30 days">Alert</th>
                                 @endif
                                 <th class="es-tm-col" style="width:4%" title="TM — open Task Manager for this employee as assignee (new tab)">TM</th>
+                                @if($canSeeTaskSummary)
                                 <th class="es-ts-col" style="width:4%" title="TS — open Task Summary for this employee (new tab)">TS</th>
+                                @endif
                                 <th class="es-time-col" style="width:5%">Time</th>
                                 <th class="es-sort es-live-col" data-sort="live" data-type="num" style="width:6%">Live</th>
                                 <th class="es-sort es-shot-col" data-sort="lastImage" data-type="num" style="width:9%">Last Image</th>
@@ -613,6 +618,7 @@
                                        title="Open Task Manager for {{ e($row['name']) }} (assignee filter)"
                                        aria-label="Open Task Manager for {{ e($row['name']) }} as assignee">TM</a>
                                 </td>
+                                @if($canSeeTaskSummary)
                                 <td class="es-ts-col">
                                     @php
                                         $tsUrl = $row['ts_url'] ?? route('tasks.summary', array_filter([
@@ -627,6 +633,7 @@
                                        title="Open Task Summary for {{ e($row['name']) }}"
                                        aria-label="Open Task Summary for {{ e($row['name']) }}">TS</a>
                                 </td>
+                                @endif
                                 <td class="es-time-col">
                                     <a href="{{ $row['timeline_url'] }}" target="_blank" rel="noopener"
                                         class="es-time-btn" title="Open timeline in a new tab">
@@ -726,7 +733,7 @@
                             @endforeach
                             @if(count($rows) === 0)
                             <tr class="es-empty-row">
-                                <td colspan="{{ $canSeeAlerts ? 22 : 21 }}" class="text-center text-muted py-4">No employees match the current filters.</td>
+                                <td colspan="{{ ($canSeeAlerts ? 22 : 21) - ($canSeeTaskSummary ? 0 : 1) }}" class="text-center text-muted py-4">No employees match the current filters.</td>
                             </tr>
                             @endif
                         </tbody>
@@ -1101,6 +1108,7 @@
     // Red triangle beside the name when the fraud checkup has open alerts (same markup as the
     // server-rendered partial attendance/partials/fraud-alert.blade.php).
     const canSeeAlerts = @json(\App\Support\AttendanceAccess::canSeeFraudAlerts());
+    const canSeeTaskSummary = @json(\App\Support\TaskSummaryAccess::allows());
 
     // Alert column: the fraud-check red triangle only (late joining is shown in the Joining column).
     function lateCell(row) {
@@ -1272,7 +1280,7 @@
         if (!body) return;
         const selectedId = String(executiveSelect?.value || 0);
         if (!rows.length) {
-            body.innerHTML = '<tr class="es-empty-row"><td colspan="' + (canSeeAlerts ? 22 : 21) + '" class="text-center text-muted py-4">No employees match the current filters.</td></tr>';
+            body.innerHTML = '<tr class="es-empty-row"><td colspan="' + ((canSeeAlerts ? 22 : 21) - (canSeeTaskSummary ? 0 : 1)) + '" class="text-center text-muted py-4">No employees match the current filters.</td></tr>';
             return;
         }
         body.innerHTML = rows.map(row => `
@@ -1284,7 +1292,7 @@
                 ${lateCell(row)}
                 ${alertCell(row)}
                 <td class="es-tm-col">${tmCell(row)}</td>
-                <td class="es-ts-col">${tsCell(row)}</td>
+                ${canSeeTaskSummary ? '<td class="es-ts-col">' + tsCell(row) + '</td>' : ''}
                 <td class="es-time-col"><a href="${escapeAttr(row.timeline_url || '#')}" target="_blank" rel="noopener" class="es-time-btn" title="Open timeline in a new tab"><img src="{{ asset('assets/images/task-magnify-icon.png') }}" alt="" class="task-magnify-icon" aria-hidden="true"></a></td>
                 <td class="es-live-col"><button type="button" class="es-live-btn" data-live-url="${escapeAttr(row.live_url || '')}" data-name="${escapeAttr(row.name || '')}" title="Watch live screen and record — ${escapeAttr(row.live_label || 'Absent')}"><span class="es-live-status ${row.live_status || 'absent'}"></span></button></td>
                 <td class="es-shot-col">${lastImageCell(row)}</td>

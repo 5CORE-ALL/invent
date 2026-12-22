@@ -90,11 +90,13 @@
                                 <i class="ri-upload-2-line me-2"></i>Tasks Upload
                             </a>
                         </li>
+                        @if (\App\Support\TaskSummaryAccess::allows())
                         <li>
                             <a href="{{ route('tasks.summary') }}">
                                 <i class="ri-file-list-3-line me-2"></i>Tasks Summary
                             </a>
                         </li>
+                        @endif
                         <li>
                             <a href="{{ route('team.view') }}" class="{{ request()->routeIs('team.view') ? 'active' : '' }}">
                                 <i class="ri-team-line me-2"></i>Team View
