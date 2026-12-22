@@ -262,6 +262,33 @@ document.addEventListener('DOMContentLoaded', function () {
                         headerFilterFunc: '=',
                     },
                     Object.assign({ title: 'INV', field: 'INV', width: 44, hozAlign: 'center' }, shortFilter()),
+                    Object.assign({ title: 'L30', field: 'L30', width: 48, hozAlign: 'center', sorter: 'number', headerTooltip: 'OV L30 (same as CP Master)' }, shortFilter()),
+                    Object.assign({
+                        title: 'DIL%',
+                        field: 'dil',
+                        width: 56,
+                        hozAlign: 'center',
+                        sorter: 'number',
+                        headerTooltip: 'L30 / INV (same as CP Master)',
+                        mutator: function (value, data) {
+                            const inv = Number(data.INV || 0);
+                            return inv > 0 ? Number(data.L30 || 0) / inv : null;
+                        },
+                        formatter: function (cell) {
+                            const ratio = cell.getValue();
+                            if (ratio === null || ratio === undefined || isNaN(ratio)) return '-';
+                            const percent = ratio * 100;
+                            const color = percent < 25 ? '#dc3545' : (percent < 50 ? '#1b5e20' : '#ad1457');
+                            return '<span style="font-weight:700;color:' + color + ';">' + Math.round(percent) + '%</span>';
+                        },
+                        headerFilter: 'input',
+                        headerFilterFunc: function (term, value) {
+                            const t = String(term || '').replace('%', '').trim();
+                            if (t === '') return true;
+                            if (value === null || value === undefined) return false;
+                            return String(Math.round(value * 100)).indexOf(t) !== -1;
+                        },
+                    }),
                     {
                         title: 'NR / REQ',
                         field: 'nr_req',
