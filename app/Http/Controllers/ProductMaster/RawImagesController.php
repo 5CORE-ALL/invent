@@ -70,9 +70,14 @@ class RawImagesController extends Controller
             ->get()
             ->groupBy(fn (ProductRawImage $img) => $this->normalizeSku($img->sku));
 
-        $ratioBySku = ['r11' => collect(), 'r34' => collect()];
+        $ratioBySku = ['r11' => collect(), 'r34' => collect(), 'd11' => collect(), 'd34' => collect()];
         if ($kind === ProductRawImage::KIND_HERO_NOWM) {
-            foreach (['r11' => ProductRawImage::KIND_HERO_NOWM_R11, 'r34' => ProductRawImage::KIND_HERO_NOWM_R34] as $k => $ratioKind) {
+            foreach ([
+                'r11' => ProductRawImage::KIND_HERO_NOWM_R11,
+                'r34' => ProductRawImage::KIND_HERO_NOWM_R34,
+                'd11' => ProductRawImage::KIND_HERO_NOWM_D11,
+                'd34' => ProductRawImage::KIND_HERO_NOWM_D34,
+            ] as $k => $ratioKind) {
                 $ratioBySku[$k] = ProductRawImage::query()
                     ->where('kind', $ratioKind)
                     ->orderBy('id')
@@ -138,6 +143,8 @@ class RawImagesController extends Controller
             $row['hero2_ebay_pushes'] = $hero2PushesBySku[$normalizedSku] ?? new \stdClass();
             $row['ratio11_images'] = ($ratioBySku['r11'][$normalizedSku] ?? collect())->map(fn (ProductRawImage $img) => $img->toUiArray())->values()->all();
             $row['ratio34_images'] = ($ratioBySku['r34'][$normalizedSku] ?? collect())->map(fn (ProductRawImage $img) => $img->toUiArray())->values()->all();
+            $row['ratio11_draft'] = ($ratioBySku['d11'][$normalizedSku] ?? collect())->last()?->toUiArray();
+            $row['ratio34_draft'] = ($ratioBySku['d34'][$normalizedSku] ?? collect())->last()?->toUiArray();
 
             $upc = $this->extractUpcFromValues($row);
             $storedBarcode = $hasBarcodeColumn
@@ -925,6 +932,29 @@ class RawImagesController extends Controller
         };
     }
 
+    private function ratioDraftKind(string $ratio): ?string
+    {
+        return match ($ratio) {
+            '1:1' => ProductRawImage::KIND_HERO_NOWM_D11,
+            '3:4' => ProductRawImage::KIND_HERO_NOWM_D34,
+            default => null,
+        };
+    }
+
+    private function deleteRawImageFiles(ProductRawImage $img): void
+    {
+        try {
+            if ($img->image_path && Storage::disk('public')->exists($img->image_path)) {
+                Storage::disk('public')->delete($img->image_path);
+            }
+            if (Storage::disk('public')->exists($img->thumbPath())) {
+                Storage::disk('public')->delete($img->thumbPath());
+            }
+        } catch (\Throwable $e) {
+            //
+        }
+    }
+
     private function ratioPrompt(string $ratio): string
     {
         $kind = $this->ratioKind($ratio);
@@ -1010,29 +1040,139 @@ class RawImagesController extends Controller
             return response()->json(['success' => false, 'message' => $sku.': '.$e->getMessage()], 422);
         }
 
-        $old = ProductRawImage::query()->where('sku', $sku)->where('kind', $ratioKind)->get();
-        $record = $this->storeRawImageBytes($sku, $ratioKind, $out, $sku.'_'.str_replace(':', 'x', $ratio).'.jpg', 'ratio_'.str_replace(':', 'x', $ratio).'_');
+        // The result is a draft until Save moves it into the column; a new run replaces the previous draft only.
+        $draftKind = (string) $this->ratioDraftKind($ratio);
+        $oldDrafts = ProductRawImage::query()->where('sku', $sku)->where('kind', $draftKind)->get();
+        $record = $this->storeRawImageBytes($sku, $draftKind, $out, $sku.'_'.str_replace(':', 'x', $ratio).'.jpg', 'ratio_'.str_replace(':', 'x', $ratio).'_');
 
-        foreach ($old as $img) {
-            try {
-                if ($img->image_path && Storage::disk('public')->exists($img->image_path)) {
-                    Storage::disk('public')->delete($img->image_path);
-                }
-                if (Storage::disk('public')->exists($img->thumbPath())) {
-                    Storage::disk('public')->delete($img->thumbPath());
-                }
-            } catch (\Throwable $e) {
-                //
-            }
+        foreach ($oldDrafts as $img) {
+            $this->deleteRawImageFiles($img);
             $img->delete();
         }
 
         return response()->json([
             'success' => true,
-            'message' => $ratio.' image created for '.$sku.'.',
+            'message' => $ratio.' image created for '.$sku.' (not saved yet).',
             'ratio' => $ratio,
-            'images' => [$record->toUiArray()],
+            'draft' => $record->toUiArray(),
         ]);
+    }
+
+    /**
+     * Hero Image Without Watermark: save the generated (draft) 1:1 / 3:4 images of the given SKUs into the column.
+     * Replaces the image that was saved there before.
+     */
+    public function ratioSave(Request $request): JsonResponse
+    {
+        if ($this->kindFromRequest($request) !== ProductRawImage::KIND_HERO_NOWM) {
+            return response()->json(['success' => false, 'message' => 'Only available on Hero Image Without Watermark.'], 422);
+        }
+
+        $validated = $request->validate([
+            'ratio' => 'required|string|in:1:1,3:4',
+            'skus' => 'required|array|min:1|max:500',
+            'skus.*' => 'required|string|max:255',
+        ]);
+
+        $ratio = $validated['ratio'];
+        $savedKind = (string) $this->ratioKind($ratio);
+        $draftKind = (string) $this->ratioDraftKind($ratio);
+
+        $saved = [];
+        $skipped = [];
+        foreach (array_unique(array_map(fn ($s) => $this->normalizeSku((string) $s), $validated['skus'])) as $sku) {
+            if ($sku === '') {
+                continue;
+            }
+            $draft = ProductRawImage::query()->where('sku', $sku)->where('kind', $draftKind)->orderByDesc('id')->first();
+            if (! $draft) {
+                $skipped[] = $sku;
+
+                continue;
+            }
+
+            $previous = ProductRawImage::query()->where('sku', $sku)->where('kind', $savedKind)->get();
+            $draft->kind = $savedKind;
+            $draft->save();
+            foreach ($previous as $img) {
+                $this->deleteRawImageFiles($img);
+                $img->delete();
+            }
+            ProductRawImage::query()->where('sku', $sku)->where('kind', $draftKind)->get()->each(function (ProductRawImage $extra) {
+                $this->deleteRawImageFiles($extra);
+                $extra->delete();
+            });
+
+            $saved[$sku] = [$draft->fresh()->toUiArray()];
+        }
+
+        return response()->json([
+            'success' => $saved !== [],
+            'message' => $saved !== []
+                ? 'Saved '.count($saved).' '.$ratio.' image'.(count($saved) === 1 ? '' : 's').'.'.($skipped !== [] ? ' '.count($skipped).' had nothing new to save.' : '')
+                : 'Nothing to save: generate the '.$ratio.' image first.',
+            'ratio' => $ratio,
+            'saved' => $saved,
+            'skipped' => $skipped,
+        ], $saved !== [] ? 200 : 422);
+    }
+
+    /**
+     * Hero Image Without Watermark: ZIP of the saved 1:1 or 3:4 images of the selected SKUs.
+     */
+    public function ratioDownload(Request $request): StreamedResponse|JsonResponse
+    {
+        if ($this->kindFromRequest($request) !== ProductRawImage::KIND_HERO_NOWM) {
+            return response()->json(['success' => false, 'message' => 'Only available on Hero Image Without Watermark.'], 422);
+        }
+
+        $validated = $request->validate([
+            'ratio' => 'required|string|in:1:1,3:4',
+            'skus' => 'required|array|min:1|max:2000',
+            'skus.*' => 'required|string|max:255',
+        ]);
+
+        $ratio = $validated['ratio'];
+        $skuList = array_values(array_unique(array_filter(array_map(fn ($s) => $this->normalizeSku((string) $s), $validated['skus']))));
+
+        $images = ProductRawImage::query()
+            ->where('kind', (string) $this->ratioKind($ratio))
+            ->whereIn('sku', $skuList)
+            ->orderBy('sku')
+            ->orderBy('id')
+            ->get();
+        if ($images->isEmpty()) {
+            return response()->json(['success' => false, 'message' => 'No saved '.$ratio.' images for the selected SKUs. Generate and Save them first.'], 404);
+        }
+
+        $tmp = tempnam(sys_get_temp_dir(), 'ri_zip_');
+        $zip = new ZipArchive();
+        if ($tmp === false || $zip->open($tmp, ZipArchive::OVERWRITE) !== true) {
+            return response()->json(['success' => false, 'message' => 'Could not create zip archive.'], 500);
+        }
+
+        $added = 0;
+        $suffix = str_replace(':', 'x', $ratio);
+        foreach ($images as $image) {
+            if (! $image->image_path || ! Storage::disk('public')->exists($image->image_path)) {
+                continue;
+            }
+            $name = (preg_replace('/[^A-Za-z0-9._-]+/', '_', (string) $image->sku) ?: 'sku').'_'.$suffix.'.jpg';
+            $zip->addFromString($name, Storage::disk('public')->get($image->image_path));
+            $added++;
+        }
+        $zip->close();
+
+        if ($added === 0) {
+            @unlink($tmp);
+
+            return response()->json(['success' => false, 'message' => 'Image files were missing on disk.'], 404);
+        }
+
+        return response()->streamDownload(function () use ($tmp) {
+            readfile($tmp);
+            @unlink($tmp);
+        }, 'hero-without-watermark-'.$suffix.'-'.date('Y-m-d-His').'.zip', ['Content-Type' => 'application/zip']);
     }
 
     private function savedAiPrompt(string $kind): string
@@ -1581,6 +1721,8 @@ class RawImagesController extends Controller
                 'savedAiLogos' => [],
                 'ratioAiUrl' => route('raw.images.hero.nowm.ratio.ai'),
                 'ratioPromptSaveUrl' => route('raw.images.hero.nowm.ratio.prompt'),
+                'ratioSaveUrl' => route('raw.images.hero.nowm.ratio.save'),
+                'ratioDownloadUrl' => route('raw.images.hero.nowm.ratio.download'),
                 'ratioPrompts' => [
                     '1:1' => $this->ratioPrompt('1:1'),
                     '3:4' => $this->ratioPrompt('3:4'),

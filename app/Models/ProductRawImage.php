@@ -28,6 +28,11 @@ class ProductRawImage extends Model
 
     public const KIND_HERO_NOWM_R34 = 'hero_nowm_r34';
 
+    /** Generated but not saved yet (the Save button moves them into R11 / R34). */
+    public const KIND_HERO_NOWM_D11 = 'hero_nowm_d11';
+
+    public const KIND_HERO_NOWM_D34 = 'hero_nowm_d34';
+
     public const KIND_PKG = 'pkg';
 
     public const KIND_PKG_AI = 'pkg_ai';

@@ -540,6 +540,25 @@
                         <button type="button" class="btn btn-sm ri-ai-btn" id="riRatio34Btn" title="Make the 3:4 image of all selected SKUs with AI">
                             <i class="fas fa-wand-magic-sparkles me-1"></i> AI 3:4
                         </button>
+                        <div class="dropdown">
+                            <button class="btn btn-sm btn-success dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Save the new 1:1 / 3:4 images of all selected SKUs">
+                                <i class="fas fa-save me-1"></i> Save
+                            </button>
+                            <ul class="dropdown-menu">
+                                <li><a class="dropdown-item js-ratio-save-bulk" href="#" data-ratio="1:1">Save 1:1 (selected)</a></li>
+                                <li><a class="dropdown-item js-ratio-save-bulk" href="#" data-ratio="3:4">Save 3:4 (selected)</a></li>
+                                <li><a class="dropdown-item js-ratio-save-bulk" href="#" data-ratio="both">Save both (selected)</a></li>
+                            </ul>
+                        </div>
+                        <div class="dropdown">
+                            <button class="btn btn-sm btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Download the saved 1:1 / 3:4 images of all selected SKUs">
+                                <i class="fas fa-download me-1"></i> Download
+                            </button>
+                            <ul class="dropdown-menu">
+                                <li><a class="dropdown-item js-ratio-download" href="#" data-ratio="1:1">1:1 images (ZIP)</a></li>
+                                <li><a class="dropdown-item js-ratio-download" href="#" data-ratio="3:4">3:4 images (ZIP)</a></li>
+                            </ul>
+                        </div>
                         @endif
                         @if($isHero2 && !empty($saveImageMasterUrl))
                         <button type="button" class="btn btn-sm btn-primary" id="riSaveSelectedBtn" title="Save Hero Image 2 of all selected SKUs to Image Master">
@@ -1007,6 +1026,8 @@
         const rawImagesIsNoWm = @json((bool) $isNoWm);
         const rawImagesRatioAiUrl = @json($ratioAiUrl ?? '');
         const rawImagesRatioPromptSaveUrl = @json($ratioPromptSaveUrl ?? '');
+        const rawImagesRatioSaveUrl = @json($ratioSaveUrl ?? '');
+        const rawImagesRatioDownloadUrl = @json($ratioDownloadUrl ?? '');
         const rawImagesRatioPrompts = @json($ratioPrompts ?? new \stdClass());
         const rawImagesStampCooUrl = @json($stampCooUrl);
         const rawImagesPushChannelsUrl = @json($pushChannelsUrl);
@@ -1776,8 +1797,8 @@
                         }
                     },
                     ...(rawImagesIsNoWm && rawImagesRatioAiUrl ? [
-                        { title: '1:1', headerTooltip: '1:1 image (2000x2000) made by AI from the watermark-free image', field: 'ratio11_images', width: 90, hozAlign: 'center', headerSort: false, formatter: function (cell) { return ratioCellHtml(cell.getData(), '1:1'); } },
-                        { title: '3:4', headerTooltip: '3:4 image (1500x2000) made by AI from the watermark-free image', field: 'ratio34_images', width: 90, hozAlign: 'center', headerSort: false, formatter: function (cell) { return ratioCellHtml(cell.getData(), '3:4'); } }
+                        { title: '1:1', headerTooltip: '1:1 image (2000x2000) made by AI from the watermark-free image. Click this header to SAVE the new 1:1 images of all selected SKUs.', headerClick: function () { saveRatioImages('1:1', null); }, field: 'ratio11_images', width: 100, hozAlign: 'center', headerSort: false, formatter: function (cell) { return ratioCellHtml(cell.getData(), '1:1'); } },
+                        { title: '3:4', headerTooltip: '3:4 image (1500x2000) made by AI from the watermark-free image. Click this header to SAVE the new 3:4 images of all selected SKUs.', headerClick: function () { saveRatioImages('3:4', null); }, field: 'ratio34_images', width: 100, hozAlign: 'center', headerSort: false, formatter: function (cell) { return ratioCellHtml(cell.getData(), '3:4'); } }
                     ] : []),
                     ...(rawImagesIsHero2 && rawImagesSaveImageMasterUrl ? [{
                         title: 'Save',
@@ -1837,6 +1858,12 @@
                 if (copyBtn) {
                     e.preventDefault();
                     copyToClipboard(copyBtn.getAttribute('data-sku') || '', null, 'SKU copied.');
+                    return;
+                }
+                const ratioSaveBtn = e.target.closest('.js-ratio-save');
+                if (ratioSaveBtn) {
+                    e.preventDefault();
+                    saveRatioImages(ratioSaveBtn.getAttribute('data-ratio') || '1:1', [ratioSaveBtn.getAttribute('data-sku') || '']);
                     return;
                 }
                 const ratioBtn = e.target.closest('.js-ratio-ai');
@@ -2352,19 +2379,97 @@
         function ratioCellHtml(row, ratio) {
             const sku = row.SKU || '';
             const f = ratioField(ratio);
-            const images = Array.isArray(row[f + '_images']) ? row[f + '_images'] : [];
+            const saved = (Array.isArray(row[f + '_images']) ? row[f + '_images'] : [])[0] || null;
+            const draft = row[f + '_draft'] || null;
+            const box = 'display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:68px;min-height:68px;padding:3px;border-radius:8px;';
+            const attrs = ' data-sku="' + escapeHtml(sku) + '" data-ratio="' + ratio + '"';
             if (row[f + '_generating']) {
-                return '<span class="ri-ai-loading" title="Generating ' + ratio + ' image…"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i></span>';
+                return '<span style="' + box + 'border:1.5px dashed #94a3b8;" title="Generating ' + ratio + ' image…"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i></span>';
             }
-            if (!images.length) {
-                return '<button type="button" class="btn btn-sm ri-ai-btn ri-cell-ai js-ratio-ai" data-sku="' + escapeHtml(sku) + '" data-ratio="' + ratio + '" title="Make the ' + ratio + ' image with AI">'
-                    + '<i class="fas fa-wand-magic-sparkles me-1"></i> AI</button>';
+            const shown = draft || saved;
+            if (!shown) {
+                return '<span style="' + box + 'border:1.5px dashed #cbd5e1;">'
+                    + '<button type="button" class="btn btn-sm ri-ai-btn ri-cell-ai js-ratio-ai"' + attrs + ' title="Make the ' + ratio + ' image with AI"><i class="fas fa-wand-magic-sparkles me-1"></i> AI</button></span>';
             }
-            const img = images[0];
-            return '<div style="display:inline-flex;flex-direction:column;align-items:center;gap:2px;">'
-                + thumbHtml(cachedImageSrc(img.url, img.thumb_url), ratio, img.url)
-                + '<button type="button" class="btn btn-link p-0 js-ratio-ai" style="font-size:11px;line-height:1;" data-sku="' + escapeHtml(sku) + '" data-ratio="' + ratio + '" title="Make this ' + ratio + ' image again"><i class="fas fa-rotate-right"></i></button>'
-                + '</div>';
+            const thumb = thumbHtml(cachedImageSrc(shown.url, shown.thumb_url), ratio, shown.url);
+            const regen = '<button type="button" class="btn btn-link p-0 js-ratio-ai" style="font-size:11px;line-height:1;"' + attrs + ' title="Make this ' + ratio + ' image again"><i class="fas fa-rotate-right"></i></button>';
+            if (draft) {
+                return '<span style="' + box + 'border:1.5px solid #f59e0b;background:#fffbeb;">' + thumb
+                    + '<span style="display:flex;align-items:center;gap:6px;">'
+                    + '<button type="button" class="btn btn-success ri-save-hero-btn js-ratio-save"' + attrs + ' title="Save this ' + ratio + ' image"><i class="fas fa-save"></i></button>' + regen + '</span>'
+                    + '<span style="font-size:10px;color:#b45309;font-weight:600;">Unsaved</span></span>';
+            }
+            return '<span style="' + box + 'border:1.5px solid #22c55e;background:#f0fdf4;">' + thumb
+                + '<span style="display:flex;align-items:center;gap:6px;">' + regen + '</span>'
+                + '<span style="font-size:10px;color:#15803d;font-weight:600;"><i class="fas fa-check"></i> Saved</span></span>';
+        }
+
+        function saveRatioImages(ratio, skus) {
+            const f = ratioField(ratio);
+            let list = (skus || []).filter(Boolean);
+            if (!list.length) list = selectedSkus();
+            if (!list.length) {
+                alert('Select one or more SKUs first (tick the checkboxes), then click Save.');
+                return Promise.resolve();
+            }
+            // Only SKUs that have a new (unsaved) image.
+            const withDraft = list.filter(function (sku) { const it = findDataItemBySku(sku); return it && it[f + '_draft']; });
+            if (!withDraft.length) {
+                alert('Nothing to save: none of the ' + list.length + ' SKU(s) has a new ' + ratio + ' image. Generate it with AI first.');
+                return Promise.resolve();
+            }
+            return fetch(rawImagesRatioSaveUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                body: JSON.stringify({ ratio: ratio, skus: withDraft })
+            })
+            .then(function (res) { return res.json().catch(function () { return {}; }).then(function (d) { return { ok: res.ok, d: d }; }); })
+            .then(function (r) {
+                if (!r.ok || !r.d.success) {
+                    alert((r.d && r.d.message) || 'Save failed.');
+                    return;
+                }
+                Object.keys(r.d.saved || {}).forEach(function (sku) {
+                    const patch = {};
+                    patch[f + '_images'] = r.d.saved[sku];
+                    patch[f + '_draft'] = null;
+                    patchRowsBySku(sku, patch);
+                });
+                flashAction(r.d.message || 'Saved.');
+            })
+            .catch(function (err) { alert('Save failed: ' + err.message); });
+        }
+
+        function downloadRatioImages(ratio) {
+            const skus = selectedSkus();
+            if (!skus.length) {
+                alert('Select at least one SKU.');
+                return;
+            }
+            fetch(rawImagesRatioDownloadUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                body: JSON.stringify({ ratio: ratio, skus: skus })
+            })
+            .then(function (res) {
+                const type = res.headers.get('Content-Type') || '';
+                if (type.indexOf('application/json') !== -1) {
+                    return res.json().then(function (d) { throw new Error(d.message || 'Download failed.'); });
+                }
+                if (!res.ok) throw new Error('Download failed.');
+                return res.blob();
+            })
+            .then(function (blob) {
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'hero-without-watermark-' + ratio.replace(':', 'x') + '.zip';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+            })
+            .catch(function (err) { alert(err.message || 'Download failed.'); });
         }
 
         function openRatioModal(ratio, skus) {
@@ -2423,7 +2528,7 @@
                     const patch = {};
                     patch[f + '_generating'] = false;
                     if (r.ok && r.d.success) {
-                        patch[f + '_images'] = r.d.images || [];
+                        patch[f + '_draft'] = r.d.draft || null;
                     } else {
                         const errs = r.d && r.d.errors ? Object.values(r.d.errors).flat().join(' ') : '';
                         errors.push((r.d && r.d.message) || errs || (sku + ': failed'));
@@ -2442,7 +2547,7 @@
                 if (errors.length) {
                     alert('Made ' + (skus.length - errors.length) + ' of ' + skus.length + ' ' + ratio + ' images.\n' + errors.slice(0, 10).join('\n'));
                 } else {
-                    flashAction('Made ' + skus.length + ' ' + ratio + ' image' + (skus.length === 1 ? '' : 's') + '.');
+                    flashAction('Made ' + skus.length + ' ' + ratio + ' image' + (skus.length === 1 ? '' : 's') + ' — click Save to keep ' + (skus.length === 1 ? 'it' : 'them') + '.');
                 }
             });
         }
@@ -2450,6 +2555,23 @@
         document.getElementById('riRatio11Btn')?.addEventListener('click', function () { openRatioModal('1:1', null); });
         document.getElementById('riRatio34Btn')?.addEventListener('click', function () { openRatioModal('3:4', null); });
         document.getElementById('riRatioRunBtn')?.addEventListener('click', runRatioAi);
+        document.querySelectorAll('.js-ratio-save-bulk').forEach(function (el) {
+            el.addEventListener('click', function (e) {
+                e.preventDefault();
+                const r = el.getAttribute('data-ratio');
+                if (r === 'both') {
+                    saveRatioImages('1:1', null).then(function () { return saveRatioImages('3:4', null); });
+                } else {
+                    saveRatioImages(r, null);
+                }
+            });
+        });
+        document.querySelectorAll('.js-ratio-download').forEach(function (el) {
+            el.addEventListener('click', function (e) {
+                e.preventDefault();
+                downloadRatioImages(el.getAttribute('data-ratio'));
+            });
+        });
         document.getElementById('riRatioPrompt')?.addEventListener('input', function () {
             const ratio = riRatioState.ratio;
             const value = this.value;
