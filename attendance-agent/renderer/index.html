@@ -224,6 +224,22 @@
     </div>
 </div>
 
+<div id="dtOverlay" class="update-overlay dar-overlay hidden no-drag" aria-hidden="true">
+    <div class="dar-card" data-tone="friendly" role="alertdialog" aria-modal="true" aria-labelledby="dtTitle" aria-describedby="dtText">
+        <div class="dar-alert">
+            <div class="dar-badge">✅ Done tasks</div>
+            <h2 id="dtTitle">Clear your done tasks</h2>
+            <p id="dtText"></p>
+        </div>
+        <div class="alert alert-error" id="dtError" role="alert"></div>
+        <div class="dar-actions">
+            <button type="button" class="btn btn-primary" id="btnDtOpen">Open Done Tasks ↗</button>
+            <button type="button" class="btn btn-ghost" id="btnDtClockOut">Clock Out</button>
+            <button type="button" class="dar-cancel" id="btnDtCancel">Cancel — stay clocked in</button>
+        </div>
+    </div>
+</div>
+
 <script src="camera.js"></script>
 <script src="dar.js"></script>
 <script src="overdue.js"></script>

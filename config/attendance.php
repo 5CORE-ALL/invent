@@ -155,6 +155,16 @@ return [
     ],
 
     /*
+    | Done tasks the person assigned and has not cleared (checked and deleted): popup at clock-out with
+    | a link to them. They may still clock out unless 'must_clear' is on.
+    */
+    'done_tasks' => [
+        'required' => (bool) env('ATTENDANCE_DONE_TASKS_POPUP', true),
+        'must_clear' => (bool) env('ATTENDANCE_DONE_TASKS_MUST_CLEAR', false),
+        'min_agent_version' => env('ATTENDANCE_DONE_TASKS_MIN_AGENT_VERSION', '1.5.5'),
+    ],
+
+    /*
     | Employee webcam (President-only live view). Never stored: only the latest JPEG lives in the
     | cache for a few seconds. 'required' makes the camera mandatory for the timer (see below).
     */

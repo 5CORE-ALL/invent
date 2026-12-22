@@ -6596,7 +6596,31 @@
                 return true;
             }
 
-            if (!String(taskManagerSessionUserFocus || '').trim() && !urlHasUserTaskScope() && !urlSearchPreset()) {
+            // ?review_done=1 (from the attendance app): Done tasks the signed-in user assigned and has not cleared.
+            function urlReviewDone() {
+                return new URLSearchParams(window.location.search).get('review_done') === '1';
+            }
+
+            function applyUrlReviewDonePreset() {
+                if (!urlReviewDone()) {
+                    return false;
+                }
+                $('#filter-search, #filter-ca, #filter-overdue, #filter-group, #filter-task, #filter-priority, #filter-task-type').val('');
+                taskManagerSessionUserFocus = '';
+                var me = String(currentUserName || '').trim();
+                var $assignor = $('#filter-assignor');
+                if (me && !$assignor.find('option').filter(function () { return String($(this).val()) === me; }).length) {
+                    $assignor.append($('<option>', { value: me, text: me }));
+                }
+                suppressAssignFilterApply = true;
+                $('#filter-assignee').val('').trigger('change');
+                $assignor.val(me).trigger('change');
+                suppressAssignFilterApply = false;
+                $('#filter-status').val('Done');
+                return true;
+            }
+
+            if (!String(taskManagerSessionUserFocus || '').trim() && !urlHasUserTaskScope() && !urlSearchPreset() && !urlReviewDone()) {
                 taskManagerSessionUserFocus = String(currentUserName || '').trim();
             }
 
@@ -6605,7 +6629,7 @@
                 if (taskIndexFiltersRestored) return;
                 taskIndexFiltersRestored = true;
                 restoreTaskIndexFilters();
-                if (!applyUrlAssigneePreset() && !applyUrlSearchPreset() && taskManagerSessionUserFocus) {
+                if (!applyUrlReviewDonePreset() && !applyUrlAssigneePreset() && !applyUrlSearchPreset() && taskManagerSessionUserFocus) {
                     suppressAssignFilterApply = true;
                     $('#filter-assignor').val('').trigger('change');
                     $('#filter-assignee').val(taskManagerSessionUserFocus).trigger('change');

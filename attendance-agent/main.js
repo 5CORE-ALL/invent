@@ -15,7 +15,7 @@ const { createSpeedTest } = require('./speed-test');
 
 const execFileAsync = promisify(execFile);
 const store = new Store();
-const AGENT_VERSION = '1.5.4';
+const AGENT_VERSION = '1.5.5';
 const UPDATE_SNOOZE_MS = 4 * 60 * 60 * 1000;
 let updateCheckTimer = null;
 let lastUpdatePayload = null;
@@ -1876,9 +1876,12 @@ ipcMain.handle('clockIn', async (_e, { work_location } = {}) => {
     }
 });
 
-ipcMain.handle('clockOut', async () => {
+ipcMain.handle('clockOut', async (_e, { done_tasks_seen } = {}) => {
     try {
-        const { data } = await controlApi(() => jsonApi(20000).post('/clock-out', sessionTotals()));
+        const { data } = await controlApi(() => jsonApi(20000).post('/clock-out', {
+            ...sessionTotals(),
+            done_tasks_seen: !!done_tasks_seen,
+        }));
         stopCamera('clock_out');
         lastSessionMeta = null;
         localStats = { active: 0, idle: 0, break: 0 };
@@ -1907,6 +1910,10 @@ ipcMain.handle('clockOut', async () => {
             const { message, overdue } = err.response.data;
             return { ok: false, overdue_required: true, overdue, message };
         }
+        if (err.response?.data?.done_tasks_required) {
+            const { message, done_tasks } = err.response.data;
+            return { ok: false, done_tasks_required: true, done_tasks, message };
+        }
         return { ok: false, message: err.response?.data?.message || err.message || 'Clock out failed' };
     }
 });
@@ -1925,10 +1932,22 @@ function darErrorMessage(err, fallback) {
 ipcMain.handle('darStatus', async () => {
     try {
         const { data } = await controlApi(() => jsonApi(15000).get('/dar/status'));
-        return { ok: true, filed: !!data.filed, satisfied: !!data.satisfied, overdue: data.overdue || null };
+        return {
+            ok: true,
+            filed: !!data.filed,
+            satisfied: !!data.satisfied,
+            overdue: data.overdue || null,
+            done_tasks: data.done_tasks || null,
+        };
     } catch (err) {
         return { ok: false, message: darErrorMessage(err, 'Could not check your DAR.') };
     }
+});
+
+// The Task Manager filtered to the Done tasks this person assigned, in the system browser.
+ipcMain.handle('openDoneTasks', async () => {
+    await shell.openExternal(`${getApiBase()}/tasks?review_done=1`);
+    return { ok: true };
 });
 
 ipcMain.handle('overdueDeclare', async () => {

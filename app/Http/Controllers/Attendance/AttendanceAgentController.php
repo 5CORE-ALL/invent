@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Attendance\AttendanceCameraAccess;
 use App\Services\Attendance\AttendanceDarService;
 use App\Services\Attendance\AttendanceDeviceService;
+use App\Services\Attendance\AttendanceDoneTasksService;
 use App\Services\Attendance\AttendanceLiveWatchService;
 use App\Services\Attendance\AttendanceOverdueService;
 use App\Services\Attendance\AttendanceScreenshotService;
@@ -404,16 +405,22 @@ class AttendanceAgentController extends Controller
     }
 
     /**
-     * Today's DAR state for the desktop app's Clock Out flow, plus the overdue figures when the
-     * person still has to make the overdue declaration.
+     * Today's DAR state for the desktop app's Clock Out flow, plus what the later popups need:
+     * overdue figures still to be declared and Done tasks still to be cleared.
      */
-    public function darStatus(Request $request, AttendanceOverdueService $overdueService): JsonResponse
+    public function darStatus(Request $request, AttendanceOverdueService $overdueService, AttendanceDoneTasksService $doneTasksService): JsonResponse
     {
-        $overdue = $overdueService->enforcedForAgent($request->header('X-Agent-Version'))
+        $version = $request->header('X-Agent-Version');
+        $overdue = $overdueService->enforcedForAgent($version)
             ? $overdueService->pending($request->user())
             : null;
+        $doneTasks = $doneTasksService->enforcedForAgent($version)
+            ? $doneTasksService->pending($request->user())
+            : null;
 
-        return response()->json(['ok' => true, 'overdue' => $overdue] + $this->darService->status($request->user()));
+        return response()->json(
+            ['ok' => true, 'overdue' => $overdue, 'done_tasks' => $doneTasks] + $this->darService->status($request->user())
+        );
     }
 
     /**
@@ -465,7 +472,7 @@ class AttendanceAgentController extends Controller
         ], 422);
     }
 
-    public function clockOut(Request $request, AttendanceOverdueService $overdueService): JsonResponse
+    public function clockOut(Request $request, AttendanceOverdueService $overdueService, AttendanceDoneTasksService $doneTasksService): JsonResponse
     {
         if ($this->darService->enforcedForAgent($request->header('X-Agent-Version'))
             && ! $this->darService->status($request->user())['satisfied']) {
@@ -485,6 +492,19 @@ class AttendanceAgentController extends Controller
                 'overdue_required' => true,
                 'overdue' => $overdue,
                 'message' => 'Please submit your overdue declaration before clocking out.',
+            ], 422);
+        }
+
+        // `done_tasks_seen` = the popup was shown and the person chose to clock out anyway.
+        $doneTasks = $doneTasksService->enforcedForAgent($request->header('X-Agent-Version'))
+            ? $doneTasksService->pending($request->user())
+            : null;
+        if ($doneTasks !== null && ($doneTasks['must_clear'] || ! $request->boolean('done_tasks_seen'))) {
+            return response()->json([
+                'ok' => false,
+                'done_tasks_required' => true,
+                'done_tasks' => $doneTasks,
+                'message' => $doneTasks['count'].' done task(s) you assigned are waiting to be cleared.',
             ], 422);
         }
 
