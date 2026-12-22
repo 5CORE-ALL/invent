@@ -17,7 +17,7 @@
             padding: 0 6px;
             min-width: 0;
         }
-        #sheet-listing-wrap .sheet-row-select { height: 26px; padding: 0 14px 0 4px; font-size: 11px; font-weight: 600; min-width: 0; width: 100%; background-position: right 3px center; background-size: 10px; }
+        #sheet-listing-wrap .sheet-row-select { height: 26px; padding: 0 14px 0 4px; font-size: 11px; font-weight: 600; min-width: 0; width: 100%; max-width: 130px; background-position: right 3px center; background-size: 10px; }
         #sheet-listing-wrap .sheet-row-select.sheet-listed-listed { color: #0a58ca; background-color: #e7f1ff; }
         #sheet-listing-wrap .sheet-row-select.sheet-listed-pending { color: #b02a37; background-color: #fdecea; }
         #sheet-listing-wrap .sheet-row-select.sheet-nr_req-req { color: #146c43; background-color: #e8f5ee; }
@@ -240,7 +240,7 @@ document.addEventListener('DOMContentLoaded', function () {
         .then(function (res) {
             table = new Tabulator('#sheet-listing-table', {
                 data: res.data || [],
-                layout: 'fitData',
+                layout: 'fitColumns',
                 height: 'calc(100vh - 280px)',
                 placeholder: 'No CP Master SKUs',
                 dataProcessed: function () {
@@ -250,7 +250,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     {
                         title: 'Image',
                         field: 'image_path',
-                        width: 52,
+                        width: 64,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         headerSort: false,
@@ -267,12 +267,13 @@ document.addEventListener('DOMContentLoaded', function () {
                             return img;
                         },
                     },
-                    Object.assign({ title: 'Parent', field: 'parent', width: 60 }, shortFilter()),
-                    Object.assign({ title: 'SKU', field: 'sku', width: 80 }, shortFilter()),
+                    Object.assign({ title: 'Parent', field: 'parent', minWidth: 90, widthGrow: 1 }, shortFilter()),
+                    Object.assign({ title: 'SKU', field: 'sku', minWidth: 150, widthGrow: 3 }, shortFilter()),
                     {
                         title: 'Listed',
                         field: 'listed',
-                        width: 64,
+                        minWidth: 120,
+                        widthGrow: 1,
                         hozAlign: 'center',
                         headerSort: true,
                         headerTooltip: 'Choose Listed or Not Listed for each row',
@@ -281,12 +282,13 @@ document.addEventListener('DOMContentLoaded', function () {
                         headerFilterParams: { values: { Listed: 'Listed', Pending: 'Not Listed' }, clearable: true },
                         headerFilterFunc: '=',
                     },
-                    Object.assign({ title: 'INV', field: 'INV', width: 44, hozAlign: 'center' }, shortFilter()),
-                    Object.assign({ title: 'L30', field: 'L30', width: 48, hozAlign: 'center', sorter: 'number', headerTooltip: 'OV L30 (same as CP Master)' }, shortFilter()),
+                    Object.assign({ title: 'INV', field: 'INV', minWidth: 70, widthGrow: 1, hozAlign: 'center' }, shortFilter()),
+                    Object.assign({ title: 'L30', field: 'L30', minWidth: 70, widthGrow: 1, hozAlign: 'center', sorter: 'number', headerTooltip: 'OV L30 (same as CP Master)' }, shortFilter()),
                     Object.assign({
                         title: 'DIL%',
                         field: 'dil',
-                        width: 56,
+                        minWidth: 80,
+                        widthGrow: 1,
                         hozAlign: 'center',
                         sorter: 'number',
                         headerTooltip: 'L30 / INV (same as CP Master)',
@@ -312,7 +314,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     {
                         title: 'NR / REQ',
                         field: 'nr_req',
-                        width: 60,
+                        minWidth: 100,
+                        widthGrow: 1,
                         hozAlign: 'center',
                         headerTooltip: 'Choose REQ or NR for each row',
                         formatter: dropdownFormatter('nr_req', [['REQ', 'REQ'], ['NR', 'NR']]),
