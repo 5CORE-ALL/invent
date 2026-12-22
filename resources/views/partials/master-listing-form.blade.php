@@ -33,6 +33,7 @@
     #mlf-table th { position: sticky; top: 0; background: #00d5d5; color: #0f172a; padding: 6px 8px; text-align: left; white-space: nowrap; border: 1px solid #cbd5e1; z-index: 1; }
     #mlf-table td { padding: 5px 8px; border: 1px solid #e2e8f0; vertical-align: top; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #mlf-table td.mlf-empty { background: #fef2f2; }
+    #mlf-table th .mlf-blank { display: inline-block; min-width: 20px; margin-left: 6px; padding: 1px 6px; border-radius: 10px; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; text-align: center; vertical-align: middle; }
     #mlf-table td.mlf-aplus { min-width: 340px; max-width: 420px; white-space: normal; }
     .mlf-aplus-box { max-height: 120px; overflow: auto; font-size: 12px; line-height: 1.4; }
     .mlf-aplus-box img { max-width: 90px; max-height: 70px; height: auto; margin: 0 4px 4px 0; vertical-align: top; border-radius: 4px; }
@@ -101,9 +102,17 @@
         el.style.display = text ? 'block' : 'none';
     }
 
-    function renderHead() {
+    // Columns whose blank cells are highlighted (and counted in red on the column head).
+    var CHECKED = ['title', 'bullet1', 'bullet2', 'bullet3', 'bullet4', 'bullet5', 'description', 'aplus', 'aplus_html', 'images', 'price', 'inventory'];
+
+    // counts: { columnKey: number of blank cells among the rows shown }
+    function renderHead(counts) {
         var html = '<tr>';
-        Object.keys(state.columns).forEach(function (key) { html += '<th>' + esc(state.columns[key]) + '</th>'; });
+        Object.keys(state.columns).forEach(function (key) {
+            var n = counts && counts[key] ? counts[key] : 0;
+            html += '<th>' + esc(state.columns[key]) +
+                (n > 0 ? '<span class="mlf-blank" title="' + n + ' blank in this column">' + n + '</span>' : '') + '</th>';
+        });
         $('mlf-table').tHead.innerHTML = html + '</tr>';
     }
 
@@ -111,12 +120,14 @@
         var q = $('mlf-search').value.trim().toLowerCase();
         var keys = Object.keys(state.columns);
         var html = '';
+        var blanks = {};
         state.rows.forEach(function (row) {
             if (q && String(row.sku || '').toLowerCase().indexOf(q) === -1 && String(row.title || '').toLowerCase().indexOf(q) === -1) return;
             html += '<tr>';
             keys.forEach(function (key) {
                 var v = row[key] == null ? '' : String(row[key]);
-                var empty = v === '' && ['title', 'bullet1', 'bullet2', 'bullet3', 'bullet4', 'bullet5', 'description', 'aplus', 'aplus_html', 'images', 'price', 'inventory'].indexOf(key) !== -1;
+                var empty = v === '' && CHECKED.indexOf(key) !== -1;
+                if (empty) blanks[key] = (blanks[key] || 0) + 1;
                 var shown = key === 'images' && v ? (v.split(', ').length + ' image link(s): ' + v) : v;
                 if (key === 'aplus_html') {
                     // Exact stored A+ HTML source.
@@ -135,6 +146,7 @@
             html += '</tr>';
         });
         $('mlf-table').tBodies[0].innerHTML = html;
+        renderHead(blanks);
         $('mlf-export').disabled = state.rows.length === 0 || state.running;
     }
 
