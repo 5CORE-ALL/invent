@@ -1040,14 +1040,11 @@
                         const importUrl = String(row.csv_import_url || '').trim();
                         const sheetSlug = row.allows_csv_upload ? (importUrl.split('/').filter(Boolean).pop() || '') : '';
                         const masterSlug = sheetSlug || masterListingSlug(name);
-                        if (!row.allows_csv_upload && !masterSlug) return nameHtml;
-                        const csvBtn = row.allows_csv_upload
-                            ? `<button type="button" class="btn btn-sm btn-outline-warning ml-csv-upload-btn" data-import-url="${escapeHtml(importUrl)}" title="Upload current ${safeName} listings CSV and match to CP Master">Upload CSV</button>`
-                            : '';
+                        if (!masterSlug) return nameHtml;
                         const masterBtn = masterSlug
                             ? `<button type="button" class="btn btn-sm btn-outline-primary ml-master-listing-btn" data-slug="${escapeHtml(masterSlug)}" data-label="${safeName}" title="Title, Description, Shopify images, weight / size, category, price and inventory from our masters for ${safeName} Missing L">Master Listing</button>`
                             : '';
-                        return nameHtml + csvBtn + masterBtn;
+                        return nameHtml + masterBtn;
                     },
                 }, shortFilter(), {
                     headerFilterFunc: function(headerValue, rowValue, rowData) {
@@ -1358,13 +1355,7 @@
         });
 
         let mlSheetImportUrl = '';
-        $(document).on('click', '#missing-listing-table .ml-csv-upload-btn', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            mlSheetImportUrl = String($(this).data('import-url') || '').trim();
-            const input = document.getElementById('ml-sheet-csv-input');
-            if (input) input.click();
-        });
+
 
         $('#ml-sheet-csv-input').on('change', function() {
             const file = this.files && this.files[0];
