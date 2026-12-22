@@ -17,8 +17,11 @@ class TikTokGmvMaxCampaignStore
     /** LT = lifetime (every day since the first campaign), shown as the "Lifetime" columns on /tiktok-dashboard. */
     public const RANGES = ['L30', 'L7', 'L1', 'LT'];
 
+    public const SYNC_TABLE = 'tiktok_gmv_max_range_syncs';
+
     public static function ensureTable(): void
     {
+        static::ensureSyncTable();
         if (Schema::hasTable(static::TABLE)) {
             if (! Schema::hasColumn(static::TABLE, 'item_group_ids')) {
                 Schema::table(static::TABLE, function ($t) {
@@ -109,14 +112,80 @@ class TikTokGmvMaxCampaignStore
             ];
         }
 
-        DB::transaction(function () use ($range, $rows) {
+        DB::transaction(function () use ($range, $start, $end, $rows, $now) {
             DB::table(static::TABLE)->where('report_range', $range)->delete();
             foreach (array_chunk(array_values($rows), 200) as $chunk) {
                 DB::table(static::TABLE)->insert($chunk);
             }
+            static::markRangeSynced($range, $start, $end, count($rows), $now);
         });
 
         return count($rows);
+    }
+
+    /**
+     * True when this range has campaign rows, or a completed sync that stored none
+     * (every campaign had $0 spend and 0 orders). A missing L7/L1 range is not $0:
+     * that happens when an empty upload wiped the previous rows.
+     */
+    public static function rangeWasSynced(string $range): bool
+    {
+        static::ensureTable();
+        if (static::rows($range) !== []) {
+            return true;
+        }
+        if (! Schema::hasTable(static::SYNC_TABLE)) {
+            return false;
+        }
+
+        return DB::table(static::SYNC_TABLE)
+            ->where('store', static::TABLE)
+            ->where('report_range', $range)
+            ->exists();
+    }
+
+    public static function rangeCost(string $range): float
+    {
+        $spend = 0.0;
+        foreach (static::rows($range) as $campaign) {
+            $spend += (float) ($campaign['cost'] ?? 0);
+        }
+
+        return round($spend, 2);
+    }
+
+    protected static function ensureSyncTable(): void
+    {
+        if (Schema::hasTable(static::SYNC_TABLE)) {
+            return;
+        }
+        Schema::create(static::SYNC_TABLE, function ($t) {
+            $t->id();
+            $t->string('store', 64);
+            $t->string('report_range', 8);
+            $t->date('period_start')->nullable();
+            $t->date('period_end')->nullable();
+            $t->unsignedInteger('campaign_count')->default(0);
+            $t->timestamp('fetched_at')->nullable();
+            $t->timestamps();
+            $t->unique(['store', 'report_range']);
+        });
+    }
+
+    protected static function markRangeSynced(string $range, ?string $start, ?string $end, int $count, $now): void
+    {
+        static::ensureSyncTable();
+        DB::table(static::SYNC_TABLE)->updateOrInsert(
+            ['store' => static::TABLE, 'report_range' => $range],
+            [
+                'period_start' => $start,
+                'period_end' => $end,
+                'campaign_count' => $count,
+                'fetched_at' => $now,
+                'updated_at' => $now,
+                'created_at' => $now,
+            ]
+        );
     }
 
     /**

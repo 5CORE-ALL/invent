@@ -4385,6 +4385,39 @@ class ChannelMasterController extends Controller
      * @param  list<array<string, mixed>>  $rows
      * @return list<array<string, mixed>>
      */
+    /**
+     * Active Channel Spend for TikTok Shop: GMV Max L30 cost, same as /tiktok-dashboard.
+     * Leaves sales alone so a live order-window miss cannot zero L7 / P-Sales.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function overlayLiveTiktokShopSpendOnChannelRows(array $rows): array
+    {
+        $adSpend = $this->tiktokDashboardL30Spend();
+        $l7AdSpend = $this->tiktokDashboardRecentSpend('L7');
+
+        foreach ($rows as &$row) {
+            $key = $this->allMarketplaceSnapshotKey((string) ($row['Channel '] ?? $row['Channel'] ?? ''));
+            if ($key !== 'tiktokshop') {
+                continue;
+            }
+            $l30Sales = (float) ($row['L30 Sales'] ?? 0);
+            $adsPct = $l30Sales > 0 ? ($adSpend / $l30Sales) * 100 : 0.0;
+            $row['Total Ad Spend'] = round($adSpend, 2);
+            $row['Ads%'] = round($adsPct, 1).'%';
+            $row['TACOS %'] = round($adsPct, 1).'%';
+            if ($l7AdSpend !== null) {
+                $row['L7 Ad Spend'] = $l7AdSpend;
+            } else {
+                unset($row['L7 Ad Spend']);
+            }
+        }
+        unset($row);
+
+        return $rows;
+    }
+
     private function overlayLiveTiktokShopSalesOnChannelRows(array $rows): array
     {
         try {
@@ -4597,18 +4630,19 @@ class ChannelMasterController extends Controller
     }
 
     /**
-     * SUM(cost) of every campaign in one /tiktok-dashboard range (L7, L1). The sync only stores
-     * campaigns with spend or orders, so no rows means $0. Null when nothing has been synced at all.
+     * SUM(cost) of every campaign in one /tiktok-dashboard range (L7, L1).
+     * Null when that range has no usable rows, same as Amazon when daily ads are
+     * missing: Active Channel then charges Ads% × P-Sales instead of pinning $0.
      */
     private function tiktokDashboardRecentSpend(string $range): ?float
     {
         try {
             $campaigns = \App\Services\TikTokGmvMaxCampaignStore::rows($range);
-            if ($campaigns === [] && \App\Services\TikTokGmvMaxCampaignStore::rows('L30') === []) {
+            if ($campaigns === []) {
                 return null;
             }
 
-            return round(array_sum(array_map(fn ($c) => (float) ($c['cost'] ?? 0), $campaigns)), 2);
+            return \App\Services\TikTokGmvMaxCampaignStore::rangeCost($range);
         } catch (\Throwable $e) {
             Log::warning('TikTok dashboard '.$range.' spend lookup failed: '.$e->getMessage());
 
@@ -8620,8 +8654,8 @@ class ChannelMasterController extends Controller
                 );
 
             case 'tiktokshop':
-                // Same number as Tiktok 1 Sheet Ads Cost L30 badge (tiktok_campaign_reports).
-                return $this->tiktokShopSheetL30Spend();
+                // Same L30 Spend as /tiktok-dashboard and the Active Channel overlay.
+                return $this->tiktokDashboardL30Spend();
 
             case 'tiktokshop2':
                 return 0.0;
@@ -8672,6 +8706,10 @@ class ChannelMasterController extends Controller
             ->selectRaw('COALESCE(SUM(cost),0) as sp, COALESCE(SUM(product_ad_clicks),0) as c, COALESCE(SUM(gross_revenue),0) as s, COALESCE(SUM(sku_orders),0) as u')
             ->first();
         $sp = round((float) ($agg->sp ?? 0), 2);
+        $gmvSpend = $this->tiktokDashboardL30Spend();
+        if ($gmvSpend > 0) {
+            $sp = $gmvSpend;
+        }
         $c = (int) ($agg->c ?? 0);
         $s = round((float) ($agg->s ?? 0), 2);
         $u = (int) ($agg->u ?? 0);
@@ -8691,12 +8729,16 @@ class ChannelMasterController extends Controller
     }
 
     /**
-     * Write Tiktok 1 Sheet Ads L30 cost onto channel_master_calculated_data
-     * so /all-marketplace-master Spend is table-backed (not live page pull).
+     * Write TikTok Shop L30 spend onto channel_master_calculated_data
+     * so /all-marketplace-master Spend stays table-backed. Uses the GMV Max
+     * dashboard total; sheet reports are often $0 and must not blank the row.
      */
     public function persistTiktokShopSheetSpend(): float
     {
-        $spend = $this->tiktokShopSheetL30Spend();
+        $spend = $this->tiktokDashboardL30Spend();
+        if ($spend <= 0) {
+            $spend = $this->tiktokShopSheetL30Spend();
+        }
         $metrics = $this->tiktokShopSheetL30AdMetrics();
         if (! Schema::hasTable('channel_master_calculated_data')) {
             return $spend;
@@ -9528,6 +9570,13 @@ class ChannelMasterController extends Controller
             // Saved rows are served as-is (channel:calculate-data already computed and stored them);
             // no per-request live overlay queries.
             $formattedData = $this->scaleReverbViewsForAllMarketplaceMaster($formattedData);
+            // TikTok Shop Spend is the GMV Max L30 total. Overlay on read so a $0 sheet
+            // persist cannot blank Spend while P Ads $ still paces from L7.
+            try {
+                $formattedData = $this->overlayLiveTiktokShopSpendOnChannelRows($formattedData);
+            } catch (\Throwable $e) {
+                Log::warning('Active Channel TikTok spend overlay failed: '.$e->getMessage());
+            }
 
             // Measured Today margins (T GPFT/GROI/NPFT/NROI) from today's real orders
             // (channel:refresh-today-profit, every 15 min). One cache read for the whole grid.
