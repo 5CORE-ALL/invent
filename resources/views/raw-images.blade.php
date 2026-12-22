@@ -1,6 +1,7 @@
 @php
     $isBatchCoo = ($kind ?? '') === \App\Models\ProductRawImage::KIND_BATCH_COO;
     $isHero2 = ($kind ?? '') === \App\Models\ProductRawImage::KIND_HERO_2;
+    $isNoWm = ($kind ?? '') === \App\Models\ProductRawImage::KIND_HERO_NOWM;
     $pageTitle = $pageTitle ?? ($isHero2 ? 'Hero Image 2' : ($isBatchCoo ? 'Raw Images (Batch +COO)' : 'Raw Images'));
     $pageSubtitle = $pageSubtitle ?? ($isHero2 ? 'Upload hero image 2 files by SKU' : ($isBatchCoo ? 'Upload batch and COO raw image files by SKU' : 'Upload original raw image files by SKU'));
     $dataUrl = $dataUrl ?? ($isHero2 ? route('raw.images.hero.2.data') : ($isBatchCoo ? route('raw.images.batch.coo.data') : route('raw.images.data')));
@@ -521,7 +522,7 @@
                 <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <h4 class="card-title mb-0">{{ $pageTitle }}</h4>
                     <div class="d-flex align-items-center flex-wrap gap-2">
-                        <button type="button" class="btn btn-sm ri-ai-btn" id="riAiBtn" title="{{ $isHero2 ? 'Generate Hero Image 2 AI for all selected SKUs' : ($isBatchCoo ? 'Convert selected SKUs into Batch +COO AI images' : 'Generate AI images for all selected SKUs') }}">
+                        <button type="button" class="btn btn-sm ri-ai-btn" id="riAiBtn" title="{{ $isNoWm ? 'Remove the watermark from the hero image of all selected SKUs' : ($isHero2 ? 'Generate Hero Image 2 AI for all selected SKUs' : ($isBatchCoo ? 'Convert selected SKUs into Batch +COO AI images' : 'Generate AI images for all selected SKUs')) }}">
                             <i class="fas fa-wand-magic-sparkles me-1"></i> {{ $isBatchCoo ? 'Conversion AI' : 'AI' }}
                         </button>
                         @if($isBatchCoo)
@@ -530,6 +531,14 @@
                         </button>
                         <button type="button" class="btn btn-sm btn-outline-primary" id="riChannelPushBtn" title="Upload Batch +COO images to marketplace channels">
                             <i class="fas fa-cloud-upload-alt me-1"></i> Upload to Channel
+                        </button>
+                        @endif
+                        @if($isNoWm && !empty($ratioAiUrl))
+                        <button type="button" class="btn btn-sm ri-ai-btn" id="riRatio11Btn" title="Make the 1:1 image of all selected SKUs with AI">
+                            <i class="fas fa-wand-magic-sparkles me-1"></i> AI 1:1
+                        </button>
+                        <button type="button" class="btn btn-sm ri-ai-btn" id="riRatio34Btn" title="Make the 3:4 image of all selected SKUs with AI">
+                            <i class="fas fa-wand-magic-sparkles me-1"></i> AI 3:4
                         </button>
                         @endif
                         @if($isHero2 && !empty($saveImageMasterUrl))
@@ -887,8 +896,8 @@
                 <div class="modal-body">
                     <label class="form-label fw-semibold" for="riAiPrompt">Prompt</label>
                     <textarea class="form-control" id="riAiPrompt" rows="8" maxlength="8000">{{ $savedAiPrompt }}</textarea>
-                    <div class="form-text" id="riAiFormHint">Edits are saved automatically. Gemini generates a {{ $isHero2 ? 'Hero Image 2 AI' : ($isBatchCoo ? 'Batch +COO AI' : 'raw-shoot') }} image for every selected SKU, one after another. Ctrl / ⌘ + Enter to save and close.</div>
-                    <div class="mt-3">
+                    <div class="form-text" id="riAiFormHint">Edits are saved automatically. Gemini generates a {{ $isNoWm ? 'watermark-free hero' : ($isHero2 ? 'Hero Image 2 AI' : ($isBatchCoo ? 'Batch +COO AI' : 'raw-shoot')) }} image for every selected SKU, one after another. Ctrl / ⌘ + Enter to save and close.</div>
+                    <div class="mt-3"@if($isNoWm) style="display:none"@endif>
                         <label class="form-label fw-semibold mb-1" for="riAiLogoInput">Logos (optional)</label>
                         <div class="small text-muted mb-2">Upload logos to include in every AI image. They stay saved for everyone until someone removes or replaces them.</div>
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="riAiLogoBtn">
@@ -926,6 +935,29 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                     <button type="button" class="btn btn-success" id="riSaveHero2ConfirmBtn"><i class="fas fa-save me-1"></i> Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    @endif
+
+    @if($isNoWm && !empty($ratioAiUrl))
+    <div class="modal fade" id="riRatioModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h6 class="modal-title mb-0"><i class="fas fa-wand-magic-sparkles me-2"></i><span id="riRatioTitle">1:1 image AI</span></h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label fw-semibold" for="riRatioPrompt">Prompt</label>
+                    <textarea class="form-control" id="riRatioPrompt" rows="6" maxlength="8000"></textarea>
+                    <div class="form-text">Edits are saved automatically and shared. The image is made from the watermark-free image of each SKU (Hero Without Watermark AI, else the manual one, else the product hero) and replaces the SKU's current image in this column.</div>
+                    <div id="riRatioHint" class="small mt-2 text-muted"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn ri-ai-btn" id="riRatioRunBtn"><i class="fas fa-wand-magic-sparkles me-1"></i> Run</button>
                 </div>
             </div>
         </div>
@@ -972,6 +1004,10 @@
         const rawImagesIsHero2 = @json((bool) $isHero2);
         const rawImagesSaveImageMasterUrl = @json($saveImageMasterUrl ?? null);
         const rawImagesIsBatchCoo = @json((bool) $isBatchCoo);
+        const rawImagesIsNoWm = @json((bool) $isNoWm);
+        const rawImagesRatioAiUrl = @json($ratioAiUrl ?? '');
+        const rawImagesRatioPromptSaveUrl = @json($ratioPromptSaveUrl ?? '');
+        const rawImagesRatioPrompts = @json($ratioPrompts ?? new \stdClass());
         const rawImagesStampCooUrl = @json($stampCooUrl);
         const rawImagesPushChannelsUrl = @json($pushChannelsUrl);
         const rawImagesPushEbayUrl = @json($pushEbayUrl ?? '');
@@ -1739,6 +1775,10 @@
                             return rawImageCellHtml(cell.getData(), 'manual');
                         }
                     },
+                    ...(rawImagesIsNoWm && rawImagesRatioAiUrl ? [
+                        { title: '1:1', headerTooltip: '1:1 image (2000x2000) made by AI from the watermark-free image', field: 'ratio11_images', width: 90, hozAlign: 'center', headerSort: false, formatter: function (cell) { return ratioCellHtml(cell.getData(), '1:1'); } },
+                        { title: '3:4', headerTooltip: '3:4 image (1500x2000) made by AI from the watermark-free image', field: 'ratio34_images', width: 90, hozAlign: 'center', headerSort: false, formatter: function (cell) { return ratioCellHtml(cell.getData(), '3:4'); } }
+                    ] : []),
                     ...(rawImagesIsHero2 && rawImagesSaveImageMasterUrl ? [{
                         title: 'Save',
                         headerTooltip: 'Save Hero Image 2 or Hero Image 2 AI as Hero 2 (Image 2) in Image Master. Click this header to save ALL selected SKUs at once.',
@@ -1797,6 +1837,12 @@
                 if (copyBtn) {
                     e.preventDefault();
                     copyToClipboard(copyBtn.getAttribute('data-sku') || '', null, 'SKU copied.');
+                    return;
+                }
+                const ratioBtn = e.target.closest('.js-ratio-ai');
+                if (ratioBtn) {
+                    e.preventDefault();
+                    openRatioModal(ratioBtn.getAttribute('data-ratio') || '1:1', [ratioBtn.getAttribute('data-sku') || '']);
                     return;
                 }
                 const saveHeroBtn = e.target.closest('.js-save-hero2');
@@ -2295,6 +2341,130 @@
             });
         });
 
+        // ── Hero Image Without Watermark: 1:1 and 3:4 AI columns ──
+        let riRatioState = { ratio: '1:1', skus: null };
+        let riRatioSaveTimer = null;
+        let riRatioBusy = false;
+        const riRatioPrompts = Object.assign({ '1:1': '', '3:4': '' }, rawImagesRatioPrompts || {});
+
+        function ratioField(ratio) { return ratio === '3:4' ? 'ratio34' : 'ratio11'; }
+
+        function ratioCellHtml(row, ratio) {
+            const sku = row.SKU || '';
+            const f = ratioField(ratio);
+            const images = Array.isArray(row[f + '_images']) ? row[f + '_images'] : [];
+            if (row[f + '_generating']) {
+                return '<span class="ri-ai-loading" title="Generating ' + ratio + ' image…"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i></span>';
+            }
+            if (!images.length) {
+                return '<button type="button" class="btn btn-sm ri-ai-btn ri-cell-ai js-ratio-ai" data-sku="' + escapeHtml(sku) + '" data-ratio="' + ratio + '" title="Make the ' + ratio + ' image with AI">'
+                    + '<i class="fas fa-wand-magic-sparkles me-1"></i> AI</button>';
+            }
+            const img = images[0];
+            return '<div style="display:inline-flex;flex-direction:column;align-items:center;gap:2px;">'
+                + thumbHtml(cachedImageSrc(img.url, img.thumb_url), ratio, img.url)
+                + '<button type="button" class="btn btn-link p-0 js-ratio-ai" style="font-size:11px;line-height:1;" data-sku="' + escapeHtml(sku) + '" data-ratio="' + ratio + '" title="Make this ' + ratio + ' image again"><i class="fas fa-rotate-right"></i></button>'
+                + '</div>';
+        }
+
+        function openRatioModal(ratio, skus) {
+            const modalEl = document.getElementById('riRatioModal');
+            if (!modalEl) return;
+            let list = (skus || []).filter(Boolean);
+            if (!list.length) list = selectedSkus();
+            if (!list.length) {
+                alert('Select one or more SKUs first (tick the checkboxes), then click AI ' + ratio + '.');
+                return;
+            }
+            riRatioState = { ratio: ratio, skus: list };
+            document.getElementById('riRatioTitle').textContent = ratio + ' image AI';
+            document.getElementById('riRatioPrompt').value = riRatioPrompts[ratio] || '';
+            document.getElementById('riRatioHint').textContent = 'This will run on ' + list.length + ' SKU' + (list.length === 1 ? '' : 's') + (list.length === 1 ? ': ' + list[0] : '') + '.';
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+
+        function runRatioAi() {
+            if (riRatioBusy) return;
+            const ratio = riRatioState.ratio;
+            const f = ratioField(ratio);
+            const prompt = (document.getElementById('riRatioPrompt').value || '').trim();
+            if (prompt.length < 2) {
+                document.getElementById('riRatioHint').textContent = 'Enter a prompt first.';
+                return;
+            }
+            const skus = (riRatioState.skus || []).slice();
+            if (skus.length > 20 && !confirm('Make ' + ratio + ' images for ' + skus.length + ' SKUs? This runs one after another and can take a while.')) return;
+
+            riRatioPrompts[ratio] = prompt;
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('riRatioModal')).hide();
+            riRatioBusy = true;
+            const buttons = [document.getElementById('riRatio11Btn'), document.getElementById('riRatio34Btn')].filter(Boolean);
+            buttons.forEach(function (b) { b.disabled = true; });
+            skus.forEach(function (sku) { const p = {}; p[f + '_generating'] = true; patchRowsBySku(sku, p); });
+
+            const errors = [];
+            let done = 0;
+            function next() {
+                if (done >= skus.length) return Promise.resolve();
+                const sku = skus[done];
+                const item = findDataItemBySku(sku) || {};
+                return fetch(rawImagesRatioAiUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: JSON.stringify({ sku: sku, ratio: ratio, prompt: prompt, hero_image: item.hero_image || item.image_path || '' })
+                })
+                .then(function (res) { return res.json().catch(function () { return {}; }).then(function (d) { return { ok: res.ok, d: d }; }); })
+                .then(function (r) {
+                    const patch = {};
+                    patch[f + '_generating'] = false;
+                    if (r.ok && r.d.success) {
+                        patch[f + '_images'] = r.d.images || [];
+                    } else {
+                        const errs = r.d && r.d.errors ? Object.values(r.d.errors).flat().join(' ') : '';
+                        errors.push((r.d && r.d.message) || errs || (sku + ': failed'));
+                    }
+                    patchRowsBySku(sku, patch);
+                })
+                .catch(function (err) {
+                    const patch = {}; patch[f + '_generating'] = false; patchRowsBySku(sku, patch);
+                    errors.push(sku + ': ' + err.message);
+                })
+                .then(function () { done++; return next(); });
+            }
+            next().then(function () {
+                riRatioBusy = false;
+                buttons.forEach(function (b) { b.disabled = false; });
+                if (errors.length) {
+                    alert('Made ' + (skus.length - errors.length) + ' of ' + skus.length + ' ' + ratio + ' images.\n' + errors.slice(0, 10).join('\n'));
+                } else {
+                    flashAction('Made ' + skus.length + ' ' + ratio + ' image' + (skus.length === 1 ? '' : 's') + '.');
+                }
+            });
+        }
+
+        document.getElementById('riRatio11Btn')?.addEventListener('click', function () { openRatioModal('1:1', null); });
+        document.getElementById('riRatio34Btn')?.addEventListener('click', function () { openRatioModal('3:4', null); });
+        document.getElementById('riRatioRunBtn')?.addEventListener('click', runRatioAi);
+        document.getElementById('riRatioPrompt')?.addEventListener('input', function () {
+            const ratio = riRatioState.ratio;
+            const value = this.value;
+            riRatioPrompts[ratio] = value;
+            clearTimeout(riRatioSaveTimer);
+            riRatioSaveTimer = setTimeout(function () {
+                if (value.trim().length < 2 || !rawImagesRatioPromptSaveUrl) return;
+                fetch(rawImagesRatioPromptSaveUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    body: JSON.stringify({ ratio: ratio, prompt: value })
+                }).catch(function () {});
+            }, 600);
+        });
+
         function skuKey(sku) {
             return String(sku || '').replace(/\u00a0/g, ' ').trim().toUpperCase();
         }
@@ -2720,9 +2890,11 @@
             const titleEl = document.getElementById('riAiModalTitle');
             const hintEl = document.getElementById('riAiFormHint');
             riAiTarget = 'raw';
-            if (titleEl) titleEl.textContent = rawImagesIsHero2 ? 'Hero Image 2 AI prompt' : (rawImagesIsBatchCoo ? 'Batch +COO conversion AI' : 'AI prompt');
+            if (titleEl) titleEl.textContent = rawImagesIsNoWm ? 'Hero Image Without Watermark — AI prompt' : (rawImagesIsHero2 ? 'Hero Image 2 AI prompt' : (rawImagesIsBatchCoo ? 'Batch +COO conversion AI' : 'AI prompt'));
             if (hintEl) {
-                hintEl.textContent = rawImagesIsHero2
+                hintEl.textContent = rawImagesIsNoWm
+                    ? 'Edits are saved automatically. Gemini removes the watermark from the hero image of every selected SKU, one after another. Ctrl / ⌘ + Enter to save and close.'
+                    : rawImagesIsHero2
                     ? 'Edits are saved automatically. Gemini generates a Hero Image 2 AI image for every selected SKU, one after another. Ctrl / ⌘ + Enter to save and close.'
                     : (rawImagesIsBatchCoo
                         ? 'Edits are saved automatically. Gemini converts the hero into a Batch +COO AI image (Made in / origin) for every selected SKU. Ctrl / ⌘ + Enter to save and close.'

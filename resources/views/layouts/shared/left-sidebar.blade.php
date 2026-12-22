@@ -3475,6 +3475,11 @@
                             </a>
                         </li>
                         <li>
+                            <a href="{{ \Illuminate\Support\Facades\Route::has('raw.images.hero.nowm') ? route('raw.images.hero.nowm') : url('/hero-image-without-watermark') }}">
+                                Hero Image Without Watermark
+                            </a>
+                        </li>
+                        <li>
                             <a href="{{ route('video.master') }}">Video Master</a>
                         </li>
                         <li>
