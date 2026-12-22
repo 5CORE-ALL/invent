@@ -51,7 +51,7 @@ class AmazonRequiredAttributes
 
     private const CACHE_HOURS = 12;
 
-    private const CACHE_PREFIX = 'lm:amz-required-attrs:v5:';
+    private const CACHE_PREFIX = 'lm:amz-required-attrs:v6:';
 
     public const AMZ_TABLE = 'amz1_item_specifics';
 
@@ -317,7 +317,10 @@ class AmazonRequiredAttributes
             }
         }
 
-        return [array_values(array_map('strval', $enum)), array_values(array_map('strval', $names))];
+        // Yes/No choices come as booleans: false must not turn into an empty value.
+        $text = static fn ($v) => is_bool($v) ? ($v ? 'true' : 'false') : (string) $v;
+
+        return [array_values(array_map($text, $enum)), array_values(array_map('strval', $names))];
     }
 
     /**
@@ -727,6 +730,10 @@ class AmazonRequiredAttributes
             }
             $title = (string) ($field['title'] ?? $key);
             $enum = array_values(array_map('strval', (array) ($field['enum'] ?? [])));
+            if ($enum === [] && (($field['type'] ?? '') === 'boolean')) {
+                $field['enum'] = $enum = ['true', 'false'];
+                $field['enum_names'] = ['Yes', 'No'];
+            }
             $hint = mb_substr((string) ($field['description'] ?? ''), 0, 200);
             $shape = (string) ($field['shape'] ?? self::FALLBACK_SHAPES[$key] ?? '');
             if ($shape === 'measure') {
