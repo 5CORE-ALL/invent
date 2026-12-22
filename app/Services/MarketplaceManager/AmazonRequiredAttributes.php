@@ -51,7 +51,7 @@ class AmazonRequiredAttributes
 
     private const CACHE_HOURS = 12;
 
-    private const CACHE_PREFIX = 'lm:amz-required-attrs:v4:';
+    private const CACHE_PREFIX = 'lm:amz-required-attrs:v5:';
 
     public const AMZ_TABLE = 'amz1_item_specifics';
 
@@ -217,8 +217,7 @@ class AmazonRequiredAttributes
         if (! in_array($type, ['string', 'integer', 'number', 'boolean'], true)) {
             return null;
         }
-        $enum = is_array($value['enum'] ?? null) ? array_values(array_map('strval', $value['enum'])) : [];
-        $names = is_array($value['enumNames'] ?? null) ? array_values(array_map('strval', $value['enumNames'])) : [];
+        [$enum, $names] = self::enumFrom($value);
         $maxItems = isset($def['maxItems']) ? (int) $def['maxItems'] : 1;
         $description = trim((string) ($def['description'] ?? ''));
 
@@ -256,42 +255,69 @@ class AmazonRequiredAttributes
         $object = false;
         $hasUnit = false;
         $units = [];
+        $unitNames = [];
         $lang = false;
+        $valueKey = 'value';
         $value = $def;
         if (is_array($def['properties'] ?? null)) {
             $props = $def['properties'];
-            if (! is_array($props['value'] ?? null)) {
+            $valueKey = is_array($props['value'] ?? null) ? 'value' : (is_array($props['decimal_value'] ?? null) ? 'decimal_value' : '');
+            if ($valueKey === '') {
                 return null;
             }
-            if (array_diff(array_keys($props), ['value', 'unit', 'language_tag', 'marketplace_id']) !== []) {
+            if (array_diff(array_keys($props), [$valueKey, 'unit', 'string_value', 'language_tag', 'marketplace_id']) !== []) {
                 return null;
             }
             $object = true;
-            $value = $props['value'];
+            $value = $props[$valueKey];
             $lang = array_key_exists('language_tag', $props);
-            if (array_key_exists('unit', $props)) {
+            if (is_array($props['unit'] ?? null)) {
                 $hasUnit = true;
-                $units = is_array($props['unit']['enum'] ?? null) ? array_values(array_map('strval', $props['unit']['enum'])) : [];
+                [$units, $unitNames] = self::enumFrom($props['unit']);
             }
         }
         $type = (string) ($value['type'] ?? 'string');
         if (! in_array($type, ['string', 'integer', 'number', 'boolean'], true)) {
             return null;
         }
-        $enum = is_array($value['enum'] ?? null) ? array_values(array_map('strval', $value['enum'])) : [];
-        $names = is_array($value['enumNames'] ?? null) ? array_values(array_map('strval', $value['enumNames'])) : [];
+        [$enum, $names] = self::enumFrom($value);
 
         return [
             'array' => $array,
             'object' => $object,
+            'value_key' => $valueKey,
             'has_unit' => $hasUnit,
             'units' => $units,
+            'unit_names' => $unitNames,
             'lang' => $lang,
             'type' => $type,
             'enum' => count($enum) > 300 ? [] : $enum,
             'enum_names' => count($names) === count($enum) && count($enum) <= 300 ? $names : [],
             'max_length' => isset($value['maxLength']) ? (int) $value['maxLength'] : 0,
         ];
+    }
+
+    /**
+     * The choices Amazon lists for a value: "enum", or the enum inside "anyOf" (suggested choices next to free text).
+     *
+     * @param  array<string, mixed>  $value
+     * @return array{0: list<string>, 1: list<string>}  values, readable names
+     */
+    private static function enumFrom(array $value): array
+    {
+        $enum = is_array($value['enum'] ?? null) ? $value['enum'] : [];
+        $names = is_array($value['enumNames'] ?? null) ? $value['enumNames'] : [];
+        if ($enum === [] && is_array($value['anyOf'] ?? null)) {
+            foreach ($value['anyOf'] as $option) {
+                if (is_array($option) && is_array($option['enum'] ?? null) && $option['enum'] !== []) {
+                    $enum = $option['enum'];
+                    $names = is_array($option['enumNames'] ?? null) ? $option['enumNames'] : [];
+                    break;
+                }
+            }
+        }
+
+        return [array_values(array_map('strval', $enum)), array_values(array_map('strval', $names))];
     }
 
     /**
@@ -342,6 +368,7 @@ class AmazonRequiredAttributes
                 'part' => 'value',
                 'leaf_array' => $leaf['array'],
                 'leaf_object' => $leaf['object'],
+                'value_key' => $leaf['value_key'],
                 'leaf_lang' => $leaf['lang'],
                 'has_unit' => $leaf['has_unit'],
             ];
@@ -353,7 +380,7 @@ class AmazonRequiredAttributes
                     'description' => '',
                     'type' => 'string',
                     'enum' => count($leaf['units']) > 300 ? [] : $leaf['units'],
-                    'enum_names' => [],
+                    'enum_names' => count($leaf['unit_names']) === count($leaf['units']) ? $leaf['unit_names'] : [],
                     'max_length' => 0,
                     'part' => 'unit',
                 ]);
@@ -400,7 +427,22 @@ class AmazonRequiredAttributes
             }
         }
 
-        return $pick !== [] ? $pick : array_slice($groups[$best], 0, 6);
+        if ($pick === []) {
+            $pick = array_slice($groups[$best], 0, 6);
+        }
+        // A number without its unit (or the unit without the number) is no use: they are asked together.
+        $subs = [];
+        foreach ($pick as $f) {
+            $subs[(string) ($f['sub'] ?? '')] = true;
+        }
+        $out = [];
+        foreach ($groups[$best] as $f) {
+            if (isset($subs[(string) ($f['sub'] ?? '')])) {
+                $out[] = $f;
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -640,6 +682,20 @@ class AmazonRequiredAttributes
             $guess = self::guessField($key, $title);
             $guess['from_error'] = true;
             $out[] = $guess;
+        }
+        // A number and its unit are asked together.
+        $haveKeys = array_column($out, 'key');
+        foreach ($out as $asked) {
+            if (empty($asked['group']) || empty($asked['has_unit'])) {
+                continue;
+            }
+            foreach ((array) ($definition['fields'] ?? []) as $field) {
+                if (is_array($field) && ($field['group'] ?? null) === $asked['group'] && ($field['sub'] ?? null) === $asked['sub'] && ! in_array($field['key'], $haveKeys, true)) {
+                    $field['from_error'] = true;
+                    $out[] = $field;
+                    $haveKeys[] = $field['key'];
+                }
+            }
         }
         usort($out, static fn ($a, $b) => ((int) (($b['required'] ?? false) || ($b['from_error'] ?? false))) <=> ((int) (($a['required'] ?? false) || ($a['from_error'] ?? false))));
 
@@ -1025,7 +1081,7 @@ class AmazonRequiredAttributes
                 }
                 $leaf = $cast;
                 if (! empty($field['leaf_object'])) {
-                    $leaf = ['value' => $cast];
+                    $leaf = [(string) ($field['value_key'] ?? 'value') => $cast];
                     if (! empty($field['has_unit'])) {
                         if (! isset($parts['unit'])) {
                             continue;
