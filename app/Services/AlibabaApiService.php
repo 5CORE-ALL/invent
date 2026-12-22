@@ -3738,9 +3738,6 @@ class AlibabaApiService extends AliExpressApiService
                 };
                 $walk(is_array($json) ? $json : []);
                 if ($fileId !== '') {
-                    if (str_starts_with($url, '//')) {
-                        $url = 'https:'.$url;
-                    }
                     \Illuminate\Support\Facades\Cache::forever($cacheKey, $method);
 
                     return ['success' => true, 'file_id' => $fileId, 'url' => $url, 'message' => ''];

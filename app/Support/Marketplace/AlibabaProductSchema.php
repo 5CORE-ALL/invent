@@ -184,6 +184,9 @@ class AlibabaProductSchema
     public static function setFieldValue(\DOMElement $field, string $text): bool
     {
         $type = strtolower((string) $field->getAttribute('type'));
+        if ($type === 'complex') {
+            return self::fillInputGroup($field, $text);
+        }
         if (! in_array($type, ['input', 'textarea', 'richtext', 'multiinput', 'singlecheck', 'multicheck'], true)) {
             return false;
         }
@@ -220,6 +223,50 @@ class AlibabaProductSchema
             $value->appendChild($doc->createTextNode($parts[0]));
             $field->appendChild($value);
         }
+
+        return true;
+    }
+
+    /**
+     * A group made only of text slots (keywords: productKeywords_0, productKeywords_1 ...): one entry per slot.
+     * Returns false for a group with other kinds of fields.
+     */
+    private static function fillInputGroup(\DOMElement $field, string $text): bool
+    {
+        $xp = new \DOMXPath($field->ownerDocument);
+        $subs = [];
+        foreach ($xp->query('./fields/field | ./complex-value/field', $field) as $sub) {
+            if (strtolower((string) $sub->getAttribute('type')) !== 'input') {
+                return false;
+            }
+            $subs[(string) $sub->getAttribute('id')] ??= (string) $sub->getAttribute('id');
+        }
+        $parts = array_values(array_filter(array_map('trim', preg_split('/[\r\n,;]+/', $text) ?: [])));
+        if ($subs === [] || $parts === []) {
+            return false;
+        }
+        foreach (iterator_to_array($field->childNodes) as $child) {
+            if ($child instanceof \DOMElement && in_array($child->nodeName, ['value', 'values', 'complex-values', 'complex-value', 'fields'], true)) {
+                $field->removeChild($child);
+            }
+        }
+        $doc = $field->ownerDocument;
+        $complex = $doc->createElement('complex-value');
+        $i = 0;
+        foreach ($subs as $subId) {
+            if (! isset($parts[$i])) {
+                break;
+            }
+            $child = $doc->createElement('field');
+            $child->setAttribute('id', $subId);
+            $child->setAttribute('type', 'input');
+            $value = $doc->createElement('value');
+            $value->appendChild($doc->createTextNode($parts[$i]));
+            $child->appendChild($value);
+            $complex->appendChild($child);
+            $i++;
+        }
+        $field->appendChild($complex);
 
         return true;
     }
@@ -582,6 +629,7 @@ class AlibabaProductSchema
 
         $complex = $out->createElement('complex-value');
         $remaining = $urls;
+        $remainingAssets = $assets;
         $placed = 0;
         foreach ($subFields as $sub) {
             $subType = strtolower((string) $sub->getAttribute('type'));
@@ -599,9 +647,17 @@ class AlibabaProductSchema
                 $child = $out->createElement('field');
                 $child->setAttribute('id', $subId);
                 $child->setAttribute('type', 'input');
-                $next = array_shift($remaining);
-                if ($next !== null) {
+                // Alibaba wants each photo slot as <value fileId="photo bank id">photo bank url</value>.
+                $asset = $assets !== [] ? array_shift($remainingAssets) : null;
+                if ($assets !== [] && $asset === null) {
+                    continue;
+                }
+                $next = $asset !== null ? (string) ($asset['url'] ?? '') : array_shift($remaining);
+                if ($next !== null && $next !== '') {
                     $value = $out->createElement('value');
+                    if ($asset !== null) {
+                        $value->setAttribute('fileId', (string) ($asset['file_id'] ?? ''));
+                    }
                     $value->appendChild($out->createTextNode($next));
                     $child->appendChild($value);
                 }
