@@ -4,6 +4,7 @@ namespace App\Services\Support;
 
 use App\Http\Controllers\MarketPlace\FaireController;
 use App\Http\Controllers\MarketPlace\PurchasingPowerController;
+use App\Http\Controllers\Sales\AlibabaSalesController;
 use App\Http\Controllers\ShopifyRawDataController;
 use App\Models\AmazonOrder;
 use App\Models\ChannelMasterCalculatedData;
@@ -156,6 +157,7 @@ class ChannelTodaySalesService
             'topdawg' => fn () => $this->dateSum('topdawg_order_metrics', 'order_date', $ymd, 'COALESCE(SUM(amount), 0)'),
             'depop' => fn () => $this->depop($ymd),
             'vinted' => fn () => $this->vinted($ymd),
+            'alibaba' => fn () => $this->alibaba($ymd),
             'faire' => fn () => $this->faire($start, $end),
             'purchasingpower' => fn () => $this->purchasingPower($start, $end),
             'reverb' => fn () => $this->reverb($ymd),
@@ -558,6 +560,15 @@ class ChannelTodaySalesService
             ->whereDate('sale_date', $ymd)
             ->selectRaw('COALESCE(SUM(item_price * GREATEST(COALESCE(NULLIF(quantity, 0), 1), 1)), 0) as revenue')
             ->value('revenue'), 2);
+    }
+
+    private function alibaba(string $ymd): ?float
+    {
+        if (! Schema::hasTable('alibaba_order_metrics')) {
+            return null;
+        }
+
+        return AlibabaSalesController::salesForYmd($ymd);
     }
 
     private function faire(Carbon $start, Carbon $end): ?float

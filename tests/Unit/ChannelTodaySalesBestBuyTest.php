@@ -20,4 +20,15 @@ class ChannelTodaySalesBestBuyTest extends TestCase
         $this->assertSame(159.18, $svc->valueForChannel('bestbuyusa', $sales));
         $this->assertSame(159.18, $svc->valueForChannel('BestbuyUSA', $sales));
     }
+
+    public function test_alibaba_display_name_resolves_to_today_sales(): void
+    {
+        $svc = new ChannelTodaySalesService();
+        $sales = [
+            'alibaba' => 80.58,
+        ];
+
+        $this->assertSame(80.58, $svc->valueForChannel('Alibaba', $sales));
+        $this->assertSame(80.58, $svc->valueForChannel('alibaba', $sales));
+    }
 }

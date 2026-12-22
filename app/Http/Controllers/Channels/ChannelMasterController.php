@@ -9665,6 +9665,17 @@ class ChannelMasterController extends Controller
             // Saved rows are served as-is (channel:calculate-data already computed and stored them);
             // no per-request live overlay queries.
             $formattedData = $this->scaleReverbViewsForAllMarketplaceMaster($formattedData);
+            // C2C Today / Yesterday badges sum these two columns. Overlay the live
+            // Eastern-today and Pacific-yesterday totals so a stale calculated row
+            // cannot leave the C2C page on $0 / NYS after the sales tables move.
+            if (is_string($section) && strcasecmp($section, 'C2C') === 0) {
+                try {
+                    $formattedData = $this->overlayLiveTodaySalesOnChannelRows($formattedData);
+                    $formattedData = $this->applyClosedPacificYSalesOnChannelRows($formattedData);
+                } catch (\Throwable $e) {
+                    Log::warning('C2C live today/Y sales overlay failed: '.$e->getMessage());
+                }
+            }
             // TikTok Shop Spend is the GMV Max L30 total. Overlay on read so a $0 sheet
             // persist cannot blank Spend while P Ads $ still paces from L7.
             try {

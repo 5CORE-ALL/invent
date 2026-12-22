@@ -78,6 +78,18 @@ class AlibabaSalesController extends Controller
     }
 
     /**
+     * Order sales for one calendar day, same math as the /alibaba/daily-sales Y Sales badge.
+     */
+    public static function salesForYmd(string $ymd): float
+    {
+        if ($ymd === '') {
+            return 0.0;
+        }
+
+        return round(app(self::class)->salesForDate(Carbon::parse($ymd, self::TZ)->startOfDay()), 2);
+    }
+
+    /**
      * Same last-30-day lines as /alibaba/daily-sales, summed by catalog SKU.
      *
      * @return array<string, array{qty: int, sales: float}>
