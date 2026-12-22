@@ -505,36 +505,6 @@ class AlibabaProductSchema
             }
         };
         $walk($payload);
-        if ($found !== '') {
-            return $found;
-        }
-
-        // Other names Alibaba answers with (data, id, result, productIds ...): a long number that is not a time / request id.
-        $walkLoose = function (mixed $node, ?string $key = null) use (&$walkLoose, &$found): void {
-            if ($found !== '') {
-                return;
-            }
-            if (is_array($node)) {
-                foreach ($node as $childKey => $child) {
-                    $walkLoose($child, is_string($childKey) ? $childKey : ($key ?? null));
-                }
-
-                return;
-            }
-            if (! is_scalar($node) || $key === null) {
-                return;
-            }
-            $k = strtolower($key);
-            if (preg_match('/time|date|request|trace|code|cat|size|total|count|page|status/', $k) === 1) {
-                return;
-            }
-            $id = trim((string) $node);
-            if (preg_match('/^\d{10,20}$/', $id) === 1) {
-                $found = $id;
-            }
-        };
-        $walkLoose($payload);
-
         return $found;
     }
 
