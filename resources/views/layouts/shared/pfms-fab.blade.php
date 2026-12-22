@@ -1,15 +1,15 @@
 {{--
     Floating "PFMS" icon, shown on every page for logged-in users (placed by the shared .fab-dock).
 
-    Opens a small box with the user's Task Summary link: President and Software 5 get the whole team,
-    everyone else gets their own summary (see App\Support\TaskSummaryAccess).
+    Opens the logged-in user's own Performance Report (the same pop-up as the Summ column on
+    /tasks/summary), with a button to their Task Summary.
 
+    The report partials are @once, so pages that already include them keep a single copy.
     Include this AFTER the Rule Book partial: the dock runs right-to-left, so the last button is left-most.
     Hide on a page with: @extends('layouts.vertical', [..., 'hidePfmsFab' => true])
 --}}
 @auth
 @unless($hidePfmsFab ?? false)
-@php $pfmsFullSummary = \App\Support\TaskSummaryAccess::allows(); @endphp
 <style>
     #pfmsFab {
         /* placed by the shared .fab-dock (layouts/shared/fab-dock.blade.php), not positioned here */
@@ -27,32 +27,18 @@
 </style>
 
 @push('fab-dock')
-<button type="button" id="pfmsFab" title="PFMS" aria-label="Open PFMS">
+<button type="button" id="pfmsFab" title="My Performance Report" aria-label="Open my Performance Report">
     <i class="ri-bar-chart-grouped-line"></i>
     <span class="pfms-fab-text">PFMS</span>
 </button>
 @endpush
 
-<div class="modal fade" id="pfmsModal" tabindex="-1" aria-hidden="true" aria-labelledby="pfmsTitle">
-    <div class="modal-dialog modal-sm modal-dialog-centered">
-        <div class="modal-content shadow-lg">
-            <div class="modal-header">
-                <h5 class="modal-title fw-bold" id="pfmsTitle">PFMS</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body">
-                <div class="list-group">
-                    <a class="list-group-item list-group-item-action d-flex align-items-center gap-2"
-                       href="{{ \App\Support\TaskSummaryAccess::urlFor(auth()->user()) }}" target="_blank" rel="noopener">
-                        <i class="ri-file-list-3-line fs-4"></i>
-                        <span class="fw-semibold">{{ $pfmsFullSummary ? 'Task Summary' : 'My Task Summary' }}</span>
-                    </a>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
+@include('partials.user-dashboard')
+@include('partials.dar-user-detail')
 
+<script>
+    @include('partials.user-dashboard-script')
+</script>
 <script>
     // The button is rendered by the shared .fab-dock, which comes AFTER this script in the page, so wait for it.
     (function () {
@@ -65,8 +51,29 @@
             // never inside an embedded iframe
             if (window.self !== window.top) { fab.remove(); return; }
 
+            var userId = @json((int) auth()->id());
+            var userName = @json((string) auth()->user()->name);
+            var link = document.getElementById('ts-udash-summary-link');
+            var modal = document.getElementById('taskSummaryUserDashboardModal');
+            var loadingCharts = false;
+
+            function openReport() {
+                loadingCharts = false;
+                if (link) link.classList.remove('d-none');
+                window.taskSummaryUserDashboard.open(userId, userName);
+            }
+
+            if (modal && link) modal.addEventListener('hidden.bs.modal', function () { link.classList.add('d-none'); });
+
             fab.addEventListener('click', function () {
-                bootstrap.Modal.getOrCreateInstance(document.getElementById('pfmsModal')).show();
+                // Most pages don't load the chart library; fetch it on first use.
+                if (typeof ApexCharts !== 'undefined') { openReport(); return; }
+                if (loadingCharts) return;
+                loadingCharts = true;
+                var script = document.createElement('script');
+                script.src = 'https://cdn.jsdelivr.net/npm/apexcharts@3.54.1/dist/apexcharts.min.js';
+                script.onload = script.onerror = openReport; // without it the report shows "Charts unavailable"
+                document.head.appendChild(script);
             });
         }
     })();

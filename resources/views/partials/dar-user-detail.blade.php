@@ -8,6 +8,7 @@
     data-dar-pct / data-dar-count / data-dar-target / data-dar-band on a button.
     Data comes from route('dar.user-detail').
 --}}
+@once
 <style>
     .ts-dar-view-btn {
         display: inline-flex;
@@ -215,3 +216,4 @@
     });
 })();
 </script>
+@endonce

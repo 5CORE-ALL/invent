@@ -1,4 +1,5 @@
 {{-- JavaScript only (no script tag): include inside an existing <script>. Defines window.taskSummaryUserDashboard.open(userId, name). Needs partials.user-dashboard and ApexCharts. --}}
+@once
         // -------------------------------------------------------------------
         // User Dashboard modal (KPI column magnifying glass)
         // -------------------------------------------------------------------
@@ -718,3 +719,4 @@
 
             window.taskSummaryUserDashboard = { open: open };
         })();
+@endonce

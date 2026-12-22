@@ -6,6 +6,7 @@
     with the same metrics, so it acts as a "what does this person own"
     dashboard scoped by their tags.
 --}}
+@once
 
 <style>
     /* Full-screen, one-page performance report, in the Salary popup's colours */
@@ -477,6 +478,11 @@
                     </div>
                 </div>
                 <div id="ts-udash-greeting" class="me-auto ms-3"></div>
+                {{-- Shown only when opened from the floating PFMS icon --}}
+                @auth
+                    <a id="ts-udash-summary-link" class="btn btn-sm btn-light fw-bold d-none" target="_blank" rel="noopener"
+                       href="{{ \App\Support\TaskSummaryAccess::urlFor(auth()->user()) }}"><i class="ri-file-list-3-line me-1"></i>Task Summary</a>
+                @endauth
                 <span id="ts-udash-history-status"></span>
                 <div class="d-flex" id="ts-udash-range" role="group" aria-label="History range">
                     <button type="button" class="ts-udash-range-btn is-active" data-days="30">30 days</button>
@@ -512,3 +518,4 @@
         </div>
     </div>
 </div>
+@endonce
