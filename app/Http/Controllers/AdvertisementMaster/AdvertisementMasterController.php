@@ -5163,7 +5163,7 @@ class AdvertisementMasterController extends Controller
     }
 
     /**
-     * Same P Ads $ as Active Channel: (L7 Ad Spend ÷ 7) × 30, else Ads% × P-Sales.
+     * Same P Spend as Active Channel: (L7 Ad Spend ÷ 7) × 30, else Ads% × P-Sales.
      *
      * @param  array<string, mixed>  $amm
      */

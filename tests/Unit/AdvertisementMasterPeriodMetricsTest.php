@@ -54,7 +54,7 @@ class AdvertisementMasterPeriodMetricsTest extends TestCase
         $this->invokeWalk($controller, $rows, $prev, $amm);
 
         $row = $rows[0];
-        // P Spend = (L7 Ad Spend ÷ 7) × 30, same as Active Channel P Ads $.
+        // P Spend = (L7 Ad Spend ÷ 7) × 30, same as Active Channel P Spend.
         $this->assertSame(2700.0, $row['p_spend']);
         $this->assertSame(40.0, $row['y_spend']);
         // T Spend uses measured Y Ads% (40 / 300) × Today Sales, same as All Marketplace Master.

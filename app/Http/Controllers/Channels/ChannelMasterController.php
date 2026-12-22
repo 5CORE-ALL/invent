@@ -9677,7 +9677,7 @@ class ChannelMasterController extends Controller
                 }
             }
             // TikTok Shop Spend is the GMV Max L30 total. Overlay on read so a $0 sheet
-            // persist cannot blank Spend while P Ads $ still paces from L7.
+            // persist cannot blank Spend while P Spend still paces from L7.
             try {
                 $formattedData = $this->overlayLiveTiktokShopSpendOnChannelRows($formattedData);
             } catch (\Throwable $e) {

@@ -545,7 +545,7 @@
                             <div class="adm-panel-title">PROJECTED</div>
                             <div class="adm-panel-grid cols-2">
                                 <span class="adm-stat-badge" id="adm-pb-p-sales" title="P-Sales = (L7 ÷ 7) × 30. Green when above L30 sales."><span class="adm-trend-dot"></span>Sales: <span class="v">-</span></span>
-                                <span class="adm-stat-badge" id="adm-pb-p-spend" title="Same P Ads $ as Active Channel: (L7 ad spend ÷ 7) × 30. Arrow compares P Spend with L30 Spend."><span class="adm-trend-dot"></span>Spend: <span class="v">-</span></span>
+                                <span class="adm-stat-badge" id="adm-pb-p-spend" title="Same P Spend as Active Channel: (L7 ad spend ÷ 7) × 30. Arrow compares P Spend with L30 Spend."><span class="adm-trend-dot"></span>Spend: <span class="v">-</span></span>
                                 <span class="adm-stat-badge" id="adm-pb-p-ads" title="P Ads% = P Spend ÷ P-Sales. Green when at or below L30 Ads%."><span class="adm-trend-dot"></span>Ads%: <span class="v">-</span></span>
                                 <span class="adm-stat-badge" id="adm-pb-p-clicks" title="P Clicks = Σ (Clicks × P-Sales ÷ L30 Sales). Green when above L30 clicks."><span class="adm-trend-dot"></span>Clicks: <span class="v">-</span></span>
                                 <span class="adm-stat-badge" id="adm-pb-p-orders" title="P Orders = Σ (L30 Orders × P-Sales ÷ L30 Sales). Same 30-day pace as P-Sales."><span class="adm-trend-dot"></span>Orders: <span class="v">-</span></span>
@@ -1544,7 +1544,7 @@
                     admPeriodCol('Y Active', 'y_active', periodIntFormatter, 'Yesterday active campaigns from the previous saved day'),
                     admPeriodCol('T Active', 't_active', periodIntFormatter, 'Today active campaigns (current ACTIVE count)'),
                     { title: 'SPEND', field: 'spend', hozAlign: 'center', formatter: wholeMoneyFormatter, headerSort: true, headerSortStartingDir: 'desc', sorter: admSmartSorter, cssClass: 'adm-metric-cell', cellClick: admCellChart },
-                    Object.assign(admPeriodCol('P Spend', 'p_spend', periodSpendFormatter, 'Same P Ads $ as Active Channel: (L7 ad spend ÷ 7) × 30, else Ads% × P-Sales. Arrow compares P Spend with L30 Spend.'), { minWidth: 86 }),
+                    Object.assign(admPeriodCol('P Spend', 'p_spend', periodSpendFormatter, 'Same P Spend as Active Channel: (L7 ad spend ÷ 7) × 30, else Ads% × P-Sales. Arrow compares P Spend with L30 Spend.'), { minWidth: 86 }),
                     admPeriodCol('Y Spend', 'y_spend', periodMoneyFormatter, 'Yesterday ad spend: measured one-day spend when available, else Y Sales × L30 Ads%'),
                     admPeriodCol('T Spend', 't_spend', periodMoneyFormatter, 'Today ad spend: measured today spend when available, else Today Sales × Ads%'),
                     { title: 'CLICKS', field: 'clicks', hozAlign: 'center', formatter: intFormatter, headerSort: true, headerSortStartingDir: 'desc', sorter: admSmartSorter, cssClass: 'adm-metric-cell', cellClick: admCellChart },

@@ -4952,7 +4952,7 @@
                         }
                     },
                     {
-                        title: "P Ads $",
+                        title: "P Spend",
                         field: "P Ad Spend",
                         headerTooltip: "Projected ad spend charged against P-Sales. (L7 ad spend ÷ 7) × 30. Channels without 7-day ad data (e.g. Temu, Temu 2, Reverb): Ads% × P-Sales.",
                         hozAlign: "center",
