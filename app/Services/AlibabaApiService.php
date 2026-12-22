@@ -3620,6 +3620,141 @@ class AlibabaApiService extends AliExpressApiService
         return $last;
     }
 
+    /**
+     * Upload one photo to the Alibaba photo bank. A new product's images must be photo bank files (file id).
+     *
+     * @return array{success: bool, file_id?: string, url?: string, message: string}
+     */
+    public function uploadPhotobankImage(string $sourceUrl): array
+    {
+        $sourceUrl = trim($sourceUrl);
+        if ($sourceUrl === '') {
+            return ['success' => false, 'message' => 'Image URL is empty.'];
+        }
+        if ($this->appKey === '' || $this->appSecret === '' || empty($this->accessToken)) {
+            return ['success' => false, 'message' => 'Alibaba app key / secret / token is missing.'];
+        }
+        $this->useIcbuRest();
+
+        try {
+            $download = \Illuminate\Support\Facades\Http::withoutVerifying()->timeout(30)->get($sourceUrl);
+        } catch (\Throwable $e) {
+            return ['success' => false, 'message' => 'Could not download the photo: '.$e->getMessage()];
+        }
+        $bytes = (string) $download->body();
+        if (! $download->successful() || $bytes === '') {
+            return ['success' => false, 'message' => 'Could not download the photo (HTTP '.$download->status().').'];
+        }
+        $name = preg_replace('/[^A-Za-z0-9._-]+/', '_', basename((string) parse_url($sourceUrl, PHP_URL_PATH))) ?: 'image.jpg';
+        $info = @getimagesizefromstring($bytes);
+        $mime = is_array($info) ? (string) ($info['mime'] ?? '') : '';
+        if (! in_array($mime, ['image/jpeg', 'image/png', 'image/gif'], true) && function_exists('imagecreatefromstring')) {
+            $image = @imagecreatefromstring($bytes);
+            if ($image !== false) {
+                ob_start();
+                imagejpeg($image, null, 92);
+                $converted = (string) ob_get_clean();
+                if ($converted !== '') {
+                    $bytes = $converted;
+                    $mime = 'image/jpeg';
+                    $name = pathinfo($name, PATHINFO_FILENAME).'.jpg';
+                }
+            }
+        }
+        if (preg_match('/\.(jpe?g|png|gif)$/i', $name) !== 1) {
+            $name = pathinfo($name, PATHINFO_FILENAME).($mime === 'image/png' ? '.png' : ($mime === 'image/gif' ? '.gif' : '.jpg'));
+        }
+
+        $cacheKey = 'alibaba.photobank.method.v1';
+        $methods = ['/icbu/photobank/upload', '/alibaba/icbu/photobank/upload', 'alibaba.icbu.photobank.upload'];
+        $known = (string) \Illuminate\Support\Facades\Cache::get($cacheKey, '');
+        if ($known !== '' && in_array($known, $methods, true)) {
+            $methods = array_values(array_unique(array_merge([$known], $methods)));
+        }
+
+        $messages = [];
+        foreach ($methods as $method) {
+            $params = [
+                'app_key' => $this->appKey,
+                'method' => $method,
+                'access_token' => (string) $this->accessToken,
+                'sign_method' => 'sha256',
+                'timestamp' => (string) (int) round(microtime(true) * 1000),
+                'file_name' => $name,
+            ];
+            foreach ([$method, '/rest'] as $apiName) {
+                $attempt = $params;
+                ksort($attempt);
+                $source = $apiName;
+                foreach ($attempt as $key => $value) {
+                    if ($value !== '') {
+                        $source .= $key.$value;
+                    }
+                }
+                $attempt['sign'] = strtoupper(hash_hmac('sha256', $source, $this->appSecret));
+
+                $lock = $this->acquireGatewayTurn();
+                if ($lock === null) {
+                    return ['success' => false, 'message' => 'Alibaba is busy (rate limit). Try again in a few seconds.'];
+                }
+                try {
+                    $response = \Illuminate\Support\Facades\Http::withoutVerifying()
+                        ->connectTimeout(10)
+                        ->timeout(40)
+                        ->asMultipart()
+                        ->attach('image_bytes', $bytes, $name)
+                        ->post($this->restBase, $attempt);
+                } catch (\Throwable $e) {
+                    $messages[] = $method.': '.$e->getMessage();
+                    continue 2;
+                } finally {
+                    try {
+                        $lock->release();
+                    } catch (\Throwable $e) {
+                        // ignore
+                    }
+                }
+
+                $json = $response->json();
+                $fileId = '';
+                $url = '';
+                $walk = function ($node) use (&$walk, &$fileId, &$url): void {
+                    if (! is_array($node)) {
+                        return;
+                    }
+                    foreach ($node as $key => $value) {
+                        $k = strtolower(str_replace('_', '', (string) $key));
+                        if (! is_array($value)) {
+                            if ($fileId === '' && $k === 'fileid' && trim((string) $value) !== '') {
+                                $fileId = trim((string) $value);
+                            }
+                            if ($url === '' && in_array($k, ['photobankurl', 'url', 'imageurl', 'fileurl'], true) && preg_match('#^(https?:)?//#i', trim((string) $value)) === 1) {
+                                $url = trim((string) $value);
+                            }
+                        } else {
+                            $walk($value);
+                        }
+                    }
+                };
+                $walk(is_array($json) ? $json : []);
+                if ($fileId !== '') {
+                    if (str_starts_with($url, '//')) {
+                        $url = 'https:'.$url;
+                    }
+                    \Illuminate\Support\Facades\Cache::forever($cacheKey, $method);
+
+                    return ['success' => true, 'file_id' => $fileId, 'url' => $url, 'message' => ''];
+                }
+                $text = is_array($json) ? (string) json_encode($json, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : (string) $response->body();
+                $messages[] = $method.' ('.$apiName.'): '.mb_substr(trim(preg_replace('/\s+/', ' ', strip_tags($text)) ?? ''), 0, 220);
+            }
+        }
+
+        \Illuminate\Support\Facades\Log::warning('Alibaba photobank upload failed', ['source' => mb_substr($sourceUrl, 0, 200), 'attempts' => $messages]);
+
+        return ['success' => false, 'message' => 'Alibaba photo bank upload: '.implode(' | ', array_slice(array_unique($messages), 0, 3))];
+    }
+
     protected function useIcbuRest(): void
     {
         if (! str_contains($this->restBase, 'openapi-api.alibaba.com')) {

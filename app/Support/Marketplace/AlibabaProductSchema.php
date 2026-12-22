@@ -12,7 +12,7 @@ class AlibabaProductSchema
      * @param  string|null  $description  Listing description (HTML or plain); left as the template's when empty
      * @param  list<string>  $images  Main image URLs; left as the template's when empty
      */
-    public static function rewrite(string $xml, string $title, string $sku, string $price, ?string $description = null, array $images = [], array $fieldValues = []): string
+    public static function rewrite(string $xml, string $title, string $sku, string $price, ?string $description = null, array $images = [], array $fieldValues = [], array $imageAssets = []): string
     {
         $xml = trim($xml);
         $title = trim($title);
@@ -82,7 +82,7 @@ class AlibabaProductSchema
         if ($images !== []) {
             $target = self::findFieldById($xp, self::MAIN_IMAGE_IDS);
             if ($target instanceof \DOMElement && $target->parentNode !== null) {
-                $built = self::imageFieldNode(new \DOMDocument(), $xp, $target, array_slice($images, 0, 6));
+                $built = self::imageFieldNode(new \DOMDocument(), $xp, $target, array_slice($images, 0, 6), array_slice(array_values($imageAssets), 0, 6));
                 if ($built !== null) {
                     $target->parentNode->replaceChild($dom->importNode($built, true), $target);
                 }
@@ -530,12 +530,20 @@ class AlibabaProductSchema
     /**
      * @param  list<string>  $urls
      */
-    private static function imageFieldNode(\DOMDocument $out, \DOMXPath $xp, \DOMElement $field, array $urls): ?\DOMElement
+    private static function imageFieldNode(\DOMDocument $out, \DOMXPath $xp, \DOMElement $field, array $urls, array $assets = []): ?\DOMElement
     {
         $type = strtolower((string) $field->getAttribute('type'));
         $node = $out->createElement('field');
         $node->setAttribute('id', (string) $field->getAttribute('id'));
         $node->setAttribute('type', (string) $field->getAttribute('type'));
+
+        // Photos already uploaded to Alibaba's photo bank (file id + url): a group that has a file id slot takes those.
+        if ($assets !== [] && in_array($type, ['complex', 'multicomplex'], true)) {
+            $byAsset = self::assetFieldNode($out, $xp, $field, $assets);
+            if ($byAsset !== null) {
+                return $byAsset;
+            }
+        }
 
         if ($type === 'multiinput') {
             $values = $out->createElement('values');
@@ -582,7 +590,10 @@ class AlibabaProductSchema
                 continue;
             }
             if ($subType === 'multiinput') {
-                $child = self::imageFieldNode($out, $xp, $sub, $remaining);
+                $child = self::imageFieldNode($out, $xp, $sub, $remaining, $assets);
+                $remaining = [];
+            } elseif ($subType === 'multicomplex' || $subType === 'complex') {
+                $child = self::imageFieldNode($out, $xp, $sub, $remaining, $assets);
                 $remaining = [];
             } elseif ($subType === 'input') {
                 $child = $out->createElement('field');
@@ -609,6 +620,115 @@ class AlibabaProductSchema
         $node->appendChild($complex);
 
         return $node;
+    }
+
+    /**
+     * A complex / multi complex image field filled from uploaded photos: the slot named like "fileId" takes the
+     * photo's file id, the slot named like "url" its link. Null when the group has no file id slot.
+     *
+     * @param  list<array{file_id: string, url: string}>  $assets
+     */
+    private static function assetFieldNode(\DOMDocument $out, \DOMXPath $xp, \DOMElement $field, array $assets): ?\DOMElement
+    {
+        $type = strtolower((string) $field->getAttribute('type'));
+        $subs = [];
+        $seen = [];
+        foreach ($xp->query('./fields/field | ./complex-value/field | ./complex-values/complex-value/field', $field) as $sub) {
+            $subId = (string) $sub->getAttribute('id');
+            if ($subId === '' || isset($seen[$subId])) {
+                continue;
+            }
+            $seen[$subId] = true;
+            $subs[] = $sub;
+        }
+        $hasFileId = false;
+        foreach ($subs as $sub) {
+            if (preg_match('/file.?id/i', (string) $sub->getAttribute('id')) === 1) {
+                $hasFileId = true;
+            }
+        }
+        if (! $hasFileId) {
+            return null;
+        }
+
+        $make = static function (array $asset) use ($out, $subs): ?\DOMElement {
+            $complex = $out->createElement('complex-value');
+            foreach ($subs as $sub) {
+                $subId = (string) $sub->getAttribute('id');
+                $subType = strtolower((string) $sub->getAttribute('type'));
+                if (in_array($subType, ['complex', 'multicomplex', 'singlecheck', 'multicheck', 'multiinput'], true)) {
+                    continue;
+                }
+                if (preg_match('/file.?id/i', $subId) === 1) {
+                    $val = (string) ($asset['file_id'] ?? '');
+                } elseif (preg_match('/url|link|path/i', $subId) === 1) {
+                    $val = (string) ($asset['url'] ?? '');
+                } else {
+                    continue;
+                }
+                if ($val === '') {
+                    continue;
+                }
+                $child = $out->createElement('field');
+                $child->setAttribute('id', $subId);
+                $child->setAttribute('type', $subType !== '' ? $subType : 'input');
+                $value = $out->createElement('value');
+                $value->appendChild($out->createTextNode($val));
+                $child->appendChild($value);
+                $complex->appendChild($child);
+            }
+
+            return $complex->hasChildNodes() ? $complex : null;
+        };
+
+        $node = $out->createElement('field');
+        $node->setAttribute('id', (string) $field->getAttribute('id'));
+        $node->setAttribute('type', (string) $field->getAttribute('type'));
+        if ($type === 'multicomplex') {
+            $list = $out->createElement('complex-values');
+            foreach ($assets as $asset) {
+                $one = $make($asset);
+                if ($one !== null) {
+                    $list->appendChild($one);
+                }
+            }
+            if (! $list->hasChildNodes()) {
+                return null;
+            }
+            $node->appendChild($list);
+
+            return $node;
+        }
+        $one = $make($assets[0]);
+        if ($one === null) {
+            return null;
+        }
+        $node->appendChild($one);
+
+        return $node;
+    }
+
+    /** One line about a field's layout (type and the ids inside), for error messages. */
+    public static function fieldOutline(string $xml, string $id): string
+    {
+        $dom = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $loaded = $dom->loadXML(trim($xml));
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        if (! $loaded || preg_match('/^[A-Za-z0-9_]+$/', $id) !== 1) {
+            return '';
+        }
+        $field = (new \DOMXPath($dom))->query('//field[@id="'.$id.'"]')->item(0);
+        if (! $field instanceof \DOMElement) {
+            return '';
+        }
+        $parts = [];
+        foreach ($field->getElementsByTagName('field') as $sub) {
+            $parts[] = $sub->getAttribute('id').'('.$sub->getAttribute('type').')';
+        }
+
+        return $id.' is '.$field->getAttribute('type').($parts !== [] ? ' with '.implode(', ', array_slice($parts, 0, 12)) : '');
     }
 
     private static function setText(\DOMNode $node, string $text): void

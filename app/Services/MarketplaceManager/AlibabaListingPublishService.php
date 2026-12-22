@@ -224,6 +224,21 @@ class AlibabaListingPublishService
         if ($description === '') {
             $description = $this->resolveDescription($product, $title);
         }
+        // A new product's photos must be Alibaba photo bank files (file id), not links: upload them first.
+        $assets = [];
+        $uploadNote = '';
+        foreach (array_slice($images, 0, 6) as $imageUrl) {
+            $up = $this->api->uploadPhotobankImage($imageUrl);
+            if (! empty($up['success'])) {
+                $assets[] = ['file_id' => (string) $up['file_id'], 'url' => (string) ($up['url'] ?? '')];
+                continue;
+            }
+            $uploadNote = (string) ($up['message'] ?? 'photo upload failed');
+            Log::warning('Alibaba photo upload skipped', ['sku' => $sku, 'image' => mb_substr($imageUrl, 0, 200), 'message' => $uploadNote]);
+            if ($assets === []) {
+                break;
+            }
+        }
         $xml = AlibabaProductSchema::rewrite(
             (string) $schema['xml'],
             $title,
@@ -231,7 +246,8 @@ class AlibabaListingPublishService
             number_format($price, 2, '.', ''),
             $description !== '' ? $description : null,
             $images,
-            self::savedFieldValues($sku, $catId)
+            self::savedFieldValues($sku, $catId),
+            $assets
         );
         $added = $this->api->addProductSchema($catId, $xml);
         if (empty($added['success']) || trim((string) ($added['product_id'] ?? '')) === '') {
@@ -243,6 +259,11 @@ class AlibabaListingPublishService
             ]);
 
             $addMessage = (string) ($added['message'] ?? 'Alibaba did not create the product.');
+            if (stripos($addMessage, 'IMAGE') !== false || stripos($addMessage, 'scImages') !== false) {
+                $outline = AlibabaProductSchema::fieldOutline((string) $schema['xml'], 'scImages');
+                $addMessage .= ' [photos: '.($assets !== [] ? count($assets).' uploaded to the photo bank' : 'none uploaded'.($uploadNote !== '' ? ' ('.$uploadNote.')' : ''))
+                    .($outline !== '' ? '; form field '.$outline : '').']';
+            }
 
             // Fields Alibaba names as required but missing: ask for them, keep the answers, publish again.
             return [
