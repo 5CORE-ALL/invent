@@ -1534,7 +1534,7 @@ class TaskController extends Controller
         $fullAccess = \App\Support\TaskSummaryAccess::allows($viewer);
         abort_unless($fullAccess || (int) request()->query('user_id', 0) === (int) $viewer->id, 403);
 
-        $visibleIds = $fullAccess ? $this->getTaskSummaryVisibleUserIds($viewer) : [(int) $viewer->id];
+        $visibleIds = $this->getTaskSummaryVisibleUserIds($viewer);
 
         $rows = $this->getTaskSummaryMemberRows();
 
@@ -1667,7 +1667,10 @@ class TaskController extends Controller
 
     /**
      * Compute the set of user IDs visible to the current viewer for the
-     * Task Summary page.
+     * Task Summary page, its pop-ups and history endpoints.
+     *
+     * Only the accounts in {@see \App\Support\TaskSummaryAccess} can see other
+     * members (by role / org_level below). Everyone else sees only themselves.
      *
      * @return array<int,int>|null  null = no filter (admin / director).
      */
@@ -1678,6 +1681,10 @@ class TaskController extends Controller
             // rows to fail safe; the auth middleware on the route should
             // mean we never actually hit this in practice.
             return [];
+        }
+
+        if (! \App\Support\TaskSummaryAccess::allows($viewer)) {
+            return [(int) $viewer->id];
         }
 
         // Admin (system role) — global visibility, same as before.
@@ -10821,6 +10828,12 @@ class TaskController extends Controller
         $managerUsers = empty($managerIds)
             ? collect()
             : User::whereIn('id', $managerIds)->orderBy('name')->get();
+
+        // Team and manager cards are other people's data: only for viewers who may see them.
+        if ($visible !== null) {
+            $juniorUsers = $juniorUsers->whereIn('id', $visible)->values();
+            $managerUsers = $managerUsers->whereIn('id', $visible)->values();
+        }
 
         // Build the manager's own Mgr-combined score (own × 60% + juniors-avg × 40%).
         $mgrPayload = $this->buildMgrChecklistPayload(

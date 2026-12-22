@@ -5,8 +5,8 @@ namespace App\Support;
 use App\Models\User;
 
 /**
- * Who may open /tasks/summary: these accounts see the whole page; everyone else may only open
- * their own summary (?user_id=<own id>).
+ * Who may see other members' Task Summary data: these accounts see the whole page; everyone else
+ * sees only their own summary (?user_id=<own id>) and their own data in its pop-ups.
  */
 class TaskSummaryAccess
 {
