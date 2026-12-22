@@ -15,6 +15,7 @@ use App\Services\Attendance\AttendanceLiveWatchService;
 use App\Services\Attendance\AttendanceOverdueService;
 use App\Services\Attendance\AttendanceScreenshotService;
 use App\Services\Attendance\AttendanceService;
+use App\Services\Attendance\AttendanceTaskReminderService;
 use App\Services\Attendance\SpeedTestService;
 use App\Support\AttendanceAccess;
 use App\Support\AttendanceAgentRelease;
@@ -406,9 +407,9 @@ class AttendanceAgentController extends Controller
 
     /**
      * Today's DAR state for the desktop app's Clock Out flow, plus what the later popups need:
-     * overdue figures still to be declared and Done tasks still to be cleared.
+     * overdue figures still to be declared, Done tasks still to be cleared and colleagues to remind.
      */
-    public function darStatus(Request $request, AttendanceOverdueService $overdueService, AttendanceDoneTasksService $doneTasksService): JsonResponse
+    public function darStatus(Request $request, AttendanceOverdueService $overdueService, AttendanceDoneTasksService $doneTasksService, AttendanceTaskReminderService $reminderService): JsonResponse
     {
         $version = $request->header('X-Agent-Version');
         $overdue = $overdueService->enforcedForAgent($version)
@@ -417,10 +418,26 @@ class AttendanceAgentController extends Controller
         $doneTasks = $doneTasksService->enforcedForAgent($version)
             ? $doneTasksService->pending($request->user())
             : null;
+        $reminders = $reminderService->enforcedForAgent($version)
+            ? $reminderService->pending($request->user())
+            : null;
 
         return response()->json(
-            ['ok' => true, 'overdue' => $overdue, 'done_tasks' => $doneTasks] + $this->darService->status($request->user())
+            ['ok' => true, 'overdue' => $overdue, 'done_tasks' => $doneTasks, 'task_reminders' => $reminders]
+                + $this->darService->status($request->user())
         );
+    }
+
+    /**
+     * "Send to all" in the Clock Out popup: a chat message to everyone with unfinished tasks from this person.
+     */
+    public function sendTaskReminders(Request $request, AttendanceTaskReminderService $reminderService): JsonResponse
+    {
+        $validated = $request->validate(['note' => 'nullable|string|max:500']);
+
+        $result = $reminderService->send($request->user(), (string) ($validated['note'] ?? ''));
+
+        return response()->json(['ok' => true, 'task_reminders' => $reminderService->pending($request->user())] + $result);
     }
 
     /**
@@ -472,7 +489,7 @@ class AttendanceAgentController extends Controller
         ], 422);
     }
 
-    public function clockOut(Request $request, AttendanceOverdueService $overdueService, AttendanceDoneTasksService $doneTasksService): JsonResponse
+    public function clockOut(Request $request, AttendanceOverdueService $overdueService, AttendanceDoneTasksService $doneTasksService, AttendanceTaskReminderService $reminderService): JsonResponse
     {
         if ($this->darService->enforcedForAgent($request->header('X-Agent-Version'))
             && ! $this->darService->status($request->user())['satisfied']) {
@@ -505,6 +522,19 @@ class AttendanceAgentController extends Controller
                 'done_tasks_required' => true,
                 'done_tasks' => $doneTasks,
                 'message' => $doneTasks['count'].' done task(s) you assigned are waiting to be cleared.',
+            ], 422);
+        }
+
+        // `task_reminders_seen` = the popup was shown and the person chose to clock out without sending.
+        $reminders = $reminderService->enforcedForAgent($request->header('X-Agent-Version'))
+            ? $reminderService->pending($request->user())
+            : null;
+        if ($reminders !== null && ($reminders['must_send'] || ! $request->boolean('task_reminders_seen'))) {
+            return response()->json([
+                'ok' => false,
+                'task_reminders_required' => true,
+                'task_reminders' => $reminders,
+                'message' => $reminders['people'].' colleague(s) still have to finish tasks you assigned.',
             ], 422);
         }
 

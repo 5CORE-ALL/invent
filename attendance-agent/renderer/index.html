@@ -240,6 +240,25 @@
     </div>
 </div>
 
+<div id="rmOverlay" class="update-overlay dar-overlay hidden no-drag" aria-hidden="true">
+    <div class="dar-card" data-tone="motivate" role="alertdialog" aria-modal="true" aria-labelledby="rmTitle" aria-describedby="rmText">
+        <div class="dar-alert">
+            <div class="dar-badge">📣 Pending tasks</div>
+            <h2 id="rmTitle">Remind your team</h2>
+            <p id="rmText"></p>
+        </div>
+        <ul class="rm-list" id="rmList"></ul>
+        <label class="rm-label" for="rmNote">Your message</label>
+        <textarea class="rm-note" id="rmNote" rows="2" maxlength="500">Please complete them as soon as possible and update the status.</textarea>
+        <div class="alert alert-error" id="rmError" role="alert"></div>
+        <div class="dar-actions">
+            <button type="button" class="btn btn-primary" id="btnRmSend">Send to All &amp; Clock Out</button>
+            <button type="button" class="btn btn-ghost" id="btnRmSkip">Clock Out without sending</button>
+            <button type="button" class="dar-cancel" id="btnRmCancel">Cancel — stay clocked in</button>
+        </div>
+    </div>
+</div>
+
 <script src="camera.js"></script>
 <script src="dar.js"></script>
 <script src="overdue.js"></script>

@@ -24,6 +24,7 @@ function showView(name) {
         closeDarDialog(); // signed out / forced out while the DAR dialog was open
         closeOverduePopup();
         closeDoneTasksPopup();
+        closeReminderPopup();
     }
 }
 
@@ -370,6 +371,7 @@ async function refresh(opts = {}) {
     if (dar.open && !dar.busy && !isClockedIn()) closeDarDialog();
     if (od.open && !od.busy && !isClockedIn()) closeOverduePopup();
     if (dtp.open && !dtp.busy && !isClockedIn()) closeDoneTasksPopup();
+    if (rm.open && !rm.busy && !isClockedIn()) closeReminderPopup();
     renderDailyDom();
     showView('dash');
     showError($('loginError'), '');
@@ -419,6 +421,7 @@ function showUpdateOverlay(payload) {
 //   otherwise -> DAR alert popup: Submit & Clock Out | Cancel (stays clocked in)
 // Then, with overdue tasks: overdue popup -> tick the declaration -> Submit & Clock Out (once a day).
 // Then, with Done tasks they assigned: done-tasks popup -> open them, or clock out.
+// Then, with colleagues still to finish their tasks: reminder popup -> send to all, or clock out.
 // The server enforces the same rules, so Clock Out does not work without them.
 // ---------------------------------------------------------------------------
 let clockOutFlowBusy = false;
@@ -528,11 +531,15 @@ function closeDarDialog() {
     $('darOverlay').setAttribute('aria-hidden', 'true');
 }
 
+// Popups already answered in this Clock Out attempt: the server asks again unless every request says so.
+let clockOutSeen = {};
+
 // Ends the session. Returns the agent's result; the dashboard is refreshed either way.
 async function performClockOut(options) {
+    Object.assign(clockOutSeen, options);
     let r;
     try {
-        r = await window.agent.clockOut(options);
+        r = await window.agent.clockOut({ ...clockOutSeen });
     } catch (err) {
         r = { ok: false, message: err?.message || 'Clock out failed.' };
     }
@@ -545,13 +552,15 @@ function openNextPopup(r) {
     if (r.dar_required) openDarDialog(r.message);
     else if (r.overdue_required) openOverduePopup(r.overdue);
     else if (r.done_tasks_required) openDoneTasksPopup(r.done_tasks);
+    else if (r.task_reminders_required) openReminderPopup(r.task_reminders);
     else return false;
     return true;
 }
 
 async function startClockOutFlow() {
-    if (clockOutFlowBusy || dar.open || od.open || dtp.open || !isClockedIn()) return;
+    if (clockOutFlowBusy || dar.open || od.open || dtp.open || rm.open || !isClockedIn()) return;
     clockOutFlowBusy = true;
+    clockOutSeen = {};
     const btn = $('btnClockOut');
     btn.disabled = true;
     try {
@@ -560,6 +569,7 @@ async function startClockOutFlow() {
             // DAR already filed today: only the task popups may be left.
             if (st.overdue) { openOverduePopup(st.overdue); return; }
             if (st.done_tasks) { openDoneTasksPopup(st.done_tasks); return; }
+            if (st.task_reminders) { openReminderPopup(st.task_reminders); return; }
             if (!confirm('Clock out and stop tracking?')) return;
             const r = await performClockOut();
             if (r.ok || openNextPopup(r)) return;
@@ -577,7 +587,7 @@ async function startClockOutFlow() {
 // After a successful DAR save: clock out, or explain what is left to do.
 async function finishDarAndClockOut({ errorEl, retryLabel }) {
     const r = await performClockOut();
-    if (r.ok || r.overdue_required || r.done_tasks_required) {
+    if (r.ok || r.overdue_required || r.done_tasks_required || r.task_reminders_required) {
         darDraft = [{ task: '', minutes: '' }];
         closeDarDialog();
         if (!r.ok) openNextPopup(r);
@@ -665,7 +675,7 @@ async function onOverdueSubmit() {
         $('btnOdSubmit').textContent = 'Clocking out…';
         r = await performClockOut();
         if (r.ok) { closeOverduePopup(); return; }
-        if (r.dar_required || r.done_tasks_required) { closeOverduePopup(); openNextPopup(r); return; }
+        if (r.dar_required || r.done_tasks_required || r.task_reminders_required) { closeOverduePopup(); openNextPopup(r); return; }
     }
 
     $('btnOdSubmit').textContent = 'Submit & Clock Out';
@@ -723,7 +733,7 @@ async function onDoneTasksClockOut() {
     setDoneTasksBusy(true);
     const r = await performClockOut({ done_tasks_seen: true });
     if (r.ok) { closeDoneTasksPopup(); return; }
-    if (r.dar_required || r.overdue_required) { closeDoneTasksPopup(); openNextPopup(r); return; }
+    if (r.dar_required || r.overdue_required || r.task_reminders_required) { closeDoneTasksPopup(); openNextPopup(r); return; }
     setDoneTasksBusy(false);
     if (r.done_tasks_required) renderDoneTasks(r.done_tasks);
     showError($('dtError'), r.message || 'Clock out failed. Please try again.');
@@ -735,6 +745,98 @@ function initDoneTasksPopup() {
     $('btnDtCancel').onclick = () => { if (!dtp.busy) closeDoneTasksPopup(); };
     document.addEventListener('keydown', (e) => {
         if (dtp.open && !dtp.busy && e.key === 'Escape') closeDoneTasksPopup();
+    });
+}
+
+// ---- Remind the team popup -----------------------------------------------
+const rm = { open: false, busy: false };
+
+function renderReminders(info) {
+    const people = Number(info?.people) || 0;
+    const tasks = Number(info?.tasks) || 0;
+    $('rmTitle').textContent = `${people} ${people === 1 ? 'person has' : 'people have'} pending tasks`;
+    $('rmText').textContent = `${tasks} ${tasks === 1 ? 'task' : 'tasks'} you assigned ${tasks === 1 ? 'is' : 'are'} not finished. `
+        + 'Send everyone a chat message to complete them.';
+    $('rmList').textContent = '';
+    (info?.recipients || []).forEach((person) => {
+        const row = document.createElement('li');
+        const name = document.createElement('span');
+        const count = document.createElement('span');
+        name.textContent = person.name;
+        count.textContent = `${person.tasks} ${person.tasks === 1 ? 'task' : 'tasks'}`;
+        row.append(name, count);
+        $('rmList').appendChild(row);
+    });
+    $('btnRmSkip').hidden = !!info?.must_send;
+}
+
+function setReminderBusy(busy) {
+    rm.busy = busy;
+    ['rmNote', 'btnRmSend', 'btnRmSkip', 'btnRmCancel'].forEach((id) => { $(id).disabled = busy; });
+}
+
+function openReminderPopup(info) {
+    rm.open = true;
+    renderReminders(info);
+    $('btnRmSend').textContent = 'Send to All & Clock Out';
+    showError($('rmError'), '');
+    setReminderBusy(false);
+    $('rmOverlay').classList.remove('hidden');
+    $('rmOverlay').setAttribute('aria-hidden', 'false');
+    $('btnRmSend').focus();
+}
+
+function closeReminderPopup() {
+    rm.open = false;
+    rm.busy = false;
+    $('rmOverlay').classList.add('hidden');
+    $('rmOverlay').setAttribute('aria-hidden', 'true');
+}
+
+function showReminderFailure(message) {
+    $('btnRmSend').textContent = 'Send to All & Clock Out';
+    setReminderBusy(false);
+    showError($('rmError'), message);
+}
+
+async function clockOutFromReminders(options) {
+    const r = await performClockOut(options);
+    if (r.ok) { closeReminderPopup(); return; }
+    if (r.dar_required || r.overdue_required || r.done_tasks_required) { closeReminderPopup(); openNextPopup(r); return; }
+    if (r.task_reminders_required) renderReminders(r.task_reminders);
+    showReminderFailure(r.message || 'Clock out failed. Please try again.');
+}
+
+async function onReminderSend() {
+    if (rm.busy) return;
+    showError($('rmError'), '');
+    setReminderBusy(true);
+    $('btnRmSend').textContent = 'Sending…';
+
+    const sent = await window.agent.sendTaskReminders({ note: $('rmNote').value });
+    if (!sent?.ok) { showReminderFailure(sent?.message || 'Could not send the messages. Please try again.'); return; }
+    if (sent.failed > 0) {
+        if (sent.task_reminders) renderReminders(sent.task_reminders);
+        showReminderFailure(`${sent.failed} message(s) could not be sent. Please try again.`);
+        return;
+    }
+    $('btnRmSend').textContent = 'Clocking out…';
+    await clockOutFromReminders();
+}
+
+async function onReminderSkip() {
+    if (rm.busy) return;
+    showError($('rmError'), '');
+    setReminderBusy(true);
+    await clockOutFromReminders({ task_reminders_seen: true });
+}
+
+function initReminderPopup() {
+    $('btnRmSend').onclick = onReminderSend;
+    $('btnRmSkip').onclick = onReminderSkip;
+    $('btnRmCancel').onclick = () => { if (!rm.busy) closeReminderPopup(); };
+    document.addEventListener('keydown', (e) => {
+        if (rm.open && !rm.busy && e.key === 'Escape') closeReminderPopup();
     });
 }
 
@@ -915,6 +1017,7 @@ async function init() {
     initDarDialog();
     initOverduePopup();
     initDoneTasksPopup();
+    initReminderPopup();
     $('btnClockOut').onclick = () => startClockOutFlow();
     if (typeof window.agent.onRequestClockOut === 'function') {
         // Tray menu "Clock Out": same DAR-first flow as the button.

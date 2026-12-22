@@ -15,7 +15,7 @@ const { createSpeedTest } = require('./speed-test');
 
 const execFileAsync = promisify(execFile);
 const store = new Store();
-const AGENT_VERSION = '1.5.5';
+const AGENT_VERSION = '1.5.6';
 const UPDATE_SNOOZE_MS = 4 * 60 * 60 * 1000;
 let updateCheckTimer = null;
 let lastUpdatePayload = null;
@@ -1876,11 +1876,12 @@ ipcMain.handle('clockIn', async (_e, { work_location } = {}) => {
     }
 });
 
-ipcMain.handle('clockOut', async (_e, { done_tasks_seen } = {}) => {
+ipcMain.handle('clockOut', async (_e, { done_tasks_seen, task_reminders_seen } = {}) => {
     try {
         const { data } = await controlApi(() => jsonApi(20000).post('/clock-out', {
             ...sessionTotals(),
             done_tasks_seen: !!done_tasks_seen,
+            task_reminders_seen: !!task_reminders_seen,
         }));
         stopCamera('clock_out');
         lastSessionMeta = null;
@@ -1914,6 +1915,10 @@ ipcMain.handle('clockOut', async (_e, { done_tasks_seen } = {}) => {
             const { message, done_tasks } = err.response.data;
             return { ok: false, done_tasks_required: true, done_tasks, message };
         }
+        if (err.response?.data?.task_reminders_required) {
+            const { message, task_reminders } = err.response.data;
+            return { ok: false, task_reminders_required: true, task_reminders, message };
+        }
         return { ok: false, message: err.response?.data?.message || err.message || 'Clock out failed' };
     }
 });
@@ -1938,6 +1943,7 @@ ipcMain.handle('darStatus', async () => {
             satisfied: !!data.satisfied,
             overdue: data.overdue || null,
             done_tasks: data.done_tasks || null,
+            task_reminders: data.task_reminders || null,
         };
     } catch (err) {
         return { ok: false, message: darErrorMessage(err, 'Could not check your DAR.') };
@@ -1948,6 +1954,16 @@ ipcMain.handle('darStatus', async () => {
 ipcMain.handle('openDoneTasks', async () => {
     await shell.openExternal(`${getApiBase()}/tasks?review_done=1`);
     return { ok: true };
+});
+
+ipcMain.handle('sendTaskReminders', async (_e, { note } = {}) => {
+    try {
+        // One chat message per colleague, so a long list needs more than the usual timeout.
+        const { data } = await controlApi(() => jsonApi(60000).post('/tasks/remind', { note: String(note || '') }));
+        return { ok: true, sent: data.sent, failed: data.failed, task_reminders: data.task_reminders || null };
+    } catch (err) {
+        return { ok: false, message: darErrorMessage(err, 'Could not send the messages.') };
+    }
 });
 
 ipcMain.handle('overdueDeclare', async () => {

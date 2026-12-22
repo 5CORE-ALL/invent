@@ -165,6 +165,16 @@ return [
     ],
 
     /*
+    | Popup at clock-out that messages (5Core Chat) everyone with unfinished tasks the person assigned,
+    | once a day per colleague. They may clock out without sending unless 'must_send' is on.
+    */
+    'task_reminders' => [
+        'required' => (bool) env('ATTENDANCE_TASK_REMINDER_POPUP', true),
+        'must_send' => (bool) env('ATTENDANCE_TASK_REMINDER_MUST_SEND', false),
+        'min_agent_version' => env('ATTENDANCE_TASK_REMINDER_MIN_AGENT_VERSION', '1.5.6'),
+    ],
+
+    /*
     | Employee webcam (President-only live view). Never stored: only the latest JPEG lives in the
     | cache for a few seconds. 'required' makes the camera mandatory for the timer (see below).
     */
