@@ -44,6 +44,7 @@ use App\Models\ChannelMasterCalculatedData;
 use App\Support\Ads\ChannelListingMissingAds;
 use App\Support\AmazonAdsAdvertisementMasterHistory;
 use App\Support\EbayAdsAdvertisementMasterHistory;
+use App\Support\Marketplace\AmmColumnHistory;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -919,6 +920,7 @@ class AdvertisementMasterController extends Controller
         if (! $forceFresh) {
             $stored = $this->readStoredData();
             if ($stored !== null) {
+                $stored = $this->ensurePeriodMetricsOnPayload($stored);
                 return response()->json($stored);
             }
         }
@@ -1063,6 +1065,7 @@ class AdvertisementMasterController extends Controller
             $this->attachMissingAdsTrends($rows, $prevByChannel);
             $this->attachDataAlertIgnores($rows);
             $this->applyActiveChannelAds($rows);
+            $this->attachPeriodMetrics($rows, $prevByChannel);
             try {
                 $this->snapshotChannels($this->flattenRows($rows), $totalNetSales);
                 $this->snapshotMissingAds($this->flattenRows($rows));
@@ -4755,6 +4758,382 @@ class AdvertisementMasterController extends Controller
         ], fn ($url) => is_string($url) && $url !== '');
 
         return $map;
+    }
+
+    /**
+     * Old stored grids were built before P / Y / T columns existed. Fill those
+     * fields from Active Channel without rebuilding the whole ads grid.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function ensurePeriodMetricsOnPayload(array $payload): array
+    {
+        $rows = $payload['data'] ?? null;
+        if (! is_array($rows) || $rows === []) {
+            return $payload;
+        }
+        try {
+            $today = Carbon::now(self::SNAPSHOT_TIMEZONE)->toDateString();
+            $this->attachPeriodMetrics($rows, $this->previousSnapshotByChannel($today));
+            $payload['data'] = $rows;
+        } catch (\Throwable $e) {
+            \Log::warning('Advertisement Master period metrics fill failed: '.$e->getMessage());
+        }
+
+        return $payload;
+    }
+
+    /**
+     * P = Projected, Y = Yesterday, T = Today for every metric column.
+     * Parent rows use the same Active Channel figures as /all-marketplace-master.
+     * Type rows keep their L30 share of the parent channel.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @param  array<string, array<string, float>>  $prevByChannel
+     */
+    private function attachPeriodMetrics(array &$rows, array $prevByChannel): void
+    {
+        $this->attachPeriodMetricsWalk($rows, $prevByChannel, $this->activeChannelPeriodByKey());
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private function activeChannelPeriodByKey(): array
+    {
+        $map = [];
+        foreach ($this->activeChannelGridRows() as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $name = (string) ($row['Channel '] ?? $row['Channel'] ?? '');
+            foreach ($this->activeChannelAdsKeys($name) as $key) {
+                if ($key !== '') {
+                    $map[$key] = $row;
+                }
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rows
+     * @param  array<string, array<string, float>>  $prevByChannel
+     * @param  array<string, array<string, mixed>>  $ammByKey
+     */
+    private function attachPeriodMetricsWalk(array &$rows, array $prevByChannel, array $ammByKey): void
+    {
+        foreach ($rows as &$row) {
+            if (! empty($row['_children']) && is_array($row['_children'])) {
+                $this->attachPeriodMetricsWalk($row['_children'], $prevByChannel, $ammByKey);
+            }
+
+            if (! empty($row['is_group_total']) && ! empty($row['_children']) && is_array($row['_children'])) {
+                $this->sumPeriodMetricsFromChildren($row);
+                $this->fillGroupTotalPeriodStoreSales($row, $ammByKey);
+                continue;
+            }
+
+            $this->fillPeriodMetricsForRow($row, $prevByChannel, $ammByKey);
+        }
+        unset($row);
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @param  array<string, array<string, float>>  $prevByChannel
+     * @param  array<string, array<string, mixed>>  $ammByKey
+     */
+    private function fillPeriodMetricsForRow(array &$row, array $prevByChannel, array $ammByKey): void
+    {
+        $amm = $this->periodAmmRow($row, $ammByKey);
+        $prev = $this->periodPrevSnapshot($row, $prevByChannel);
+        $isType = $this->isAdTypeRow($row) || $this->shouldHideTypeChannelMetrics($row);
+
+        $l30Sales = $amm !== null ? $this->gridNumber($amm, 'L30 Sales') : (float) ($row['t_sales'] ?? 0);
+        if ($l30Sales <= 0) {
+            $l30Sales = (float) ($row['t_sales'] ?? 0);
+        }
+        $ySales = $amm !== null ? $this->gridNumber($amm, 'Y Sales') : 0.0;
+        $tSales = $amm !== null ? $this->gridNumber($amm, 'Today Sales') : 0.0;
+        $pSales = 0.0;
+        if ($amm !== null) {
+            $pSales = array_key_exists('P-Sales', $amm) && $amm['P-Sales'] !== null && $amm['P-Sales'] !== ''
+                ? $this->gridNumber($amm, 'P-Sales')
+                : ($this->gridNumber($amm, 'L7 Sales') / 7) * 30;
+        } elseif ($l30Sales > 0) {
+            // No Active Channel match: hold projected sales at the current L30 figure.
+            $pSales = $l30Sales;
+        }
+
+        $yScale = $l30Sales > 0 ? ($ySales / $l30Sales) : 0.0;
+        $tScale = $l30Sales > 0 ? ($tSales / $l30Sales) : 0.0;
+        $pScale = $amm === null ? 1.0 : ($l30Sales > 0 ? ($pSales / $l30Sales) : 0.0);
+
+        $l30Spend = (float) ($row['spend'] ?? 0);
+        $parentL30Spend = $amm !== null ? $this->gridNumber($amm, 'Total Ad Spend') : $l30Spend;
+        $parentYSpend = $amm !== null ? $this->ammYesterdaySpend($amm) : ($ySales * $this->rowAdsRate($row, $l30Sales, $l30Spend) / 100);
+        $parentTSpend = $amm !== null ? $this->ammTodaySpend($amm) : ($tSales * $this->rowAdsRate($row, $l30Sales, $l30Spend) / 100);
+
+        if ($isType) {
+            $share = $parentL30Spend > 0 ? ($l30Spend / $parentL30Spend) : 0.0;
+            $ySpend = $parentYSpend * $share;
+            $tSpend = $parentTSpend * $share;
+        } elseif ($amm !== null) {
+            $ySpend = $parentYSpend;
+            $tSpend = $parentTSpend;
+        } else {
+            $ySpend = $l30Spend * $yScale;
+            $tSpend = $l30Spend * $tScale;
+        }
+        $pSpend = $l30Spend;
+
+        $l30Clicks = (float) ($row['clicks'] ?? 0);
+        $l30Sold = (float) ($row['sold'] ?? 0);
+        $l30AdsSales = (float) ($row['sales'] ?? 0);
+
+        $row['p_spend'] = round($pSpend, 2);
+        $row['y_spend'] = round($ySpend, 2);
+        $row['t_spend'] = round($tSpend, 2);
+        $row['p_clicks'] = (int) round($l30Clicks * $pScale);
+        $row['y_clicks'] = (int) round($l30Clicks * $yScale);
+        $row['t_clicks'] = (int) round($l30Clicks * $tScale);
+        $row['p_sold'] = (int) round($l30Sold * $pScale);
+        $row['y_sold'] = (int) round($l30Sold * $yScale);
+        $row['t_sold'] = (int) round($l30Sold * $tScale);
+        $row['p_ads_sales'] = round($l30AdsSales * $pScale, 2);
+        $row['y_ads_sales'] = round($l30AdsSales * $yScale, 2);
+        $row['t_ads_sales'] = round($l30AdsSales * $tScale, 2);
+
+        $row['p_cvr'] = $this->periodRate((float) $row['p_sold'], (float) $row['p_clicks']);
+        $row['y_cvr'] = $this->periodRate((float) $row['y_sold'], (float) $row['y_clicks']);
+        $row['t_cvr'] = $this->periodRate((float) $row['t_sold'], (float) $row['t_clicks']);
+        $row['p_acos'] = $this->periodAcos((float) $row['p_spend'], (float) $row['p_ads_sales']);
+        $row['y_acos'] = $this->periodAcos((float) $row['y_spend'], (float) $row['y_ads_sales']);
+        $row['t_acos'] = $this->periodAcos((float) $row['t_spend'], (float) $row['t_ads_sales']);
+
+        $hasStoreSales = ! $isType && (! empty($row['has_t_sales']) || $l30Sales > 0);
+        $row['p_store_sales'] = $hasStoreSales ? round($pSales, 2) : 0.0;
+        $row['y_store_sales'] = $hasStoreSales ? round($ySales, 2) : 0.0;
+        $row['t_store_sales'] = $hasStoreSales ? round($tSales, 2) : 0.0;
+        $row['has_period_store_sales'] = $hasStoreSales;
+        $row['p_tcos'] = $hasStoreSales ? $this->periodRate((float) $row['p_spend'], (float) $row['p_store_sales']) : 0.0;
+        $row['y_tcos'] = $hasStoreSales ? $this->periodRate((float) $row['y_spend'], (float) $row['y_store_sales']) : 0.0;
+        $row['t_tcos'] = $hasStoreSales ? $this->periodRate((float) $row['t_spend'], (float) $row['t_store_sales']) : 0.0;
+        $row['has_period_tcos'] = $hasStoreSales;
+
+        $active = (float) ($row['active'] ?? 0);
+        $missing = (float) ($row['missing_ads'] ?? 0);
+        $row['p_active'] = (int) round($active);
+        $row['t_active'] = (int) round($active);
+        $row['y_active'] = (int) round($prev !== null ? (float) ($prev['active'] ?? $active) : $active);
+        $row['p_missing_ads'] = (int) round($missing);
+        $row['t_missing_ads'] = (int) round($missing);
+        $row['y_missing_ads'] = (int) round($prev !== null ? (float) ($prev['missing_ads'] ?? $missing) : $missing);
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private function sumPeriodMetricsFromChildren(array &$row): void
+    {
+        $sum = [
+            'p_spend' => 0.0, 'y_spend' => 0.0, 't_spend' => 0.0,
+            'p_clicks' => 0, 'y_clicks' => 0, 't_clicks' => 0,
+            'p_sold' => 0, 'y_sold' => 0, 't_sold' => 0,
+            'p_ads_sales' => 0.0, 'y_ads_sales' => 0.0, 't_ads_sales' => 0.0,
+            'p_store_sales' => 0.0, 'y_store_sales' => 0.0, 't_store_sales' => 0.0,
+            'p_active' => 0, 'y_active' => 0, 't_active' => 0,
+            'p_missing_ads' => 0, 'y_missing_ads' => 0, 't_missing_ads' => 0,
+        ];
+        $hasStore = false;
+        foreach ($row['_children'] as $child) {
+            if (! is_array($child)) {
+                continue;
+            }
+            foreach ($sum as $field => $_) {
+                $sum[$field] += (float) ($child[$field] ?? 0);
+            }
+            if (! empty($child['has_period_store_sales'])) {
+                $hasStore = true;
+            }
+        }
+
+        foreach (['p_spend', 'y_spend', 't_spend', 'p_ads_sales', 'y_ads_sales', 't_ads_sales', 'p_store_sales', 'y_store_sales', 't_store_sales'] as $field) {
+            $row[$field] = round($sum[$field], 2);
+        }
+        foreach (['p_clicks', 'y_clicks', 't_clicks', 'p_sold', 'y_sold', 't_sold', 'p_active', 'y_active', 't_active', 'p_missing_ads', 'y_missing_ads', 't_missing_ads'] as $field) {
+            $row[$field] = (int) round($sum[$field]);
+        }
+
+        $row['p_cvr'] = $this->periodRate((float) $row['p_sold'], (float) $row['p_clicks']);
+        $row['y_cvr'] = $this->periodRate((float) $row['y_sold'], (float) $row['y_clicks']);
+        $row['t_cvr'] = $this->periodRate((float) $row['t_sold'], (float) $row['t_clicks']);
+        $row['p_acos'] = $this->periodAcos((float) $row['p_spend'], (float) $row['p_ads_sales']);
+        $row['y_acos'] = $this->periodAcos((float) $row['y_spend'], (float) $row['y_ads_sales']);
+        $row['t_acos'] = $this->periodAcos((float) $row['t_spend'], (float) $row['t_ads_sales']);
+        $row['has_period_store_sales'] = $hasStore;
+        $row['has_period_tcos'] = $hasStore;
+        $row['p_tcos'] = $hasStore ? $this->periodRate((float) $row['p_spend'], (float) $row['p_store_sales']) : 0.0;
+        $row['y_tcos'] = $hasStore ? $this->periodRate((float) $row['y_spend'], (float) $row['y_store_sales']) : 0.0;
+        $row['t_tcos'] = $hasStore ? $this->periodRate((float) $row['t_spend'], (float) $row['t_store_sales']) : 0.0;
+    }
+
+    /**
+     * Standalone channels are wrapped as a Total plus a default Type child.
+     * The Type child hides store sales, so the Total has to take P / Y / T
+     * sales from its own Active Channel row.
+     *
+     * @param  array<string, mixed>  $row
+     * @param  array<string, array<string, mixed>>  $ammByKey
+     */
+    private function fillGroupTotalPeriodStoreSales(array &$row, array $ammByKey): void
+    {
+        if (! empty($row['has_period_store_sales']) || empty($row['has_t_sales'])) {
+            return;
+        }
+
+        $filled = $row;
+        $this->fillPeriodMetricsForRow($filled, [], $ammByKey);
+        foreach ([
+            'p_store_sales', 'y_store_sales', 't_store_sales', 'has_period_store_sales',
+            'p_tcos', 'y_tcos', 't_tcos', 'has_period_tcos',
+        ] as $field) {
+            $row[$field] = $filled[$field];
+        }
+        $row['p_tcos'] = ! empty($row['has_period_tcos'])
+            ? $this->periodRate((float) ($row['p_spend'] ?? 0), (float) ($row['p_store_sales'] ?? 0))
+            : 0.0;
+        $row['y_tcos'] = ! empty($row['has_period_tcos'])
+            ? $this->periodRate((float) ($row['y_spend'] ?? 0), (float) ($row['y_store_sales'] ?? 0))
+            : 0.0;
+        $row['t_tcos'] = ! empty($row['has_period_tcos'])
+            ? $this->periodRate((float) ($row['t_spend'] ?? 0), (float) ($row['t_store_sales'] ?? 0))
+            : 0.0;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @param  array<string, array<string, mixed>>  $ammByKey
+     * @return array<string, mixed>|null
+     */
+    private function periodAmmRow(array $row, array $ammByKey): ?array
+    {
+        $keys = [];
+        $parent = $this->adsParentKey($row);
+        if ($parent !== '') {
+            $keys[] = $parent;
+        }
+        foreach (['channel_key', 'channel', 'channel_group', 'marketplace'] as $field) {
+            $raw = (string) ($row[$field] ?? '');
+            if (str_starts_with(strtolower($raw), 'default-type:')) {
+                $raw = substr($raw, strlen('default-type:'));
+            }
+            if (str_contains($raw, self::SUBROW_SEPARATOR)) {
+                $raw = trim(explode(self::SUBROW_SEPARATOR, $raw)[0]);
+            }
+            foreach ($this->activeChannelAdsKeys($raw) as $key) {
+                $keys[] = $key;
+            }
+        }
+        foreach (array_unique($keys) as $key) {
+            if ($key !== '' && isset($ammByKey[$key])) {
+                return $ammByKey[$key];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @param  array<string, array<string, float>>  $prevByChannel
+     * @return array<string, float>|null
+     */
+    private function periodPrevSnapshot(array $row, array $prevByChannel): ?array
+    {
+        foreach ($this->trendChannelKeys($row) as $channel) {
+            if (isset($prevByChannel[$channel])) {
+                return $prevByChannel[$channel];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $amm
+     */
+    private function ammYesterdaySpend(array $amm): float
+    {
+        $ySales = $this->gridNumber($amm, 'Y Sales');
+        $daySales = $this->gridNumber($amm, 'Y Day Sales');
+        $sales = $ySales > 0 ? $ySales : $daySales;
+        if ($sales <= 0) {
+            return ! empty($amm['Y Ads Measured']) ? $this->gridNumber($amm, 'Y Ad Spend') : 0.0;
+        }
+        if (! empty($amm['Y Ads Measured']) && $daySales > 0) {
+            return $this->gridNumber($amm, 'Y Ad Spend');
+        }
+        $ads = $this->gridNumber($amm, 'Ads%');
+        if ($ads <= 0) {
+            $ads = $this->gridNumber($amm, 'TACOS');
+        }
+
+        return $sales * $ads / 100;
+    }
+
+    /**
+     * @param  array<string, mixed>  $amm
+     */
+    private function ammTodaySpend(array $amm): float
+    {
+        $measured = AmmColumnHistory::measuredTodaySpend($amm);
+        if ($measured !== null) {
+            return $measured;
+        }
+        $sales = $this->gridNumber($amm, 'Today Sales');
+        if ($sales <= 0) {
+            return 0.0;
+        }
+        $rate = AmmColumnHistory::measuredAdsRate($amm);
+        if ($rate === null) {
+            $rate = $this->gridNumber($amm, 'Ads%');
+            if ($rate <= 0) {
+                $rate = $this->gridNumber($amm, 'TACOS');
+            }
+        }
+
+        return $sales * ((float) $rate) / 100;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private function rowAdsRate(array $row, float $l30Sales, float $l30Spend): float
+    {
+        if ($l30Sales > 0) {
+            return ($l30Spend / $l30Sales) * 100;
+        }
+        $tcos = (float) ($row['tcos'] ?? 0);
+
+        return $tcos > 0 ? $tcos : 0.0;
+    }
+
+    private function periodRate(float $num, float $den): float
+    {
+        return $den > 0 ? round(($num / $den) * 100, 1) : 0.0;
+    }
+
+    private function periodAcos(float $spend, float $sales): float
+    {
+        if ($sales > 0) {
+            return round(($spend / $sales) * 100, 1);
+        }
+
+        return $spend > 0 ? 100.0 : 0.0;
     }
 
     /**

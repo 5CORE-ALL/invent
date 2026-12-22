@@ -263,6 +263,10 @@
         #advertisement-master-wrap .tabulator .tabulator-row .tabulator-cell.adm-metric-cell:hover {
             background: #e0f7fa;
         }
+        #advertisement-master-wrap .tabulator .tabulator-row .tabulator-cell.adm-period-cell {
+            color: #334155;
+            font-size: 10.5px;
+        }
 
         #advertisement-master-wrap .tabulator .tabulator-row .tabulator-cell.adm-edit-cell,
         #advertisement-master-wrap .tabulator .tabulator-row .tabulator-cell.adm-delete-cell,
@@ -901,6 +905,56 @@
                 return wholeMoneyFormatter(cell);
             }
 
+            function periodMoneyFormatter(cell) {
+                const value = Number(cell.getValue() || 0);
+                return '$' + Math.round(value).toLocaleString();
+            }
+
+            function periodIntFormatter(cell) {
+                const value = Number(cell.getValue() || 0);
+                return Math.round(value).toLocaleString();
+            }
+
+            function periodPercentFormatter(cell) {
+                const value = Number(cell.getValue() || 0);
+                return value.toLocaleString(undefined, {
+                    minimumFractionDigits: 0,
+                    maximumFractionDigits: 1,
+                }) + '%';
+            }
+
+            function periodStoreSalesFormatter(cell) {
+                const row = cell.getRow().getData() || {};
+                if (!row.has_period_store_sales || admIsTypeMetricRow(row)) {
+                    return '<span class="text-muted">-</span>';
+                }
+                return periodMoneyFormatter(cell);
+            }
+
+            function periodTcosFormatter(cell) {
+                const row = cell.getRow().getData() || {};
+                if (!row.has_period_tcos || admIsTypeMetricRow(row)) {
+                    return '<span class="text-muted">-</span>';
+                }
+                return periodPercentFormatter(cell);
+            }
+
+            function admPeriodCol(title, field, formatter, tip) {
+                return {
+                    title: title,
+                    field: field,
+                    minWidth: 68,
+                    hozAlign: 'center',
+                    headerHozAlign: 'center',
+                    formatter: formatter,
+                    headerSort: true,
+                    headerSortStartingDir: 'desc',
+                    sorter: admSmartSorter,
+                    headerTooltip: tip,
+                    cssClass: 'adm-metric-cell adm-period-cell',
+                };
+            }
+
             // Inline SVG so the icon never depends on an icon font being loaded.
             const ADM_LINK_ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
 
@@ -1425,7 +1479,7 @@
                 ajaxError: function () {
                     showAdmError('Advertisement Master data request failed or timed out. Try Refresh.');
                 },
-                layout: 'fitColumns',
+                layout: 'fitData',
                 headerSort: true,
                 headerSortClickElement: 'header',
                 headerSortElement: function (column, dir) {
@@ -1448,15 +1502,45 @@
                     { title: 'Type', field: 'channel', minWidth: 150, hozAlign: 'center', headerHozAlign: 'center', headerSort: true, sorter: admSmartSorter, formatter: channelFormatter },
                     { title: 'R/N', field: 'nr_req', width: 64, minWidth: 64, hozAlign: 'center', headerHozAlign: 'center', headerSort: true, sorter: admSmartSorter, formatter: rnFormatter, cssClass: 'adm-rn-cell' },
                     { title: 'Missing', field: 'missing_ads', width: 110, minWidth: 100, hozAlign: 'center', headerHozAlign: 'center', headerSort: true, headerSortStartingDir: 'desc', sorter: admSmartSorter, titleFormatter: missingAdsTitleFormatter, formatter: missingAdsFormatter, cssClass: 'adm-metric-cell', cellClick: missingAdsCellClick },
+                    admPeriodCol('P Missing', 'p_missing_ads', periodIntFormatter, 'Projected missing ads (held at the current Missing count)'),
+                    admPeriodCol('Y Missing', 'y_missing_ads', periodIntFormatter, 'Yesterday missing ads from the previous saved day'),
+                    admPeriodCol('T Missing', 't_missing_ads', periodIntFormatter, 'Today missing ads (current Missing count)'),
                     { title: 'ACTIVE', field: 'active', hozAlign: 'center', formatter: intFormatter, headerSort: true, headerSortStartingDir: 'desc', sorter: admSmartSorter, cssClass: 'adm-metric-cell', cellClick: admCellChart },
+                    admPeriodCol('P Active', 'p_active', periodIntFormatter, 'Projected active campaigns (held at the current ACTIVE count)'),
+                    admPeriodCol('Y Active', 'y_active', periodIntFormatter, 'Yesterday active campaigns from the previous saved day'),
+                    admPeriodCol('T Active', 't_active', periodIntFormatter, 'Today active campaigns (current ACTIVE count)'),
                     { title: 'SPEND', field: 'spend', hozAlign: 'center', formatter: wholeMoneyFormatter, headerSort: true, headerSortStartingDir: 'desc', sorter: admSmartSorter, cssClass: 'adm-metric-cell', cellClick: admCellChart },
+                    admPeriodCol('P Spend', 'p_spend', periodMoneyFormatter, 'Projected spend held at the current L30 spend'),
+                    admPeriodCol('Y Spend', 'y_spend', periodMoneyFormatter, 'Yesterday ad spend: measured one-day spend when available, else Y Sales × L30 Ads%'),
+                    admPeriodCol('T Spend', 't_spend', periodMoneyFormatter, 'Today ad spend: measured today spend when available, else Today Sales × Ads%'),
                     { title: 'CLICKS', field: 'clicks', hozAlign: 'center', formatter: intFormatter, headerSort: true, headerSortStartingDir: 'desc', sorter: admSmartSorter, cssClass: 'adm-metric-cell', cellClick: admCellChart },
+                    admPeriodCol('P Clicks', 'p_clicks', periodIntFormatter, 'P Clicks = L30 Clicks × P-Sales ÷ L30 Sales'),
+                    admPeriodCol('Y Clicks', 'y_clicks', periodIntFormatter, 'Y Clicks = L30 Clicks × Y Sales ÷ L30 Sales'),
+                    admPeriodCol('T Clicks', 't_clicks', periodIntFormatter, 'T Clicks = L30 Clicks × Today Sales ÷ L30 Sales'),
                     { title: 'SOLD', field: 'sold', hozAlign: 'center', formatter: intFormatter, headerSort: true, headerSortStartingDir: 'desc', sorter: admSmartSorter, cssClass: 'adm-metric-cell', cellClick: admCellChart },
+                    admPeriodCol('P Sold', 'p_sold', periodIntFormatter, 'P Sold = L30 Sold × P-Sales ÷ L30 Sales'),
+                    admPeriodCol('Y Sold', 'y_sold', periodIntFormatter, 'Y Sold = L30 Sold × Y Sales ÷ L30 Sales'),
+                    admPeriodCol('T Sold', 't_sold', periodIntFormatter, 'T Sold = L30 Sold × Today Sales ÷ L30 Sales'),
                     { title: 'ADS SALES', field: 'sales', hozAlign: 'center', formatter: wholeMoneyFormatter, headerSort: true, headerSortStartingDir: 'desc', sorter: admSmartSorter, cssClass: 'adm-metric-cell', cellClick: admCellChart },
+                    admPeriodCol('P Ads Sales', 'p_ads_sales', periodMoneyFormatter, 'P Ads Sales = L30 Ads Sales × P-Sales ÷ L30 Sales'),
+                    admPeriodCol('Y Ads Sales', 'y_ads_sales', periodMoneyFormatter, 'Y Ads Sales = L30 Ads Sales × Y Sales ÷ L30 Sales'),
+                    admPeriodCol('T Ads Sales', 't_ads_sales', periodMoneyFormatter, 'T Ads Sales = L30 Ads Sales × Today Sales ÷ L30 Sales'),
                     { title: 'T Sales', field: 't_sales', hozAlign: 'center', headerHozAlign: 'center', formatter: tSalesFormatter, headerSort: true, headerSortStartingDir: 'desc', sorter: admSmartSorter, visible: false },
+                    Object.assign(admPeriodCol('P Sales', 'p_store_sales', periodStoreSalesFormatter, 'P-Sales = (L7 Sales ÷ 7) × 30'), { visible: false }),
+                    Object.assign(admPeriodCol('Y Sales', 'y_store_sales', periodStoreSalesFormatter, 'Yesterday store sales'), { visible: false }),
+                    Object.assign(admPeriodCol('Today Sales', 't_store_sales', periodStoreSalesFormatter, 'Today store sales'), { visible: false }),
                     { title: 'CVR', field: 'cvr', hozAlign: 'center', formatter: percentFormatter, headerSort: true, headerSortStartingDir: 'desc', sorter: admSmartSorter, cssClass: 'adm-metric-cell', cellClick: admCellChart },
+                    admPeriodCol('P CVR', 'p_cvr', periodPercentFormatter, 'P CVR = P Sold ÷ P Clicks'),
+                    admPeriodCol('Y CVR', 'y_cvr', periodPercentFormatter, 'Y CVR = Y Sold ÷ Y Clicks'),
+                    admPeriodCol('T CVR', 't_cvr', periodPercentFormatter, 'T CVR = T Sold ÷ T Clicks'),
                     { title: 'ACOS', field: 'acos', hozAlign: 'center', formatter: percentFormatter, headerSort: true, headerSortStartingDir: 'desc', sorter: admSmartSorter, cssClass: 'adm-metric-cell', cellClick: admCellChart },
+                    admPeriodCol('P ACOS', 'p_acos', periodPercentFormatter, 'P ACOS = P Spend ÷ P Ads Sales'),
+                    admPeriodCol('Y ACOS', 'y_acos', periodPercentFormatter, 'Y ACOS = Y Spend ÷ Y Ads Sales'),
+                    admPeriodCol('T ACOS', 't_acos', periodPercentFormatter, 'T ACOS = T Spend ÷ T Ads Sales'),
                     { title: 'Tcos', field: 'tcos', hozAlign: 'center', formatter: tcosFormatter, headerSort: true, headerSortStartingDir: 'desc', sorter: admSmartSorter, cssClass: 'adm-metric-cell', cellClick: admTcosCellChart, visible: false },
+                    Object.assign(admPeriodCol('P Tcos', 'p_tcos', periodTcosFormatter, 'P Tcos = P Spend ÷ P Sales'), { visible: false }),
+                    Object.assign(admPeriodCol('Y Tcos', 'y_tcos', periodTcosFormatter, 'Y Tcos = Y Spend ÷ Y Sales'), { visible: false }),
+                    Object.assign(admPeriodCol('T Tcos', 't_tcos', periodTcosFormatter, 'T Tcos = T Spend ÷ Today Sales'), { visible: false }),
                     { title: 'Data Alerts', field: 'alert_count', width: 84, minWidth: 76, hozAlign: 'center', headerHozAlign: 'center', headerSort: true, headerSortStartingDir: 'desc', sorter: admNumberSorter, formatter: dataAlertFormatter, cssClass: 'adm-alert-cell', cellClick: openAdmAlertFromCell },
                     { title: '', field: '_task', width: 42, minWidth: 42, hozAlign: 'center', headerSort: false, formatter: taskFormatter, cssClass: 'adm-task-cell', cellClick: openAdmTaskFromCell },
                     { title: '', field: '_edit', width: 42, minWidth: 42, hozAlign: 'center', headerSort: false, formatter: editFormatter, cssClass: 'adm-edit-cell', cellClick: openAdmEditFromCell },
@@ -1499,7 +1583,7 @@
 
             function syncAdmChannelSalesColumns() {
                 const show = admFilterKind() !== 'types';
-                ['t_sales', 'tcos'].forEach(function (field) {
+                ['t_sales', 'p_store_sales', 'y_store_sales', 't_store_sales', 'tcos', 'p_tcos', 'y_tcos', 't_tcos'].forEach(function (field) {
                     const col = table.getColumn(field);
                     if (!col) return;
                     if (show) col.show();
