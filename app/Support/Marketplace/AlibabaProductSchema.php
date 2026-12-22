@@ -12,7 +12,7 @@ class AlibabaProductSchema
      * @param  string|null  $description  Listing description (HTML or plain); left as the template's when empty
      * @param  list<string>  $images  Main image URLs; left as the template's when empty
      */
-    public static function rewrite(string $xml, string $title, string $sku, string $price, ?string $description = null, array $images = []): string
+    public static function rewrite(string $xml, string $title, string $sku, string $price, ?string $description = null, array $images = [], array $fieldValues = [], array $imageAssets = []): string
     {
         $xml = trim($xml);
         $title = trim($title);
@@ -38,9 +38,10 @@ class AlibabaProductSchema
 
         $titleSet = false;
         foreach (['productTitle', 'subject', 'productName'] as $id) {
-            foreach ($xp->query('//field[@id="'.$id.'"]/value') as $value) {
-                self::setText($value, $title);
-                $titleSet = true;
+            foreach ($xp->query('//field[@id="'.$id.'"]') as $titleField) {
+                if ($titleField instanceof \DOMElement && self::setFieldValue($titleField, $title)) {
+                    $titleSet = true;
+                }
             }
         }
         if (! $titleSet) {
@@ -81,9 +82,24 @@ class AlibabaProductSchema
         if ($images !== []) {
             $target = self::findFieldById($xp, self::MAIN_IMAGE_IDS);
             if ($target instanceof \DOMElement && $target->parentNode !== null) {
-                $built = self::imageFieldNode(new \DOMDocument(), $xp, $target, array_slice($images, 0, 6));
+                $built = self::imageFieldNode(new \DOMDocument(), $xp, $target, array_slice($images, 0, 6), array_slice(array_values($imageAssets), 0, 6));
                 if ($built !== null) {
                     $target->parentNode->replaceChild($dom->importNode($built, true), $target);
+                }
+            }
+        }
+
+        // A blank category form: the fields every listing needs that this SKU's own data answers.
+        self::autoFill($xp, $title);
+        // Values typed in the "missing details" window (field id => value) win over everything.
+        foreach ($fieldValues as $fieldId => $fieldValue) {
+            $fieldId = (string) $fieldId;
+            if (preg_match('/^[A-Za-z0-9_]+$/', $fieldId) !== 1 || trim((string) $fieldValue) === '') {
+                continue;
+            }
+            foreach ($xp->query('//field[@id="'.$fieldId.'"]') as $target) {
+                if ($target instanceof \DOMElement) {
+                    self::setFieldValue($target, (string) $fieldValue);
                 }
             }
         }
@@ -93,13 +109,230 @@ class AlibabaProductSchema
         return is_string($out) ? $out : $xml;
     }
 
+    /** The fields Alibaba names as missing in an add error: id => its label in the error. */
+    public static function missingFieldsFromError(string $message): array
+    {
+        $out = [];
+        if (preg_match_all('/isv\.missing-parameter:([A-Za-z0-9_]+):([^;:]*)/u', $message, $m, PREG_SET_ORDER)) {
+            foreach ($m as $hit) {
+                $out[$hit[1]] ??= trim($hit[2]);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * What the form says about one field: type, name and the choices of a pick-list.
+     *
+     * @return array{type: string, name: string, options: list<array{value: string, label: string}>}|null
+     */
+    public static function fieldInfo(string $xml, string $id): ?array
+    {
+        if (preg_match('/^[A-Za-z0-9_]+$/', $id) !== 1) {
+            return null;
+        }
+        $dom = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $loaded = $dom->loadXML(trim($xml));
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        if (! $loaded) {
+            return null;
+        }
+        $field = (new \DOMXPath($dom))->query('//field[@id="'.$id.'"]')->item(0);
+        if (! $field instanceof \DOMElement) {
+            return null;
+        }
+        $options = [];
+        foreach ($field->getElementsByTagName('option') as $option) {
+            $value = trim((string) $option->getAttribute('value'));
+            $label = trim((string) ($option->getAttribute('displayName') ?: $option->getAttribute('display-name') ?: $option->getAttribute('name') ?: $value));
+            if ($value !== '') {
+                $options[] = ['value' => $value, 'label' => $label !== '' ? $label : $value];
+            }
+        }
+
+        return [
+            'type' => strtolower((string) $field->getAttribute('type')),
+            'name' => trim((string) ($field->getAttribute('name') ?: $field->getAttribute('title'))),
+            'options' => $options,
+        ];
+    }
+
+    private static function fieldHasValue(\DOMElement $field): bool
+    {
+        foreach ($field->childNodes as $child) {
+            if (! $child instanceof \DOMElement) {
+                continue;
+            }
+            if (in_array($child->nodeName, ['complex-values', 'complex-value'], true)) {
+                return true;
+            }
+            if (in_array($child->nodeName, ['value', 'values'], true) && trim($child->textContent) !== '') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Put a text into a simple field (input, multi input, pick-list). Pick-list answers may be the option's label.
+     * Returns false for a field of another kind (a group of fields, a label).
+     */
+    public static function setFieldValue(\DOMElement $field, string $text): bool
+    {
+        $type = strtolower((string) $field->getAttribute('type'));
+        if ($type === 'complex') {
+            return self::fillInputGroup($field, $text);
+        }
+        if (! in_array($type, ['input', 'textarea', 'richtext', 'multiinput', 'singlecheck', 'multicheck'], true)) {
+            return false;
+        }
+        $multi = in_array($type, ['multiinput', 'multicheck'], true);
+        $parts = $multi
+            ? array_values(array_filter(array_map('trim', preg_split('/[\r\n,;]+/', $text) ?: [])))
+            : [trim($text)];
+        if ($parts === [] || $parts[0] === '') {
+            return false;
+        }
+        if (in_array($type, ['singlecheck', 'multicheck'], true)) {
+            $mapped = [];
+            foreach ($parts as $part) {
+                $mapped[] = self::optionValue($field, $part) ?? $part;
+            }
+            $parts = $mapped;
+        }
+        foreach (iterator_to_array($field->childNodes) as $child) {
+            if ($child instanceof \DOMElement && in_array($child->nodeName, ['value', 'values', 'complex-values', 'complex-value'], true)) {
+                $field->removeChild($child);
+            }
+        }
+        $doc = $field->ownerDocument;
+        if ($multi) {
+            $values = $doc->createElement('values');
+            foreach ($parts as $part) {
+                $value = $doc->createElement('value');
+                $value->appendChild($doc->createTextNode($part));
+                $values->appendChild($value);
+            }
+            $field->appendChild($values);
+        } else {
+            $value = $doc->createElement('value');
+            $value->appendChild($doc->createTextNode($parts[0]));
+            $field->appendChild($value);
+        }
+
+        return true;
+    }
+
+    /**
+     * A group made only of text slots (keywords: productKeywords_0, productKeywords_1 ...): one entry per slot.
+     * Returns false for a group with other kinds of fields.
+     */
+    private static function fillInputGroup(\DOMElement $field, string $text): bool
+    {
+        $xp = new \DOMXPath($field->ownerDocument);
+        $subs = [];
+        foreach ($xp->query('./fields/field | ./complex-value/field', $field) as $sub) {
+            if (strtolower((string) $sub->getAttribute('type')) !== 'input') {
+                return false;
+            }
+            $subs[(string) $sub->getAttribute('id')] ??= (string) $sub->getAttribute('id');
+        }
+        $parts = array_values(array_filter(array_map('trim', preg_split('/[\r\n,;]+/', $text) ?: [])));
+        if ($subs === [] || $parts === []) {
+            return false;
+        }
+        foreach (iterator_to_array($field->childNodes) as $child) {
+            if ($child instanceof \DOMElement && in_array($child->nodeName, ['value', 'values', 'complex-values', 'complex-value', 'fields'], true)) {
+                $field->removeChild($child);
+            }
+        }
+        $doc = $field->ownerDocument;
+        $complex = $doc->createElement('complex-value');
+        $i = 0;
+        foreach ($subs as $subId) {
+            if (! isset($parts[$i])) {
+                break;
+            }
+            $child = $doc->createElement('field');
+            $child->setAttribute('id', $subId);
+            $child->setAttribute('type', 'input');
+            $value = $doc->createElement('value');
+            $value->appendChild($doc->createTextNode($parts[$i]));
+            $child->appendChild($value);
+            $complex->appendChild($child);
+            $i++;
+        }
+        $field->appendChild($complex);
+
+        return true;
+    }
+
+    /** The value of the option a typed word / label stands for, or null. */
+    private static function optionValue(\DOMElement $field, string $word): ?string
+    {
+        $word = strtolower(trim($word));
+        $options = [];
+        foreach ($field->getElementsByTagName('option') as $option) {
+            $options[] = [
+                'value' => (string) $option->getAttribute('value'),
+                'label' => strtolower((string) ($option->getAttribute('displayName') ?: $option->getAttribute('display-name') ?: $option->getAttribute('name'))),
+            ];
+        }
+        foreach ($options as $o) {
+            if (strtolower($o['value']) === $word || $o['label'] === $word) {
+                return $o['value'];
+            }
+        }
+        foreach ($options as $o) {
+            if ($word !== '' && ($o['label'] !== '' && str_contains($o['label'], $word))) {
+                return $o['value'];
+            }
+        }
+
+        return null;
+    }
+
+    /** Keywords for a product from its title: short phrases from the first words. */
+    public static function keywordsFromTitle(string $title): array
+    {
+        $words = preg_split('/[^\p{L}\p{N}\-]+/u', mb_strtolower($title), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $skip = ['for', 'and', 'the', 'with', 'from', 'core', 'pack', 'new'];
+        $clean = array_values(array_filter($words, static fn ($w) => mb_strlen($w) > 2 && ! in_array($w, $skip, true) && ! ctype_digit($w)));
+        $phrases = [
+            implode(' ', array_slice($clean, 0, 3)),
+            implode(' ', array_slice($clean, 1, 2)),
+            implode(' ', array_slice($clean, 0, 2)),
+        ];
+
+        return array_values(array_unique(array_filter($phrases, static fn ($p) => $p !== '')));
+    }
+
+    /** Required fields of a blank category form that the title / SKU answers: keywords, price unit. */
+    private static function autoFill(\DOMXPath $xp, string $title): void
+    {
+        foreach ($xp->query('//field[@id="productKeywords"]') as $field) {
+            if ($field instanceof \DOMElement && ! self::fieldHasValue($field)) {
+                self::setFieldValue($field, implode("\n", self::keywordsFromTitle($title)));
+            }
+        }
+        foreach ($xp->query('//field[@id="priceUnit"]') as $field) {
+            if ($field instanceof \DOMElement && ! self::fieldHasValue($field)) {
+                self::setFieldValue($field, 'piece');
+            }
+        }
+    }
+
     /** Field ids (lower case, no _ or -) Alibaba uses for the listing title. */
     public const TITLE_IDS = ['producttitle', 'subject', 'title', 'productname'];
 
     /** Field ids (lower case, no _ or -) Alibaba uses for the listing description. */
     public const DESCRIPTION_IDS = ['description', 'productdescription', 'detaildescription', 'detail', 'richtextdescription'];
 
-    public const MAIN_IMAGE_IDS = ['mainimage', 'mainimages', 'mainpicture', 'mainpictures', 'productimage', 'productimages', 'images'];
+    public const MAIN_IMAGE_IDS = ['mainimage', 'mainimages', 'mainpicture', 'mainpictures', 'productimage', 'productimages', 'images', 'scimages'];
 
     /**
      * Incremental schema XML that sets one text field (title or description) of an existing listing.
@@ -272,6 +505,25 @@ class AlibabaProductSchema
             }
         };
         $walk($payload);
+        if ($found !== '') {
+            return $found;
+        }
+
+        // schema/add answers {"result":{"success":true,"data":<new product id>}}.
+        $walkResult = function (mixed $node) use (&$walkResult, &$found): void {
+            if ($found !== '' || ! is_array($node)) {
+                return;
+            }
+            if (! empty($node['success']) && isset($node['data']) && is_scalar($node['data']) && preg_match('/^\d{8,20}$/', trim((string) $node['data'])) === 1) {
+                $found = trim((string) $node['data']);
+
+                return;
+            }
+            foreach ($node as $child) {
+                $walkResult($child);
+            }
+        };
+        $walkResult($payload);
 
         return $found;
     }
@@ -344,12 +596,20 @@ class AlibabaProductSchema
     /**
      * @param  list<string>  $urls
      */
-    private static function imageFieldNode(\DOMDocument $out, \DOMXPath $xp, \DOMElement $field, array $urls): ?\DOMElement
+    private static function imageFieldNode(\DOMDocument $out, \DOMXPath $xp, \DOMElement $field, array $urls, array $assets = []): ?\DOMElement
     {
         $type = strtolower((string) $field->getAttribute('type'));
         $node = $out->createElement('field');
         $node->setAttribute('id', (string) $field->getAttribute('id'));
         $node->setAttribute('type', (string) $field->getAttribute('type'));
+
+        // Photos already uploaded to Alibaba's photo bank (file id + url): a group that has a file id slot takes those.
+        if ($assets !== [] && in_array($type, ['complex', 'multicomplex'], true)) {
+            $byAsset = self::assetFieldNode($out, $xp, $field, $assets);
+            if ($byAsset !== null) {
+                return $byAsset;
+            }
+        }
 
         if ($type === 'multiinput') {
             $values = $out->createElement('values');
@@ -388,6 +648,7 @@ class AlibabaProductSchema
 
         $complex = $out->createElement('complex-value');
         $remaining = $urls;
+        $remainingAssets = $assets;
         $placed = 0;
         foreach ($subFields as $sub) {
             $subType = strtolower((string) $sub->getAttribute('type'));
@@ -396,15 +657,26 @@ class AlibabaProductSchema
                 continue;
             }
             if ($subType === 'multiinput') {
-                $child = self::imageFieldNode($out, $xp, $sub, $remaining);
+                $child = self::imageFieldNode($out, $xp, $sub, $remaining, $assets);
+                $remaining = [];
+            } elseif ($subType === 'multicomplex' || $subType === 'complex') {
+                $child = self::imageFieldNode($out, $xp, $sub, $remaining, $assets);
                 $remaining = [];
             } elseif ($subType === 'input') {
                 $child = $out->createElement('field');
                 $child->setAttribute('id', $subId);
                 $child->setAttribute('type', 'input');
-                $next = array_shift($remaining);
-                if ($next !== null) {
+                // Alibaba wants each photo slot as <value fileId="photo bank id">photo bank url</value>.
+                $asset = $assets !== [] ? array_shift($remainingAssets) : null;
+                if ($assets !== [] && $asset === null) {
+                    continue;
+                }
+                $next = $asset !== null ? (string) ($asset['url'] ?? '') : array_shift($remaining);
+                if ($next !== null && $next !== '') {
                     $value = $out->createElement('value');
+                    if ($asset !== null) {
+                        $value->setAttribute('fileId', (string) ($asset['file_id'] ?? ''));
+                    }
                     $value->appendChild($out->createTextNode($next));
                     $child->appendChild($value);
                 }
@@ -423,6 +695,115 @@ class AlibabaProductSchema
         $node->appendChild($complex);
 
         return $node;
+    }
+
+    /**
+     * A complex / multi complex image field filled from uploaded photos: the slot named like "fileId" takes the
+     * photo's file id, the slot named like "url" its link. Null when the group has no file id slot.
+     *
+     * @param  list<array{file_id: string, url: string}>  $assets
+     */
+    private static function assetFieldNode(\DOMDocument $out, \DOMXPath $xp, \DOMElement $field, array $assets): ?\DOMElement
+    {
+        $type = strtolower((string) $field->getAttribute('type'));
+        $subs = [];
+        $seen = [];
+        foreach ($xp->query('./fields/field | ./complex-value/field | ./complex-values/complex-value/field', $field) as $sub) {
+            $subId = (string) $sub->getAttribute('id');
+            if ($subId === '' || isset($seen[$subId])) {
+                continue;
+            }
+            $seen[$subId] = true;
+            $subs[] = $sub;
+        }
+        $hasFileId = false;
+        foreach ($subs as $sub) {
+            if (preg_match('/file.?id/i', (string) $sub->getAttribute('id')) === 1) {
+                $hasFileId = true;
+            }
+        }
+        if (! $hasFileId) {
+            return null;
+        }
+
+        $make = static function (array $asset) use ($out, $subs): ?\DOMElement {
+            $complex = $out->createElement('complex-value');
+            foreach ($subs as $sub) {
+                $subId = (string) $sub->getAttribute('id');
+                $subType = strtolower((string) $sub->getAttribute('type'));
+                if (in_array($subType, ['complex', 'multicomplex', 'singlecheck', 'multicheck', 'multiinput'], true)) {
+                    continue;
+                }
+                if (preg_match('/file.?id/i', $subId) === 1) {
+                    $val = (string) ($asset['file_id'] ?? '');
+                } elseif (preg_match('/url|link|path/i', $subId) === 1) {
+                    $val = (string) ($asset['url'] ?? '');
+                } else {
+                    continue;
+                }
+                if ($val === '') {
+                    continue;
+                }
+                $child = $out->createElement('field');
+                $child->setAttribute('id', $subId);
+                $child->setAttribute('type', $subType !== '' ? $subType : 'input');
+                $value = $out->createElement('value');
+                $value->appendChild($out->createTextNode($val));
+                $child->appendChild($value);
+                $complex->appendChild($child);
+            }
+
+            return $complex->hasChildNodes() ? $complex : null;
+        };
+
+        $node = $out->createElement('field');
+        $node->setAttribute('id', (string) $field->getAttribute('id'));
+        $node->setAttribute('type', (string) $field->getAttribute('type'));
+        if ($type === 'multicomplex') {
+            $list = $out->createElement('complex-values');
+            foreach ($assets as $asset) {
+                $one = $make($asset);
+                if ($one !== null) {
+                    $list->appendChild($one);
+                }
+            }
+            if (! $list->hasChildNodes()) {
+                return null;
+            }
+            $node->appendChild($list);
+
+            return $node;
+        }
+        $one = $make($assets[0]);
+        if ($one === null) {
+            return null;
+        }
+        $node->appendChild($one);
+
+        return $node;
+    }
+
+    /** One line about a field's layout (type and the ids inside), for error messages. */
+    public static function fieldOutline(string $xml, string $id): string
+    {
+        $dom = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $loaded = $dom->loadXML(trim($xml));
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        if (! $loaded || preg_match('/^[A-Za-z0-9_]+$/', $id) !== 1) {
+            return '';
+        }
+        $field = (new \DOMXPath($dom))->query('//field[@id="'.$id.'"]')->item(0);
+        if (! $field instanceof \DOMElement) {
+            return '';
+        }
+        $parts = [];
+        foreach ($field->getElementsByTagName('field') as $sub) {
+            $parts[] = $sub->getAttribute('id').'('.$sub->getAttribute('type').')';
+        }
+
+        return $id.' is '.$field->getAttribute('type').($parts !== [] ? ' with '.implode(', ', array_slice($parts, 0, 12)) : '');
     }
 
     private static function setText(\DOMNode $node, string $text): void

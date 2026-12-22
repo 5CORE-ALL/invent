@@ -33,6 +33,47 @@ class ListingPublishCommonController extends Controller
      * Amazon publish: the fields Amazon said were missing, answered in the "fill the missing attributes" window.
      * POST { sku, values: { "Model Number": "...", ... } } — kept on the Amz Data page, read by the next publish.
      */
+    /**
+     * Alibaba: the live product picked in the "missing details" window, copied for this SKU on the next try.
+     */
+    public function saveAlibabaAttributes(Request $request)
+    {
+        $data = $request->validate([
+            'sku' => 'required|string|max:191',
+            'values' => 'required|array|min:1|max:10',
+            'values.*' => 'nullable|string|max:240',
+        ]);
+        $sku = trim($data['sku']);
+        $productId = '';
+        $fields = [];
+        foreach ($data['values'] as $name => $value) {
+            $value = trim((string) $value);
+            if ($value === '') {
+                continue;
+            }
+            // Required fields of the category form are asked as "Label [fieldId]".
+            if (preg_match('/\[([A-Za-z0-9_]+)\]\s*$/', (string) $name, $m) === 1) {
+                $fields[$m[1]] = $value;
+                continue;
+            }
+            $digits = preg_replace('/\D+/', '', $value) ?? '';
+            if ($digits !== '' && $productId === '') {
+                $productId = $digits;
+            }
+        }
+        if ($productId === '' && $fields === []) {
+            return response()->json(['success' => false, 'message' => 'Fill the requested values first.'], 422);
+        }
+        if ($productId !== '') {
+            \App\Services\MarketplaceManager\AlibabaListingPublishService::rememberTemplate($sku, $productId);
+        }
+        if ($fields !== []) {
+            \App\Services\MarketplaceManager\AlibabaListingPublishService::rememberFieldValues($sku, $fields);
+        }
+
+        return response()->json(['success' => true, 'saved' => count($fields) + ($productId !== '' ? 1 : 0), 'message' => 'Saved for '.$sku.'.']);
+    }
+
     public function saveAmazonAttributes(Request $request)
     {
         $data = $request->validate([

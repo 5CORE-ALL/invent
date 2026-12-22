@@ -6138,6 +6138,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/listing-shein-attributes/save', [\App\Http\Controllers\MarketPlace\ListingMarketPlace\ListingPublishCommonController::class, 'saveSheinAttributes'])->name('listing.shein.attributes.save');
     // Amazon: fields Amazon said are missing, filled in the same window (kept on the Amz Data page).
     Route::post('/listing-amazon-attributes/save', [\App\Http\Controllers\MarketPlace\ListingMarketPlace\ListingPublishCommonController::class, 'saveAmazonAttributes'])->name('listing.amazon.attributes.save');
+    // Alibaba: the live product to copy when Alibaba will not give a category's empty form.
+    Route::post('/listing-alibaba-attributes/save', [\App\Http\Controllers\MarketPlace\ListingMarketPlace\ListingPublishCommonController::class, 'saveAlibabaAttributes'])->name('listing.alibaba.attributes.save');
     Route::post('/listing_temu2/publish-preview', [ListingTemu2Controller::class, 'publishPreview'])->name('listing_temu2.publish.preview');
     Route::get('/listing_temu2/export', [ListingTemu2Controller::class, 'export'])->name('listing_temu2.export');
 

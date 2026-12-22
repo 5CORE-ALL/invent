@@ -67,6 +67,8 @@ class AlibabaListingPublishService
         $ok = [];
         $fail = [];
         $listed = [];
+        $missing = [];
+        $note = '';
         $lastId = null;
         foreach ($skus as $sku) {
             $one = $this->publishOne($sku, $parentHint, $categoryId, strcasecmp($sku, $skus[0]) === 0 ? $overrides : []);
@@ -80,7 +82,23 @@ class AlibabaListingPublishService
                 }
             } else {
                 $fail[] = $sku.': '.($one['message'] ?? 'Alibaba add failed');
+                foreach ((array) ($one['missing_attributes'] ?? []) as $ask) {
+                    $missing[] = $ask;
+                }
+                if ($note === '' && ! empty($one['attribute_note'])) {
+                    $note = (string) $one['attribute_note'];
+                }
             }
+        }
+
+        if ($ok === [] && $missing !== []) {
+            return [
+                'success' => false,
+                'message' => 'Alibaba needs one more detail before this can be published.',
+                'missing_attributes' => $missing,
+                'attribute_save_url' => url('/listing-alibaba-attributes/save'),
+                'attribute_note' => $note !== '' ? $note : self::TEMPLATE_NOTE,
+            ];
         }
 
         return [
@@ -135,6 +153,12 @@ class AlibabaListingPublishService
         }
 
         $templateId = $this->templateProductId($product, $sku, $parentHint);
+        // No listed sibling to copy: the product the user picked in the "missing details" window.
+        $savedTemplate = '';
+        if ($templateId === '') {
+            $savedTemplate = self::savedTemplate($sku);
+            $templateId = $savedTemplate;
+        }
         $schema = ['success' => false, 'message' => ''];
         $catId = $categoryId !== null && $categoryId > 0 ? (string) $categoryId : '';
         if ($templateId !== '') {
@@ -178,10 +202,16 @@ class AlibabaListingPublishService
             ];
         }
         if (empty($schema['success']) || trim((string) ($schema['xml'] ?? '')) === '') {
+            // Alibaba will not give a category's empty form (it asks for a product_id). Ask for a live product to
+            // copy instead of failing; a product that was picked and still did not work is dropped.
+            if ($savedTemplate !== '') {
+                self::forgetTemplate($sku);
+            }
+
             return [
                 'success' => false,
                 'message' => $sku.': '.((string) ($schema['message'] ?? 'Alibaba schema could not be loaded.')),
-            ];
+            ] + ($savedTemplate === '' ? $this->templateAsk($sku, $catId, (string) ($schema['message'] ?? '')) : []);
         }
 
         // The SKU's own description and photos (draft values first, then the masters), so the new product does not
@@ -194,13 +224,30 @@ class AlibabaListingPublishService
         if ($description === '') {
             $description = $this->resolveDescription($product, $title);
         }
+        // A new product's photos must be Alibaba photo bank files (file id), not links: upload them first.
+        $assets = [];
+        $uploadNote = '';
+        foreach (array_slice($images, 0, 6) as $imageUrl) {
+            $up = $this->api->uploadPhotobankImage($imageUrl);
+            if (! empty($up['success'])) {
+                $assets[] = ['file_id' => (string) $up['file_id'], 'url' => (string) ($up['url'] ?? '')];
+                continue;
+            }
+            $uploadNote = (string) ($up['message'] ?? 'photo upload failed');
+            Log::warning('Alibaba photo upload skipped', ['sku' => $sku, 'image' => mb_substr($imageUrl, 0, 200), 'message' => $uploadNote]);
+            if ($assets === []) {
+                break;
+            }
+        }
         $xml = AlibabaProductSchema::rewrite(
             (string) $schema['xml'],
             $title,
             $sku,
             number_format($price, 2, '.', ''),
             $description !== '' ? $description : null,
-            $images
+            $images,
+            self::savedFieldValues($sku, $catId),
+            $assets
         );
         $added = $this->api->addProductSchema($catId, $xml);
         if (empty($added['success']) || trim((string) ($added['product_id'] ?? '')) === '') {
@@ -211,10 +258,18 @@ class AlibabaListingPublishService
                 'message' => $added['message'] ?? '',
             ]);
 
+            $addMessage = (string) ($added['message'] ?? 'Alibaba did not create the product.');
+            if (stripos($addMessage, 'IMAGE') !== false || stripos($addMessage, 'scImages') !== false) {
+                $outline = AlibabaProductSchema::fieldOutline((string) $schema['xml'], 'scImages');
+                $addMessage .= ' [photos: '.($assets !== [] ? count($assets).' uploaded to the photo bank' : 'none uploaded'.($uploadNote !== '' ? ' ('.$uploadNote.')' : ''))
+                    .($outline !== '' ? '; form field '.$outline : '').']';
+            }
+
+            // Fields Alibaba names as required but missing: ask for them, keep the answers, publish again.
             return [
                 'success' => false,
-                'message' => $sku.': '.((string) ($added['message'] ?? 'Alibaba did not create the product.')),
-            ];
+                'message' => $sku.': '.$addMessage,
+            ] + $this->fieldAsks($sku, $catId, (string) $schema['xml'], $addMessage);
         }
 
         $productId = trim((string) $added['product_id']);
@@ -229,6 +284,161 @@ class AlibabaListingPublishService
             'goods_id' => $productId,
             'sku_id' => $productId,
             'skus' => [$sku],
+        ];
+    }
+
+    private const TEMPLATE_NOTE = 'Alibaba does not hand out the empty form of a category (it asks for an existing product id). Pick a live Alibaba product in the same kind of category: the new product copies its category and required fields, and this SKU\'s title, price, photos and description replace the copied ones. Your pick is kept for this SKU. For a brand-new category with no live product yet, add that first product once in the Alibaba.com seller panel; it then shows in this list.';
+
+    private static function templateKey(string $sku): string
+    {
+        return 'alibaba.template.v1:'.strtoupper(trim($sku));
+    }
+
+    public static function rememberTemplate(string $sku, string $productId): void
+    {
+        \Illuminate\Support\Facades\Cache::forever(self::templateKey($sku), trim($productId));
+    }
+
+    public static function savedTemplate(string $sku): string
+    {
+        return trim((string) \Illuminate\Support\Facades\Cache::get(self::templateKey($sku), ''));
+    }
+
+    public static function forgetTemplate(string $sku): void
+    {
+        \Illuminate\Support\Facades\Cache::forget(self::templateKey($sku));
+    }
+
+    /**
+     * The "missing details" question for a SKU Alibaba cannot build a form for: which live product to copy.
+     *
+     * @return array<string, mixed>
+     */
+    /** Fields that belong to one SKU: never kept for the whole category. */
+    private const SKU_FIELDS = ['productTitle', 'subject', 'productName', 'scImages', 'productKeywords', 'productDescription', 'description'];
+
+    /**
+     * Values typed in the window for the required fields (field id => value): for the SKU, and for the category too
+     * (except what is specific to one SKU), so the next SKU of the category does not ask again.
+     *
+     * @param  array<string, string>  $values
+     */
+    public static function rememberFieldValues(string $sku, array $values): void
+    {
+        $cache = \Illuminate\Support\Facades\Cache::class;
+        $skuKey = 'alibaba.fields.sku.v1:'.strtoupper(trim($sku));
+        $asked = $cache::get('alibaba.asked.v1:'.strtoupper(trim($sku)));
+        $catId = is_array($asked) ? (string) ($asked['cat'] ?? '') : '';
+        $own = $cache::get($skuKey, []);
+        $cache::forever($skuKey, array_merge(is_array($own) ? $own : [], $values));
+        if ($catId !== '') {
+            $shared = array_diff_key($values, array_flip(self::SKU_FIELDS));
+            if ($shared !== []) {
+                $catKey = 'alibaba.fields.cat.v1:'.$catId;
+                $old = $cache::get($catKey, []);
+                $cache::forever($catKey, array_merge(is_array($old) ? $old : [], $shared));
+            }
+        }
+    }
+
+    /** @return array<string, string> */
+    public static function savedFieldValues(string $sku, string $catId): array
+    {
+        $cache = \Illuminate\Support\Facades\Cache::class;
+        $cat = $catId !== '' ? $cache::get('alibaba.fields.cat.v1:'.$catId, []) : [];
+        $own = $cache::get('alibaba.fields.sku.v1:'.strtoupper(trim($sku)), []);
+
+        return array_merge(is_array($cat) ? $cat : [], is_array($own) ? $own : []);
+    }
+
+    /**
+     * The "missing details" questions for the fields Alibaba's add error names as required but missing.
+     *
+     * @return array<string, mixed>
+     */
+    private function fieldAsks(string $sku, string $catId, string $xml, string $message): array
+    {
+        $missing = AlibabaProductSchema::missingFieldsFromError($message);
+        if ($missing === []) {
+            return [];
+        }
+        $known = [
+            'productTitle' => 'Product title',
+            'scImages' => 'Product images (image URLs, comma separated)',
+            'productKeywords' => 'Product keywords (comma separated)',
+            'priceUnit' => 'Price unit',
+        ];
+        $asks = [];
+        $asked = [];
+        foreach ($missing as $id => $zh) {
+            $info = AlibabaProductSchema::fieldInfo($xml, (string) $id);
+            $label = $known[$id] ?? '';
+            if ($label === '') {
+                $label = (string) ($info['name'] ?? '');
+            }
+            if ($label === '') {
+                $label = (string) $id;
+            }
+            $options = (array) ($info['options'] ?? []);
+            $asks[] = [
+                'sku' => $sku,
+                'name' => $label.' ['.$id.']',
+                'sensitive' => true,
+                'control' => ($options !== [] && ($info['type'] ?? '') !== 'multicheck') ? 'select' : 'text',
+                'options' => $options,
+                'hint' => 'Required by Alibaba for category '.$catId.($zh !== '' ? ' ('.$zh.')' : '').'.',
+                'unit' => '',
+            ];
+            $asked[(string) $id] = $label;
+        }
+        \Illuminate\Support\Facades\Cache::put('alibaba.asked.v1:'.strtoupper(trim($sku)), ['cat' => $catId, 'fields' => $asked], now()->addHours(12));
+
+        return [
+            'missing_attributes' => $asks,
+            'attribute_save_url' => url('/listing-alibaba-attributes/save'),
+            'attribute_note' => 'Alibaba requires these fields for this category. Fill them once: they are kept (for every SKU you list in this category, where it makes sense) and the listing is published again.',
+        ];
+    }
+
+    private function templateAsk(string $sku, string $catId, string $reason = ''): array
+    {
+        $options = [];
+        try {
+            if (Schema::hasTable('alibaba_metrics')) {
+                $rows = AlibabaMetric::query()
+                    ->whereNotNull('product_id')->where('product_id', '!=', '')
+                    ->orderBy('product_name')
+                    ->limit(300)
+                    ->get(['sku', 'product_id', 'product_name']);
+                foreach ($rows as $row) {
+                    $id = trim((string) $row->product_id);
+                    if (! ctype_digit($id) || strlen($id) < 6) {
+                        continue;
+                    }
+                    $name = trim((string) ($row->product_name ?? ''));
+                    $rowSku = trim((string) $row->sku);
+                    $options[$id] = [
+                        'value' => $id,
+                        'label' => ($name !== '' ? mb_substr($name, 0, 70) : $rowSku).' ('.$rowSku.') - '.$id,
+                    ];
+                }
+            }
+        } catch (\Throwable) {
+            $options = [];
+        }
+
+        return [
+            'missing_attributes' => [[
+                'sku' => $sku,
+                'name' => 'Alibaba product to copy',
+                'sensitive' => true,
+                'control' => $options !== [] ? 'select' : 'text',
+                'options' => array_values($options),
+                'hint' => 'A live Alibaba product in the same category'.($catId !== '' ? ' ('.$catId.')' : '').'. Alibaba needs its product id as the starting form.'.($reason !== '' ? ' Alibaba said: '.mb_substr($reason, 0, 300) : ''),
+                'unit' => '',
+            ]],
+            'attribute_save_url' => url('/listing-alibaba-attributes/save'),
+            'attribute_note' => self::TEMPLATE_NOTE,
         ];
     }
 

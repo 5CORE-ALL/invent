@@ -750,7 +750,18 @@ class ListingVariationPreviewService
     {
         $text = '';
         try {
-            if (Schema::hasTable('amazon_metrics') && Schema::hasColumn('amazon_metrics', 'description_master')) {
+            // Amazon's own Description Master first, then the description saved for any other marketplace.
+            $tables = array_values(array_unique(array_merge(
+                ['amazon_metrics'],
+                array_values(\App\Services\Support\ProductMasterMarketplaceMaps::descriptionTableMap())
+            )));
+            foreach ($tables as $table) {
+                if ($text !== '') {
+                    break;
+                }
+                if (! Schema::hasTable($table) || ! Schema::hasColumn($table, 'description_master') || ! Schema::hasColumn($table, 'sku')) {
+                    continue;
+                }
                 // Description Master saves under the SKU exactly as Product Master spells it (it can hold a
                 // non-breaking space or stray spaces); the publish modal sends the cleaned SKU. Try both spellings,
                 // then a whitespace-insensitive match, so a saved description is never reported as missing.
@@ -761,7 +772,7 @@ class ListingVariationPreviewService
                     str_replace(' ', $nbsp, $sku),
                 ], static fn ($s) => $s !== '')));
                 foreach ($spellings as $spelling) {
-                    $text = trim((string) DB::table('amazon_metrics')
+                    $text = trim((string) DB::table($table)
                         ->where('sku', $spelling)
                         ->whereNotNull('description_master')
                         ->where('description_master', '!=', '')
@@ -771,7 +782,7 @@ class ListingVariationPreviewService
                     }
                 }
                 if ($text === '') {
-                    $text = trim((string) DB::table('amazon_metrics')
+                    $text = trim((string) DB::table($table)
                         ->whereRaw('TRIM(REPLACE(sku, ?, ?)) = ?', [$nbsp, ' ', trim(str_replace($nbsp, ' ', $sku))])
                         ->whereNotNull('description_master')
                         ->where('description_master', '!=', '')
@@ -782,7 +793,7 @@ class ListingVariationPreviewService
             $text = '';
         }
         if ($text === '') {
-            foreach (['description_1500', 'product_description', 'description_html', 'description_1000', 'description_800', 'description_600'] as $col) {
+            foreach (['description_1500', 'product_description', 'description_html', 'description_1000', 'description_800', 'description_600', 'description_v2_description', 'amazon_aplus_content', 'shopify_aplus_content'] as $col) {
                 $text = trim((string) ($pm[$col] ?? ''));
                 if ($text !== '') {
                     break;
