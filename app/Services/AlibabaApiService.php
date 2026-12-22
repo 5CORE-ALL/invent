@@ -3675,21 +3675,34 @@ class AlibabaApiService extends AliExpressApiService
         }
 
         $this->useIcbuRest();
-        $params = [
-            'cat_id' => $catId,
-            'language' => 'en_US',
+        $withLang = ['cat_id' => $catId, 'language' => 'en_US'];
+        // Which call hands out a category's empty form differs between apps: try each until one returns the form.
+        $tries = [
+            ['get', $withLang],
+            ['get', ['cat_id' => $catId]],
+            ['render', $withLang],
+            ['render', ['cat_id' => $catId]],
         ];
-        $raw = $this->callSchemaApi('render', $params);
-        if (empty($raw['success'])) {
-            return ['success' => false, 'message' => 'Alibaba category form (schema/render): '.$this->schemaError($raw, 'Alibaba did not return a category schema.')];
+        $messages = [];
+        foreach ($tries as [$action, $params]) {
+            $raw = $this->callSchemaApi($action, $params);
+            if (! empty($raw['success'])) {
+                $xml = \App\Support\Marketplace\AlibabaProductSchema::xmlFromPayload($raw);
+                if ($xml !== '') {
+                    return ['success' => true, 'xml' => $xml];
+                }
+                $messages[] = 'schema/'.$action.': no form in the answer';
+                continue;
+            }
+            $messages[] = 'schema/'.$action.': '.$this->schemaError($raw, 'no answer');
+            if ($this->isAuthError($raw) || ! empty($raw['network_error'])) {
+                break;
+            }
         }
 
-        $xml = \App\Support\Marketplace\AlibabaProductSchema::xmlFromPayload($raw);
-        if ($xml === '') {
-            return ['success' => false, 'message' => 'Alibaba did not return a category schema.'];
-        }
+        \Illuminate\Support\Facades\Log::warning('Alibaba category form failed', ['cat_id' => $catId, 'attempts' => $messages]);
 
-        return ['success' => true, 'xml' => $xml];
+        return ['success' => false, 'message' => 'Alibaba category form: '.implode(' | ', array_values(array_unique($messages)))];
     }
 
     /**
