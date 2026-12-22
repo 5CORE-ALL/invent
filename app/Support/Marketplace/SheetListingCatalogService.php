@@ -148,6 +148,12 @@ class SheetListingCatalogService
             }
         }
 
+        if (array_key_exists('nr_req', $fields)) {
+            $isNr = in_array(strtoupper(trim((string) $fields['nr_req'])), ['NR', 'NRL'], true);
+            $value['nr_req'] = $isNr ? 'NR' : 'REQ';
+            $value['nr_req_manual'] = true;
+        }
+
         if (array_key_exists('listed', $fields)) {
             $isListed = ListingCountsEngine::statusValueIsListed(['listed' => $fields['listed']]);
             $value['listed'] = $isListed ? 'Listed' : 'Pending';

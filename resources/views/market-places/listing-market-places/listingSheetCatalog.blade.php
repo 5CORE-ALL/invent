@@ -17,6 +17,11 @@
             padding: 0 6px;
             min-width: 0;
         }
+        #sheet-listing-wrap .sheet-row-select { height: 26px; padding: 0 14px 0 4px; font-size: 11px; font-weight: 600; min-width: 0; width: 100%; background-position: right 3px center; background-size: 10px; }
+        #sheet-listing-wrap .sheet-row-select.sheet-listed-listed { color: #0a58ca; background-color: #e7f1ff; }
+        #sheet-listing-wrap .sheet-row-select.sheet-listed-pending { color: #b02a37; background-color: #fdecea; }
+        #sheet-listing-wrap .sheet-row-select.sheet-nr_req-req { color: #146c43; background-color: #e8f5ee; }
+        #sheet-listing-wrap .sheet-row-select.sheet-nr_req-nr { color: #b02a37; background-color: #fdecea; }
         #sheet-listing-wrap .sheet-head-count {
             display: block;
             font-size: 11px;
@@ -61,14 +66,13 @@
                     <span class="badge {{ $missingBadgeClass }} sheet-stat" title="Every missing SKU, including the ones with 0 inventory">Missing L = 0:&nbsp;<span id="sheet-missing">{{ number_format((int) ($counts['Pending'] ?? 0)) }}</span></span>
                     <span class="badge {{ $missingBadgeClass }} sheet-stat" title="Missing SKUs that have inventory (INV above 0)">Missing L > 0:&nbsp;<span id="sheet-missing-inv">{{ number_format((int) ($counts['PendingInv'] ?? 0)) }}</span></span>
                     <input type="search" id="sheet-search" class="form-control form-control-sm" placeholder="Search SKU">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="sheet-filter-missing" title="Show every missing SKU, including the ones with 0 inventory">Only L = 0</button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="sheet-filter-missing-inv" title="Show missing SKUs that have inventory (INV above 0)">Only L > 0</button>
+                    <select id="sheet-inv-filter" class="form-select form-select-sm" style="width:auto;height:30px;" title="Filter rows by inventory">
+                        <option value="">INV: All</option>
+                        <option value="zero">INV = 0</option>
+                        <option value="pos">INV &gt; 0</option>
+                    </select>
                     <a href="{{ url('listing_'.$channel.'/template') }}" class="btn btn-sm btn-outline-primary" title="Download template">Template</a>
                     <a href="{{ url('listing_'.$channel.'/export') }}" class="btn btn-sm btn-outline-success" title="Export current sheet">Export</a>
-                    <label class="btn btn-sm btn-warning mb-0" title="Upload current listings. CSV needs a SKU column. Upload replaces the current {{ $label }} listed set.">
-                        Upload CSV
-                        <input type="file" id="sheet-csv" accept=".csv,text/csv,text/plain" hidden>
-                    </label>
                 </div>
                 <div id="sheet-listing-wrap">
                     <div id="sheet-listing-table"></div>
@@ -89,17 +93,11 @@ document.addEventListener('DOMContentLoaded', function () {
     const dataUrl = @json(url('listing_'.$channel.'/view-data'));
     const saveUrl = @json(url('listing_'.$channel.'/save-status'));
     let table = null;
-    // '' = no filter, 'all' = Missing L = 0, 'inv' = Missing L > 0.
+    // ?missing=1 / ?missing=inv (links from Missing Listing) keep showing only missing rows.
     const missingParam = new URLSearchParams(location.search).get('missing');
-    let missingMode = missingParam === 'inv' ? 'inv' : (missingParam === '1' ? 'all' : '');
-    function syncMissingButtons() {
-        [['sheet-filter-missing', 'all'], ['sheet-filter-missing-inv', 'inv']].forEach(function (pair) {
-            const btn = document.getElementById(pair[0]);
-            if (!btn) return;
-            btn.classList.toggle('btn-warning', missingMode === pair[1]);
-            btn.classList.toggle('btn-outline-secondary', missingMode !== pair[1]);
-        });
-    }
+    const missingOnly = missingParam === 'inv' || missingParam === '1';
+    let invMode = missingParam === 'inv' ? 'pos' : '';   // '' = All, 'zero' = INV = 0, 'pos' = INV > 0
+    let searchQ = '';
 
     function shortFilter() {
         return { headerFilter: 'input' };
@@ -120,9 +118,44 @@ document.addEventListener('DOMContentLoaded', function () {
         set('sheet-missing-inv', counts.PendingInv);
     }
 
-    function saveListed(cell) {
-        const sku = String((cell.getRow().getData() || {}).sku || '');
-        const listed = String(cell.getValue() || '');
+    function isParentRow(data) {
+        return String((data && data.sku) || '').toUpperCase().indexOf('PARENT') !== -1;
+    }
+
+    // One dropdown per row. Saves {sku, <field>: value}; on failure the old value is put back.
+    function dropdownFormatter(field, options) {
+        return function (cell) {
+            const data = cell.getRow().getData() || {};
+            if (isParentRow(data)) return '';
+            const current = field === 'listed'
+                ? (String(data.listed || '') === 'Listed' ? 'Listed' : 'Pending')
+                : (String(data.nr_req || 'REQ').toUpperCase() === 'REQ' ? 'REQ' : 'NR');
+            const select = document.createElement('select');
+            select.className = 'form-select form-select-sm sheet-row-select sheet-' + field + '-' + current.toLowerCase();
+            options.forEach(function (opt) {
+                const o = document.createElement('option');
+                o.value = opt[0];
+                o.textContent = opt[1];
+                if (opt[0] === current) o.selected = true;
+                select.appendChild(o);
+            });
+            ['mousedown', 'click', 'dblclick'].forEach(function (ev) {
+                select.addEventListener(ev, function (e) { e.stopPropagation(); });
+            });
+            select.addEventListener('change', function () {
+                const next = select.value;
+                const row = cell.getRow();
+                select.disabled = true;
+                saveRowField(row, field, next, function () { select.value = current; select.disabled = false; });
+            });
+            return select;
+        };
+    }
+
+    function saveRowField(row, field, value, revert) {
+        const sku = String((row.getData() || {}).sku || '');
+        const payload = { sku: sku };
+        payload[field] = value;
         fetch(saveUrl, {
             method: 'POST',
             headers: {
@@ -132,15 +165,18 @@ document.addEventListener('DOMContentLoaded', function () {
                 'X-Requested-With': 'XMLHttpRequest',
             },
             credentials: 'same-origin',
-            body: JSON.stringify({ sku: sku, listed: listed }),
+            body: JSON.stringify(payload),
         })
-        .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
+        .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }, function () { return { ok: r.ok, data: {} }; }); })
         .then(function (res) {
             if (!res.ok) {
-                cell.restoreOldValue();
-                alert((res.data && (res.data.message || res.data.error)) || 'Could not save Listed.');
+                revert();
+                alert((res.data && (res.data.message || res.data.error)) || 'Could not save.');
                 return;
             }
+            const patch = {};
+            patch[field] = value;
+            row.update(patch);
             applyCounts(res.data && res.data.counts);
             if (table) {
                 table.refreshFilter();
@@ -148,8 +184,8 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         })
         .catch(function () {
-            cell.restoreOldValue();
-            alert('Could not save Listed.');
+            revert();
+            alert('Could not save.');
         });
     }
 
@@ -186,15 +222,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function applyMissingFilter() {
         if (!table) return;
-        if (missingMode) {
-            table.setFilter(function (data) {
-                return (missingMode === 'all' || Number(data.INV || 0) > 0)
-                    && String(data.nr_req || 'REQ').toUpperCase() === 'REQ'
+        table.setFilter(function (data) {
+            const inv = Number(data.INV || 0);
+            if (invMode === 'zero' && inv > 0) return false;
+            if (invMode === 'pos' && inv <= 0) return false;
+            if (searchQ && String(data.sku || '').toLowerCase().indexOf(searchQ) === -1) return false;
+            if (missingOnly) {
+                return String(data.nr_req || 'REQ').toUpperCase() === 'REQ'
                     && String(data.listed || '') !== 'Listed';
-            });
-        } else {
-            table.clearFilter();
-        }
+            }
+            return true;
+        });
     }
 
     fetch(dataUrl, { headers: { 'Accept': 'application/json' } })
@@ -202,72 +240,104 @@ document.addEventListener('DOMContentLoaded', function () {
         .then(function (res) {
             table = new Tabulator('#sheet-listing-table', {
                 data: res.data || [],
-                layout: 'fitColumns',
+                layout: 'fitData',
                 height: 'calc(100vh - 280px)',
                 placeholder: 'No CP Master SKUs',
                 dataProcessed: function () {
                     paintSheetHeadCounts();
                 },
                 columns: [
-                    Object.assign({ title: 'Parent', field: 'parent', minWidth: 140 }, shortFilter()),
-                    Object.assign({ title: 'SKU', field: 'sku', minWidth: 160 }, shortFilter()),
-                    Object.assign({ title: 'INV', field: 'INV', width: 90, hozAlign: 'center' }, shortFilter()),
-                    Object.assign({ title: 'NR / REQ', field: 'nr_req', width: 120, hozAlign: 'center' }, shortFilter()),
-                    Object.assign({
+                    {
+                        title: 'Image',
+                        field: 'image_path',
+                        width: 52,
+                        hozAlign: 'center',
+                        vertAlign: 'middle',
+                        headerSort: false,
+                        formatter: function (cell) {
+                            const src = String(cell.getValue() || '');
+                            if (!src) return '';
+                            const img = document.createElement('img');
+                            img.src = src;
+                            img.loading = 'lazy';
+                            img.alt = '';
+                            img.style.cssText = 'width:36px;height:36px;object-fit:cover;border-radius:4px;cursor:zoom-in;';
+                            img.onerror = function () { img.style.display = 'none'; };
+                            img.addEventListener('click', function (e) { e.stopPropagation(); window.open(src, '_blank'); });
+                            return img;
+                        },
+                    },
+                    Object.assign({ title: 'Parent', field: 'parent', width: 60 }, shortFilter()),
+                    Object.assign({ title: 'SKU', field: 'sku', width: 80 }, shortFilter()),
+                    {
                         title: 'Listed',
                         field: 'listed',
-                        width: 130,
+                        width: 64,
                         hozAlign: 'center',
-                        headerTooltip: 'Click a cell to set Listed or Pending',
-                        editor: 'list',
-                        editorParams: { values: ['Listed', 'Pending'] },
-                        cellEdited: saveListed,
-                    }, shortFilter()),
+                        headerSort: true,
+                        headerTooltip: 'Choose Listed or Not Listed for each row',
+                        formatter: dropdownFormatter('listed', [['Listed', 'Listed'], ['Pending', 'Not Listed']]),
+                        headerFilter: 'list',
+                        headerFilterParams: { values: { Listed: 'Listed', Pending: 'Not Listed' }, clearable: true },
+                        headerFilterFunc: '=',
+                    },
+                    Object.assign({ title: 'INV', field: 'INV', width: 44, hozAlign: 'center' }, shortFilter()),
+                    Object.assign({ title: 'L30', field: 'L30', width: 48, hozAlign: 'center', sorter: 'number', headerTooltip: 'OV L30 (same as CP Master)' }, shortFilter()),
+                    Object.assign({
+                        title: 'DIL%',
+                        field: 'dil',
+                        width: 56,
+                        hozAlign: 'center',
+                        sorter: 'number',
+                        headerTooltip: 'L30 / INV (same as CP Master)',
+                        mutator: function (value, data) {
+                            const inv = Number(data.INV || 0);
+                            return inv > 0 ? Number(data.L30 || 0) / inv : null;
+                        },
+                        formatter: function (cell) {
+                            const ratio = cell.getValue();
+                            if (ratio === null || ratio === undefined || isNaN(ratio)) return '-';
+                            const percent = ratio * 100;
+                            const color = percent < 25 ? '#dc3545' : (percent < 50 ? '#1b5e20' : '#ad1457');
+                            return '<span style="font-weight:700;color:' + color + ';">' + Math.round(percent) + '%</span>';
+                        },
+                        headerFilter: 'input',
+                        headerFilterFunc: function (term, value) {
+                            const t = String(term || '').replace('%', '').trim();
+                            if (t === '') return true;
+                            if (value === null || value === undefined) return false;
+                            return String(Math.round(value * 100)).indexOf(t) !== -1;
+                        },
+                    }),
+                    {
+                        title: 'NR / REQ',
+                        field: 'nr_req',
+                        width: 60,
+                        hozAlign: 'center',
+                        headerTooltip: 'Choose REQ or NR for each row',
+                        formatter: dropdownFormatter('nr_req', [['REQ', 'REQ'], ['NR', 'NR']]),
+                        headerFilter: 'list',
+                        headerFilterParams: { values: { REQ: 'REQ', NR: 'NR' }, clearable: true },
+                        headerFilterFunc: '=',
+                    },
                 ],
             });
+            const invSelect = document.getElementById('sheet-inv-filter');
+            if (invSelect) invSelect.value = invMode;
             applyMissingFilter();
-            syncMissingButtons();
         });
 
     document.getElementById('sheet-search').addEventListener('input', function () {
-        const q = this.value.trim().toLowerCase();
-        if (!table) return;
-        if (!q) {
-            applyMissingFilter();
-            return;
-        }
-        table.setFilter('sku', 'like', q);
+        searchQ = this.value.trim().toLowerCase();
+        applyMissingFilter();
     });
 
-    [['sheet-filter-missing', 'all'], ['sheet-filter-missing-inv', 'inv']].forEach(function (pair) {
-        document.getElementById(pair[0]).addEventListener('click', function () {
-            missingMode = missingMode === pair[1] ? '' : pair[1];
-            syncMissingButtons();
-            applyMissingFilter();
-        });
+    document.getElementById('sheet-inv-filter').addEventListener('change', function () {
+        invMode = this.value;
+        applyMissingFilter();
     });
 
-    document.getElementById('sheet-csv').addEventListener('change', function () {
-        const file = this.files && this.files[0];
-        this.value = '';
-        if (!file) return;
-        const body = new FormData();
-        body.append('file', file);
-        body.append('_token', csrf);
-        fetch(importUrl, {
-            method: 'POST',
-            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
-            credentials: 'same-origin',
-            body: body,
-        })
-        .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
-        .then(function (res) {
-            applyCounts(res.data && res.data.counts);
-            alert((res.data && res.data.message) || (res.ok ? 'Imported' : 'Import failed'));
-            if (res.data && res.data.success) location.reload();
-        })
-        .catch(function () { alert('Upload failed.'); });
-    });
+
 });
 </script>
 @include('partials.listing-sku-search')
