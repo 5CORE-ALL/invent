@@ -7,6 +7,7 @@ use App\Models\AttendanceDevice;
 use App\Models\AttendanceScreenshot;
 use App\Models\AttendanceSession;
 use App\Models\User;
+use App\Services\Attendance\AttendanceAssignTaskService;
 use App\Services\Attendance\AttendanceCameraAccess;
 use App\Services\Attendance\AttendanceChatReplyService;
 use App\Services\Attendance\AttendanceDarService;
@@ -408,10 +409,10 @@ class AttendanceAgentController extends Controller
 
     /**
      * Today's DAR state for the desktop app's Clock Out flow, plus what the later popups need:
-     * overdue figures still to be declared, Done tasks still to be cleared, colleagues to remind and
-     * unread chats.
+     * overdue figures still to be declared, Done tasks still to be cleared, colleagues to remind,
+     * unread chats and whether a task was assigned today.
      */
-    public function darStatus(Request $request, AttendanceOverdueService $overdueService, AttendanceDoneTasksService $doneTasksService, AttendanceTaskReminderService $reminderService, AttendanceChatReplyService $chatService): JsonResponse
+    public function darStatus(Request $request, AttendanceOverdueService $overdueService, AttendanceDoneTasksService $doneTasksService, AttendanceTaskReminderService $reminderService, AttendanceChatReplyService $chatService, AttendanceAssignTaskService $assignService): JsonResponse
     {
         $version = $request->header('X-Agent-Version');
         $overdue = $overdueService->enforcedForAgent($version)
@@ -428,10 +429,27 @@ class AttendanceAgentController extends Controller
             ? $chatService->pending($request->user())
             : null;
 
+        $assign = $assignService->enforcedForAgent($version)
+            ? $assignService->pending($request->user())
+            : null;
+
         return response()->json(
-            ['ok' => true, 'overdue' => $overdue, 'done_tasks' => $doneTasks, 'task_reminders' => $reminders, 'chat_replies' => $chats]
+            ['ok' => true, 'overdue' => $overdue, 'done_tasks' => $doneTasks, 'task_reminders' => $reminders, 'chat_replies' => $chats, 'assign_task' => $assign]
                 + $this->darService->status($request->user())
         );
+    }
+
+    /**
+     * Asked by the desktop app just before Clock In, to remind the person to check and delete the Done
+     * tasks they assigned. A reminder only: clock-in itself never depends on it.
+     */
+    public function startWorkCheck(Request $request, AttendanceDoneTasksService $doneTasksService): JsonResponse
+    {
+        $doneTasks = config('attendance.done_tasks.before_work', true)
+            ? $doneTasksService->pending($request->user(), byOthersOnly: true)
+            : null;
+
+        return response()->json(['ok' => true, 'done_tasks' => $doneTasks]);
     }
 
     /**
@@ -495,7 +513,7 @@ class AttendanceAgentController extends Controller
         ], 422);
     }
 
-    public function clockOut(Request $request, AttendanceOverdueService $overdueService, AttendanceDoneTasksService $doneTasksService, AttendanceTaskReminderService $reminderService, AttendanceChatReplyService $chatService): JsonResponse
+    public function clockOut(Request $request, AttendanceOverdueService $overdueService, AttendanceDoneTasksService $doneTasksService, AttendanceTaskReminderService $reminderService, AttendanceChatReplyService $chatService, AttendanceAssignTaskService $assignService): JsonResponse
     {
         if ($this->darService->enforcedForAgent($request->header('X-Agent-Version'))
             && ! $this->darService->status($request->user())['satisfied']) {
@@ -554,6 +572,19 @@ class AttendanceAgentController extends Controller
                 'chat_required' => true,
                 'chat_replies' => $chats,
                 'message' => $chats['chats'].' chat(s) are waiting for your reply.',
+            ], 422);
+        }
+
+        // `assign_task_seen` = the reminder was shown; it never blocks beyond that.
+        $assign = $assignService->enforcedForAgent($request->header('X-Agent-Version'))
+            ? $assignService->pending($request->user())
+            : null;
+        if ($assign !== null && ! $request->boolean('assign_task_seen')) {
+            return response()->json([
+                'ok' => false,
+                'assign_task_required' => true,
+                'assign_task' => $assign,
+                'message' => 'You have not assigned any task today.',
             ], 422);
         }
 

@@ -11,12 +11,17 @@ contextBridge.exposeInMainWorld('agent', {
     clockOut: (payload) => ipcRenderer.invoke('clockOut', payload),
     openDoneTasks: () => ipcRenderer.invoke('openDoneTasks'),
     openChat: (channelId) => ipcRenderer.invoke('openChat', channelId),
+    openAssignTask: () => ipcRenderer.invoke('openAssignTask'),
     sendTaskReminders: (payload) => ipcRenderer.invoke('sendTaskReminders', payload),
     darStatus: () => ipcRenderer.invoke('darStatus'),
     overdueDeclare: () => ipcRenderer.invoke('overdueDeclare'),
     darSubmit: (payload) => ipcRenderer.invoke('darSubmit', payload),
     onRequestClockOut: (cb) => {
         ipcRenderer.on('request-clock-out', () => cb());
+    },
+    startWorkCheck: () => ipcRenderer.invoke('startWorkCheck'),
+    onRequestClockIn: (cb) => {
+        ipcRenderer.on('request-clock-in', () => cb());
     },
     pause: () => ipcRenderer.invoke('pause'),
     resume: () => ipcRenderer.invoke('resume'),

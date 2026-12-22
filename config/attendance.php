@@ -162,6 +162,8 @@ return [
         'required' => (bool) env('ATTENDANCE_DONE_TASKS_POPUP', true),
         'must_clear' => (bool) env('ATTENDANCE_DONE_TASKS_MUST_CLEAR', false),
         'min_agent_version' => env('ATTENDANCE_DONE_TASKS_MIN_AGENT_VERSION', '1.5.5'),
+        // Also remind at Clock In, before work starts. Never blocks clock-in.
+        'before_work' => (bool) env('ATTENDANCE_DONE_TASKS_BEFORE_WORK', true),
     ],
 
     /*
@@ -182,6 +184,15 @@ return [
         'required' => (bool) env('ATTENDANCE_CHAT_REPLY_POPUP', true),
         'must_clear' => (bool) env('ATTENDANCE_CHAT_REPLY_MUST_CLEAR', false),
         'min_agent_version' => env('ATTENDANCE_CHAT_REPLY_MIN_AGENT_VERSION', '1.5.7'),
+    ],
+
+    /*
+    | Popup at clock-out reminding someone who has assigned no task today, with a link to create one.
+    | A reminder only: they may always clock out.
+    */
+    'assign_task' => [
+        'required' => (bool) env('ATTENDANCE_ASSIGN_TASK_POPUP', true),
+        'min_agent_version' => env('ATTENDANCE_ASSIGN_TASK_MIN_AGENT_VERSION', '1.5.8'),
     ],
 
     /*

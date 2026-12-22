@@ -15,9 +15,10 @@ use Illuminate\Support\Facades\Schema;
 class AttendanceDoneTasksService
 {
     /**
+     * @param  bool  $byOthersOnly  leave out tasks the person assigned only to themselves
      * @return array{count: int, must_clear: bool}|null null when there is nothing to clear
      */
-    public function pending(User $user): ?array
+    public function pending(User $user, bool $byOthersOnly = false): ?array
     {
         $email = strtolower(trim((string) $user->email));
 
@@ -28,6 +29,7 @@ class AttendanceDoneTasksService
             $count = Task::query()
                 ->where('status', 'Done')
                 ->whereRaw('LOWER(TRIM(assignor)) = ?', [$email])
+                ->when($byOthersOnly, fn ($q) => $q->whereRaw("LOWER(TRIM(COALESCE(assign_to, ''))) <> ?", [$email]))
                 ->count();
         } catch (\Throwable $e) {
             report($e);

@@ -276,6 +276,37 @@
     </div>
 </div>
 
+<div id="atOverlay" class="update-overlay dar-overlay hidden no-drag" aria-hidden="true">
+    <div class="dar-card" data-tone="friendly" role="alertdialog" aria-modal="true" aria-labelledby="atTitle" aria-describedby="atText">
+        <div class="dar-alert">
+            <div class="dar-badge">📝 Task Manager</div>
+            <h2 id="atTitle">Did you forget to assign a task?</h2>
+            <p id="atText"></p>
+        </div>
+        <div class="alert alert-error" id="atError" role="alert"></div>
+        <div class="dar-actions">
+            <button type="button" class="btn btn-primary" id="btnAtOpen">Assign a Task ↗</button>
+            <button type="button" class="btn btn-ghost" id="btnAtClockOut">Nothing to assign — Clock Out</button>
+            <button type="button" class="dar-cancel" id="btnAtCancel">Cancel — stay clocked in</button>
+        </div>
+    </div>
+</div>
+
+<div id="swOverlay" class="update-overlay dar-overlay hidden no-drag" aria-hidden="true">
+    <div class="dar-card" data-tone="motivate" role="alertdialog" aria-modal="true" aria-labelledby="swTitle" aria-describedby="swText">
+        <div class="dar-alert">
+            <div class="dar-badge">🌅 Before you start</div>
+            <h2 id="swTitle">Check your done tasks</h2>
+            <p id="swText"></p>
+        </div>
+        <div class="dar-actions">
+            <button type="button" class="btn btn-primary" id="btnSwOpen">Check &amp; Delete Done Tasks ↗</button>
+            <button type="button" class="btn btn-ghost" id="btnSwStart">Start Work</button>
+            <button type="button" class="dar-cancel" id="btnSwCancel">Cancel — don't clock in yet</button>
+        </div>
+    </div>
+</div>
+
 <script src="camera.js"></script>
 <script src="dar.js"></script>
 <script src="overdue.js"></script>

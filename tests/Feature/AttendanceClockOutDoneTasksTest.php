@@ -162,6 +162,22 @@ class AttendanceClockOutDoneTasksTest extends TestCase
         $this->postJson(self::DESKTOP.'/clock-out')->assertOk();
     }
 
+    public function test_clock_in_check_reports_done_tasks_to_delete(): void
+    {
+        $this->ready();
+        $this->getJson(self::DESKTOP.'/start-work/check')->assertOk()->assertJsonPath('done_tasks', null);
+
+        // Your own self-assigned task was not "done by others".
+        DB::table('tasks')->insert(['status' => 'Done', 'assignor' => 'emp@5core.com', 'assign_to' => 'Emp@5core.com']);
+        $this->getJson(self::DESKTOP.'/start-work/check')->assertOk()->assertJsonPath('done_tasks', null);
+
+        $this->task('Done', 'emp@5core.com');
+        $this->getJson(self::DESKTOP.'/start-work/check')->assertOk()->assertJsonPath('done_tasks.count', 1);
+
+        config(['attendance.done_tasks.before_work' => false]);
+        $this->getJson(self::DESKTOP.'/start-work/check')->assertOk()->assertJsonPath('done_tasks', null);
+    }
+
     public function test_agents_without_the_popup_are_not_stopped(): void
     {
         $this->ready('1.5.4');

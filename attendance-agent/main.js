@@ -15,7 +15,7 @@ const { createSpeedTest } = require('./speed-test');
 
 const execFileAsync = promisify(execFile);
 const store = new Store();
-const AGENT_VERSION = '1.5.7';
+const AGENT_VERSION = '1.5.8';
 const UPDATE_SNOOZE_MS = 4 * 60 * 60 * 1000;
 let updateCheckTimer = null;
 let lastUpdatePayload = null;
@@ -1442,6 +1442,16 @@ function buildTrayMenu() {
         {
             label: 'Clock In',
             click: async () => {
+                // Done tasks to check first: the window shows the reminder and clocks in from there.
+                if ((await startWorkCheck()).done_tasks) {
+                    showWindow();
+                    const ask = () => {
+                        if (win && !win.isDestroyed()) win.webContents.send('request-clock-in');
+                    };
+                    if (win.webContents.isLoading()) win.webContents.once('did-finish-load', ask);
+                    else ask();
+                    return;
+                }
                 try {
                     const { data } = await api().post('/clock-in', { work_location: 'wfh' });
                     resetLocalStats(data.session, data.today);
@@ -1848,6 +1858,18 @@ ipcMain.handle('signOut', async () => {
 
 ipcMain.handle('getState', async () => fetchSessionState());
 
+// Asked before Clock In. A short wait, and any failure just means no reminder.
+async function startWorkCheck() {
+    try {
+        const { data } = await jsonApi(8000).get('/start-work/check');
+        return { ok: true, done_tasks: data.done_tasks || null };
+    } catch (_) {
+        return { ok: false, done_tasks: null };
+    }
+}
+
+ipcMain.handle('startWorkCheck', startWorkCheck);
+
 ipcMain.handle('clockIn', async (_e, { work_location } = {}) => {
     // The timer does not start unless the camera is ON (unless the President approved working without it).
     if (cameraRequired && !cameraActive) {
@@ -1876,13 +1898,14 @@ ipcMain.handle('clockIn', async (_e, { work_location } = {}) => {
     }
 });
 
-ipcMain.handle('clockOut', async (_e, { done_tasks_seen, task_reminders_seen, chat_seen } = {}) => {
+ipcMain.handle('clockOut', async (_e, { done_tasks_seen, task_reminders_seen, chat_seen, assign_task_seen } = {}) => {
     try {
         const { data } = await controlApi(() => jsonApi(20000).post('/clock-out', {
             ...sessionTotals(),
             done_tasks_seen: !!done_tasks_seen,
             task_reminders_seen: !!task_reminders_seen,
             chat_seen: !!chat_seen,
+            assign_task_seen: !!assign_task_seen,
         }));
         stopCamera('clock_out');
         lastSessionMeta = null;
@@ -1924,6 +1947,10 @@ ipcMain.handle('clockOut', async (_e, { done_tasks_seen, task_reminders_seen, ch
             const { message, chat_replies } = err.response.data;
             return { ok: false, chat_required: true, chat_replies, message };
         }
+        if (err.response?.data?.assign_task_required) {
+            const { message, assign_task } = err.response.data;
+            return { ok: false, assign_task_required: true, assign_task, message };
+        }
         return { ok: false, message: err.response?.data?.message || err.message || 'Clock out failed' };
     }
 });
@@ -1950,6 +1977,7 @@ ipcMain.handle('darStatus', async () => {
             done_tasks: data.done_tasks || null,
             task_reminders: data.task_reminders || null,
             chat_replies: data.chat_replies || null,
+            assign_task: data.assign_task || null,
         };
     } catch (err) {
         return { ok: false, message: darErrorMessage(err, 'Could not check your DAR.') };
@@ -1966,6 +1994,12 @@ ipcMain.handle('openDoneTasks', async () => {
 ipcMain.handle('openChat', async (_e, channelId) => {
     const id = Number(channelId);
     await shell.openExternal(`${getApiBase()}/chat${Number.isInteger(id) && id > 0 ? `?channel=${id}` : ''}`);
+    return { ok: true };
+});
+
+// The Task Manager's new-task page, in the system browser.
+ipcMain.handle('openAssignTask', async () => {
+    await shell.openExternal(`${getApiBase()}/tasks/create`);
     return { ok: true };
 });
 

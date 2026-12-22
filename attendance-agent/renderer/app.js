@@ -26,6 +26,8 @@ function showView(name) {
         closeDoneTasksPopup();
         closeReminderPopup();
         closeChatPopup();
+        closeAssignPopup();
+        closeStartWorkPopup();
     }
 }
 
@@ -374,6 +376,8 @@ async function refresh(opts = {}) {
     if (dtp.open && !dtp.busy && !isClockedIn()) closeDoneTasksPopup();
     if (rm.open && !rm.busy && !isClockedIn()) closeReminderPopup();
     if (chp.open && !chp.busy && !isClockedIn()) closeChatPopup();
+    if (atp.open && !atp.busy && !isClockedIn()) closeAssignPopup();
+    if (swp.open && isClockedIn()) closeStartWorkPopup(); // clocked in some other way meanwhile
     renderDailyDom();
     showView('dash');
     showError($('loginError'), '');
@@ -425,6 +429,7 @@ function showUpdateOverlay(payload) {
 // Then, with Done tasks they assigned: done-tasks popup -> open them, or clock out.
 // Then, with colleagues still to finish their tasks: reminder popup -> send to all, or clock out.
 // Then, with unread chat messages: chat popup -> open them and reply, or clock out.
+// Then, with no task assigned today: assign-task popup -> open Task Manager, or clock out.
 // The server enforces the same rules, so Clock Out does not work without them.
 // ---------------------------------------------------------------------------
 let clockOutFlowBusy = false;
@@ -557,12 +562,20 @@ function openNextPopup(r) {
     else if (r.done_tasks_required) openDoneTasksPopup(r.done_tasks);
     else if (r.task_reminders_required) openReminderPopup(r.task_reminders);
     else if (r.chat_required) openChatPopup(r.chat_replies);
+    else if (r.assign_task_required) openAssignPopup(r.assign_task);
     else return false;
     return true;
 }
 
+const POPUP_FLAGS = ['dar_required', 'overdue_required', 'done_tasks_required', 'task_reminders_required', 'chat_required', 'assign_task_required'];
+
+// True when the server is asking for a popup other than the one (`own`) that is already open.
+function otherPopupDue(r, own) {
+    return POPUP_FLAGS.some((flag) => flag !== own && r[flag]);
+}
+
 async function startClockOutFlow() {
-    if (clockOutFlowBusy || dar.open || od.open || dtp.open || rm.open || chp.open || !isClockedIn()) return;
+    if (clockOutFlowBusy || dar.open || od.open || dtp.open || rm.open || chp.open || atp.open || !isClockedIn()) return;
     clockOutFlowBusy = true;
     clockOutSeen = {};
     const btn = $('btnClockOut');
@@ -575,6 +588,7 @@ async function startClockOutFlow() {
             if (st.done_tasks) { openDoneTasksPopup(st.done_tasks); return; }
             if (st.task_reminders) { openReminderPopup(st.task_reminders); return; }
             if (st.chat_replies) { openChatPopup(st.chat_replies); return; }
+            if (st.assign_task) { openAssignPopup(st.assign_task); return; }
             if (!confirm('Clock out and stop tracking?')) return;
             const r = await performClockOut();
             if (r.ok || openNextPopup(r)) return;
@@ -592,7 +606,7 @@ async function startClockOutFlow() {
 // After a successful DAR save: clock out, or explain what is left to do.
 async function finishDarAndClockOut({ errorEl, retryLabel }) {
     const r = await performClockOut();
-    if (r.ok || r.overdue_required || r.done_tasks_required || r.task_reminders_required || r.chat_required) {
+    if (r.ok || otherPopupDue(r, 'dar_required')) {
         darDraft = [{ task: '', minutes: '' }];
         closeDarDialog();
         if (!r.ok) openNextPopup(r);
@@ -680,7 +694,7 @@ async function onOverdueSubmit() {
         $('btnOdSubmit').textContent = 'Clocking out…';
         r = await performClockOut();
         if (r.ok) { closeOverduePopup(); return; }
-        if (r.dar_required || r.done_tasks_required || r.task_reminders_required || r.chat_required) { closeOverduePopup(); openNextPopup(r); return; }
+        if (otherPopupDue(r, 'overdue_required')) { closeOverduePopup(); openNextPopup(r); return; }
     }
 
     $('btnOdSubmit').textContent = 'Submit & Clock Out';
@@ -738,7 +752,7 @@ async function onDoneTasksClockOut() {
     setDoneTasksBusy(true);
     const r = await performClockOut({ done_tasks_seen: true });
     if (r.ok) { closeDoneTasksPopup(); return; }
-    if (r.dar_required || r.overdue_required || r.task_reminders_required || r.chat_required) { closeDoneTasksPopup(); openNextPopup(r); return; }
+    if (otherPopupDue(r, 'done_tasks_required')) { closeDoneTasksPopup(); openNextPopup(r); return; }
     setDoneTasksBusy(false);
     if (r.done_tasks_required) renderDoneTasks(r.done_tasks);
     showError($('dtError'), r.message || 'Clock out failed. Please try again.');
@@ -807,7 +821,7 @@ function showReminderFailure(message) {
 async function clockOutFromReminders(options) {
     const r = await performClockOut(options);
     if (r.ok) { closeReminderPopup(); return; }
-    if (r.dar_required || r.overdue_required || r.done_tasks_required || r.chat_required) { closeReminderPopup(); openNextPopup(r); return; }
+    if (otherPopupDue(r, 'task_reminders_required')) { closeReminderPopup(); openNextPopup(r); return; }
     if (r.task_reminders_required) renderReminders(r.task_reminders);
     showReminderFailure(r.message || 'Clock out failed. Please try again.');
 }
@@ -911,7 +925,7 @@ async function onChatClockOut() {
     setChatBusy(true);
     const r = await performClockOut({ chat_seen: true });
     if (r.ok) { closeChatPopup(); return; }
-    if (r.dar_required || r.overdue_required || r.done_tasks_required || r.task_reminders_required) {
+    if (otherPopupDue(r, 'chat_required')) {
         closeChatPopup();
         openNextPopup(r);
         return;
@@ -928,6 +942,141 @@ function initChatPopup() {
     window.addEventListener('focus', () => { refreshChatPopup().catch(() => {}); });
     document.addEventListener('keydown', (e) => {
         if (chp.open && !chp.busy && e.key === 'Escape') closeChatPopup();
+    });
+}
+
+// ---- Assign tasks popup ----------------------------------------------------
+const atp = { open: false, busy: false };
+
+function renderAssign(info) {
+    const due = !!info;
+    $('atTitle').textContent = due ? 'Did you forget to assign a task?' : 'Task assigned';
+    $('atText').textContent = due
+        ? 'You have not assigned any task today. If your team needs work for tomorrow, assign it in Task Manager now.'
+            + (info.last_assigned ? ` You last assigned one on ${info.last_assigned}.` : '')
+        : 'You have assigned a task today. You can clock out.';
+    $('btnAtClockOut').textContent = due ? 'Nothing to assign — Clock Out' : 'Clock Out';
+}
+
+function setAssignBusy(busy) {
+    atp.busy = busy;
+    ['btnAtOpen', 'btnAtClockOut', 'btnAtCancel'].forEach((id) => { $(id).disabled = busy; });
+}
+
+function openAssignPopup(info) {
+    atp.open = true;
+    renderAssign(info);
+    showError($('atError'), '');
+    setAssignBusy(false);
+    $('atOverlay').classList.remove('hidden');
+    $('atOverlay').setAttribute('aria-hidden', 'false');
+    $('btnAtOpen').focus();
+}
+
+function closeAssignPopup() {
+    atp.open = false;
+    atp.busy = false;
+    $('atOverlay').classList.add('hidden');
+    $('atOverlay').setAttribute('aria-hidden', 'true');
+}
+
+// Back from the Task Manager: say so if a task has now been assigned.
+async function refreshAssignPopup() {
+    if (!atp.open || atp.busy) return;
+    const st = await window.agent.darStatus();
+    if (st?.ok && atp.open && !atp.busy) renderAssign(st.assign_task);
+}
+
+async function onAssignClockOut() {
+    if (atp.busy) return;
+    showError($('atError'), '');
+    setAssignBusy(true);
+    const r = await performClockOut({ assign_task_seen: true });
+    if (r.ok) { closeAssignPopup(); return; }
+    if (otherPopupDue(r, 'assign_task_required')) { closeAssignPopup(); openNextPopup(r); return; }
+    setAssignBusy(false);
+    showError($('atError'), r.message || 'Clock out failed. Please try again.');
+}
+
+function initAssignPopup() {
+    $('btnAtOpen').onclick = () => window.agent.openAssignTask();
+    $('btnAtClockOut').onclick = onAssignClockOut;
+    $('btnAtCancel').onclick = () => { if (!atp.busy) closeAssignPopup(); };
+    window.addEventListener('focus', () => { refreshAssignPopup().catch(() => {}); });
+    document.addEventListener('keydown', (e) => {
+        if (atp.open && !atp.busy && e.key === 'Escape') closeAssignPopup();
+    });
+}
+
+// ---- Clock In: check Done tasks before starting work -------------------------
+const swp = { open: false, busy: false };
+
+function renderStartWork(info) {
+    const count = Number(info?.count) || 0;
+    $('swTitle').textContent = count
+        ? `${count} done ${count === 1 ? 'task' : 'tasks'} to check`
+        : 'All clear';
+    $('swText').textContent = count
+        ? 'Tasks you assigned are marked Done. Check them and delete them before you start work.'
+        : 'No done tasks are left to check. Start your work.';
+    $('btnSwOpen').hidden = !count;
+}
+
+function openStartWorkPopup(info) {
+    swp.open = true;
+    renderStartWork(info);
+    $('swOverlay').classList.remove('hidden');
+    $('swOverlay').setAttribute('aria-hidden', 'false');
+    $(info ? 'btnSwOpen' : 'btnSwStart').focus();
+}
+
+function closeStartWorkPopup() {
+    swp.open = false;
+    $('swOverlay').classList.add('hidden');
+    $('swOverlay').setAttribute('aria-hidden', 'true');
+}
+
+async function performClockIn() {
+    $('btnClockIn').disabled = true;
+    const r = await window.agent.clockIn();
+    $('btnClockIn').disabled = false;
+    if (!r.ok) {
+        if (r.camera_required) { cameraNotice = r.message || cameraPolicy.message; renderCamera(cameraController?.getState()); }
+        alert(r.message || 'Clock in failed.');
+        return;
+    }
+    await refresh();
+}
+
+// Reminds first; if the check cannot be made, clock in goes straight ahead.
+async function startClockInFlow() {
+    if (swp.busy || swp.open || isClockedIn()) return;
+    swp.busy = true;
+    $('btnClockIn').disabled = true;
+    let check = null;
+    try {
+        check = await window.agent.startWorkCheck();
+    } catch (_) { /* never hold up the start of a shift */ }
+    swp.busy = false;
+    $('btnClockIn').disabled = false;
+    if (check?.done_tasks) openStartWorkPopup(check.done_tasks);
+    else await performClockIn();
+}
+
+// Back from the Task Manager: show what is still left.
+async function refreshStartWorkPopup() {
+    if (!swp.open) return;
+    const check = await window.agent.startWorkCheck();
+    if (check?.ok && swp.open) renderStartWork(check.done_tasks);
+}
+
+function initStartWorkPopup() {
+    $('btnSwOpen').onclick = () => window.agent.openDoneTasks();
+    $('btnSwStart').onclick = async () => { closeStartWorkPopup(); await performClockIn(); };
+    $('btnSwCancel').onclick = closeStartWorkPopup;
+    window.addEventListener('focus', () => { refreshStartWorkPopup().catch(() => {}); });
+    document.addEventListener('keydown', (e) => {
+        if (swp.open && e.key === 'Escape') closeStartWorkPopup();
     });
 }
 
@@ -1093,23 +1242,22 @@ async function init() {
         await refresh();
     };
 
-    $('btnClockIn').onclick = async () => {
-        $('btnClockIn').disabled = true;
-        const r = await window.agent.clockIn();
-        $('btnClockIn').disabled = false;
-        if (!r.ok) {
-            if (r.camera_required) { cameraNotice = r.message || cameraPolicy.message; renderCamera(cameraController?.getState()); }
-            alert(r.message || 'Clock in failed.');
-            return;
-        }
-        await refresh();
-    };
+    initStartWorkPopup();
+    $('btnClockIn').onclick = () => startClockInFlow();
+    if (typeof window.agent.onRequestClockIn === 'function') {
+        // Tray menu "Clock In" when there are Done tasks to check: same reminder as the button.
+        window.agent.onRequestClockIn(async () => {
+            await refresh().catch(() => {});
+            startClockInFlow();
+        });
+    }
 
     initDarDialog();
     initOverduePopup();
     initDoneTasksPopup();
     initReminderPopup();
     initChatPopup();
+    initAssignPopup();
     $('btnClockOut').onclick = () => startClockOutFlow();
     if (typeof window.agent.onRequestClockOut === 'function') {
         // Tray menu "Clock Out": same DAR-first flow as the button.
