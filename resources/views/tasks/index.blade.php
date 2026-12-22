@@ -4544,12 +4544,10 @@
                 return taskOverdueToday > addDaysYmd(bd, 1);
             }
 
-            // Red alert triangle beside the task name: unfinished, and either stamped missed or past due.
+            // Red alert triangle beside the task name: every task counted as MISSED, plus every
+            // overdue one (including Done tasks the assignor has not yet checked and deleted).
             function missedAlertHtml(rowData, size) {
-                if (!rowData || rowData.status === 'Done' || rowData.status === 'Archived') {
-                    return '';
-                }
-                var missed = rowData.status === 'Missed' || rowData.is_missed == 1;
+                var missed = taskCountsAsMissed(rowData);
                 if (!missed && !isOverdueByBusinessTid(rowData)) {
                     return '';
                 }
