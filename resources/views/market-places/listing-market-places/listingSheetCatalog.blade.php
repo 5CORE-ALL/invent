@@ -66,6 +66,11 @@
                     <span class="badge {{ $missingBadgeClass }} sheet-stat" title="Every missing SKU, including the ones with 0 inventory">Missing L = 0:&nbsp;<span id="sheet-missing">{{ number_format((int) ($counts['Pending'] ?? 0)) }}</span></span>
                     <span class="badge {{ $missingBadgeClass }} sheet-stat" title="Missing SKUs that have inventory (INV above 0)">Missing L > 0:&nbsp;<span id="sheet-missing-inv">{{ number_format((int) ($counts['PendingInv'] ?? 0)) }}</span></span>
                     <input type="search" id="sheet-search" class="form-control form-control-sm" placeholder="Search SKU">
+                    <select id="sheet-listed-filter" class="form-select form-select-sm" style="width:auto;height:30px;" title="Filter rows by Listed status">
+                        <option value="">Listed: All</option>
+                        <option value="listed">Listed</option>
+                        <option value="pending">Not Listed</option>
+                    </select>
                     <select id="sheet-inv-filter" class="form-select form-select-sm" style="width:auto;height:30px;" title="Filter rows by inventory">
                         <option value="">INV: All</option>
                         <option value="zero">INV = 0</option>
@@ -98,6 +103,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const missingOnly = missingParam === 'inv' || missingParam === '1';
     let invMode = missingParam === 'inv' ? 'pos' : '';   // '' = All, 'zero' = INV = 0, 'pos' = INV > 0
     let searchQ = '';
+    let listedMode = '';   // '' = All, 'listed' = Listed, 'pending' = Not Listed
 
     function shortFilter() {
         return { headerFilter: 'input' };
@@ -226,6 +232,9 @@ document.addEventListener('DOMContentLoaded', function () {
             const inv = Number(data.INV || 0);
             if (invMode === 'zero' && inv > 0) return false;
             if (invMode === 'pos' && inv <= 0) return false;
+            const isListed = String(data.listed || '') === 'Listed';
+            if (listedMode === 'listed' && !isListed) return false;
+            if (listedMode === 'pending' && isListed) return false;
             if (searchQ && String(data.sku || '').toLowerCase().indexOf(searchQ) === -1) return false;
             if (missingOnly) {
                 return String(data.nr_req || 'REQ').toUpperCase() === 'REQ'
@@ -332,6 +341,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     document.getElementById('sheet-search').addEventListener('input', function () {
         searchQ = this.value.trim().toLowerCase();
+        applyMissingFilter();
+    });
+
+    document.getElementById('sheet-listed-filter').addEventListener('change', function () {
+        listedMode = this.value;
         applyMissingFilter();
     });
 
