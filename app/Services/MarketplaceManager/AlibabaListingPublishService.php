@@ -207,7 +207,7 @@ class AlibabaListingPublishService
             return [
                 'success' => false,
                 'message' => $sku.': '.((string) ($schema['message'] ?? 'Alibaba schema could not be loaded.')),
-            ] + ($savedTemplate === '' ? $this->templateAsk($sku, $catId) : []);
+            ] + ($savedTemplate === '' ? $this->templateAsk($sku, $catId, (string) ($schema['message'] ?? '')) : []);
         }
 
         // The SKU's own description and photos (draft values first, then the masters), so the new product does not
@@ -258,7 +258,7 @@ class AlibabaListingPublishService
         ];
     }
 
-    private const TEMPLATE_NOTE = 'Alibaba does not hand out the empty form of a category (it asks for an existing product id). Pick a live Alibaba product in the same kind of category: the new product copies its category and required fields, and this SKU\'s title, price, photos and description replace the copied ones. Your pick is kept for this SKU.';
+    private const TEMPLATE_NOTE = 'Alibaba does not hand out the empty form of a category (it asks for an existing product id). Pick a live Alibaba product in the same kind of category: the new product copies its category and required fields, and this SKU\'s title, price, photos and description replace the copied ones. Your pick is kept for this SKU. For a brand-new category with no live product yet, add that first product once in the Alibaba.com seller panel; it then shows in this list.';
 
     private static function templateKey(string $sku): string
     {
@@ -285,7 +285,7 @@ class AlibabaListingPublishService
      *
      * @return array<string, mixed>
      */
-    private function templateAsk(string $sku, string $catId): array
+    private function templateAsk(string $sku, string $catId, string $reason = ''): array
     {
         $options = [];
         try {
@@ -319,7 +319,7 @@ class AlibabaListingPublishService
                 'sensitive' => true,
                 'control' => $options !== [] ? 'select' : 'text',
                 'options' => array_values($options),
-                'hint' => 'A live Alibaba product in the same category'.($catId !== '' ? ' ('.$catId.')' : '').'. Alibaba needs its product id as the starting form.',
+                'hint' => 'A live Alibaba product in the same category'.($catId !== '' ? ' ('.$catId.')' : '').'. Alibaba needs its product id as the starting form.'.($reason !== '' ? ' Alibaba said: '.mb_substr($reason, 0, 300) : ''),
                 'unit' => '',
             ]],
             'attribute_save_url' => url('/listing-alibaba-attributes/save'),
