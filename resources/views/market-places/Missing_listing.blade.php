@@ -1018,7 +1018,8 @@
                         const row = cell.getRow().getData();
                         const url = (row.listing_url || '').trim();
                         if (!name) return '';
-                        const safeName = escapeHtml(name);
+                        // Same name as Active Channel Master; "channel" stays the key for counts and links.
+                        const safeName = escapeHtml(row.channel_label || name);
                         const nameHtml = url
                             ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="ml-channel-listing-link" title="Open listing page">${safeName}</a>`
                             : safeName;
@@ -1034,7 +1035,12 @@
                             : '';
                         return nameHtml + csvBtn + masterBtn;
                     },
-                }, shortFilter()),
+                }, shortFilter(), {
+                    headerFilterFunc: function(headerValue, rowValue, rowData) {
+                        const q = String(headerValue || '').trim().toLowerCase();
+                        return !q || (String(rowValue || '') + ' ' + String(rowData.channel_label || '')).toLowerCase().includes(q);
+                    },
+                }),
                 Object.assign({
                     title: "Mode",
                     field: "listing_mode",
@@ -1066,11 +1072,11 @@
                     minWidth: 80,
                     hozAlign: "center",
                     headerSort: false,
-                    headerTooltip: "B2B, B2C, or C2C",
+                    headerTooltip: "Same Type as Active Channel Master: B2B, B2C, C2C, Dropship or Wholesale",
                     formatter: function(cell) {
                         const current = String(cell.getValue() || '').trim();
                         const id = cell.getRow().getData().id;
-                        const types = ['B2B', 'B2C', 'C2C'];
+                        const types = ['B2B', 'B2C', 'C2C', 'Dropship', 'Wholesale'];
                         let html = `<select class="ml-mode-select ml-type-select" data-id="${escapeHtml(String(id || ''))}">`;
                         html += `<option value=""${current === '' ? ' selected' : ''}>—</option>`;
                         types.forEach(function(type) {
@@ -1397,7 +1403,7 @@
                 return;
             }
             table.setFilter(function(row) {
-                return String(row.channel || '').toLowerCase().includes(q);
+                return (String(row.channel || '') + ' ' + String(row.channel_label || '')).toLowerCase().includes(q);
             });
         });
     });

@@ -18121,7 +18121,7 @@ class ChannelMasterController extends Controller
         return $aliases[$key] ?? $key;
     }
 
-    private function allMarketplaceDisplayName(?string $name): string
+    public function allMarketplaceDisplayName(?string $name): string
     {
         $key = $this->allMarketplaceSnapshotKey($name);
 

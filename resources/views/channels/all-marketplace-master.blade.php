@@ -1131,6 +1131,15 @@
                 flex: 1 1 100%;
             }
         }
+        @if($c2cOnly)
+        /* No INV or Forecast block on C2C: Others moves left into their space. */
+        @media (min-width: 768px) {
+            #summary-stats .amm-badge-block--others {
+                grid-column: 1;
+                grid-row: auto;
+            }
+        }
+        @endif
     </style>
 @endsection
 
@@ -1347,6 +1356,7 @@
                         </span>
                         </div>
                     </div>
+                    @unless($c2cOnly)
                     <div class="amm-badge-block amm-badge-block--forecast">
                         <div class="amm-badge-block-title">Forecast</div>
                         <div class="ebay2-summary-badge-row" role="group" aria-label="Forecast metrics">
@@ -1360,6 +1370,7 @@
                         <a href="{{ route('forecast.analysis') }}" class="badge fs-6 p-2 badge-chart-link" data-metric="fa_nroi" style="background-color:#20c997;color:#111;font-weight:bold;text-decoration:none;cursor:pointer;" title="NROI% — same as Active channel. Click for daily history (Ctrl/Cmd+click opens Forecast Analysis).">NROI: <span id="amm-fa-nroi">—</span></a>
                         </div>
                     </div>
+                    @endunless
                     <div class="amm-badge-block amm-badge-block--others">
                         <div class="amm-badge-block-title">Others</div>
                         <div class="ebay2-summary-badge-row" role="group" aria-label="Other metrics">
@@ -1374,6 +1385,7 @@
                         </span>
                         </div>
                     </div>
+                    @unless($c2cOnly)
                     <div class="amm-badge-block amm-badge-block--inv">
                         <div class="amm-badge-block-title">INV</div>
                         <div class="ebay2-summary-badge-row" role="group" aria-label="Inventory metrics">
@@ -1407,6 +1419,7 @@
                             </div>
                         </div>
                     </div>
+                    @endunless
                 </div>
             </div>
 
@@ -3592,7 +3605,7 @@
                         }
                         if (lastInventoryPies && typeof ammInvRenderBlock === 'function') {
                             ammInvRenderBlock(lastInventoryPies);
-                        } else if (typeof ammInvPiesUrl !== 'undefined') {
+                        } else if (!AMM_C2C_ONLY && typeof ammInvPiesUrl !== 'undefined') {
                             $.getJSON(ammInvPiesUrl).done(function(res) {
                                 if (!res || (res.status && Number(res.status) !== 200) || !Array.isArray(res.slices) || !res.slices.length) return;
                                 lastInventoryPies = res;
@@ -7585,9 +7598,16 @@
                 }
                 function toCompact(val) {
                     const v = Math.round(val);
+                    // C2C amounts are small enough to show in full (no K / M).
+                    if (AMM_C2C_ONLY) return v.toLocaleString('en-US');
                     if (Math.abs(v) >= 1000000) return (v / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
                     if (Math.abs(v) >= 1000) return Math.round(v / 1000) + 'K';
                     return String(v);
+                }
+                function toMoneyBadge(val) {
+                    if (!AMM_C2C_ONLY) return toCompact(val);
+                    const v = Math.round(val);
+                    return (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString('en-US');
                 }
 
                 // Update badges
@@ -7595,7 +7615,7 @@
                 (function() {
                     const val = Math.round(totalL30Sales);
                     const $el = $('#total-l30-sales');
-                    $el.text(toCompact(val));
+                    $el.text(toMoneyBadge(val));
                     const badge = $el.closest('.badge');
                     const salesTitle = 'Sum of Sales column (channel rolling L30 / window varies). $' + val.toLocaleString('en-US');
                     badge.attr('data-sales-title', salesTitle);
@@ -7731,7 +7751,7 @@
                 (function() {
                     const val = Math.round(totalPSales);
                     const $el = $('#total-p-sales');
-                    $el.text(toCompact(val));
+                    $el.text(toMoneyBadge(val));
                     const pct = pSalesVsL30Pct(totalPSales, totalL30Sales);
                     const $pct = $('#total-p-sales-vs-sales');
                     if (pct == null || !isFinite(pct)) {
@@ -7782,7 +7802,7 @@
                 (function() {
                     const val = Math.round(totalAdSpend);
                     const $el = $('#total-ad-spend');
-                    $el.text(toCompact(val));
+                    $el.text(toMoneyBadge(val));
                     $el.closest('.badge').attr('title',
                         'View trend - Total Ad Spend: $' + val.toLocaleString('en-US'));
                     setBadgeExact($el, val);
@@ -7842,7 +7862,7 @@
                 (function() {
                     const val = Math.round(netProfit);
                     const $el = $('#total-pft');
-                    $el.text(toCompact(val));
+                    $el.text(toMoneyBadge(val));
                     $el.closest('.badge').attr('title',
                         'Net profit $ = sum(rolling Sales×Gprofit% − Ad spend): $' + val.toLocaleString('en-US'));
                     setBadgeExact($el, val);
@@ -7966,7 +7986,7 @@
                     });
                     const val = Math.round(totalPNet);
                     const $el = $('#total-p-npft');
-                    $el.text(toCompact(val));
+                    $el.text(toMoneyBadge(val));
                     const pct = pNpftAmtVsNpftPct(totalPNet, netProfit);
                     const $pct = $('#total-p-npft-vs-npft');
                     if (pct == null || !isFinite(pct)) {
@@ -8969,7 +8989,7 @@
                     });
                 });
             }
-            setTimeout(primeForecastBadgeDots, 800);
+            if (!AMM_C2C_ONLY) setTimeout(primeForecastBadgeDots, 800);
 
             function prefetchAllYSalesChart(badgeValue) {
                 if (ySalesAllChartPrefetch && ySalesAllChartPrefetch.readyState !== 4) {
@@ -9436,7 +9456,7 @@
             }
             function ammInvRenderBlock(payload) {
                 const raw = (payload && payload.slices) || [];
-                if (!raw.length) return;
+                if (!raw.length || !document.getElementById('amm-inv-block-sp')) return;
                 const slices = ammInvNormalizeSlices(raw);
                 if (Array.isArray(payload.history) && payload.history.length) {
                     ammInvBlockHistory = payload.history;
@@ -10832,17 +10852,8 @@
                 });
             })(1);
 
-            if (AMM_C2C_ONLY) {
-                function fillC2cForecastNpftNroi() {
-                    var npftText = ($('#avg-npft').text() || '').trim();
-                    var nroiText = ($('#avg-nroi').text() || '').trim();
-                    if (npftText && npftText !== '0.0%') $('#amm-fa-npft').text(npftText);
-                    if (nroiText && nroiText !== '0.0%') $('#amm-fa-nroi').text(nroiText);
-                    if (typeof fitAmmBadgeRows === 'function') requestAnimationFrame(fitAmmBadgeRows);
-                }
-                setTimeout(fillC2cForecastNpftNroi, 1200);
-                setTimeout(fillC2cForecastNpftNroi, 3500);
-            } else {
+            // The C2C page has no Forecast block.
+            if (!AMM_C2C_ONLY) {
                 $.get('/active-channel-npft-nroi').done(function(res) {
                     if (!res || !res.success) return;
                     if (res.npft_pct != null) $('#amm-fa-npft').text(Math.round(res.npft_pct) + '%');

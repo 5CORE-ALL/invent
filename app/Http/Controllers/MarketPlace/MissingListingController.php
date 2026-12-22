@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\MarketPlace;
 
+use App\Http\Controllers\Channels\ChannelMasterController;
 use App\Http\Controllers\Controller;
 use App\Models\ChannelMaster;
+use App\Models\ChannelMasterCalculatedData;
 use App\Models\ChannelMasterSummary;
 use App\Models\MissingListingDar;
 use App\Jobs\RebuildMissingListingPageJob;
@@ -93,6 +95,7 @@ class MissingListingController extends Controller
                     $cached['data'] = $this->withoutHiddenChannels($cached['data']);
                     $cached['data'] = $c2cOnly ? $this->onlyC2c($cached['data']) : $this->withoutC2c($cached['data']);
                     $cached['data'] = $this->overlayCsvListedCounts($cached['data']);
+                    $cached['data'] = $this->overlayActiveChannelLabels($cached['data']);
                     $cached['count'] = count($cached['data']);
                     $cached['total_missing_l'] = $this->sumMissingL($cached['data']);
                     $cached['total_missing_l_inv'] = $this->sumMissingL($cached['data'], 'missing_listing_inv');
@@ -120,6 +123,7 @@ class MissingListingController extends Controller
                 $payload['data'] = $this->overlayVariationTypes($payload['data'] ?? []);
                 $payload['data'] = $this->overlayCsvListedCounts($payload['data'] ?? []);
                 $payload['data'] = $c2cOnly ? $this->onlyC2c($payload['data']) : $this->withoutC2c($payload['data']);
+                $payload['data'] = $this->overlayActiveChannelLabels($payload['data']);
                 $payload['count'] = count($payload['data']);
                 $payload['total_missing_l'] = $this->sumMissingL($payload['data']);
                 $payload['total_missing_l_inv'] = $this->sumMissingL($payload['data'], 'missing_listing_inv');
@@ -1008,6 +1012,34 @@ class MissingListingController extends Controller
         return $rows;
     }
 
+    /**
+     * Show each channel under the name /all-marketplace-master uses, read from the same table
+     * (channel_master_calculated_data). "channel" stays the channel_master name: counts, recounts
+     * and links are keyed on it.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function overlayActiveChannelLabels(array $rows): array
+    {
+        if (! Schema::hasTable('channel_master_calculated_data')) {
+            return $rows;
+        }
+
+        $activeChannel = app(ChannelMasterController::class);
+        $labels = [];
+        foreach (ChannelMasterCalculatedData::query()->pluck('channel') as $name) {
+            $labels[$activeChannel->allMarketplaceSnapshotKey((string) $name)] = $activeChannel->allMarketplaceDisplayName((string) $name);
+        }
+
+        foreach ($rows as $i => $row) {
+            $channel = (string) ($row['channel'] ?? '');
+            $rows[$i]['channel_label'] = $labels[$activeChannel->allMarketplaceSnapshotKey($channel)] ?? $channel;
+        }
+
+        return $rows;
+    }
+
     private function patchCachedListingMode(int $id, ?string $mode): void
     {
         $cached = Cache::get(self::PAGE_CACHE_KEY);
@@ -1189,7 +1221,7 @@ class MissingListingController extends Controller
     {
         $request->validate([
             'id' => 'required|integer|exists:channel_master,id',
-            'type' => 'required|string|in:B2B,B2C,C2C',
+            'type' => 'required|string|in:B2B,B2C,C2C,Dropship,Wholesale',
         ]);
 
         if (! Schema::hasColumn('channel_master', 'type')) {
@@ -1205,7 +1237,8 @@ class MissingListingController extends Controller
                 return response()->json(['success' => false, 'message' => 'Channel not found.'], 404);
             }
 
-            $channel->type = strtoupper(trim((string) $request->input('type')));
+            // Stored with the same spelling Active Channel Master saves (B2B / B2C / C2C / Dropship / Wholesale).
+            $channel->type = trim((string) $request->input('type'));
             $channel->save();
             $this->patchCachedChannelField((int) $channel->id, 'type', (string) $channel->type);
 
