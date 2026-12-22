@@ -59,10 +59,32 @@ class ReadyToShipAndForecastSearchPagesTest extends TestCase
         $response = $this->get('/forecast.analysis');
 
         $response->assertOk();
-        $response->assertSee('headerFilterPlaceholder: "Search sku."', false);
-        $response->assertSee('headerFilterFunc: "like"', false);
         $response->assertSee('field: "SKU"', false);
-        $response->assertSee('Search parent.', false);
+        $response->assertSee('field: "Parent"', false);
+        $response->assertSee('title: "Rank"', false);
+        $response->assertSee('field: "rank"', false);
+        $response->assertSee('headerFilterPlaceholder: "Rank"', false);
+    }
+
+    public function test_forecast_ate_columns_include_rank(): void
+    {
+        $this->actingAs($this->actingUser());
+
+        $page = \App\Support\Ace\AcePages::pageKey('forecast.analysis');
+        $response = $this->get('/ace/meta?page='.urlencode($page).'&source='.urlencode('/forecast-analysis-data-view'));
+
+        $response->assertOk();
+        $keys = collect($response->json('columns'))->pluck('key');
+        $this->assertTrue($keys->contains('rank'), 'ATE columns should include Rank.');
+
+        $rows = \App\Support\Ace\AcePages::rows($page, '/forecast-analysis-data-view', $this->actingUser()->id);
+        $this->assertNotEmpty($rows);
+        $this->assertArrayHasKey('rank', $rows[0]);
+
+        $rankingPage = \App\Support\Ace\AcePages::pageKey('product.ranking');
+        $rankingMeta = $this->get('/ace/meta?page='.urlencode($rankingPage).'&source='.urlencode('/forecast-analysis-data-view'));
+        $rankingMeta->assertOk();
+        $this->assertTrue(collect($rankingMeta->json('columns'))->pluck('key')->contains('rank'));
     }
 
     public function test_guest_is_redirected_from_product_ranking(): void
@@ -94,6 +116,8 @@ class ReadyToShipAndForecastSearchPagesTest extends TestCase
         $response->assertSee('pr-rule-column-delete', false);
         $response->assertSee('pr-rule-column-restore', false);
         $response->assertSee('pr-rule-table', false);
+        $response->assertSee('fas fa-plus', false);
+        $response->assertSee('fas fa-trash', false);
         $response->assertSee('Rank 1 is the SKU with the highest points.', false);
         $response->assertSee('id="pr-edit-nrp"', false);
         $response->assertSee('id="pr-row-filter"', false);

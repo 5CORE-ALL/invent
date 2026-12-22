@@ -328,6 +328,15 @@
         #forecast-table .tabulator-col .tabulator-col-content .tabulator-col-title-holder {
             justify-content: center;
         }
+        .forecast-rank-pill {
+            display: inline-block;
+            min-width: 28px;
+            padding: 1px 7px;
+            border-radius: 999px;
+            font-weight: 800;
+            background: #ccfbf1;
+            color: #115e59;
+        }
         /* Compact cells + headers so the grid fits the screen width (fitColumns) */
         #forecast-table .tabulator-cell {
             padding-left: 3px !important;
@@ -3855,6 +3864,136 @@
             return { show: show, set: set, hide: hide, error: error, yieldTo: yieldTo };
         })();
 
+        const FORECAST_RANK_RULES = @json($rankRules ?? []);
+        let forecastRankBoard = {};
+
+        function forecastIsParentRankRow(row) {
+            if (!row) return false;
+            const sku = String(row.SKU || '').toUpperCase();
+            return !!(row.is_parent || row.isParent || sku.indexOf('PARENT') !== -1);
+        }
+
+        function forecastRankBound(value) {
+            if (value === '' || value === null || value === undefined) return null;
+            const n = parseFloat(value);
+            return Number.isFinite(n) ? n : null;
+        }
+
+        function forecastRankRuleHasRange(rule) {
+            return forecastRankBound(rule && rule.min) !== null || forecastRankBound(rule && rule.max) !== null;
+        }
+
+        function forecastRankingValue(row, key) {
+            if (!row) return null;
+            if (key === 'INV') return parseFloat(row.INV);
+            if (key === 'L30') return parseFloat(row.L30);
+            if (key === 'msl') return parseFloat(row.msl);
+            if (key === 'return_rate') {
+                const v = parseFloat(row.return_rate);
+                return Number.isFinite(v) ? v : null;
+            }
+            if (key === 'DIL') {
+                const inv = parseFloat(row.INV);
+                const l30 = parseFloat(row.L30);
+                if (!Number.isFinite(inv) || inv === 0 || !Number.isFinite(l30)) return 0;
+                return (l30 / inv) * 100;
+            }
+            if (key === 'days_cover') return forecastDaysOfStock(row);
+            if (key === 'monthly_sale') return forecastMonthlySale(row);
+            if (key === 'MOQ') return displayMoqForRow(row);
+            if (key === 'rating') {
+                const v = parseFloat(row.rating);
+                return Number.isFinite(v) ? v : null;
+            }
+            if (key === 'TAT') {
+                if (forecastIsParentRankRow(row)) return null;
+                const mAvg = parseFloat(row.m_avg) || 0;
+                const moq = parseFloat(row.MOQ) || 0;
+                if (mAvg <= 0) return null;
+                return Math.round(moq / mAvg);
+            }
+            if (key === 'avg_nroi_pct') {
+                const v = parseFloat(row.avg_nroi_pct);
+                return Number.isFinite(v) ? v : null;
+            }
+            if (key === 'avg_npft_pct') {
+                const v = parseFloat(row.avg_npft_pct);
+                return Number.isFinite(v) ? v : null;
+            }
+            return null;
+        }
+
+        function forecastRankRuleMatches(row, rule) {
+            if (!row || forecastIsParentRankRow(row) || !rule || !forecastRankRuleHasRange(rule)) return false;
+            const value = forecastRankingValue(row, rule.column);
+            if (!Number.isFinite(value)) return false;
+            const min = forecastRankBound(rule.min);
+            const max = forecastRankBound(rule.max);
+            if (min !== null && value < min) return false;
+            if (max !== null && value > max) return false;
+            return true;
+        }
+
+        function forecastRankPoints(rule) {
+            const points = parseFloat(rule && rule.points);
+            return Number.isFinite(points) ? points : 1;
+        }
+
+        function rebuildForecastRankBoard() {
+            const rules = Array.isArray(FORECAST_RANK_RULES) ? FORECAST_RANK_RULES : [];
+            const board = {};
+            const scoring = rules.some(forecastRankRuleHasRange);
+            const rows = (typeof table !== 'undefined' && table) ? table.getRows().map(function(row) { return row.getData(); }) : [];
+            const scored = rows.filter(function(row) { return !forecastIsParentRankRow(row); }).map(function(row) {
+                let points = 0;
+                rules.forEach(function(rule) {
+                    if (forecastRankRuleMatches(row, rule)) points += forecastRankPoints(rule);
+                });
+                return {
+                    sku: String(row.SKU || '').trim().toUpperCase(),
+                    points: Math.round(points * 1000) / 1000
+                };
+            }).filter(function(item) { return item.sku !== ''; });
+            scored.sort(function(a, b) {
+                if (b.points !== a.points) return b.points - a.points;
+                return a.sku.localeCompare(b.sku);
+            });
+            let rank = 0;
+            let lastPoints = null;
+            let seen = 0;
+            scored.forEach(function(item) {
+                seen++;
+                if (!scoring) {
+                    board[item.sku] = '';
+                    return;
+                }
+                if (lastPoints === null || item.points !== lastPoints) {
+                    rank = seen;
+                    lastPoints = item.points;
+                }
+                board[item.sku] = String(rank);
+            });
+            forecastRankBoard = board;
+        }
+
+        function forecastRankForRow(row) {
+            if (!row || forecastIsParentRankRow(row)) return '';
+            const sku = String(row.SKU || '').trim().toUpperCase();
+            return sku && forecastRankBoard[sku] ? forecastRankBoard[sku] : '';
+        }
+
+        function refreshForecastRankCells() {
+            if (typeof table === 'undefined' || !table) return;
+            const col = table.getColumn('rank');
+            if (!col) return;
+            const fmt = col.getDefinition().formatter;
+            if (typeof fmt !== 'function') return;
+            col.getCells().forEach(function(cell) {
+                const el = cell.getElement();
+                if (el) el.innerHTML = fmt(cell);
+            });
+        }
+
         const table = new Tabulator("#forecast-table", {
             ajaxURL: "/forecast-analysis-data-view",
             ajaxConfig: {
@@ -4046,6 +4185,40 @@
                             ${copyBtn}
                             ${linkPart}
                         </div>`;
+                    }
+                },
+                {
+                    title: "Rank",
+                    field: "rank",
+                    headerSort: true,
+                    hozAlign: "center",
+                    width: 62,
+                    minWidth: 52,
+                    headerFilter: "input",
+                    headerFilterPlaceholder: "Rank",
+                    headerTooltip: "Rank 1 is the SKU with the highest points.",
+                    accessor: function(value, data) { return forecastRankForRow(data || value); },
+                    sorter: function(a, b, aRow, bRow) {
+                        const rankNumber = function(row) {
+                            const data = row.getData();
+                            if (forecastIsParentRankRow(data)) return 999999;
+                            const rank = parseInt(forecastRankForRow(data), 10);
+                            return Number.isFinite(rank) ? rank : 999998;
+                        };
+                        return rankNumber(aRow) - rankNumber(bRow);
+                    },
+                    headerFilterFunc: function(headerValue, rowValue, rowData) {
+                        if (!headerValue) return true;
+                        return String(forecastRankForRow(rowData) || '').toLowerCase().indexOf(String(headerValue).toLowerCase()) !== -1;
+                    },
+                    formatter: function(cell) {
+                        const data = cell.getRow().getData() || {};
+                        if (forecastIsParentRankRow(data)) {
+                            return '<span style="display:block;text-align:center;color:#6c757d;">-</span>';
+                        }
+                        const rank = forecastRankForRow(data);
+                        if (!rank) return '<span style="display:block;text-align:center;color:#6c757d;">-</span>';
+                        return '<span class="forecast-rank-pill">' + String(rank).replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</span>';
                     }
                 },
                 // "Issue?" column is hidden on this page (also removed from the Show/Hide picker
@@ -5842,6 +6015,14 @@
             },
         });
 
+        function applyForecastRanks() {
+            rebuildForecastRankBoard();
+            refreshForecastRankCells();
+        }
+        table.on('dataLoaded', applyForecastRanks);
+        table.on('dataProcessed', applyForecastRanks);
+        if (table.getRows().length) applyForecastRanks();
+
         table.on('scrollVertical', forecastRemoveImagePreview);
         table.on('scrollHorizontal', forecastRemoveImagePreview);
 
@@ -5867,6 +6048,8 @@
                 // column definitions (titles) which can reset visibility, and that
                 // runs after tableBuilt, so we must restore again here.
                 if (typeof restoreColumnVisibilityFromLocalStorage === 'function') restoreColumnVisibilityFromLocalStorage();
+                rebuildForecastRankBoard();
+                refreshForecastRankCells();
                 requestAnimationFrame(applyForecastTableHeight);
             });
             window.addEventListener('load', function() { requestAnimationFrame(applyForecastTableHeight); });
@@ -7362,7 +7545,7 @@
             const FA_COL_GROUP_KEYS = ['basic', 'grp1', 'grp2', 'others'];
             const FA_COL_GROUP_LABELS = { basic: 'basic', grp1: 'GRP1', grp2: 'GRP2', others: 'Others' };
             const FA_COL_GROUPS = {
-                basic: ['Image', 'Parent', 'SKU', 'alert', 'mfrg_supplier', 'supplier_zone', 'Category', 'stage', 'exec'],
+                basic: ['Image', 'Parent', 'SKU', 'rank', 'alert', 'mfrg_supplier', 'supplier_zone', 'Category', 'stage', 'exec'],
                 grp1: ['INV', 'L30', 'ov_dil', 'return_rate', 'days_cover', 'monthly_sale', 'msl', 'to_order', 'MOQ', 'moq_days', 'two_order_qty', 'order_given', 'readyToShipQty', 'transit', 'nr', 'date_apprvl', 'TAT'],
                 grp2: ['CP', 'LP', 'cbm', 'total_cbm', 'avg_nroi_pct', 'avg_npft_pct', 'std_price', 'std_pft_pct', 'std_nroi_pct', 'mfrg_order_date', 'r2s_amount', 'r2s_new_photo'],
                 others: [],

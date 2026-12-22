@@ -213,7 +213,7 @@
             display: flex;
             align-items: flex-start;
             gap: 12px;
-            padding: 12px 16px 10px;
+            padding: 8px 16px 8px;
             color: #fff;
             background: linear-gradient(135deg, #0f766e 0%, #115e59 48%, #0ea5e9 100%);
             flex: 0 0 auto;
@@ -226,7 +226,7 @@
             opacity: 0.86;
         }
         .pr-rules-header h5 { margin: 0 0 2px; font-weight: 800; }
-        .pr-rules-header p { margin: 0; font-size: 0.74rem; line-height: 1.3; opacity: 0.92; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .pr-rules-header p { margin: 0; font-size: 0.74rem; line-height: 1.35; opacity: 0.92; }
         .pr-rules-close {
             margin-left: auto;
             border: 0;
@@ -244,7 +244,7 @@
             flex: 1 1 auto !important;
             min-height: 0 !important;
             overflow: hidden !important;
-            padding: 8px 12px 6px;
+            padding: 6px 12px 4px;
             display: flex;
             flex-direction: column;
         }
@@ -261,27 +261,37 @@
         }
         .pr-rule-table {
             width: 100%;
-            border-collapse: collapse;
+            border-collapse: separate;
+            border-spacing: 0;
             background: #fff;
-            border: 1px solid #e5e7eb;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            overflow: hidden;
         }
         .pr-rule-table th,
         .pr-rule-table td {
-            padding: 2px 6px;
-            border-bottom: 1px solid #e5e7eb;
+            padding: 2px 8px;
+            border-bottom: 1px solid #eef2f7;
             vertical-align: middle;
             white-space: nowrap;
             font-size: 0.78rem;
         }
         .pr-rule-table th {
-            background: #f1f5f9;
-            color: #334155;
-            font-size: 0.7rem;
+            background: #f8fafc;
+            color: #475569;
+            font-size: 0.68rem;
             font-weight: 800;
             text-align: left;
             text-transform: uppercase;
-            letter-spacing: 0.03em;
+            letter-spacing: 0.04em;
         }
+        .pr-rule-table th:nth-child(3),
+        .pr-rule-table td:nth-child(3),
+        .pr-rule-table th:nth-child(4),
+        .pr-rule-table td:nth-child(4) { text-align: center; }
+        .pr-rule-table tbody tr:hover td { background: #f8fafc; }
+        .pr-rule-table tbody tr:last-child td { border-bottom: 0; }
+        .pr-rule-table tr.pr-rule-follow td:first-child { color: #64748b; font-weight: 600; }
         .pr-rule-table tr.pr-rule-item.is-editing td { background: #f0fdfa; }
         .pr-rule-column-head {
             display: flex;
@@ -292,30 +302,75 @@
         .pr-rule-column-head strong {
             font-size: 0.82rem;
             color: #0f172a;
+            min-width: 88px;
         }
         .pr-rule-column-count {
-            font-size: 0.7rem;
-            font-weight: 700;
-            color: #64748b;
+            min-width: 18px;
+            padding: 0 6px;
+            border-radius: 999px;
+            background: #e2e8f0;
+            color: #334155;
+            font-size: 0.68rem;
+            font-weight: 800;
+            text-align: center;
+            line-height: 18px;
         }
+        .pr-rule-column-actions,
+        .pr-rule-actions {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex-wrap: nowrap;
+        }
+        .pr-rule-actions { justify-content: flex-end; }
+        .pr-rule-icon {
+            width: 22px;
+            height: 22px;
+            border: 0;
+            border-radius: 7px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            line-height: 1;
+            font-size: 0.72rem;
+        }
+        .pr-rule-icon.pr-rule-add { background: #ccfbf1; color: #0f766e; }
+        .pr-rule-icon.pr-rule-edit { background: #dbeafe; color: #1d4ed8; }
+        .pr-rule-icon.pr-rule-delete,
+        .pr-rule-icon.pr-rule-column-delete { background: #fee2e2; color: #dc2626; }
+        .pr-rule-icon:hover { filter: brightness(0.96); }
+        .pr-rule-empty { color: #94a3b8; font-weight: 600; }
         .pr-rule-deleted {
-            border: 1px dashed #cbd5e1;
-            border-radius: 14px;
-            padding: 10px 12px;
-            margin-top: 4px;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 8px 10px;
+            margin-top: 8px;
             background: #fff;
         }
         .pr-rule-deleted-title {
-            font-size: 0.72rem;
-            font-weight: 700;
+            font-size: 0.7rem;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
             color: #64748b;
-            margin-bottom: 8px;
+            margin-bottom: 6px;
         }
         .pr-rule-deleted-list {
             display: flex;
             flex-wrap: wrap;
             gap: 6px;
         }
+        .pr-rule-column-restore {
+            border: 0;
+            border-radius: 999px;
+            background: #f1f5f9;
+            color: #0f172a;
+            font-size: 0.74rem;
+            font-weight: 700;
+            padding: 3px 10px;
+        }
+        .pr-rule-column-restore:hover { background: #e2e8f0; }
         .pr-rule-fields {
             display: flex;
             align-items: center;
@@ -325,18 +380,7 @@
         .pr-rule-fields .form-control {
             width: 72px;
             min-width: 64px;
-        }
-        .pr-rule-actions {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            justify-content: flex-end;
-            flex-wrap: nowrap;
-        }
-        .pr-rule-table .btn-sm {
-            padding: 0 7px;
-            font-size: 0.72rem;
-            line-height: 1.3;
+            height: 22px;
         }
         .pr-rule-count {
             min-width: 42px;
@@ -1176,14 +1220,15 @@
                 }).filter(function(item) { return item.rule.column === col.key; });
                 const columnHead = '<div class="pr-rule-column-head">' +
                     '<strong>' + esc(col.label) + '</strong>' +
-                    '<span class="pr-rule-column-count">' + rules.length + (rules.length === 1 ? ' rule' : ' rules') + '</span>' +
-                    '<button type="button" class="btn btn-sm btn-outline-primary pr-rule-add" data-column="' + esc(col.key) + '">Add</button>' +
-                    '<button type="button" class="btn btn-sm btn-outline-danger pr-rule-column-delete" data-column="' + esc(col.key) + '">Delete</button>' +
-                    '</div>';
+                    '<span class="pr-rule-column-count" title="' + rules.length + (rules.length === 1 ? ' rule' : ' rules') + '">' + rules.length + '</span>' +
+                    '<span class="pr-rule-column-actions">' +
+                    '<button type="button" class="pr-rule-icon pr-rule-add" data-column="' + esc(col.key) + '" title="Add rule" aria-label="Add rule"><i class="fas fa-plus"></i></button>' +
+                    '<button type="button" class="pr-rule-icon pr-rule-column-delete" data-column="' + esc(col.key) + '" title="Delete column" aria-label="Delete column"><i class="fas fa-trash"></i></button>' +
+                    '</span></div>';
                 if (!rules.length) {
                     return '<tr class="pr-rule-column" data-column="' + esc(col.key) + '">' +
                         '<td>' + columnHead + '</td>' +
-                        '<td class="text-muted">No rule</td>' +
+                        '<td class="pr-rule-empty">No rule</td>' +
                         '<td></td><td></td><td></td>' +
                         '</tr>';
                 }
@@ -1191,9 +1236,10 @@
                     const rule = item.rule;
                     const index = item.index;
                     const count = (stats.counts[index] || 0).toLocaleString('en-US');
-                    const columnCell = ruleOffset === 0 ? columnHead : '';
+                    const follow = ruleOffset === 0 ? '' : ' pr-rule-follow';
+                    const columnCell = ruleOffset === 0 ? columnHead : esc(col.label);
                     if (rule.editing) {
-                        return '<tr class="pr-rule-item is-editing" data-index="' + index + '" data-column="' + esc(col.key) + '">' +
+                        return '<tr class="pr-rule-item is-editing' + follow + '" data-index="' + index + '" data-column="' + esc(col.key) + '">' +
                             '<td>' + columnCell + '</td>' +
                             '<td><div class="pr-rule-fields">' +
                             '<input type="number" step="any" class="form-control form-control-sm pr-rule-min" data-index="' + index + '" placeholder="Min" value="' + esc(rule.min) + '" aria-label="Min">' +
@@ -1202,17 +1248,17 @@
                             '</div></td>' +
                             '<td><input type="number" step="any" class="form-control form-control-sm pr-rule-points" data-index="' + index + '" placeholder="Points" value="' + esc(rulePoints(rule)) + '" aria-label="Points" style="width:72px;"></td>' +
                             '<td><span class="pr-rule-count" title="Child SKUs inside this range">' + count + '</span></td>' +
-                            '<td><div class="pr-rule-actions"><button type="button" class="btn btn-sm btn-outline-danger pr-rule-delete" data-index="' + index + '">Delete</button></div></td>' +
+                            '<td><div class="pr-rule-actions"><button type="button" class="pr-rule-icon pr-rule-delete" data-index="' + index + '" title="Delete rule" aria-label="Delete rule"><i class="fas fa-trash"></i></button></div></td>' +
                             '</tr>';
                     }
-                    return '<tr class="pr-rule-item" data-index="' + index + '" data-column="' + esc(col.key) + '">' +
+                    return '<tr class="pr-rule-item' + follow + '" data-index="' + index + '" data-column="' + esc(col.key) + '">' +
                         '<td>' + columnCell + '</td>' +
                         '<td>' + esc(rangeText(rule.min)) + ' to ' + esc(rangeText(rule.max)) + '</td>' +
                         '<td><span class="pr-points-pill">' + esc(rulePoints(rule)) + ' pt</span></td>' +
                         '<td><span class="pr-rule-count" title="Child SKUs inside this range">' + count + '</span></td>' +
                         '<td><div class="pr-rule-actions">' +
-                        '<button type="button" class="btn btn-sm btn-outline-primary pr-rule-edit" data-index="' + index + '">Edit</button>' +
-                        '<button type="button" class="btn btn-sm btn-outline-danger pr-rule-delete" data-index="' + index + '">Delete</button>' +
+                        '<button type="button" class="pr-rule-icon pr-rule-edit" data-index="' + index + '" title="Edit rule" aria-label="Edit rule"><i class="fas fa-pen"></i></button>' +
+                        '<button type="button" class="pr-rule-icon pr-rule-delete" data-index="' + index + '" title="Delete rule" aria-label="Delete rule"><i class="fas fa-trash"></i></button>' +
                         '</div></td>' +
                         '</tr>';
                 }).join('');
@@ -1231,7 +1277,7 @@
                     '<div class="pr-rule-deleted-title">Deleted columns</div>' +
                     '<div class="pr-rule-deleted-list">' +
                     draftHiddenColumns.map(function(column) {
-                        return '<button type="button" class="btn btn-sm btn-outline-secondary pr-rule-column-restore" data-column="' + esc(column) + '">Restore ' + esc(labels[column] || column) + '</button>';
+                        return '<button type="button" class="pr-rule-column-restore" data-column="' + esc(column) + '"><i class="fas fa-undo"></i> ' + esc(labels[column] || column) + '</button>';
                     }).join('') +
                     '</div></div>';
             }

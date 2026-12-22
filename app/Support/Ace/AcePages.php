@@ -297,7 +297,37 @@ class AcePages
             throw new \RuntimeException('Could not find the table rows in the page data.');
         }
 
-        return self::normalizeRows(array_values($list));
+        $rows = self::normalizeRows(array_values($list));
+        if (self::isForecastSource($source)) {
+            $rows = self::attachForecastRanks($rows, array_values($list));
+        }
+
+        return $rows;
+    }
+
+    private static function isForecastSource(string $source): bool
+    {
+        return (string) parse_url($source, PHP_URL_PATH) === '/forecast-analysis-data-view';
+    }
+
+    /**
+     * Forecast Analysis and Product Ranking compute Rank in the table.
+     * ATE reads the same data feed, so each row gets that Rank too.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  list<mixed>  $raw
+     * @return list<array<string, mixed>>
+     */
+    private static function attachForecastRanks(array $rows, array $raw): array
+    {
+        $ranks = \App\Support\ProductRanking\ProductRankCalculator::ranksForRows($raw);
+        foreach ($rows as &$row) {
+            $sku = strtoupper(trim((string) ($row['SKU'] ?? '')));
+            $row['rank'] = $ranks[$sku] ?? '';
+        }
+        unset($row);
+
+        return $rows;
     }
 
     /**

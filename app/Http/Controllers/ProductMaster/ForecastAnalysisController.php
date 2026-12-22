@@ -1813,6 +1813,8 @@ class ForecastAnalysisController extends Controller
             ->values()
             ->all();
 
+        $rankSettings = $this->loadProductRankingRuleSettings();
+
         return view('purchase-master.forecastAnalysis', [
             'mode' => $mode,
             'demo' => $demo,
@@ -1821,6 +1823,7 @@ class ForecastAnalysisController extends Controller
             'supplierZones' => Supplier::where('type', 'Supplier')->get(['name', 'zone'])
                 ->mapWithKeys(fn ($s) => [trim((string) $s->name) => trim((string) $s->zone)])
                 ->all(),
+            'rankRules' => $rankSettings['rules'],
         ]);
     }
 
