@@ -160,6 +160,20 @@
         background-color: #94a3b8;
     }
 
+    /* Suppliers column: green dot that opens the supplier list. */
+    .comparison-supplier-dot-btn {
+        background: transparent;
+        cursor: pointer;
+    }
+
+    .comparison-supplier-dot-btn .comparison-clink-dot {
+        background-color: #16a34a;
+    }
+
+    .comparison-supplier-dot-btn:hover .comparison-clink-dot {
+        background-color: #15803d;
+    }
+
     .comparison-clink-dot-empty:hover .comparison-clink-dot,
     .comparison-clink-dot-link:hover .comparison-clink-dot-muted {
         background-color: #64748b;
@@ -506,10 +520,10 @@
     #comparisonPurchaseDescModal .cd-purchase-desc-count { font-size: .75rem; color: #64748b; }
     #comparisonPurchaseDescModal .cd-purchase-desc-count.is-full { color: #dc2626; font-weight: 600; }
     html body #comparisonCategoryPickerModal.modal { --cmp-drawer-w: 364px; }
-    html body :is(#comparisonLinkedSkuModal,#comparisonCategoryPickerModal,#comparisonCommModal,#comparisonLmpModal,#comparisonHistoryModal,#comparisonPriorityBulkEditModal,#comparisonColumnEditModal,#comparisonReviewsChartModal,#comparisonRoiPriceChartModal,#comparisonQcIssuesModal,#comparisonQcIssueTextModal,#comparisonSupplierEditModal,#comparisonPurchaseDescModal).modal {
+    html body :is(#comparisonLinkedSkuModal,#comparisonCategoryPickerModal,#comparisonCommModal,#comparisonLmpModal,#comparisonHistoryModal,#comparisonPriorityBulkEditModal,#comparisonColumnEditModal,#comparisonReviewsChartModal,#comparisonRoiPriceChartModal,#comparisonQcIssuesModal,#comparisonQcIssueTextModal,#comparisonSupplierEditModal,#comparisonPurchaseDescModal,#comparisonSupplierListModal).modal {
         padding: 0 !important;
     }
-    html body :is(#comparisonLinkedSkuModal,#comparisonCategoryPickerModal,#comparisonCommModal,#comparisonLmpModal,#comparisonHistoryModal,#comparisonPriorityBulkEditModal,#comparisonColumnEditModal,#comparisonReviewsChartModal,#comparisonRoiPriceChartModal,#comparisonQcIssuesModal,#comparisonQcIssueTextModal,#comparisonSupplierEditModal,#comparisonPurchaseDescModal).modal .modal-dialog {
+    html body :is(#comparisonLinkedSkuModal,#comparisonCategoryPickerModal,#comparisonCommModal,#comparisonLmpModal,#comparisonHistoryModal,#comparisonPriorityBulkEditModal,#comparisonColumnEditModal,#comparisonReviewsChartModal,#comparisonRoiPriceChartModal,#comparisonQcIssuesModal,#comparisonQcIssueTextModal,#comparisonSupplierEditModal,#comparisonPurchaseDescModal,#comparisonSupplierListModal).modal .modal-dialog {
         position: fixed !important;
         top: 0 !important;
         right: 0 !important;
@@ -528,10 +542,10 @@
         transform: translateX(100%) !important;
         transition: transform 0.3s ease-out !important;
     }
-    html body :is(#comparisonLinkedSkuModal,#comparisonCategoryPickerModal,#comparisonCommModal,#comparisonLmpModal,#comparisonHistoryModal,#comparisonPriorityBulkEditModal,#comparisonColumnEditModal,#comparisonReviewsChartModal,#comparisonRoiPriceChartModal,#comparisonQcIssuesModal,#comparisonQcIssueTextModal,#comparisonSupplierEditModal,#comparisonPurchaseDescModal).modal.show .modal-dialog {
+    html body :is(#comparisonLinkedSkuModal,#comparisonCategoryPickerModal,#comparisonCommModal,#comparisonLmpModal,#comparisonHistoryModal,#comparisonPriorityBulkEditModal,#comparisonColumnEditModal,#comparisonReviewsChartModal,#comparisonRoiPriceChartModal,#comparisonQcIssuesModal,#comparisonQcIssueTextModal,#comparisonSupplierEditModal,#comparisonPurchaseDescModal,#comparisonSupplierListModal).modal.show .modal-dialog {
         transform: translateX(0) !important;
     }
-    html body :is(#comparisonLinkedSkuModal,#comparisonCategoryPickerModal,#comparisonCommModal,#comparisonLmpModal,#comparisonHistoryModal,#comparisonPriorityBulkEditModal,#comparisonColumnEditModal,#comparisonReviewsChartModal,#comparisonRoiPriceChartModal,#comparisonQcIssuesModal,#comparisonQcIssueTextModal,#comparisonSupplierEditModal,#comparisonPurchaseDescModal).modal .modal-content {
+    html body :is(#comparisonLinkedSkuModal,#comparisonCategoryPickerModal,#comparisonCommModal,#comparisonLmpModal,#comparisonHistoryModal,#comparisonPriorityBulkEditModal,#comparisonColumnEditModal,#comparisonReviewsChartModal,#comparisonRoiPriceChartModal,#comparisonQcIssuesModal,#comparisonQcIssueTextModal,#comparisonSupplierEditModal,#comparisonPurchaseDescModal,#comparisonSupplierListModal).modal .modal-content {
         width: 100% !important;
         max-width: 100% !important;
         height: 100% !important;
@@ -543,11 +557,11 @@
         flex-direction: column !important;
         box-shadow: -8px 0 28px rgba(15, 23, 42, 0.22) !important;
     }
-    html body :is(#comparisonLinkedSkuModal,#comparisonCategoryPickerModal,#comparisonCommModal,#comparisonLmpModal,#comparisonHistoryModal,#comparisonPriorityBulkEditModal,#comparisonColumnEditModal,#comparisonReviewsChartModal,#comparisonRoiPriceChartModal,#comparisonQcIssuesModal,#comparisonQcIssueTextModal,#comparisonSupplierEditModal,#comparisonPurchaseDescModal).modal .modal-header,
-    html body :is(#comparisonLinkedSkuModal,#comparisonCategoryPickerModal,#comparisonCommModal,#comparisonLmpModal,#comparisonHistoryModal,#comparisonPriorityBulkEditModal,#comparisonColumnEditModal,#comparisonReviewsChartModal,#comparisonRoiPriceChartModal,#comparisonQcIssuesModal,#comparisonQcIssueTextModal,#comparisonSupplierEditModal,#comparisonPurchaseDescModal).modal .modal-footer {
+    html body :is(#comparisonLinkedSkuModal,#comparisonCategoryPickerModal,#comparisonCommModal,#comparisonLmpModal,#comparisonHistoryModal,#comparisonPriorityBulkEditModal,#comparisonColumnEditModal,#comparisonReviewsChartModal,#comparisonRoiPriceChartModal,#comparisonQcIssuesModal,#comparisonQcIssueTextModal,#comparisonSupplierEditModal,#comparisonPurchaseDescModal,#comparisonSupplierListModal).modal .modal-header,
+    html body :is(#comparisonLinkedSkuModal,#comparisonCategoryPickerModal,#comparisonCommModal,#comparisonLmpModal,#comparisonHistoryModal,#comparisonPriorityBulkEditModal,#comparisonColumnEditModal,#comparisonReviewsChartModal,#comparisonRoiPriceChartModal,#comparisonQcIssuesModal,#comparisonQcIssueTextModal,#comparisonSupplierEditModal,#comparisonPurchaseDescModal,#comparisonSupplierListModal).modal .modal-footer {
         flex: 0 0 auto !important;
     }
-    html body :is(#comparisonLinkedSkuModal,#comparisonCategoryPickerModal,#comparisonCommModal,#comparisonLmpModal,#comparisonHistoryModal,#comparisonPriorityBulkEditModal,#comparisonColumnEditModal,#comparisonReviewsChartModal,#comparisonRoiPriceChartModal,#comparisonQcIssuesModal,#comparisonQcIssueTextModal,#comparisonSupplierEditModal,#comparisonPurchaseDescModal).modal .modal-body {
+    html body :is(#comparisonLinkedSkuModal,#comparisonCategoryPickerModal,#comparisonCommModal,#comparisonLmpModal,#comparisonHistoryModal,#comparisonPriorityBulkEditModal,#comparisonColumnEditModal,#comparisonReviewsChartModal,#comparisonRoiPriceChartModal,#comparisonQcIssuesModal,#comparisonQcIssueTextModal,#comparisonSupplierEditModal,#comparisonPurchaseDescModal,#comparisonSupplierListModal).modal .modal-body {
         flex: 1 1 auto !important;
         min-height: 0 !important;
         max-height: none !important;
@@ -3804,6 +3818,22 @@
                         <p class="mt-2 mb-0">Loading competitors...</p>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="comparisonSupplierListModal" tabindex="-1" aria-labelledby="comparisonSupplierListModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title" id="comparisonSupplierListModalLabel">
+                    Suppliers (<span id="comparison-supplier-list-count">0</span>) — <span id="comparison-supplier-list-sku"></span>
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-0">
+                <ul class="list-group list-group-flush" id="comparison-supplier-list-body"></ul>
             </div>
         </div>
     </div>
@@ -15590,28 +15620,54 @@ document.addEventListener('DOMContentLoaded', function () {
         return `<div class="comparison-category-cell d-flex flex-wrap align-items-start py-1" title="Click to add a category" style="line-height:1.6;">${badges}</div>`;
     }
 
+    function rowSuppliers(rowData) {
+        const suppliers = Array.isArray(rowData?.suppliers) ? rowData.suppliers : [];
+        return suppliers.filter(function (s) { return String(s.name || '').trim() !== ''; });
+    }
+
     function suppliersColumnFormatter(cell) {
-        const suppliers = Array.isArray(cell.getRow().getData().suppliers) ? cell.getRow().getData().suppliers : [];
-        if (!suppliers.length) {
-            return '<span class="text-muted fst-italic">No suppliers</span>';
+        const count = rowSuppliers(cell.getRow().getData()).length;
+        if (!count) {
+            return '<span class="text-muted">-</span>';
         }
-        const badges = suppliers.map(function (s) {
-            const name = String(s.name || '').trim();
-            if (!name) {
-                return '';
-            }
-            const first = toNameCase(name.split(/\s+/).filter(Boolean)[0] || name);
+        const title = `Show ${count} supplier${count === 1 ? '' : 's'}`;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'comparison-clink-dot-link comparison-supplier-dot-btn';
+        button.title = title;
+        button.setAttribute('aria-label', title);
+        button.innerHTML = '<span class="comparison-clink-dot" aria-hidden="true"></span>';
+        // Stop here (not in cellClick): Tabulator's row selection fires before cellClick.
+        button.addEventListener('click', function (e) {
+            e.stopPropagation();
+            openSupplierListModal(cell.getRow().getData());
+        });
+        return button;
+    }
+
+    function openSupplierListModal(rowData) {
+        const modalEl = document.getElementById('comparisonSupplierListModal');
+        const suppliers = rowSuppliers(rowData);
+        if (!modalEl || !suppliers.length) {
+            return;
+        }
+        document.getElementById('comparison-supplier-list-sku').textContent = rowData.sku || '';
+        document.getElementById('comparison-supplier-list-count').textContent = suppliers.length;
+        document.getElementById('comparison-supplier-list-body').innerHTML = suppliers.map(function (s, i) {
+            const name = toNameCase(String(s.name).trim());
+            const company = String(s.company || '').trim();
             const link = String(s.link || '').trim();
-            const title = s.company ? `${toNameCase(name)} — ${s.company}` : toNameCase(name);
-            if (link) {
-                return `<a href="${escapeHtmlAttr(link)}" target="_blank" rel="noopener noreferrer"
-                    class="badge bg-secondary-subtle text-dark border text-decoration-none me-1 mb-1 comparison-supplier-badge"
-                    title="${escapeHtmlAttr(title)}">${escapeHtml(first)}</a>`;
-            }
-            return `<span class="badge bg-secondary-subtle text-dark border me-1 mb-1 comparison-supplier-badge"
-                title="${escapeHtmlAttr(title)}">${escapeHtml(first)}</span>`;
+            const href = /^https?:\/\//i.test(link) ? link : `https://${link.replace(/^\/+/, '')}`;
+            return `<li class="list-group-item d-flex align-items-start gap-2">
+                <span class="text-muted small">${i + 1}.</span>
+                <div class="flex-grow-1" style="min-width:0;">
+                    <div class="fw-semibold text-break">${escapeHtml(name)}</div>
+                    ${company ? `<div class="small text-muted text-break">${escapeHtml(company)}</div>` : ''}
+                </div>
+                ${link ? `<a href="${escapeHtmlAttr(href)}" target="_blank" rel="noopener noreferrer" class="small text-nowrap">Open link</a>` : ''}
+            </li>`;
         }).join('');
-        return `<div class="d-flex flex-wrap align-items-start py-1" style="line-height:1.6;">${badges}</div>`;
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
 
     function rowCategoryIds(rowData) {
@@ -16330,14 +16386,14 @@ document.addEventListener('DOMContentLoaded', function () {
             {
                 title: 'Suppliers',
                 field: 'suppliers',
-                hozAlign: 'left',
+                hozAlign: 'center',
                 headerHozAlign: 'center',
-                width: 120,
-                minWidth: 90,
-                maxWidth: 160,
+                width: 85,
+                minWidth: 80,
+                maxWidth: 90,
                 widthGrow: 0,
                 headerSort: false,
-                headerTooltip: 'Suppliers for the Mfr Category (from supplier.list) — first name shown',
+                headerTooltip: 'Suppliers for the Mfr Category (from supplier.list) — click the green dot to see all',
                 cssClass: 'comparison-suppliers-col',
                 formatter: suppliersColumnFormatter,
             },
