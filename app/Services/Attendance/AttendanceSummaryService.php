@@ -626,21 +626,19 @@ class AttendanceSummaryService
             ->unique('user_id')
             ->keyBy('user_id');
 
-        // Only people who are clocked in need their latest heartbeat.
-        $logs = $sessions->isEmpty()
-            ? collect()
-            : AttendanceActivityLog::query()
-                ->whereIn('id', AttendanceActivityLog::query()
-                    ->selectRaw('MAX(id)')
-                    ->whereIn('user_id', $sessions->keys()->all())
-                    ->groupBy('user_id'))
-                ->get()
-                ->keyBy('user_id');
-
         $now = now();
         $out = [];
         foreach ($userIds as $id) {
-            $out[$id] = $this->liveStatus($sessions->get($id), $logs->get($id), $now);
+            $session = $sessions->get($id);
+            // Only people who are clocked in need their latest heartbeat. One indexed lookup each:
+            // a grouped MAX(id) over everyone scans millions of rows.
+            $log = $session
+                ? AttendanceActivityLog::query()
+                    ->where('user_id', $id)
+                    ->orderByDesc('recorded_at')
+                    ->first(['id', 'user_id', 'recorded_at', 'idle_seconds'])
+                : null;
+            $out[$id] = $this->liveStatus($session, $log, $now);
         }
 
         return $out;
