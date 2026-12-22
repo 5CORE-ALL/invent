@@ -3865,10 +3865,13 @@ class AlibabaApiService extends AliExpressApiService
         }
 
         $productId = \App\Support\Marketplace\AlibabaProductSchema::productIdFromPayload($raw);
+        if ($productId === '') {
+            \Illuminate\Support\Facades\Log::warning('Alibaba schema add answer without a product id', ['raw' => mb_substr((string) json_encode($raw, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 0, 3000)]);
+        }
 
         return [
             'success' => $productId !== '',
-            'message' => $productId !== '' ? '' : 'Alibaba accepted the product but did not return a product id.',
+            'message' => $productId !== '' ? '' : 'Alibaba accepted the product but did not return a product id. Answer: '.mb_substr((string) json_encode($raw['data'] ?? $raw, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 0, 400),
             'product_id' => $productId !== '' ? $productId : null,
             'data' => $raw['data'] ?? null,
         ];
