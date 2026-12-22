@@ -325,8 +325,10 @@ class AdvertisementMasterController extends Controller
         $l7Sales = 0.0;
         $ySpend = 0.0;
         $yMeasuredSales = 0.0;
+        $pSpend = 0.0;
         foreach ($rows as $row) {
             $l7Sales += $this->gridNumber($row, 'L7 Sales');
+            $pSpend += $this->ammProjectedSpend($row);
             if (! empty($row['Y Ads Measured'])) {
                 $ySpend += $this->gridNumber($row, 'Y Ad Spend');
                 $yMeasuredSales += $this->gridNumber($row, 'Y Day Sales');
@@ -356,8 +358,8 @@ class AdvertisementMasterController extends Controller
             ],
             'projected' => [
                 'sales' => round($pSales, 2),
-                'spend' => $l30Spend,
-                'ads_pct' => $pSales > 0 ? round(($l30Spend / $pSales) * 100, 2) : null,
+                'spend' => round($pSpend, 2),
+                'ads_pct' => $pSales > 0 ? round(($pSpend / $pSales) * 100, 2) : null,
                 'clicks' => (float) ($projected['p_views'] ?? 0),
                 'orders' => (float) ($projected['p_orders'] ?? 0),
                 // P CVR = P Orders ÷ P Views (both paced by P-Sales ÷ L30 Sales).
@@ -4777,6 +4779,7 @@ class AdvertisementMasterController extends Controller
             $today = Carbon::now(self::SNAPSHOT_TIMEZONE)->toDateString();
             $this->attachPeriodMetrics($rows, $this->previousSnapshotByChannel($today));
             $payload['data'] = $rows;
+            $payload['period_badges'] = $this->activeChannelPeriodBadges();
         } catch (\Throwable $e) {
             \Log::warning('Advertisement Master period metrics fill failed: '.$e->getMessage());
         }
@@ -4876,19 +4879,22 @@ class AdvertisementMasterController extends Controller
         $parentL30Spend = $amm !== null ? $this->gridNumber($amm, 'Total Ad Spend') : $l30Spend;
         $parentYSpend = $amm !== null ? $this->ammYesterdaySpend($amm) : ($ySales * $this->rowAdsRate($row, $l30Sales, $l30Spend) / 100);
         $parentTSpend = $amm !== null ? $this->ammTodaySpend($amm) : ($tSales * $this->rowAdsRate($row, $l30Sales, $l30Spend) / 100);
+        $parentPSpend = $amm !== null ? $this->ammProjectedSpend($amm) : $l30Spend;
 
         if ($isType) {
             $share = $parentL30Spend > 0 ? ($l30Spend / $parentL30Spend) : 0.0;
             $ySpend = $parentYSpend * $share;
             $tSpend = $parentTSpend * $share;
+            $pSpend = $parentPSpend * $share;
         } elseif ($amm !== null) {
             $ySpend = $parentYSpend;
             $tSpend = $parentTSpend;
+            $pSpend = $parentPSpend;
         } else {
             $ySpend = $l30Spend * $yScale;
             $tSpend = $l30Spend * $tScale;
+            $pSpend = $l30Spend;
         }
-        $pSpend = $l30Spend;
 
         $l30Clicks = (float) ($row['clicks'] ?? 0);
         $l30Sold = (float) ($row['sold'] ?? 0);
@@ -5107,6 +5113,27 @@ class AdvertisementMasterController extends Controller
         }
 
         return $sales * ((float) $rate) / 100;
+    }
+
+    /**
+     * Same P Ads $ as Active Channel: (L7 Ad Spend ÷ 7) × 30, else Ads% × P-Sales.
+     *
+     * @param  array<string, mixed>  $amm
+     */
+    private function ammProjectedSpend(array $amm): float
+    {
+        if (array_key_exists('L7 Ad Spend', $amm) && $amm['L7 Ad Spend'] !== null && $amm['L7 Ad Spend'] !== '') {
+            return ($this->gridNumber($amm, 'L7 Ad Spend') / 7) * 30;
+        }
+        $pSales = array_key_exists('P-Sales', $amm) && $amm['P-Sales'] !== null && $amm['P-Sales'] !== ''
+            ? $this->gridNumber($amm, 'P-Sales')
+            : ($this->gridNumber($amm, 'L7 Sales') / 7) * 30;
+        $ads = $this->gridNumber($amm, 'Ads%');
+        if ($ads <= 0) {
+            $ads = $this->gridNumber($amm, 'TACOS');
+        }
+
+        return $pSales * $ads / 100;
     }
 
     /**

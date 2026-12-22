@@ -36,6 +36,7 @@ class AdvertisementMasterPeriodMetricsTest extends TestCase
                 'L7 Sales' => 2100,
                 'P-Sales' => 9000,
                 'Total Ad Spend' => 3000,
+                'L7 Ad Spend' => 630,
                 'Ads%' => '10%',
                 'Y Ads Measured' => true,
                 'Y Ad Spend' => 40,
@@ -53,7 +54,8 @@ class AdvertisementMasterPeriodMetricsTest extends TestCase
         $this->invokeWalk($controller, $rows, $prev, $amm);
 
         $row = $rows[0];
-        $this->assertSame(3000.0, $row['p_spend']);
+        // P Spend = (L7 Ad Spend ÷ 7) × 30, same as Active Channel P Ads $.
+        $this->assertSame(2700.0, $row['p_spend']);
         $this->assertSame(40.0, $row['y_spend']);
         // T Spend uses measured Y Ads% (40 / 300) × Today Sales, same as All Marketplace Master.
         $this->assertSame(20.0, $row['t_spend']);
@@ -100,6 +102,7 @@ class AdvertisementMasterPeriodMetricsTest extends TestCase
                 'L7 Sales' => 2100,
                 'P-Sales' => 9000,
                 'Total Ad Spend' => 3000,
+                'L7 Ad Spend' => 630,
                 'Ads%' => 10,
                 'Y Ads Measured' => true,
                 'Y Ad Spend' => 40,
@@ -110,7 +113,7 @@ class AdvertisementMasterPeriodMetricsTest extends TestCase
         $this->invokeWalk($controller, $rows, [], $amm);
 
         $row = $rows[0];
-        $this->assertSame(900.0, $row['p_spend']);
+        $this->assertSame(810.0, $row['p_spend']);
         $this->assertSame(12.0, $row['y_spend']);
         $this->assertSame(6.0, $row['t_spend']);
         $this->assertFalse($row['has_period_store_sales']);

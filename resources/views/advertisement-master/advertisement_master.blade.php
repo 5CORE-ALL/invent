@@ -267,6 +267,16 @@
             color: #334155;
             font-size: 10.5px;
         }
+        #advertisement-master-wrap .adm-pspend-arrow {
+            display: inline-block;
+            margin-left: 3px;
+            font-size: 11px;
+            font-weight: 700;
+            line-height: 1;
+        }
+        #advertisement-master-wrap .adm-pspend-arrow.is-up { color: #16a34a; }
+        #advertisement-master-wrap .adm-pspend-arrow.is-down { color: #dc2626; }
+        #advertisement-master-wrap .adm-pspend-arrow.is-flat { color: #94a3b8; }
 
         #advertisement-master-wrap .tabulator .tabulator-row .tabulator-cell.adm-edit-cell,
         #advertisement-master-wrap .tabulator .tabulator-row .tabulator-cell.adm-delete-cell,
@@ -535,8 +545,8 @@
                             <div class="adm-panel-title">PROJECTED</div>
                             <div class="adm-panel-grid cols-2">
                                 <span class="adm-stat-badge" id="adm-pb-p-sales" title="P-Sales = (L7 ÷ 7) × 30. Green when above L30 sales."><span class="adm-trend-dot"></span>Sales: <span class="v">-</span></span>
-                                <span class="adm-stat-badge" id="adm-pb-p-spend" title="Spend held at the current L30 ad spend."><span class="adm-trend-dot"></span>Spend: <span class="v">-</span></span>
-                                <span class="adm-stat-badge" id="adm-pb-p-ads" title="P Ads% = L30 ad spend ÷ P-Sales. Green when at or below L30 Ads%."><span class="adm-trend-dot"></span>Ads%: <span class="v">-</span></span>
+                                <span class="adm-stat-badge" id="adm-pb-p-spend" title="Same P Ads $ as Active Channel: (L7 ad spend ÷ 7) × 30. Arrow compares P Spend with L30 Spend."><span class="adm-trend-dot"></span>Spend: <span class="v">-</span></span>
+                                <span class="adm-stat-badge" id="adm-pb-p-ads" title="P Ads% = P Spend ÷ P-Sales. Green when at or below L30 Ads%."><span class="adm-trend-dot"></span>Ads%: <span class="v">-</span></span>
                                 <span class="adm-stat-badge" id="adm-pb-p-clicks" title="P Clicks = Σ (Clicks × P-Sales ÷ L30 Sales). Green when above L30 clicks."><span class="adm-trend-dot"></span>Clicks: <span class="v">-</span></span>
                                 <span class="adm-stat-badge" id="adm-pb-p-orders" title="P Orders = Σ (L30 Orders × P-Sales ÷ L30 Sales). Same 30-day pace as P-Sales."><span class="adm-trend-dot"></span>Orders: <span class="v">-</span></span>
                                 <span class="adm-stat-badge" id="adm-pb-p-cvr" title="P CVR = P Orders ÷ P Views. Green when at or above L30 CVR."><span class="adm-trend-dot"></span>CVR: <span class="v">-</span></span>
@@ -908,6 +918,29 @@
             function periodMoneyFormatter(cell) {
                 const value = Number(cell.getValue() || 0);
                 return '$' + Math.round(value).toLocaleString();
+            }
+
+            function periodSpendFormatter(cell) {
+                const row = cell.getRow().getData() || {};
+                const value = Number(cell.getValue() || 0);
+                const l30 = Number(row.spend || 0);
+                let html = '$' + Math.round(value).toLocaleString();
+                if (!(l30 > 0) && !(value > 0)) {
+                    return html;
+                }
+                const diff = value - l30;
+                let cls = 'is-flat';
+                let arrow = '▬';
+                let tip = 'P Spend in line with L30 Spend';
+                if (Math.abs(diff) >= 0.5) {
+                    const up = diff > 0;
+                    // Higher spend is worse, same as the L30 Spend trend.
+                    cls = up ? 'is-down' : 'is-up';
+                    arrow = up ? '↑' : '↓';
+                    tip = 'P Spend ' + (up ? 'above' : 'below') + ' L30 Spend by $'
+                        + Math.abs(Math.round(diff)).toLocaleString();
+                }
+                return html + '<span class="adm-pspend-arrow ' + cls + '" title="' + tip + '">' + arrow + '</span>';
             }
 
             function periodIntFormatter(cell) {
@@ -1510,7 +1543,7 @@
                     admPeriodCol('Y Active', 'y_active', periodIntFormatter, 'Yesterday active campaigns from the previous saved day'),
                     admPeriodCol('T Active', 't_active', periodIntFormatter, 'Today active campaigns (current ACTIVE count)'),
                     { title: 'SPEND', field: 'spend', hozAlign: 'center', formatter: wholeMoneyFormatter, headerSort: true, headerSortStartingDir: 'desc', sorter: admSmartSorter, cssClass: 'adm-metric-cell', cellClick: admCellChart },
-                    admPeriodCol('P Spend', 'p_spend', periodMoneyFormatter, 'Projected spend held at the current L30 spend'),
+                    Object.assign(admPeriodCol('P Spend', 'p_spend', periodSpendFormatter, 'Same P Ads $ as Active Channel: (L7 ad spend ÷ 7) × 30, else Ads% × P-Sales. Arrow compares P Spend with L30 Spend.'), { minWidth: 86 }),
                     admPeriodCol('Y Spend', 'y_spend', periodMoneyFormatter, 'Yesterday ad spend: measured one-day spend when available, else Y Sales × L30 Ads%'),
                     admPeriodCol('T Spend', 't_spend', periodMoneyFormatter, 'Today ad spend: measured today spend when available, else Today Sales × Ads%'),
                     { title: 'CLICKS', field: 'clicks', hozAlign: 'center', formatter: intFormatter, headerSort: true, headerSortStartingDir: 'desc', sorter: admSmartSorter, cssClass: 'adm-metric-cell', cellClick: admCellChart },
