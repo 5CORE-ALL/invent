@@ -17,7 +17,7 @@
             padding: 0 6px;
             min-width: 0;
         }
-        #sheet-listing-wrap .sheet-row-select { height: 26px; padding: 0 14px 0 4px; font-size: 11px; font-weight: 600; min-width: 0; width: 100%; background-position: right 3px center; background-size: 10px; }
+        #sheet-listing-wrap .sheet-row-select { height: 26px; padding: 0 14px 0 4px; font-size: 11px; font-weight: 600; min-width: 0; width: 100%; max-width: 130px; background-position: right 3px center; background-size: 10px; }
         #sheet-listing-wrap .sheet-row-select.sheet-listed-listed { color: #0a58ca; background-color: #e7f1ff; }
         #sheet-listing-wrap .sheet-row-select.sheet-listed-pending { color: #b02a37; background-color: #fdecea; }
         #sheet-listing-wrap .sheet-row-select.sheet-nr_req-req { color: #146c43; background-color: #e8f5ee; }
@@ -66,6 +66,11 @@
                     <span class="badge {{ $missingBadgeClass }} sheet-stat" title="Every missing SKU, including the ones with 0 inventory">Missing L = 0:&nbsp;<span id="sheet-missing">{{ number_format((int) ($counts['Pending'] ?? 0)) }}</span></span>
                     <span class="badge {{ $missingBadgeClass }} sheet-stat" title="Missing SKUs that have inventory (INV above 0)">Missing L > 0:&nbsp;<span id="sheet-missing-inv">{{ number_format((int) ($counts['PendingInv'] ?? 0)) }}</span></span>
                     <input type="search" id="sheet-search" class="form-control form-control-sm" placeholder="Search SKU">
+                    <select id="sheet-listed-filter" class="form-select form-select-sm" style="width:auto;height:30px;" title="Filter rows by Listed status">
+                        <option value="">Listed: All</option>
+                        <option value="listed">Listed</option>
+                        <option value="pending">Not Listed</option>
+                    </select>
                     <select id="sheet-inv-filter" class="form-select form-select-sm" style="width:auto;height:30px;" title="Filter rows by inventory">
                         <option value="">INV: All</option>
                         <option value="zero">INV = 0</option>
@@ -92,12 +97,14 @@ document.addEventListener('DOMContentLoaded', function () {
     const importUrl = @json(url('listing_'.$channel.'/import'));
     const dataUrl = @json(url('listing_'.$channel.'/view-data'));
     const saveUrl = @json(url('listing_'.$channel.'/save-status'));
+    const docUrl = @json(url('listing_'.$channel.'/doc'));
     let table = null;
     // ?missing=1 / ?missing=inv (links from Missing Listing) keep showing only missing rows.
     const missingParam = new URLSearchParams(location.search).get('missing');
     const missingOnly = missingParam === 'inv' || missingParam === '1';
     let invMode = missingParam === 'inv' ? 'pos' : '';   // '' = All, 'zero' = INV = 0, 'pos' = INV > 0
     let searchQ = '';
+    let listedMode = '';   // '' = All, 'listed' = Listed, 'pending' = Not Listed
 
     function shortFilter() {
         return { headerFilter: 'input' };
@@ -150,6 +157,71 @@ document.addEventListener('DOMContentLoaded', function () {
             });
             return select;
         };
+    }
+
+    const PEN_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+    const FILE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+
+    function docFormatter(cell) {
+        const data = cell.getRow().getData() || {};
+        if (isParentRow(data)) return '';
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:6px;';
+        if (data.doc_url) {
+            const a = document.createElement('a');
+            a.href = data.doc_url;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.title = data.doc_name || 'Open doc';
+            a.style.cssText = 'color:#0a58ca;display:inline-flex;';
+            a.innerHTML = FILE_SVG;
+            a.addEventListener('click', function (e) { e.stopPropagation(); });
+            wrap.appendChild(a);
+        }
+        const pen = document.createElement('button');
+        pen.type = 'button';
+        pen.title = data.doc_url ? 'Replace doc' : 'Add doc';
+        pen.style.cssText = 'border:0;background:transparent;color:#495057;padding:2px;display:inline-flex;cursor:pointer;';
+        pen.innerHTML = PEN_SVG;
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.hidden = true;
+        input.accept = '.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.webp,.zip';
+        pen.addEventListener('click', function (e) { e.stopPropagation(); input.click(); });
+        input.addEventListener('change', function () {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            const body = new FormData();
+            body.append('sku', String(data.sku || ''));
+            body.append('file', file);
+            pen.disabled = true;
+            pen.style.opacity = '.4';
+            fetch(docUrl, {
+                method: 'POST',
+                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin',
+                body: body,
+            })
+            .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }, function () { return { ok: r.ok, data: {} }; }); })
+            .then(function (res) {
+                pen.disabled = false;
+                pen.style.opacity = '';
+                if (!res.ok) {
+                    const errs = res.data && res.data.errors ? Object.values(res.data.errors).join(' ') : '';
+                    alert(errs || (res.data && (res.data.error || res.data.message)) || 'Could not upload the doc.');
+                    return;
+                }
+                cell.getRow().update({ doc_url: res.data.doc_url, doc_name: res.data.doc_name });
+            })
+            .catch(function () {
+                pen.disabled = false;
+                pen.style.opacity = '';
+                alert('Could not upload the doc.');
+            });
+        });
+        wrap.appendChild(pen);
+        wrap.appendChild(input);
+        return wrap;
     }
 
     function saveRowField(row, field, value, revert) {
@@ -223,9 +295,13 @@ document.addEventListener('DOMContentLoaded', function () {
     function applyMissingFilter() {
         if (!table) return;
         table.setFilter(function (data) {
+            if (isParentRow(data)) return false;   // PARENT rows are not listed
             const inv = Number(data.INV || 0);
             if (invMode === 'zero' && inv > 0) return false;
             if (invMode === 'pos' && inv <= 0) return false;
+            const isListed = String(data.listed || '') === 'Listed';
+            if (listedMode === 'listed' && !isListed) return false;
+            if (listedMode === 'pending' && isListed) return false;
             if (searchQ && String(data.sku || '').toLowerCase().indexOf(searchQ) === -1) return false;
             if (missingOnly) {
                 return String(data.nr_req || 'REQ').toUpperCase() === 'REQ'
@@ -240,7 +316,7 @@ document.addEventListener('DOMContentLoaded', function () {
         .then(function (res) {
             table = new Tabulator('#sheet-listing-table', {
                 data: res.data || [],
-                layout: 'fitData',
+                layout: 'fitColumns',
                 height: 'calc(100vh - 280px)',
                 placeholder: 'No CP Master SKUs',
                 dataProcessed: function () {
@@ -250,7 +326,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     {
                         title: 'Image',
                         field: 'image_path',
-                        width: 52,
+                        width: 64,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         headerSort: false,
@@ -267,12 +343,13 @@ document.addEventListener('DOMContentLoaded', function () {
                             return img;
                         },
                     },
-                    Object.assign({ title: 'Parent', field: 'parent', width: 60 }, shortFilter()),
-                    Object.assign({ title: 'SKU', field: 'sku', width: 80 }, shortFilter()),
+                    Object.assign({ title: 'Parent', field: 'parent', minWidth: 90, widthGrow: 1 }, shortFilter()),
+                    Object.assign({ title: 'SKU', field: 'sku', minWidth: 150, widthGrow: 3 }, shortFilter()),
                     {
                         title: 'Listed',
                         field: 'listed',
-                        width: 64,
+                        minWidth: 120,
+                        widthGrow: 1,
                         hozAlign: 'center',
                         headerSort: true,
                         headerTooltip: 'Choose Listed or Not Listed for each row',
@@ -281,12 +358,13 @@ document.addEventListener('DOMContentLoaded', function () {
                         headerFilterParams: { values: { Listed: 'Listed', Pending: 'Not Listed' }, clearable: true },
                         headerFilterFunc: '=',
                     },
-                    Object.assign({ title: 'INV', field: 'INV', width: 44, hozAlign: 'center' }, shortFilter()),
-                    Object.assign({ title: 'L30', field: 'L30', width: 48, hozAlign: 'center', sorter: 'number', headerTooltip: 'OV L30 (same as CP Master)' }, shortFilter()),
+                    Object.assign({ title: 'INV', field: 'INV', minWidth: 70, widthGrow: 1, hozAlign: 'center' }, shortFilter()),
+                    Object.assign({ title: 'L30', field: 'L30', minWidth: 70, widthGrow: 1, hozAlign: 'center', sorter: 'number', headerTooltip: 'OV L30 (same as CP Master)' }, shortFilter()),
                     Object.assign({
                         title: 'DIL%',
                         field: 'dil',
-                        width: 56,
+                        minWidth: 80,
+                        widthGrow: 1,
                         hozAlign: 'center',
                         sorter: 'number',
                         headerTooltip: 'L30 / INV (same as CP Master)',
@@ -312,13 +390,42 @@ document.addEventListener('DOMContentLoaded', function () {
                     {
                         title: 'NR / REQ',
                         field: 'nr_req',
-                        width: 60,
+                        minWidth: 100,
+                        widthGrow: 1,
                         hozAlign: 'center',
                         headerTooltip: 'Choose REQ or NR for each row',
                         formatter: dropdownFormatter('nr_req', [['REQ', 'REQ'], ['NR', 'NR']]),
                         headerFilter: 'list',
                         headerFilterParams: { values: { REQ: 'REQ', NR: 'NR' }, clearable: true },
                         headerFilterFunc: '=',
+                    },
+                    {
+                        title: 'View',
+                        field: '_view',
+                        minWidth: 60,
+                        widthGrow: 1,
+                        hozAlign: 'center',
+                        headerSort: false,
+                        headerTooltip: 'Open the Listing Manager data of this SKU in a readable view with copy buttons',
+                        formatter: function (cell) {
+                            if (isParentRow(cell.getRow().getData())) return '';
+                            return '<button type="button" class="btn btn-link btn-sm p-0" title="View listing data" style="color:#0a58ca;line-height:1;">'
+                                + '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>';
+                        },
+                        cellClick: function (e, cell) {
+                            e.stopPropagation();
+                            if (window.openSheetProductViewer) window.openSheetProductViewer((cell.getRow().getData() || {}).sku);
+                        },
+                    },
+                    {
+                        title: 'Doc',
+                        field: 'doc_url',
+                        minWidth: 70,
+                        widthGrow: 1,
+                        hozAlign: 'center',
+                        headerSort: false,
+                        headerTooltip: 'Click the pen to add or replace a doc file',
+                        formatter: docFormatter,
                     },
                 ],
             });
@@ -332,6 +439,11 @@ document.addEventListener('DOMContentLoaded', function () {
         applyMissingFilter();
     });
 
+    document.getElementById('sheet-listed-filter').addEventListener('change', function () {
+        listedMode = this.value;
+        applyMissingFilter();
+    });
+
     document.getElementById('sheet-inv-filter').addEventListener('change', function () {
         invMode = this.value;
         applyMissingFilter();
@@ -341,5 +453,6 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 @include('partials.listing-sku-search')
+@include('partials.sheet-listing-product-viewer')
 @include('partials.master-listing-form', ['channel' => $channel, 'label' => $label])
 @endsection

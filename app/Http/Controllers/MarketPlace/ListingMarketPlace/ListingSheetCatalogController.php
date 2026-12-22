@@ -39,6 +39,49 @@ class ListingSheetCatalogController extends Controller
         ]);
     }
 
+    /**
+     * Doc column: upload / replace (file) or clear (remove=1) the document of one SKU.
+     */
+    public function saveDoc(Request $request, string $channel): JsonResponse
+    {
+        $slug = $this->requireSlug($channel);
+        $request->validate([
+            'sku' => 'required|string',
+            'remove' => 'nullable|boolean',
+            'file' => 'nullable|file|max:20480|mimes:pdf,doc,docx,xls,xlsx,csv,txt,png,jpg,jpeg,webp,zip',
+        ]);
+
+        $service = app(SheetListingCatalogService::class);
+        $sku = trim((string) $request->input('sku'));
+
+        try {
+            if ($request->boolean('remove')) {
+                $saved = $service->saveDoc($slug, $sku, null, null);
+            } else {
+                $file = $request->file('file');
+                if (! $file) {
+                    return response()->json(['error' => 'Choose a file.'], 422);
+                }
+                $original = $file->getClientOriginalName();
+                $safe = preg_replace('/[^A-Za-z0-9._-]+/', '_', $original) ?: 'document';
+                $path = $file->storeAs('listing-docs/'.$slug, \Illuminate\Support\Str::random(8).'_'.$safe, 'public');
+                $saved = $service->saveDoc($slug, $sku, $path, $original);
+            }
+        } catch (\Throwable $e) {
+            return response()->json(['error' => $e->getMessage()], 500);
+        }
+
+        if (! empty($saved['old_path']) && $saved['old_path'] !== $saved['doc_path']) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($saved['old_path']);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'doc_name' => $saved['doc_name'],
+            'doc_url' => $saved['doc_path'] ? '/storage/'.ltrim($saved['doc_path'], '/') : null,
+        ]);
+    }
+
     public function getNrReqCount(): array
     {
         return ChannelListingRegistry::nrReqCountArray('depop');

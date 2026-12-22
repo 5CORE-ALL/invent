@@ -207,6 +207,9 @@ class AutomatedListingPage
                 $item->buyer_link = $status['buyer_link'] ?? null;
                 $item->seller_link = $status['seller_link'] ?? null;
             }
+            $docPath = trim((string) ($status['doc_path'] ?? ''));
+            $item->doc_name = $docPath !== '' ? (string) ($status['doc_name'] ?? basename($docPath)) : null;
+            $item->doc_url = $docPath !== '' ? '/storage/'.ltrim($docPath, '/') : null;
 
             $nrRaw = ListingCountsEngine::lookupNrValue($nrValues, $childSku);
             $nrArray = is_array($nrRaw) ? $nrRaw : (json_decode((string) $nrRaw, true) ?: []);
