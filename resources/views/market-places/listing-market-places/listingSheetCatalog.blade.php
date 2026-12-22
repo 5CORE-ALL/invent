@@ -247,6 +247,26 @@ document.addEventListener('DOMContentLoaded', function () {
                     paintSheetHeadCounts();
                 },
                 columns: [
+                    {
+                        title: 'Image',
+                        field: 'image_path',
+                        width: 52,
+                        hozAlign: 'center',
+                        vertAlign: 'middle',
+                        headerSort: false,
+                        formatter: function (cell) {
+                            const src = String(cell.getValue() || '');
+                            if (!src) return '';
+                            const img = document.createElement('img');
+                            img.src = src;
+                            img.loading = 'lazy';
+                            img.alt = '';
+                            img.style.cssText = 'width:36px;height:36px;object-fit:cover;border-radius:4px;cursor:zoom-in;';
+                            img.onerror = function () { img.style.display = 'none'; };
+                            img.addEventListener('click', function (e) { e.stopPropagation(); window.open(src, '_blank'); });
+                            return img;
+                        },
+                    },
                     Object.assign({ title: 'Parent', field: 'parent', width: 60 }, shortFilter()),
                     Object.assign({ title: 'SKU', field: 'sku', width: 80 }, shortFilter()),
                     {

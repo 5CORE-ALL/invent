@@ -167,6 +167,23 @@ class AutomatedListingPage
             $item->INV = ListingCountsEngine::shopifyInv($shopify);
             $item->L30 = $shopify?->quantity ?? 0;
 
+            // SKU picture: same order as CP Master (local storage image, then the Shopify image).
+            $pmValues = $item->Values;
+            if (is_string($pmValues)) {
+                $pmValues = json_decode($pmValues, true);
+            }
+            $localImage = is_array($pmValues) ? trim((string) ($pmValues['image_path'] ?? '')) : '';
+            $shopifyImage = trim((string) ($shopify?->image_src ?? ''));
+            if ($localImage !== '' && str_contains($localImage, 'storage/')) {
+                $item->image_path = '/'.ltrim($localImage, '/');
+            } elseif ($shopifyImage !== '') {
+                $item->image_path = $shopifyImage;
+            } elseif ($localImage !== '') {
+                $item->image_path = '/'.ltrim($localImage, '/');
+            } else {
+                $item->image_path = null;
+            }
+
             $item->buyer_link = null;
             $item->seller_link = null;
             $status = [];
