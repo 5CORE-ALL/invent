@@ -40,8 +40,9 @@
                 <span class="badge bg-success sheet-stat p-2">REQ: <span id="sheet-req">{{ number_format((int) ($counts['REQ'] ?? 0)) }}</span></span>
                 <span class="badge bg-danger sheet-stat p-2">NRL: <span id="sheet-nrl">{{ number_format((int) ($counts['NRL'] ?? 0)) }}</span></span>
                 <span class="badge bg-primary sheet-stat p-2">Listed: <span id="sheet-listed">{{ number_format((int) ($counts['Listed'] ?? 0)) }}</span></span>
-                <span class="badge bg-warning text-dark sheet-stat p-2" title="Every missing SKU, including the ones with 0 inventory">Missing L = 0: <span id="sheet-missing">{{ number_format((int) ($counts['Pending'] ?? 0)) }}</span></span>
-                <span class="badge bg-warning text-dark sheet-stat p-2" title="Missing SKUs that have inventory (INV above 0)">Missing L > 0: <span id="sheet-missing-inv">{{ number_format((int) ($counts['PendingInv'] ?? 0)) }}</span></span>
+                @php($missingBadgeClass = $channel === 'depop' ? 'bg-danger text-white' : 'bg-warning text-dark')
+                <span class="badge {{ $missingBadgeClass }} sheet-stat p-2" title="Every missing SKU, including the ones with 0 inventory">Missing L = 0: <span id="sheet-missing">{{ number_format((int) ($counts['Pending'] ?? 0)) }}</span></span>
+                <span class="badge {{ $missingBadgeClass }} sheet-stat p-2" title="Missing SKUs that have inventory (INV above 0)">Missing L > 0: <span id="sheet-missing-inv">{{ number_format((int) ($counts['PendingInv'] ?? 0)) }}</span></span>
             </div>
         </div>
 

@@ -68,6 +68,8 @@ class ListingChannelCounts
     /** Per-channel counts cache (REQ / NRL / Listed / Pending / PendingInv). */
     private const COUNTS_CACHE_PREFIX = 'listing_channel_counts_v5:';
 
+    private const SIDEBAR_INV_CACHE_PREFIX = 'listing_missing_l_inv_sidebar_v1:';
+
     /**
      * Normalized channel key → listing controller class.
      *
@@ -639,6 +641,30 @@ class ListingChannelCounts
     }
 
     /**
+     * One channel's Missing L > 0 for its sidebar link, read from the last saved snapshot.
+     * Never recounts: that is too heavy to run on every page load.
+     */
+    public static function missingLInvForSidebar(string $channel): int
+    {
+        $key = self::normalize($channel);
+
+        try {
+            return (int) Cache::remember(self::SIDEBAR_INV_CACHE_PREFIX.$key, 60, function () use ($key) {
+                $row = ChannelMasterSummary::query()
+                    ->where('channel', $key)
+                    ->orderByDesc('snapshot_date')
+                    ->limit(14)
+                    ->get()
+                    ->first(fn (ChannelMasterSummary $r) => isset($r->summaryArray()['listing_miss_inv_count']));
+
+                return $row ? (int) $row->summaryArray()['listing_miss_inv_count'] : 0;
+            });
+        } catch (\Throwable $e) {
+            return 0;
+        }
+    }
+
+    /**
      * Called by a listing page right after it built its rows: makes the Missing Listing page,
      * the sidebar total and the daily snapshot show exactly what the listing page shows.
      *
@@ -892,6 +918,7 @@ class ListingChannelCounts
                 'listing_listed' => (int) ($counts['Listed'] ?? 0),
                 'listing_captured_at' => now('America/Los_Angeles')->toDateTimeString(),
             ], 'Listing Missing L snapshot (California)');
+            Cache::forget(self::SIDEBAR_INV_CACHE_PREFIX.$normalizedKey);
         } catch (\Throwable $e) {
             Log::warning('ListingChannelCounts missing-listing snapshot failed ('.$normalizedKey.'): '.$e->getMessage());
         }

@@ -2230,6 +2230,14 @@
                                 <ul class="side-nav-third-level">
                                     <li><a href="{{ route('depop.item.data') }}">Depop Data</a></li>
                                     <li>
+                                        @php $depopMissingLCount = \App\Support\Marketplace\ListingChannelCounts::missingLInvForSidebar('depop'); @endphp
+                                        <a href="{{ route('listing.depop') }}">Listing Depop
+                                            @if($depopMissingLCount > 0)
+                                                <span class="badge bg-danger text-white rounded-pill ms-1" title="Missing L > 0">{{ number_format($depopMissingLCount) }}</span>
+                                            @endif
+                                        </a>
+                                    </li>
+                                    <li>
                                         <a href="{{ route('depop.pricing') }}">Depop - Analytics</a>
                                     </li>
                                     <li>
