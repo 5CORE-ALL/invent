@@ -1,6 +1,7 @@
 @php
     $isBatchCoo = ($kind ?? '') === \App\Models\ProductRawImage::KIND_BATCH_COO;
     $isHero2 = ($kind ?? '') === \App\Models\ProductRawImage::KIND_HERO_2;
+    $isNoWm = ($kind ?? '') === \App\Models\ProductRawImage::KIND_HERO_NOWM;
     $pageTitle = $pageTitle ?? ($isHero2 ? 'Hero Image 2' : ($isBatchCoo ? 'Raw Images (Batch +COO)' : 'Raw Images'));
     $pageSubtitle = $pageSubtitle ?? ($isHero2 ? 'Upload hero image 2 files by SKU' : ($isBatchCoo ? 'Upload batch and COO raw image files by SKU' : 'Upload original raw image files by SKU'));
     $dataUrl = $dataUrl ?? ($isHero2 ? route('raw.images.hero.2.data') : ($isBatchCoo ? route('raw.images.batch.coo.data') : route('raw.images.data')));
@@ -521,7 +522,7 @@
                 <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <h4 class="card-title mb-0">{{ $pageTitle }}</h4>
                     <div class="d-flex align-items-center flex-wrap gap-2">
-                        <button type="button" class="btn btn-sm ri-ai-btn" id="riAiBtn" title="{{ $isHero2 ? 'Generate Hero Image 2 AI for all selected SKUs' : ($isBatchCoo ? 'Convert selected SKUs into Batch +COO AI images' : 'Generate AI images for all selected SKUs') }}">
+                        <button type="button" class="btn btn-sm ri-ai-btn" id="riAiBtn" title="{{ $isNoWm ? 'Remove the watermark from the hero image of all selected SKUs' : ($isHero2 ? 'Generate Hero Image 2 AI for all selected SKUs' : ($isBatchCoo ? 'Convert selected SKUs into Batch +COO AI images' : 'Generate AI images for all selected SKUs')) }}">
                             <i class="fas fa-wand-magic-sparkles me-1"></i> {{ $isBatchCoo ? 'Conversion AI' : 'AI' }}
                         </button>
                         @if($isBatchCoo)
@@ -887,8 +888,8 @@
                 <div class="modal-body">
                     <label class="form-label fw-semibold" for="riAiPrompt">Prompt</label>
                     <textarea class="form-control" id="riAiPrompt" rows="8" maxlength="8000">{{ $savedAiPrompt }}</textarea>
-                    <div class="form-text" id="riAiFormHint">Edits are saved automatically. Gemini generates a {{ $isHero2 ? 'Hero Image 2 AI' : ($isBatchCoo ? 'Batch +COO AI' : 'raw-shoot') }} image for every selected SKU, one after another. Ctrl / ⌘ + Enter to save and close.</div>
-                    <div class="mt-3">
+                    <div class="form-text" id="riAiFormHint">Edits are saved automatically. Gemini generates a {{ $isNoWm ? 'watermark-free hero' : ($isHero2 ? 'Hero Image 2 AI' : ($isBatchCoo ? 'Batch +COO AI' : 'raw-shoot')) }} image for every selected SKU, one after another. Ctrl / ⌘ + Enter to save and close.</div>
+                    <div class="mt-3"@if($isNoWm) style="display:none"@endif>
                         <label class="form-label fw-semibold mb-1" for="riAiLogoInput">Logos (optional)</label>
                         <div class="small text-muted mb-2">Upload logos to include in every AI image. They stay saved for everyone until someone removes or replaces them.</div>
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="riAiLogoBtn">
@@ -972,6 +973,7 @@
         const rawImagesIsHero2 = @json((bool) $isHero2);
         const rawImagesSaveImageMasterUrl = @json($saveImageMasterUrl ?? null);
         const rawImagesIsBatchCoo = @json((bool) $isBatchCoo);
+        const rawImagesIsNoWm = @json((bool) $isNoWm);
         const rawImagesStampCooUrl = @json($stampCooUrl);
         const rawImagesPushChannelsUrl = @json($pushChannelsUrl);
         const rawImagesPushEbayUrl = @json($pushEbayUrl ?? '');
@@ -2720,9 +2722,11 @@
             const titleEl = document.getElementById('riAiModalTitle');
             const hintEl = document.getElementById('riAiFormHint');
             riAiTarget = 'raw';
-            if (titleEl) titleEl.textContent = rawImagesIsHero2 ? 'Hero Image 2 AI prompt' : (rawImagesIsBatchCoo ? 'Batch +COO conversion AI' : 'AI prompt');
+            if (titleEl) titleEl.textContent = rawImagesIsNoWm ? 'Hero Image Without Watermark — AI prompt' : (rawImagesIsHero2 ? 'Hero Image 2 AI prompt' : (rawImagesIsBatchCoo ? 'Batch +COO conversion AI' : 'AI prompt'));
             if (hintEl) {
-                hintEl.textContent = rawImagesIsHero2
+                hintEl.textContent = rawImagesIsNoWm
+                    ? 'Edits are saved automatically. Gemini removes the watermark from the hero image of every selected SKU, one after another. Ctrl / ⌘ + Enter to save and close.'
+                    : rawImagesIsHero2
                     ? 'Edits are saved automatically. Gemini generates a Hero Image 2 AI image for every selected SKU, one after another. Ctrl / ⌘ + Enter to save and close.'
                     : (rawImagesIsBatchCoo
                         ? 'Edits are saved automatically. Gemini converts the hero into a Batch +COO AI image (Made in / origin) for every selected SKU. Ctrl / ⌘ + Enter to save and close.'

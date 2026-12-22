@@ -5092,6 +5092,17 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/raw-images-hero-2/ai-prompt/save', [RawImagesController::class, 'saveAiPrompt'])->name('raw.images.hero.2.ai.prompt.save');
     Route::delete('/raw-images-hero-2/{id}', [RawImagesController::class, 'destroy'])->name('raw.images.hero.2.destroy');
 
+    // Hero Image Without Watermark (same page + AI flow as Hero Image 2)
+    Route::get('/hero-image-without-watermark', [RawImagesController::class, 'index'])->name('raw.images.hero.nowm');
+    Route::get('/hero-image-without-watermark-data', [RawImagesController::class, 'getData'])->name('raw.images.hero.nowm.data');
+    Route::post('/hero-image-without-watermark/upload', [RawImagesController::class, 'upload'])->name('raw.images.hero.nowm.upload');
+    Route::post('/hero-image-without-watermark/bulk-import', [RawImagesController::class, 'bulkImport'])->name('raw.images.hero.nowm.bulk.import');
+    Route::post('/hero-image-without-watermark/download', [RawImagesController::class, 'downloadSelected'])->name('raw.images.hero.nowm.download');
+    Route::get('/hero-image-without-watermark/template', [RawImagesController::class, 'downloadTemplate'])->name('raw.images.hero.nowm.template');
+    Route::post('/hero-image-without-watermark/ai-prompt', [RawImagesController::class, 'aiPrompt'])->name('raw.images.hero.nowm.ai.prompt');
+    Route::post('/hero-image-without-watermark/ai-prompt/save', [RawImagesController::class, 'saveAiPrompt'])->name('raw.images.hero.nowm.ai.prompt.save');
+    Route::delete('/hero-image-without-watermark/{id}', [RawImagesController::class, 'destroy'])->name('raw.images.hero.nowm.destroy');
+
     Route::get('/video-master', [VideoMasterController::class, 'index'])->name('video.master');
     Route::get('/video-master-data', [VideoMasterController::class, 'getData'])->name('video.master.data');
     Route::post('/video-master/push', [VideoMasterController::class, 'pushToMarketplace'])->name('video.master.push');

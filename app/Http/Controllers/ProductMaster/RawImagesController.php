@@ -44,6 +44,8 @@ class RawImagesController extends Controller
 
     private const DEFAULT_BATCH_COO_AI_PROMPT = "Convert the Hero image into a Batch + Country of Origin (COO) product photo.\nKeep the product realistic and natural so AI cannot detect it.\nAdd a clear marketplace-compliant MADE IN CHINA label (or the product country of origin if it is not China) on a clean bar at the bottom. Do not cover the product.\nThe size should be 2000x2000px.\nIf the product is dark then use a light background or vice-versa.";
 
+    private const DEFAULT_HERO_NOWM_AI_PROMPT = "Remove every watermark, logo overlay, stamp, seller name and text overlay from this product image.\nRebuild the pixels under the removed marks so the result looks clean and natural.\nKeep the product itself exactly the same (shape, colors, ports, labels printed on the product).\nKeep the same framing and background, square 2000x2000px, realistic so AI cannot detect it.";
+
     public function index(Request $request): View
     {
         return view('raw-images', $this->pageConfig($this->kindFromRequest($request)));
@@ -913,6 +915,7 @@ class RawImagesController extends Controller
         return match ($kind) {
             ProductRawImage::KIND_HERO_2 => self::DEFAULT_HERO_2_AI_PROMPT,
             ProductRawImage::KIND_BATCH_COO => self::DEFAULT_BATCH_COO_AI_PROMPT,
+            ProductRawImage::KIND_HERO_NOWM => self::DEFAULT_HERO_NOWM_AI_PROMPT,
             default => self::DEFAULT_AI_PROMPT,
         };
     }
@@ -990,7 +993,7 @@ class RawImagesController extends Controller
                 if (! $heroUrl) {
                     throw new \RuntimeException('No hero image found.');
                 }
-                $bytes = $this->generateRawShootFromHero($heroUrl, $prompt, $sku, $logoBytes);
+                $bytes = $this->generateRawShootFromHero($heroUrl, $prompt, $sku, $logoBytes, $kind);
                 $this->storeRawImageBytes($sku, ProductRawImage::aiKindFor($kind), $bytes, $sku.'_ai_raw_2000.jpg');
                 $imported++;
                 $bySku[$sku] = $this->imagesForSku($sku, $kind, true);
@@ -1037,10 +1040,17 @@ class RawImagesController extends Controller
         );
     }
 
-    private function generateRawShootFromHero(string $heroUrl, string $prompt, string $sku, array $logoBytes = []): string
+    private function generateRawShootFromHero(string $heroUrl, string $prompt, string $sku, array $logoBytes = [], string $kind = ProductRawImage::KIND_RAW): string
     {
         $heroBytes = $this->downloadImageBytes($heroUrl);
         $this->storeRemoteImageCacheFromBytes($heroUrl, $heroBytes);
+
+        // Hero Image Without Watermark: the same Gemini image API, but a plain "edit this image" request,
+        // so the page prompt is followed as written (no raw-shoot background rules, and no fallback that would
+        // just paste the watermarked original back).
+        if (ProductRawImage::pageKindFor($kind) === ProductRawImage::KIND_HERO_NOWM) {
+            return app(RawImagesAiImageService::class)->editWithNanoBanana($heroBytes, $prompt);
+        }
 
         return app(RawImagesAiImageService::class)->generateFromHeroBytes($heroBytes, $prompt, $sku, $logoBytes);
     }
@@ -1384,6 +1394,7 @@ class RawImagesController extends Controller
         Cache::forget(self::sidebarCacheKey(ProductRawImage::KIND_RAW));
         Cache::forget(self::sidebarCacheKey(ProductRawImage::KIND_BATCH_COO));
         Cache::forget(self::sidebarCacheKey(ProductRawImage::KIND_HERO_2));
+        Cache::forget(self::sidebarCacheKey(ProductRawImage::KIND_HERO_NOWM));
     }
 
     /**
@@ -1414,6 +1425,23 @@ class RawImagesController extends Controller
                 'bulkPushEbayUrl' => \Illuminate\Support\Facades\Route::has('raw.images.hero.2.push.ebay.bulk')
                     ? route('raw.images.hero.2.push.ebay.bulk')
                     : route('raw.images.hero.2.upload'),
+            ]);
+        }
+
+        if ($kind === ProductRawImage::KIND_HERO_NOWM) {
+            return array_merge($labels, [
+                'kind' => $kind,
+                'dataUrl' => route('raw.images.hero.nowm.data'),
+                'uploadUrl' => route('raw.images.hero.nowm.upload'),
+                'destroyBaseUrl' => url('/hero-image-without-watermark'),
+                'bulkImportUrl' => route('raw.images.hero.nowm.bulk.import'),
+                'downloadUrl' => route('raw.images.hero.nowm.download'),
+                'templateUrl' => route('raw.images.hero.nowm.template'),
+                'aiPromptUrl' => route('raw.images.hero.nowm.ai.prompt'),
+                'aiPromptSaveUrl' => route('raw.images.hero.nowm.ai.prompt.save'),
+                'cachedImageUrl' => route('raw.images.cached.image'),
+                'savedAiPrompt' => $this->savedAiPrompt($kind),
+                'savedAiLogos' => [],
             ]);
         }
 
@@ -1470,6 +1498,17 @@ class RawImagesController extends Controller
             ];
         }
 
+        if ($kind === ProductRawImage::KIND_HERO_NOWM) {
+            return [
+                'pageTitle' => 'Hero Image Without Watermark',
+                'pageSubtitle' => 'Create the product main image without watermark, by SKU',
+                'manualColumnTitle' => 'Hero Without Watermark',
+                'aiColumnTitle' => 'Hero Without Watermark AI',
+                'missingBadgeLabel' => 'Missing Hero Without Watermark',
+                'zipFileName' => 'hero-image-without-watermark.zip',
+            ];
+        }
+
         if ($kind === ProductRawImage::KIND_BATCH_COO) {
             return [
                 'pageTitle' => 'Raw Images (Batch +COO)',
@@ -1497,12 +1536,15 @@ class RawImagesController extends Controller
         if (str_contains($name, 'hero.2')) {
             return ProductRawImage::KIND_HERO_2;
         }
+        if (str_contains($name, 'hero.nowm')) {
+            return ProductRawImage::KIND_HERO_NOWM;
+        }
         if (str_contains($name, 'batch.coo')) {
             return ProductRawImage::KIND_BATCH_COO;
         }
 
         $kind = (string) $request->input('kind', '');
-        if (in_array($kind, [ProductRawImage::KIND_RAW, ProductRawImage::KIND_BATCH_COO, ProductRawImage::KIND_HERO_2], true)) {
+        if (in_array($kind, [ProductRawImage::KIND_RAW, ProductRawImage::KIND_BATCH_COO, ProductRawImage::KIND_HERO_2, ProductRawImage::KIND_HERO_NOWM], true)) {
             return $kind;
         }
 
@@ -1514,6 +1556,7 @@ class RawImagesController extends Controller
         return match ($kind) {
             ProductRawImage::KIND_BATCH_COO => 'raw-images-batch-coo',
             ProductRawImage::KIND_HERO_2 => 'hero-image-2',
+            ProductRawImage::KIND_HERO_NOWM => 'hero-image-without-watermark',
             default => 'raw-images',
         };
     }
@@ -1523,6 +1566,7 @@ class RawImagesController extends Controller
         return match ($kind) {
             ProductRawImage::KIND_BATCH_COO => 'Batch +COO raw images',
             ProductRawImage::KIND_HERO_2 => 'hero image 2',
+            ProductRawImage::KIND_HERO_NOWM => 'hero images without watermark',
             default => 'raw images',
         };
     }
