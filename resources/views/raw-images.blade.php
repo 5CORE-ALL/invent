@@ -953,21 +953,21 @@
 
     @if($isNoWm && !empty($ratioAiUrl))
     <div class="modal fade" id="riRatioModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-dialog">
             <div class="modal-content">
-                <div class="modal-header">
-                    <h6 class="modal-title mb-0"><i class="fas fa-wand-magic-sparkles me-2"></i><span id="riRatioTitle">1:1 image AI</span></h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <div class="modal-header modal-header-gradient">
+                    <h5 class="modal-title"><i class="fas fa-wand-magic-sparkles me-2"></i><span id="riRatioTitle">Hero Image Without Watermark &mdash; 1:1 AI prompt</span></h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
                     <label class="form-label fw-semibold" for="riRatioPrompt">Prompt</label>
-                    <textarea class="form-control" id="riRatioPrompt" rows="6" maxlength="8000"></textarea>
-                    <div class="form-text">Edits are saved automatically and shared. The image is made from the watermark-free image of each SKU (Hero Without Watermark AI, else the manual one, else the product hero) and replaces the SKU's current image in this column.</div>
-                    <div id="riRatioHint" class="small mt-2 text-muted"></div>
+                    <textarea class="form-control" id="riRatioPrompt" rows="8" maxlength="8000"></textarea>
+                    <div class="form-text" id="riRatioFormHint">Edits are saved automatically. Gemini makes the image of every selected SKU, one after another, and saves it in the next column. Ctrl / &#8984; + Enter to save and close.</div>
+                    <div id="riRatioHint" class="small mt-3 text-muted"></div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                    <button type="button" class="btn ri-ai-btn" id="riRatioRunBtn"><i class="fas fa-wand-magic-sparkles me-1"></i> Run</button>
+                    <button type="button" class="btn ri-ai-btn" id="riRatioRunBtn"><i class="fas fa-save me-1"></i> Save and Close</button>
                 </div>
             </div>
         </div>
@@ -2488,9 +2488,10 @@
                 return;
             }
             riRatioState = { ratio: ratio, skus: list };
-            document.getElementById('riRatioTitle').textContent = ratio + ' image AI';
+            document.getElementById('riRatioTitle').textContent = 'Hero Image Without Watermark \u2014 ' + ratio + ' AI prompt';
+            document.getElementById('riRatioFormHint').textContent = 'Edits are saved automatically. Gemini makes the ' + ratio + ' image of every selected SKU, one after another, and saves it in the next column. Ctrl / \u2318 + Enter to save and close.';
             document.getElementById('riRatioPrompt').value = riRatioPrompts[ratio] || '';
-            document.getElementById('riRatioHint').textContent = 'This will run on ' + list.length + ' SKU' + (list.length === 1 ? '' : 's') + (list.length === 1 ? ': ' + list[0] : '') + '.';
+            document.getElementById('riRatioHint').textContent = 'This will run on ' + list.length + ' selected SKU' + (list.length === 1 ? '' : 's') + '.';
             bootstrap.Modal.getOrCreateInstance(modalEl).show();
         }
 
@@ -2562,6 +2563,12 @@
         document.getElementById('riRatio11Btn')?.addEventListener('click', function () { openRatioModal('1:1', null); });
         document.getElementById('riRatio34Btn')?.addEventListener('click', function () { openRatioModal('3:4', null); });
         document.getElementById('riRatioRunBtn')?.addEventListener('click', runRatioAi);
+        document.getElementById('riRatioModal')?.addEventListener('keydown', function (e) {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runRatioAi(); }
+        });
+        document.getElementById('riRatioModal')?.addEventListener('shown.bs.modal', function () {
+            document.getElementById('riRatioPrompt')?.focus();
+        });
         document.querySelectorAll('.js-ratio-save-bulk').forEach(function (el) {
             el.addEventListener('click', function (e) {
                 e.preventDefault();
