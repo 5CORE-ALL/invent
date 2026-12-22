@@ -8,6 +8,7 @@ use App\Models\ChatChannel;
 use App\Models\ChatMessage;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\AutomatedTaskImmediateFirer;
 use App\Support\AutomatedTaskSchedule;
 use App\Support\TaskBusinessTime;
 use Illuminate\Support\Facades\Cache;
@@ -666,7 +667,9 @@ class AceEngine
 
             if ($recurring !== [] && Schema::hasTable('automate_tasks')) {
                 foreach ($recurring as $freq) {
-                    self::scheduleRecurring($freq, $titles, $assignees, $split, $joinedEmails, $assignor->email, $base, $links, $description, $etc ?: 10, $priority, $ace->task_group ?: null, (int) $ace->id);
+                    foreach (self::scheduleRecurring($freq, $titles, $assignees, $split, $joinedEmails, $assignor->email, $base, $links, $description, $etc ?: 10, $priority, $ace->task_group ?: null, (int) $ace->id) as $task) {
+                        $created[] = $task;
+                    }
                 }
             }
         }
@@ -698,12 +701,16 @@ class AceEngine
      * identical template (title + assignee + schedule + group) already exists, so a rule that fires
      * every period never piles up duplicate templates.
      *
+     * A newly inserted template fires its first instance immediately; later instances follow the
+     * daily / weekly / monthly schedule.
+     *
      * @param  list<string>  $titles
      * @param  list<User>  $assignees
      * @param  array<string, mixed>  $base
      * @param  array<string, string>  $links
+     * @return list<Task>
      */
-    private static function scheduleRecurring(string $freq, array $titles, array $assignees, bool $split, string $joinedEmails, string $assignorEmail, array $base, array $links, ?string $description, int $etc, string $priority, ?string $group, int $aceId = 0): void
+    private static function scheduleRecurring(string $freq, array $titles, array $assignees, bool $split, string $joinedEmails, string $assignorEmail, array $base, array $links, ?string $description, int $etc, string $priority, ?string $group, int $aceId = 0): array
     {
         $tpl = $links + [
             'group' => $group,
@@ -729,6 +736,7 @@ class AceEngine
 
         $targets = $split ? array_map(fn ($u) => [$u->email, 1], $assignees) : [[$joinedEmails, 0]];
         $byRule = $aceId > 0 && Schema::hasColumn('automate_tasks', 'ace_id');
+        $newIds = [];
 
         foreach ($targets as [$email, $isSplit]) {
             $scope = fn () => DB::table('automate_tasks')->where('assign_to', $email)->where('schedule_type', $freq)
@@ -738,7 +746,7 @@ class AceEngine
             if (! $byRule) {
                 foreach ($titles as $title) {
                     if (! $scope()->where('title', $title)->exists()) {
-                        DB::table('automate_tasks')->insert($tpl + ['title' => $title, 'assign_to' => $email, 'split_tasks' => $isSplit]);
+                        $newIds[] = (int) DB::table('automate_tasks')->insertGetId($tpl + ['title' => $title, 'assign_to' => $email, 'split_tasks' => $isSplit]);
                     }
                 }
 
@@ -769,10 +777,20 @@ class AceEngine
                 if (isset($existing[$n])) {
                     DB::table('automate_tasks')->where('id', $existing[$n]->id)->update(['title' => $title, 'updated_at' => now()]);
                 } else {
-                    DB::table('automate_tasks')->insert($tpl + ['title' => $title, 'assign_to' => $email, 'split_tasks' => $isSplit]);
+                    $newIds[] = (int) DB::table('automate_tasks')->insertGetId($tpl + ['title' => $title, 'assign_to' => $email, 'split_tasks' => $isSplit]);
                 }
             }
         }
+
+        $fired = [];
+        foreach ($newIds as $id) {
+            $task = AutomatedTaskImmediateFirer::fireTemplate($id);
+            if ($task) {
+                $fired[] = $task;
+            }
+        }
+
+        return $fired;
     }
 
     private static function tasksIdAutoIncrements(): bool

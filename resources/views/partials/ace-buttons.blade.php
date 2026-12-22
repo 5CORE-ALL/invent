@@ -200,7 +200,7 @@
                         <div class="form-check form-check-inline mb-0"><input class="form-check-input ace-tfreq" type="checkbox" value="daily" id="{{ $aceUid }}_t2"><label class="form-check-label" for="{{ $aceUid }}_t2">Daily</label></div>
                         <div class="form-check form-check-inline mb-0"><input class="form-check-input ace-tfreq" type="checkbox" value="weekly" id="{{ $aceUid }}_t3"><label class="form-check-label" for="{{ $aceUid }}_t3">Weekly</label></div>
                         <div class="form-check form-check-inline mb-0"><input class="form-check-input ace-tfreq" type="checkbox" value="monthly" id="{{ $aceUid }}_t4"><label class="form-check-label" for="{{ $aceUid }}_t4">Monthly</label></div>
-                        <div class="ace-hint">Daily / Weekly / Monthly schedule a recurring task template, like the task manager does.</div>
+                        <div class="ace-hint">Daily / Weekly / Monthly create the first task immediately, then keep going on that schedule.</div>
                     </div>
 
                     <div class="row g-2 mb-2">
