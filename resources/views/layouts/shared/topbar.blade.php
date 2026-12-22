@@ -67,6 +67,8 @@
                     .topbar-ace { margin: 0 .5rem 0 .35rem; }
                     .topbar-ace .ace-buttons { flex-wrap: nowrap !important; gap: .35rem !important; }
                     .topbar-ace .ace-btn { padding: 4px 11px; font-size: .74rem; line-height: 1.5; }
+                    /* The ATE list button is not shown in the top bar; "+ ATE" stays. */
+                    .topbar-ace .ace-btn-list { display: none; }
                     @media (max-width: 767.98px) { .topbar-ace { display: none !important; } }
                 </style>
             @endif
@@ -692,33 +694,6 @@
                 </div>
             </li>
 
-            @auth
-            @php
-                $topbarIncTotal = (float) ($topbarIncentiveTotal ?? 0);
-                $topbarIncCount = (int) ($topbarIncentiveCount ?? 0);
-                $topbarIncAlert = !empty($topbarIncentiveAlert);
-                $topbarIncDays = $topbarIncentiveDaysLeft ?? null;
-                $topbarIncCountdown = !empty($topbarIncentiveCountdown);
-                $topbarIncShow = $topbarIncTotal > 0 || $topbarIncCount > 0;
-                $topbarIncLabel = '₹'.number_format($topbarIncTotal, 0);
-                $topbarIncDaysLabel = is_int($topbarIncDays) && $topbarIncDays > 1
-                    ? ($topbarIncDays.'D')
-                    : '';
-                $topbarIncTitle = $topbarIncShow ? 'My incentives · '.$topbarIncLabel : 'My incentives';
-                if ($topbarIncCountdown) {
-                    $topbarIncTitle .= ' · '.$topbarIncDaysLabel.' left';
-                }
-            @endphp
-            <li class="d-flex align-items-center">
-                <a href="{{ route('incentives.index') }}"
-                        id="ts-incentive-header-btn"
-                        class="topbar-incentive-dollar-btn{{ $topbarIncShow ? ' has-amount' : '' }}{{ $topbarIncAlert ? ' is-cutoff-alert' : ($topbarIncCountdown ? ' is-countdown' : '') }}"
-                        data-incentive-amount="{{ $topbarIncTotal }}"
-                        data-days-left="{{ $topbarIncDays ?? '' }}"
-                        title="{{ $topbarIncTitle }}"
-                        aria-label="Open my incentives">₹<span id="ts-incentive-header-amount" class="topbar-incentive-amount-badge{{ $topbarIncShow ? '' : ' d-none' }}">{{ $topbarIncLabel }}</span><span id="ts-incentive-header-days" class="topbar-incentive-countdown{{ $topbarIncCountdown ? '' : ' d-none' }}">{{ $topbarIncDaysLabel }}</span></a>
-            </li>
-            @endauth
             <li class="dropdown">
                 <a class="nav-link dropdown-toggle arrow-none nav-user" data-bs-toggle="dropdown" href="#"
                     role="button" aria-haspopup="false" aria-expanded="false">

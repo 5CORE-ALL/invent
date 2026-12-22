@@ -1295,55 +1295,7 @@
                             </div>
                            
                         </div>
-                        {{-- Column groups: each header owns a checkbox that shows/hides its columns --}}
-                        @php
-                            // 1-based column index per group. The optional bot column (after ATT) shifts later columns by 1.
-                            $tsBotShift = $tsShowBotCol ? 1 : 0;
-                            $tsColGroups = [
-                                'basics' => [
-                                    'label' => 'Basics',
-                                    'icon' => 'ri-user-3-line',
-                                    // Col 7 is the "Shift" column (added after Role); everything after it moved right by 1.
-                                    'cols' => [1, 2, 3, 4, 5, 6, 7, 37 + $tsBotShift],
-                                ],
-                                'attendance' => [
-                                    'label' => 'Attendance',
-                                    'icon' => 'ri-time-line',
-                                    // 21 = Y Time, 22 and 23 = Y Clicks / Y Keys (right after it).
-                                    'cols' => [15, 21 + $tsBotShift, 22 + $tsBotShift, 23 + $tsBotShift],
-                                ],
-                                'rrcl' => [
-                                    'label' => 'R&R and CL',
-                                    'icon' => 'ri-checkbox-multiple-line',
-                                    'cols' => [8, 9, 10, 11],
-                                ],
-                                'tasks' => [
-                                    'label' => 'Tasks',
-                                    'icon' => 'ri-task-line',
-                                    'cols' => array_merge(
-                                        [12, 13, 14],
-                                        range(19 + $tsBotShift, 20 + $tsBotShift),
-                                        range(24 + $tsBotShift, 31 + $tsBotShift)
-                                    ),
-                                ],
-                                'other' => [
-                                    'label' => 'Other',
-                                    'icon' => 'ri-more-2-line',
-                                    'cols' => array_merge(
-                                        $tsShowBotCol ? [16] : [],
-                                        range(16 + $tsBotShift, 18 + $tsBotShift),
-                                        range(32 + $tsBotShift, 36 + $tsBotShift)
-                                    ),
-                                ],
-                            ];
-                        @endphp
                         <style>
-                            @foreach ($tsColGroups as $tsGroupKey => $tsGroup)
-                                @foreach ($tsGroup['cols'] as $tsColIdx)
-                                    .task-summary-table.ts-hide-{{ $tsGroupKey }} > thead > tr > th:nth-child({{ $tsColIdx }}),
-                                    .task-summary-table.ts-hide-{{ $tsGroupKey }} > tbody > tr.task-summary-row > td:nth-child({{ $tsColIdx }}) { display: none; }
-                                @endforeach
-                            @endforeach
                             .ts-controls-row {
                                 display: flex;
                                 flex-wrap: wrap;
@@ -1403,24 +1355,12 @@
                             .ts-colgroup-chip input { margin: 0; cursor: pointer; }
                         </style>
                         <div class="dropdown">
-                            <button type="button" class="ts-colgroups-btn dropdown-toggle"
-                                    data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
-                                    title="Show or hide column groups">
-                                Columns <span id="ts-colgroups-count">{{ count($tsColGroups) }}/{{ count($tsColGroups) }}</span>
+                            <button type="button" class="ts-colgroups-btn dropdown-toggle" id="columnVisibilityDropdown"
+                                    data-bs-toggle="dropdown" data-bs-auto-close="outside" data-bs-display="static" aria-expanded="false"
+                                    title="Show, hide and arrange columns">
+                                Columns <span id="ts-colgroups-count"></span>
                             </button>
-                            <div class="dropdown-menu ts-colgroups-bar" id="ts-colgroups-bar" role="group" aria-label="Show or hide column groups">
-                                @foreach ($tsColGroups as $tsGroupKey => $tsGroup)
-                                    <label class="ts-colgroup-chip is-on" for="ts-colgroup-{{ $tsGroupKey }}">
-                                        <input type="checkbox"
-                                               class="form-check-input ts-colgroup-checkbox"
-                                               id="ts-colgroup-{{ $tsGroupKey }}"
-                                               data-group="{{ $tsGroupKey }}"
-                                               checked />
-                                        <i class="{{ $tsGroup['icon'] }}" aria-hidden="true"></i>
-                                        {{ $tsGroup['label'] }}
-                                    </label>
-                                @endforeach
-                            </div>
+                            <ul class="dropdown-menu" id="column-dropdown-menu" aria-label="Columns"></ul>
                         </div>
                         {{-- Role filter (multi-select). Director is unticked, so hidden, each time the page opens. --}}
                         <div class="dropdown">
@@ -1442,47 +1382,6 @@
                                 @endforeach
                             </div>
                         </div>
-                        <script>
-                            (function () {
-                                var STORAGE_KEY = 'taskSummaryColumnGroups';
-                                var boxes = document.querySelectorAll('#ts-colgroups-bar .ts-colgroup-checkbox');
-                                var saved = {};
-                                try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}; } catch (e) { saved = {}; }
-
-                                function apply() {
-                                    var table = document.querySelector('.task-summary-table');
-                                    boxes.forEach(function (box) {
-                                        var group = box.getAttribute('data-group');
-                                        if (table) table.classList.toggle('ts-hide-' + group, !box.checked);
-                                        var chip = box.closest('.ts-colgroup-chip');
-                                        if (chip) chip.classList.toggle('is-on', box.checked);
-                                    });
-                                    var count = document.getElementById('ts-colgroups-count');
-                                    if (count) {
-                                        var shown = Array.prototype.filter.call(boxes, function (b) { return b.checked; }).length;
-                                        count.textContent = shown + '/' + boxes.length;
-                                    }
-                                }
-
-                                function persist() {
-                                    var state = {};
-                                    boxes.forEach(function (box) { state[box.getAttribute('data-group')] = box.checked; });
-                                    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
-                                }
-
-                                boxes.forEach(function (box) {
-                                    var group = box.getAttribute('data-group');
-                                    if (Object.prototype.hasOwnProperty.call(saved, group)) box.checked = !!saved[group];
-                                    box.addEventListener('change', function () { apply(); persist(); });
-                                });
-
-                                if (document.readyState === 'loading') {
-                                    document.addEventListener('DOMContentLoaded', apply);
-                                } else {
-                                    apply();
-                                }
-                            })();
-                        </script>
                         {{-- Single-row top controls: Group toggle · Search (flex grow) · Avatar size --}}
                         <div class="task-summary-topbar d-flex flex-wrap align-items-center gap-2 flex-grow-1">
                             <div class="d-flex flex-wrap align-items-center gap-2 task-summary-topbar-left">
@@ -1581,123 +1480,123 @@
                         <table class="table table-hover table-striped table-bordered mb-0 task-summary-table">
                             <thead class="table-light">
                                 <tr>
-                                    <th scope="col" class="task-summary-col-snooze" title="Snooze — hide this member until midnight PT">
+                                    <th scope="col" data-col="snooze" data-col-group="basics" data-col-title="Snooze" class="task-summary-col-snooze" title="Snooze — hide this member until midnight PT">
                                         <i class="ri-timer-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="member" data-sort-type="text" title="Team — sort by team member" role="button" tabindex="0">
+                                    <th scope="col" data-col="team" data-col-group="basics" data-col-title="Team" class="task-summary-th-sort" data-sort-key="member" data-sort-type="text" title="Team — sort by team member" role="button" tabindex="0">
                                         Team <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort task-summary-col-member" data-sort-key="member" data-sort-type="text" title="Member — sort by team member name" role="button" tabindex="0">
+                                    <th scope="col" data-col="member" data-col-group="basics" data-col-title="Member" class="task-summary-th-sort task-summary-col-member" data-sort-key="member" data-sort-type="text" title="Member — sort by team member name" role="button" tabindex="0">
                                         Member <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-col-monitor" title="Monitor — open Team Monitoring for this employee (new tab)">
+                                    <th scope="col" data-col="monitor" data-col-group="basics" data-col-title="Monitor" class="task-summary-col-monitor" title="Monitor — open Team Monitoring for this employee (new tab)">
                                         <img src="{{ asset('assets/images/task-magnify-icon.png') }}" alt="Monitor" class="task-magnify-icon" aria-hidden="true">
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="designation" data-sort-type="text" title="Designation — click a name to change it. Click the header to sort." role="button" tabindex="0">
+                                    <th scope="col" data-col="desig" data-col-group="basics" data-col-title="Desig" class="task-summary-th-sort" data-sort-key="designation" data-sort-type="text" title="Designation — click a name to change it. Click the header to sort." role="button" tabindex="0">
                                         <abbr title="Designation" class="task-summary-desig-abbr">Desig</abbr> <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="org_level" data-sort-type="text" title="Sort by org level (Mgr / Director / Exec)" role="button" tabindex="0">
+                                    <th scope="col" data-col="role" data-col-group="basics" data-col-title="Role" class="task-summary-th-sort" data-sort-key="org_level" data-sort-type="text" title="Sort by org level (Mgr / Director / Exec)" role="button" tabindex="0">
                                         Role <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="shift" data-sort-type="text" title="Timing — each person's work start and end. Click a cell to set it. Click the header to sort." role="button" tabindex="0">
+                                    <th scope="col" data-col="timing" data-col-group="basics" data-col-title="Timing" class="task-summary-th-sort" data-sort-key="shift" data-sort-type="text" title="Timing — each person's work start and end. Click a cell to set it. Click the header to sort." role="button" tabindex="0">
                                         Timing <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" title="Open Roles &amp; Responsibilities (per designation, AI-seeded, tracks per-person progress)">
+                                    <th scope="col" data-col="rr" data-col-group="rrcl" data-col-title="R&amp;R" title="Open Roles &amp; Responsibilities (per designation, AI-seeded, tracks per-person progress)">
                                         R&amp;R
                                     </th>
-                                    <th scope="col" title="Open the Checklist for R&amp;R (weighted checkpoints per R&amp;R item, AI-seeded, tracks per-person score)">
+                                    <th scope="col" data-col="clrr" data-col-group="rrcl" data-col-title="CL R&amp;R" title="Open the Checklist for R&amp;R (weighted checkpoints per R&amp;R item, AI-seeded, tracks per-person score)">
                                         CL R&amp;R
                                     </th>
-                                    <th scope="col" title="Open the Manager checklist (per-designation leadership checkpoints, AI-seeded, score also includes juniors' average)">
+                                    <th scope="col" data-col="clmgr" data-col-group="rrcl" data-col-title="CL Mgr" title="Open the Manager checklist (per-designation leadership checkpoints, AI-seeded, score also includes juniors' average)">
                                         CL Mgr
                                     </th>
-                                    <th scope="col" title="Open the General Checklist (single team-wide list, AI-seeded, tracks General score)">
+                                    <th scope="col" data-col="clgen" data-col-group="rrcl" data-col-title="CL Gen" title="Open the General Checklist (single team-wide list, AI-seeded, tracks General score)">
                                         CL Gen
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="task" data-sort-type="number" title="Sort by assignee task count" role="button" tabindex="0">
+                                    <th scope="col" data-col="task" data-col-group="tasks" data-col-title="Task" class="task-summary-th-sort" data-sort-key="task" data-sort-type="number" title="Sort by assignee task count" role="button" tabindex="0">
                                         Task <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="overdue" data-sort-type="number" title="Overdue — number of overdue tasks (sortable). Click the red dot for the team's rolling history." role="button" tabindex="0">
+                                    <th scope="col" data-col="odue" data-col-group="tasks" data-col-title="O-Due" class="task-summary-th-sort" data-sort-key="overdue" data-sort-type="number" title="Overdue — number of overdue tasks (sortable). Click the red dot for the team's rolling history." role="button" tabindex="0">
                                         <span class="ts-overdue-hist-dot" data-user-id="0" data-user-name="All team members" title="Team O-Due history (rolling graph)" role="button" tabindex="0" aria-label="Team O-Due history"></span>
                                         O-Due <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" title="TM — open Task Manager for this member as assignee (new tab)">
+                                    <th scope="col" data-col="tm" data-col-group="tasks" data-col-title="TM" title="TM — open Task Manager for this member as assignee (new tab)">
                                         TM
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="l30_hrs" data-sort-type="number" title="Attendance — last 30 days hours from the in-app logger (Shobha and Mariya use Team Logger) as a % of 200" role="button" tabindex="0">
+                                    <th scope="col" data-col="att" data-col-group="attendance" data-col-title="ATT" class="task-summary-th-sort" data-sort-key="l30_hrs" data-sort-type="number" title="Attendance — last 30 days hours from the in-app logger (Shobha and Mariya use Team Logger) as a % of 200" role="button" tabindex="0">
                                         ATT <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
                                     @if ($tsShowBotCol)
-                                    <th scope="col" title="Chatbot — open this member's 5 Core Bot chat (directors only, new tab)">
+                                    <th scope="col" data-col="bot" data-col-group="other" data-col-title="Chatbot" title="Chatbot — open this member's 5 Core Bot chat (directors only, new tab)">
                                         <i class="ri-robot-2-line" aria-hidden="true"></i>
                                     </th>
                                     @endif
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="chat_red" data-sort-type="number" title="Red dot — chats with unread messages (same count as the header)" role="button" tabindex="0" aria-label="Red dot">
+                                    <th scope="col" data-col="chat_red" data-col-group="other" data-col-title="Red dot" class="task-summary-th-sort" data-sort-key="chat_red" data-sort-type="number" title="Red dot — chats with unread messages (same count as the header)" role="button" tabindex="0" aria-label="Red dot">
                                         <span class="task-summary-chat-dot is-red" aria-hidden="true"></span>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="chat_yellow" data-sort-type="number" title="Yellow dot — chats that have messages and nothing unread (same count as the header)" role="button" tabindex="0" aria-label="Yellow dot">
+                                    <th scope="col" data-col="chat_yellow" data-col-group="other" data-col-title="Yellow dot" class="task-summary-th-sort" data-sort-key="chat_yellow" data-sort-type="number" title="Yellow dot — chats that have messages and nothing unread (same count as the header)" role="button" tabindex="0" aria-label="Yellow dot">
                                         <span class="task-summary-chat-dot is-yellow" aria-hidden="true"></span>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="ann_unseen" data-sort-type="number" title="Ann — posted announcements this person has not seen" role="button" tabindex="0">
+                                    <th scope="col" data-col="ann" data-col-group="other" data-col-title="Ann" class="task-summary-th-sort" data-sort-key="ann_unseen" data-sort-type="number" title="Ann — posted announcements this person has not seen" role="button" tabindex="0">
                                         Ann <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="assignor_task" data-sort-type="number" title="Task Given — sort by tasks this member has assigned to others" role="button" tabindex="0">
+                                    <th scope="col" data-col="task_g" data-col-group="tasks" data-col-title="Task-G" class="task-summary-th-sort" data-sort-key="assignor_task" data-sort-type="number" title="Task Given — sort by tasks this member has assigned to others" role="button" tabindex="0">
                                         Task-G <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="done" data-sort-type="number" title="Sort by done count" role="button" tabindex="0">
+                                    <th scope="col" data-col="done" data-col-group="tasks" data-col-title="Done" class="task-summary-th-sort" data-sort-key="done" data-sort-type="number" title="Sort by done count" role="button" tabindex="0">
                                         Done <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="y_time" data-sort-type="number" title="Y Time — active attendance time on {{ $yDoneDate ?? '' }} (PT). Shobha and Mariya use Team Logger." role="button" tabindex="0">
+                                    <th scope="col" data-col="y_time" data-col-group="attendance" data-col-title="Y Time" class="task-summary-th-sort" data-sort-key="y_time" data-sort-type="number" title="Y Time — active attendance time on {{ $yDoneDate ?? '' }} (PT). Shobha and Mariya use Team Logger." role="button" tabindex="0">
                                         Y Time <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="avg_clicks" data-sort-type="number" title="Clicks — average mouse clicks per day over the 30 days to {{ $yDoneDate ?? '' }} (PT), from the desktop agent. Days with no input are left out. A dash means the agent sent no click data." role="button" tabindex="0">
+                                    <th scope="col" data-col="clicks" data-col-group="attendance" data-col-title="Clicks" class="task-summary-th-sort" data-sort-key="avg_clicks" data-sort-type="number" title="Clicks — average mouse clicks per day over the 30 days to {{ $yDoneDate ?? '' }} (PT), from the desktop agent. Days with no input are left out. A dash means the agent sent no click data." role="button" tabindex="0">
                                         Clicks <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="avg_keys" data-sort-type="number" title="Keys — average keystrokes per day over the 30 days to {{ $yDoneDate ?? '' }} (PT), from the desktop agent. Days with no input are left out. A dash means the agent sent no keyboard data." role="button" tabindex="0">
+                                    <th scope="col" data-col="keys" data-col-group="attendance" data-col-title="Keys" class="task-summary-th-sort" data-sort-key="avg_keys" data-sort-type="number" title="Keys — average keystrokes per day over the 30 days to {{ $yDoneDate ?? '' }} (PT), from the desktop agent. Days with no input are left out. A dash means the agent sent no keyboard data." role="button" tabindex="0">
                                         Keys <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="y_done" data-sort-type="number" title="Y Done — tasks this member completed on {{ $yDoneDate ?? '' }} (PT). Click a badge to open the list. Click the green dot for history." role="button" tabindex="0">
+                                    <th scope="col" data-col="y_done" data-col-group="tasks" data-col-title="Y Done" class="task-summary-th-sort" data-sort-key="y_done" data-sort-type="number" title="Y Done — tasks this member completed on {{ $yDoneDate ?? '' }} (PT). Click a badge to open the list. Click the green dot for history." role="button" tabindex="0">
                                         <span class="summary-trend-dot none task-summary-col-history" data-ts-metric="y_done" title="Y Done history" role="button" tabindex="0" aria-label="Y Done history"></span>
                                         Y Done <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="dar_l30" data-sort-type="number" title="DAR — unique daily reports in the last 30 days, as a % of the 25-day target. Click the dot for each person’s DAR. Click a row dot for that person’s last 30 days." role="button" tabindex="0">
+                                    <th scope="col" data-col="dar" data-col-group="tasks" data-col-title="DAR" class="task-summary-th-sort" data-sort-key="dar_l30" data-sort-type="number" title="DAR — unique daily reports in the last 30 days, as a % of the 25-day target. Click the dot for each person’s DAR. Click a row dot for that person’s last 30 days." role="button" tabindex="0">
                                         <span class="summary-trend-dot none task-summary-col-history" data-ts-metric="dar_l30" data-ts-title="DAR Analytics" title="DAR by person" role="button" tabindex="0" aria-label="DAR by person"></span>
                                         DAR <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="tat_l30" data-sort-type="float" title="TAT — same as the Salary tab: average calendar days from start → done over the last 30 days" role="button" tabindex="0">
+                                    <th scope="col" data-col="tat" data-col-group="tasks" data-col-title="TAT" class="task-summary-th-sort" data-sort-key="tat_l30" data-sort-type="float" title="TAT — same as the Salary tab: average calendar days from start → done over the last 30 days" role="button" tabindex="0">
                                         TAT <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="etc_pending" data-sort-type="number" title="ETC P — pending estimated hours for open assignee tasks (not Done or Archived)" role="button" tabindex="0">
+                                    <th scope="col" data-col="etc_p" data-col-group="tasks" data-col-title="ETC P" class="task-summary-th-sort" data-sort-key="etc_pending" data-sort-type="number" title="ETC P — pending estimated hours for open assignee tasks (not Done or Archived)" role="button" tabindex="0">
                                         ETC P <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="etc_l30" data-sort-type="number" title="ETC — estimated time to complete (hours) for work closed in the last 30 days" role="button" tabindex="0">
+                                    <th scope="col" data-col="etc" data-col-group="tasks" data-col-title="ETC" class="task-summary-th-sort" data-sort-key="etc_l30" data-sort-type="number" title="ETC — estimated time to complete (hours) for work closed in the last 30 days" role="button" tabindex="0">
                                         ETC <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="atc_l30" data-sort-type="number" title="ATC — actual time to complete (hours) for work closed in the last 30 days" role="button" tabindex="0">
+                                    <th scope="col" data-col="atc" data-col-group="tasks" data-col-title="ATC" class="task-summary-th-sort" data-sort-key="atc_l30" data-sort-type="number" title="ATC — actual time to complete (hours) for work closed in the last 30 days" role="button" tabindex="0">
                                         ATC <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="missed_p30" data-sort-type="number" title="Miss — days 31–60 only. Deleted unfinished tasks in that window count as missed." role="button" tabindex="0">
+                                    <th scope="col" data-col="miss" data-col-group="tasks" data-col-title="Miss" class="task-summary-th-sort" data-sort-key="missed_p30" data-sort-type="number" title="Miss — days 31–60 only. Deleted unfinished tasks in that window count as missed." role="button" tabindex="0">
                                         Miss <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort task-summary-col-a-task-h" data-sort-key="a_task_h" data-sort-type="number" title="Sort by automated task ETC hours (rounded)" role="button" tabindex="0">
+                                    <th scope="col" data-col="a_task_h" data-col-group="tasks" data-col-title="A Task H" class="task-summary-th-sort task-summary-col-a-task-h" data-sort-key="a_task_h" data-sort-type="number" title="Sort by automated task ETC hours (rounded)" role="button" tabindex="0">
                                         A Task H <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" title="Summary — open the team-member dashboard (own metrics + tagged juniors)">
+                                    <th scope="col" data-col="summ" data-col-group="other" data-col-title="Summ" title="Summary — open the team-member dashboard (own metrics + tagged juniors)">
                                         Summ
                                     </th>
-                                    <th scope="col" title="Add or manage KPI badges for this team member">
+                                    <th scope="col" data-col="kpi_add" data-col-group="other" data-col-title="Add KPI (+)" title="Add or manage KPI badges for this team member">
                                         +
                                     </th>
-                                    <th scope="col" title="KPI — open Key Performance Index badges with history">
+                                    <th scope="col" data-col="kpi" data-col-group="other" data-col-title="KPI" title="KPI — open Key Performance Index badges with history">
                                         KPI
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="soi_count" data-sort-type="number" title="SI — Scope of Improvement count" role="button" tabindex="0">
+                                    <th scope="col" data-col="si" data-col-group="other" data-col-title="SI" class="task-summary-th-sort" data-sort-key="soi_count" data-sort-type="number" title="SI — Scope of Improvement count" role="button" tabindex="0">
                                         SI
                                     </th>
-                                    <th scope="col" title="Incentives — amount in thousands (K)">
+                                    <th scope="col" data-col="inc" data-col-group="other" data-col-title="Inc" title="Incentives — amount in thousands (K)">
                                         Inc
                                     </th>
-                                    <th scope="col" class="task-summary-col-minimize" title="Minimize — hide this member until Refresh is clicked">
+                                    <th scope="col" data-col="minimize" data-col-group="basics" data-col-title="Minimize" class="task-summary-col-minimize" title="Minimize — hide this member until Refresh is clicked">
                                         <i class="ri-subtract-line" aria-hidden="true"></i>
                                     </th>
                                 </tr>
@@ -2361,6 +2260,7 @@
     @include('partials.overdue-history')
     @include('partials.ydone-history')
     @include('partials.ytime-data')
+    @include('partials.ts-column-box')
     @include('partials.team-member-profile')
     @include('partials.user-kpis')
     @include('partials.user-kpi-index')

@@ -5,7 +5,8 @@
  *       getTable, menuId, toggleId, channel, orderUrl, storageKey,
  *       baseGroups: [{ key, label }], classify(field, def) -> key, isExcluded(field),
  *       onVisibilityChange(), saveVisibilityNow(), onLayoutChange(),
- *       showEmptyGroups: false, noOrder: false, closeBox: function() {}
+ *       showEmptyGroups: false, noOrder: false, closeBox: function() {},
+ *       showAll: false, storeOrder(fields)   // keep the column order yourself instead of posting it to orderUrl
  *   });
  *   box.build();  box.loadOrder().then(box.build);
  *
@@ -164,7 +165,9 @@ function createTabulatorColumnBox(opts) {
     function saveOrder() {
         if (!T() || applying || opts.noOrder) return;
         const order = currentOrder();
-        if (order.length) postJson(ORDER_URL, { channel: opts.channel, order: order });
+        if (!order.length) return;
+        if (opts.storeOrder) { opts.storeOrder(order); return; }
+        postJson(ORDER_URL, { channel: opts.channel, order: order });
     }
     function scheduleOrderSave() {
         if (orderTimer) clearTimeout(orderTimer);
@@ -392,6 +395,7 @@ function createTabulatorColumnBox(opts) {
             + '<input type="search" class="form-control form-control-sm col-vis-search" placeholder="Quick search columns…" autocomplete="off">'
             + '<input type="text" class="form-control form-control-sm col-vis-newname" maxlength="30" placeholder="New header name" autocomplete="off">'
             + '<button type="button" class="btn btn-sm btn-primary col-vis-addgroup" title="Add a new header (column group)">+ Add header</button>'
+            + (opts.showAll ? '<button type="button" class="btn btn-sm btn-outline-secondary col-vis-showall" title="Show every column">Show all</button>' : '')
             + '<button type="button" class="btn btn-sm btn-success col-vis-save ms-auto" title="Arrange the table columns as shown here, save, and close">Save &amp; Close</button>'
             + '</div>'
             + '<div class="col-vis-hint"><span class="col-vis-status"></span>'
@@ -713,6 +717,13 @@ function createTabulatorColumnBox(opts) {
                 return;
             }
             if (e.target.closest('.col-vis-addgroup')) { e.preventDefault(); addHeader(); return; }
+            if (e.target.closest('.col-vis-showall')) {
+                e.preventDefault();
+                leafCols().forEach(function(col) { col.show(); });
+                onChange();
+                build();
+                return;
+            }
 
             const xBtn = e.target.closest('.col-vis-item-x');
             if (xBtn) {
