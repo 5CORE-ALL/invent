@@ -70,10 +70,6 @@
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="sheet-filter-missing-inv" title="Show missing SKUs that have inventory (INV above 0)">Only L > 0</button>
                     <a href="{{ url('listing_'.$channel.'/template') }}" class="btn btn-sm btn-outline-primary" title="Download template">Template</a>
                     <a href="{{ url('listing_'.$channel.'/export') }}" class="btn btn-sm btn-outline-success" title="Export current sheet">Export</a>
-                    <label class="btn btn-sm btn-warning mb-0" title="Upload current listings. CSV needs a SKU column. Upload replaces the current {{ $label }} listed set.">
-                        Upload CSV
-                        <input type="file" id="sheet-csv" accept=".csv,text/csv,text/plain" hidden>
-                    </label>
                 </div>
                 <div id="sheet-listing-wrap">
                     <div id="sheet-listing-table"></div>
@@ -302,27 +298,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    document.getElementById('sheet-csv').addEventListener('change', function () {
-        const file = this.files && this.files[0];
-        this.value = '';
-        if (!file) return;
-        const body = new FormData();
-        body.append('file', file);
-        body.append('_token', csrf);
-        fetch(importUrl, {
-            method: 'POST',
-            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
-            credentials: 'same-origin',
-            body: body,
-        })
-        .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
-        .then(function (res) {
-            applyCounts(res.data && res.data.counts);
-            alert((res.data && res.data.message) || (res.ok ? 'Imported' : 'Import failed'));
-            if (res.data && res.data.success) location.reload();
-        })
-        .catch(function () { alert('Upload failed.'); });
-    });
+
 });
 </script>
 @include('partials.listing-sku-search')
