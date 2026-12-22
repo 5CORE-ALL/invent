@@ -74,6 +74,10 @@
                         <option value="listed">Listed</option>
                         <option value="pending">Not Listed</option>
                     </select>
+                    <select id="sheet-dil-filter" class="form-select form-select-sm" style="width:auto;height:30px;" title="Filter rows by DIL% (L30 / INV)">
+                        <option value="">DIL: All</option>
+                        <option value="gt100">DIL &gt; 100%</option>
+                    </select>
                     <select id="sheet-inv-filter" class="form-select form-select-sm" style="width:auto;height:30px;" title="Filter rows by inventory">
                         <option value="">INV: All</option>
                         <option value="zero">INV = 0</option>
@@ -108,6 +112,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const missingOnly = missingParam === 'inv' || missingParam === '1';
     let invMode = missingParam === 'inv' ? 'pos' : '';   // '' = All, 'zero' = INV = 0, 'pos' = INV > 0
     let searchQ = '';
+    let dilMode = '';      // '' = All, 'gt100' = DIL above 100%
     let listedMode = '';   // '' = All, 'listed' = Listed, 'pending' = Not Listed
 
     function shortFilter() {
@@ -357,6 +362,10 @@ document.addEventListener('DOMContentLoaded', function () {
             const isListed = String(data.listed || '') === 'Listed';
             if (listedMode === 'listed' && !isListed) return false;
             if (listedMode === 'pending' && isListed) return false;
+            if (dilMode === 'gt100') {
+                const dilInv = Number(data.INV || 0);
+                if (!(dilInv > 0 && Number(data.L30 || 0) / dilInv > 1)) return false;
+            }
             if (searchQ && String(data.sku || '').toLowerCase().indexOf(searchQ) === -1) return false;
             if (missingOnly) {
                 return String(data.nr_req || 'REQ').toUpperCase() === 'REQ'
@@ -534,6 +543,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     document.getElementById('sheet-listed-filter').addEventListener('change', function () {
         listedMode = this.value;
+        applyMissingFilter();
+    });
+
+    document.getElementById('sheet-dil-filter').addEventListener('change', function () {
+        dilMode = this.value;
         applyMissingFilter();
     });
 
