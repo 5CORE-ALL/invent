@@ -32,6 +32,7 @@ class AttendanceSummaryService
         $fromAt = Carbon::parse($from, $timezone)->startOfDay();
         $toAt = Carbon::parse($to, $timezone)->endOfDay();
         $now = now()->timezone($timezone);
+        $shotDate = AttendanceTimelineService::clampDateToCurrentAttendanceDay($to, $timezone);
         $userIds = $employees->pluck('id')->all();
 
         $manualByUser = AttendancePayrollPeriodLine::query()
@@ -216,7 +217,7 @@ class AttendanceSummaryService
                 'last_image_label' => $lastShot['label'],
                 'last_image_sort' => $lastShot['sort'],
                 'last_image_id' => $lastShot['id'],
-                'screenshots_api' => url('/attendance/employee/'.$employee->id.'/screenshots').'?date='.$to.'&timezone='.$timezone,
+                'screenshots_api' => url('/attendance/employee/'.$employee->id.'/screenshots').'?date='.$shotDate.'&timezone='.$timezone,
                 'clock_source' => $userSessions->last()?->clock_source ?? 'desktop',
                 'activity_span' => $activitySpan['label'],
                 'activity_updated' => $activitySpan['updated_label'],
@@ -254,7 +255,7 @@ class AttendanceSummaryService
                 'detail_url' => route('attendance.employee', $employee).'?period=custom&from='.$from.'&to='.$to,
                 'timeline_url' => url('/attendance/employee/'.$employee->id).'?period=custom&from='.$from.'&to='.$to.'&timezone='.$timezone,
                 'timeline_api' => url('/attendance/employee/'.$employee->id.'/timeline'),
-                'captures_url' => url('/attendance/employee/'.$employee->id.'/captures').'?date='.$to.'&timezone='.$timezone,
+                'captures_url' => url('/attendance/employee/'.$employee->id.'/captures').'?date='.$shotDate.'&timezone='.$timezone,
                 'live_url' => route('attendance.live.show', $employee),
             ] + ($joining['by_user'][$employee->id] ?? $this->emptyJoiningFields());
         }

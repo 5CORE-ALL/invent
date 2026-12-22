@@ -79,7 +79,9 @@ class AttendanceMonitorController extends Controller
 
         [$from, $to, $periodKey] = $this->resolveEmployeePeriod($request, $timezone);
 
-        $date = $to;
+        // `$to` can be the calendar date while the attendance day is still the previous date
+        // (before the 23:00 PT reset). Captures and the live header follow the day in progress.
+        $date = AttendanceTimelineService::clampDateToCurrentAttendanceDay($to, $timezone, $dayReset);
 
         $period = $this->timelineService->employeePeriodStats($user, $from, $to, $timezone, $dayReset);
         $day = $this->timelineService->employeeDayDetail($user, $date, $timezone, $dayReset);
@@ -257,7 +259,11 @@ class AttendanceMonitorController extends Controller
 
         $timezone = $request->input('timezone', AttendanceTimelineService::defaultTimezone());
         $dayReset = $request->input('day_reset', AttendanceTimelineService::defaultDayReset($timezone));
-        $date = $request->input('date', AttendanceTimelineService::currentDate($timezone, $dayReset));
+        $date = AttendanceTimelineService::clampDateToCurrentAttendanceDay(
+            (string) $request->input('date', AttendanceTimelineService::currentDate($timezone, $dayReset)),
+            $timezone,
+            $dayReset,
+        );
         $page = max(1, (int) $request->input('page', 1));
 
         return response()->json(
@@ -271,7 +277,11 @@ class AttendanceMonitorController extends Controller
 
         $timezone = $request->input('timezone', AttendanceTimelineService::defaultTimezone());
         $dayReset = $request->input('day_reset', AttendanceTimelineService::defaultDayReset($timezone));
-        $date = (string) $request->input('date', AttendanceTimelineService::currentDate($timezone, $dayReset));
+        $date = AttendanceTimelineService::clampDateToCurrentAttendanceDay(
+            (string) $request->input('date', AttendanceTimelineService::currentDate($timezone, $dayReset)),
+            $timezone,
+            $dayReset,
+        );
         $page = $this->timelineService->employeeScreenshots($user, $date, 1, $timezone, $dayReset);
 
         return view('attendance.employee-captures', [

@@ -51,6 +51,19 @@ class AttendanceTimelineService
   }
 
   /**
+   * Calendar dates after the current attendance day have not started yet (day reset is still
+   * ahead). Screenshot pages and "today" links should open the day that is actually in progress.
+   */
+  public static function clampDateToCurrentAttendanceDay(string $date, ?string $timezone = null, ?string $dayReset = null): string
+  {
+    $timezone = $timezone ?: self::defaultTimezone();
+    $dayReset = $dayReset ?: self::defaultDayReset($timezone);
+    $current = self::currentDate($timezone, $dayReset);
+
+    return $date > $current ? $current : $date;
+  }
+
+  /**
    * @return array<string, string>
    */
   public static function timezoneOptions(): array
@@ -115,7 +128,13 @@ class AttendanceTimelineService
       return $this->emptyPayload($dayStart, $dayEnd, $timezone, $dayReset);
     }
 
-    $sessionsByUser = $this->sessionsInWindow($userIds, $segStart, $segEnd)->groupBy('user_id');
+    $now = now()->timezone($timezone);
+    // A live session has no end time, so it would otherwise match a day whose window has not
+    // started yet (before today's reset) and paint that empty future day as Live.
+    $windowStarted = $now->gte($segStart);
+    $sessionsByUser = $windowStarted
+      ? $this->sessionsInWindow($userIds, $segStart, $segEnd)->groupBy('user_id')
+      : collect();
     $sessionIds = $sessionsByUser->flatten(1)->pluck('id')->all();
 
     $logsByUser = collect();
@@ -145,7 +164,6 @@ class AttendanceTimelineService
       : collect();
 
     $heartbeatInterval = max(1, (int) config('attendance.heartbeat_interval_seconds', 15));
-    $now = now()->timezone($timezone);
     $fraudAlerts = AttendanceFraudAlerts::forUsers($userIds);
 
     $rows = [];
@@ -819,10 +837,12 @@ class AttendanceTimelineService
         $summary = null;
       }
 
-      $sessions = $allSessions->filter(
-        fn (AttendanceSession $s) => $s->started_at->lt($winEnd)
-          && ($s->ended_at === null || $s->ended_at->gt($winStart))
-      )->values();
+      $sessions = $now->lt($winStart)
+        ? collect()
+        : $allSessions->filter(
+          fn (AttendanceSession $s) => $s->started_at->lt($winEnd)
+            && ($s->ended_at === null || $s->ended_at->gt($winStart))
+        )->values();
 
       $activeSession = $sessions->first(fn (AttendanceSession $s) => $s->isActive());
       $stats = $this->rowStats($sessions, $useSummaries ? $summary : null, $activeSession, $now, $winStart, $winEnd);
@@ -967,17 +987,24 @@ class AttendanceTimelineService
       // People with a shift only get their shift on the bar (nobody can clock in outside it).
       $shiftWin = AttendanceShift::windowForDay($employee, $dayStart, $dayEnd);
       [$segStart, $segEnd] = $shiftWin ?? [$dayStart, $dayEnd];
+      $windowStarted = $now->gte($segStart);
 
-      $daySessions = $sessions->filter(
-        fn (AttendanceSession $s) => $s->started_at->lt($segEnd)
-          && ($s->ended_at === null || $s->ended_at->gt($segStart))
-      )->values();
-      $dayLogs = $logs->filter(
-        fn (AttendanceActivityLog $log) => $log->recorded_at->gte($segStart) && $log->recorded_at->lt($segEnd)
-      )->values();
-      $dayShots = $shots->filter(
-        fn (AttendanceScreenshot $shot) => $shot->captured_at->gte($segStart) && $shot->captured_at->lt($segEnd)
-      )->values();
+      $daySessions = ! $windowStarted
+        ? collect()
+        : $sessions->filter(
+          fn (AttendanceSession $s) => $s->started_at->lt($segEnd)
+            && ($s->ended_at === null || $s->ended_at->gt($segStart))
+        )->values();
+      $dayLogs = ! $windowStarted
+        ? collect()
+        : $logs->filter(
+          fn (AttendanceActivityLog $log) => $log->recorded_at->gte($segStart) && $log->recorded_at->lt($segEnd)
+        )->values();
+      $dayShots = ! $windowStarted
+        ? collect()
+        : $shots->filter(
+          fn (AttendanceScreenshot $shot) => $shot->captured_at->gte($segStart) && $shot->captured_at->lt($segEnd)
+        )->values();
 
       $activeSession = $daySessions->first(fn (AttendanceSession $s) => $s->isActive());
       $onBreak = $activeSession
@@ -1017,7 +1044,7 @@ class AttendanceTimelineService
         'input_has_activity' => $dayLogs->isNotEmpty(),
         'date' => $dateStr,
         'date_label' => $cursor->format('j M'),
-        'is_today' => $dateStr === $now->toDateString(),
+        'is_today' => $dateStr === self::currentDate($timezone, $dayReset),
         'day_range_label' => $segStart->format('d M Y, H:i').' to '.$segEnd->format('d M Y, H:i'),
         'axis_hours' => $this->axisLabels($segStart),
         'is_shift_window' => $shiftWin !== null,
@@ -1742,10 +1769,12 @@ class AttendanceTimelineService
     ?string $dayReset = null,
   ): array {
     $timezone = $timezone ?: self::defaultTimezone();
+    $dayReset = $dayReset ?: self::defaultDayReset($timezone);
+    $date = self::clampDateToCurrentAttendanceDay($date, $timezone, $dayReset);
     $page = max(1, $page);
     $perPage = max(12, min(96, (int) config('attendance.screenshot_page_size', 48)));
 
-    $query = $this->screenshotDayQuery($employee->id, $date, $timezone, $dayReset ?: self::defaultDayReset($timezone));
+    $query = $this->screenshotDayQuery($employee->id, $date, $timezone, $dayReset);
     $total = (clone $query)->count();
 
     $screenshots = $query
@@ -1845,6 +1874,9 @@ class AttendanceTimelineService
     // Same window as the timeline for that day, so captures match the bars they sit under.
     [$segStart, $segEnd] = $this->dayWindow($date, $timezone, $dayReset);
     $nowInTz = now()->timezone($timezone);
+    if ($nowInTz->lt($segStart)) {
+      return \App\Models\AttendanceScreenshot::query()->whereRaw('1 = 0');
+    }
     $windowEnd = $nowInTz->lt($segEnd) ? $nowInTz : $segEnd;
     [$fromBound, $toBound] = $this->appTimezoneBounds($segStart, $windowEnd);
 
