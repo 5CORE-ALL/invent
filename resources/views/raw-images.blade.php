@@ -532,6 +532,11 @@
                             <i class="fas fa-cloud-upload-alt me-1"></i> Upload to Channel
                         </button>
                         @endif
+                        @if($isHero2 && !empty($saveImageMasterUrl))
+                        <button type="button" class="btn btn-sm btn-primary" id="riSaveSelectedBtn" title="Save Hero Image 2 of all selected SKUs to Image Master">
+                            <i class="fas fa-save me-1"></i> Save Selected
+                        </button>
+                        @endif
                         @if($isHero2)
                         <div class="dropdown">
                             <button class="btn btn-sm btn-success dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Push Hero Image 2 of selected SKUs to one eBay account">
@@ -1736,11 +1741,12 @@
                     },
                     ...(rawImagesIsHero2 && rawImagesSaveImageMasterUrl ? [{
                         title: 'Save',
-                        headerTooltip: 'Save Hero Image 2 or Hero Image 2 AI as Hero 2 (Image 2) in Image Master',
+                        headerTooltip: 'Save Hero Image 2 or Hero Image 2 AI as Hero 2 (Image 2) in Image Master. Click this header to save ALL selected SKUs at once.',
                         field: 'save_hero2',
                         width: 70,
                         hozAlign: 'center',
                         headerSort: false,
+                        headerClick: function () { openSaveHero2Multi(); },
                         formatter: function (cell) {
                             const sku = cell.getData().SKU || '';
                             if (!sku) return '';
@@ -1796,7 +1802,13 @@
                 const saveHeroBtn = e.target.closest('.js-save-hero2');
                 if (saveHeroBtn) {
                     e.preventDefault();
-                    openSaveHero2Modal(saveHeroBtn.getAttribute('data-sku') || '');
+                    const heroSku = saveHeroBtn.getAttribute('data-sku') || '';
+                    // A selected row's Save button saves every selected SKU at once.
+                    if (riSelected.has(skuKey(heroSku)) && selectedSkus().length > 1) {
+                        openSaveHero2Multi();
+                    } else {
+                        openSaveHero2Modal(heroSku);
+                    }
                     return;
                 }
                 const barcodeBtn = e.target.closest('.ri-barcode-open');
@@ -2077,6 +2089,119 @@
 
         // ── Save Hero Image 2 / Hero Image 2 AI to Image Master (Image 2 = Hero 2 column) ──
         let saveHero2State = { sku: '', source: null, options: {} };
+        // Multi mode: one Save for every selected SKU. { skus: [...], source: 'ai' | 'manual' }
+        let saveHero2Multi = null;
+        let saveHero2Busy = false;
+
+        function saveHero2Pick(sku, pref) {
+            const row = findDataItemBySku(sku);
+            if (!row) return null;
+            const ai = rawImageSourceImages(row, 'ai')[0] || null;
+            const manual = rawImageSourceImages(row, 'manual')[0] || null;
+            const order = pref === 'manual' ? [['manual', manual], ['ai', ai]] : [['ai', ai], ['manual', manual]];
+            for (let i = 0; i < order.length; i++) {
+                if (order[i][1]) return { sku: row.SKU || sku, source: order[i][0], img: order[i][1] };
+            }
+            return null;
+        }
+
+        function openSaveHero2Multi() {
+            const skus = selectedSkus();
+            if (!skus.length) {
+                alert('Select at least one SKU first (tick the checkboxes), then click Save.');
+                return;
+            }
+            const aiCount = skus.filter(function (s) { const r = findDataItemBySku(s); return r && rawImageSourceImages(r, 'ai')[0]; }).length;
+            const manualCount = skus.filter(function (s) { const r = findDataItemBySku(s); return r && rawImageSourceImages(r, 'manual')[0]; }).length;
+            saveHero2Multi = { skus: skus, source: aiCount >= manualCount ? 'ai' : 'manual', aiCount: aiCount, manualCount: manualCount };
+            document.getElementById('riSaveHero2Sku').textContent = skus.length + ' selected SKUs';
+            document.getElementById('riSaveHero2Msg').textContent = '';
+            renderSaveHero2MultiOptions();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('riSaveHero2Modal')).show();
+        }
+
+        function renderSaveHero2MultiOptions() {
+            const m = saveHero2Multi;
+            if (!m) return;
+            const defs = [['ai', rawImagesAiColumnTitle, m.aiCount], ['manual', rawImagesManualColumnTitle, m.manualCount]];
+            document.getElementById('riSaveHero2Options').innerHTML = defs.map(function (d) {
+                const cls = 'ri-save-opt' + (d[2] ? '' : ' disabled') + (m.source === d[0] ? ' selected' : '');
+                return '<label class="' + cls + '" data-source="' + d[0] + '">'
+                    + '<input type="radio" name="riSaveHero2Src" class="form-check-input me-1" value="' + d[0] + '"'
+                    + (d[2] ? '' : ' disabled') + (m.source === d[0] ? ' checked' : '') + '>'
+                    + '<div class="py-3"><strong>' + escapeHtml(d[1]) + '</strong><div class="small text-muted mt-1">'
+                    + d[2] + ' of ' + m.skus.length + ' SKUs have it</div></div></label>';
+            }).join('');
+            const other = m.source === 'ai' ? rawImagesManualColumnTitle : rawImagesAiColumnTitle;
+            document.getElementById('riSaveHero2Options').insertAdjacentHTML('beforeend',
+                '<div class="small text-muted align-self-center" style="max-width:220px;">SKUs without this image use <strong>' + escapeHtml(other) + '</strong> instead; SKUs with neither are skipped.</div>');
+        }
+
+        function runSaveHero2Multi(btn) {
+            const m = saveHero2Multi;
+            const msg = document.getElementById('riSaveHero2Msg');
+            const items = [];
+            const skipped = [];
+            m.skus.forEach(function (sku) {
+                const pick = saveHero2Pick(sku, m.source);
+                if (pick) items.push(pick); else skipped.push(sku);
+            });
+            if (!items.length) {
+                msg.className = 'small mt-3 text-danger';
+                msg.textContent = 'None of the selected SKUs has a Hero Image 2 / AI image to save.';
+                return;
+            }
+            const label = btn.innerHTML;
+            btn.disabled = true;
+            saveHero2Busy = true;
+            const failed = [];
+            let done = 0;
+            let saved = 0;
+
+            function step() {
+                if (done >= items.length) return Promise.resolve();
+                const it = items[done];
+                msg.className = 'small mt-3 text-muted';
+                msg.textContent = 'Saving ' + (done + 1) + ' of ' + items.length + ' — ' + it.sku + '…';
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving ' + (done + 1) + '/' + items.length;
+                return fetch(rawImagesSaveImageMasterUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: JSON.stringify({ sku: it.sku, source: it.source, image_id: it.img.id })
+                })
+                .then(function (res) { return res.json().catch(function () { return {}; }).then(function (data) { return { ok: res.ok, data: data }; }); })
+                .then(function (result) {
+                    if (result.ok && result.data.success) {
+                        saved++;
+                    } else {
+                        const errs = result.data && result.data.errors ? Object.values(result.data.errors).flat().join(' ') : '';
+                        failed.push(it.sku + ': ' + ((result.data && result.data.message) || errs || 'Save failed'));
+                    }
+                })
+                .catch(function (err) { failed.push(it.sku + ': ' + err.message); })
+                .then(function () { done++; return step(); });
+            }
+
+            step().then(function () {
+                btn.disabled = false;
+                btn.innerHTML = label;
+                saveHero2Busy = false;
+                let text = 'Saved ' + saved + ' of ' + items.length + ' to Image Master.';
+                if (skipped.length) text += ' Skipped (no image): ' + skipped.length + '.';
+                if (!failed.length) {
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('riSaveHero2Modal')).hide();
+                    flashAction(text + (skipped.length ? ' ' + skipped.slice(0, 5).join(', ') + (skipped.length > 5 ? '…' : '') : ''));
+                    return;
+                }
+                msg.className = 'small mt-3 text-danger';
+                msg.innerHTML = escapeHtml(text) + '<br>Failed (' + failed.length + '):<br>' + failed.map(escapeHtml).join('<br>');
+            });
+        }
 
         function openSaveHero2Modal(sku) {
             const row = findDataItemBySku(sku);
@@ -2085,6 +2210,7 @@
                 ai: rawImageSourceImages(row, 'ai')[0] || null,
                 manual: rawImageSourceImages(row, 'manual')[0] || null
             };
+            saveHero2Multi = null;
             saveHero2State = { sku: row.SKU || sku, source: opts.ai ? 'ai' : (opts.manual ? 'manual' : null), options: opts };
             document.getElementById('riSaveHero2Sku').textContent = saveHero2State.sku;
             document.getElementById('riSaveHero2Msg').textContent = '';
@@ -2107,8 +2233,15 @@
             }).join('');
         }
 
+        document.getElementById('riSaveSelectedBtn')?.addEventListener('click', openSaveHero2Multi);
+
         document.getElementById('riSaveHero2Options')?.addEventListener('change', function (e) {
             if (e.target.name !== 'riSaveHero2Src') return;
+            if (saveHero2Multi) {
+                saveHero2Multi.source = e.target.value;
+                renderSaveHero2MultiOptions();
+                return;
+            }
             saveHero2State.source = e.target.value;
             renderSaveHero2Options();
         });
@@ -2116,6 +2249,10 @@
         document.getElementById('riSaveHero2ConfirmBtn')?.addEventListener('click', function () {
             const btn = this;
             const msg = document.getElementById('riSaveHero2Msg');
+            if (saveHero2Multi) {
+                if (!saveHero2Busy) runSaveHero2Multi(btn);
+                return;
+            }
             const img = saveHero2State.options[saveHero2State.source];
             if (!saveHero2State.source || !img) {
                 msg.className = 'small mt-3 text-danger';
