@@ -7376,9 +7376,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/listing_autods/export', [ListingAutoDSController::class, 'export'])->name('listing_autods.export');
 
     // MercariWoShip
-    Route::get('/listing-mercariwoship', [ListingMercariWoShipController::class, 'listingMercariWoShip'])->name('listing.mercariwoship');
-    Route::get('/listing_mercariwoship/view-data', [ListingMercariWoShipController::class, 'getViewListingMercariWoShipData']);
-    Route::post('/listing_mercariwoship/save-status', [ListingMercariWoShipController::class, 'saveStatus']);
+    // Mercari w/o Ship uses the same sheet listing page, data and save endpoints as the other sheet channels.
+    Route::get('/listing-mercariwoship', [ListingSheetCatalogController::class, 'show'])->defaults('channel', 'mercariwoship')->name('listing.mercariwoship');
     Route::post('/listing_mercariwoship/import', [ListingMercariWoShipController::class, 'import'])->name('listing_mercariwoship.import');
     Route::get('/listing_mercariwoship/export', [ListingMercariWoShipController::class, 'export'])->name('listing_mercariwoship.export');
 

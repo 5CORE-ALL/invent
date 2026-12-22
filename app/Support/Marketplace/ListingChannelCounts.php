@@ -691,7 +691,11 @@ class ListingChannelCounts
         $changed = ! is_array($previous) || $previous !== $counts;
         $patched = self::patchPageCache($key, $counts);
         if (! $changed && ! $patched) {
-            return;
+            // The counts did not move since the last recount, but the saved snapshot (which /missing-listing reads
+            // after a cache clear) may still hold older numbers: write it once per distinct set of counts.
+            if (! Cache::add('listing_counts_snapshot_synced:'.$key.':'.md5(json_encode($counts)), true, now()->addHours(6))) {
+                return;
+            }
         }
 
         self::snapshotMissingListing($key, $counts);

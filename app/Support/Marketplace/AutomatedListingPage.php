@@ -28,7 +28,23 @@ class AutomatedListingPage
             }
         }
 
-        return $withPrice ? LmpStdPrice::attach($rows) : $rows;
+        if (! $withPrice) {
+            return $rows;
+        }
+
+        // Listing pages only: INV History = the INV of each SKU 7 days ago (Shopify daily snapshots).
+        try {
+            $baseline = InventoryBaseline::sevenDaysAgo();
+            foreach ($rows as $row) {
+                $old = InventoryBaseline::forSku($baseline, (string) ($row->sku ?? ''));
+                $row->inv_7d = $old['inv'];
+                $row->inv_7d_date = $old['date'];
+            }
+        } catch (\Throwable $e) {
+            // the page must still load without the history column
+        }
+
+        return LmpStdPrice::attach($rows);
     }
 
     /**
