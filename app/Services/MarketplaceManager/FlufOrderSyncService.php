@@ -404,7 +404,9 @@ class FlufOrderSyncService
         $soldAt = null;
         if (! empty($o['sold_at'])) {
             try {
-                $soldAt = Carbon::parse((string) $o['sold_at'])->utc();
+                // Stored as app-timezone wall clock: Eloquent writes the Carbon's own wall time and reads it back
+                // in the app timezone, so a UTC value would come back shifted by the UTC offset.
+                $soldAt = Carbon::parse((string) $o['sold_at'])->setTimezone((string) config('app.timezone', 'UTC'));
             } catch (\Throwable) {
                 $soldAt = null;
             }
