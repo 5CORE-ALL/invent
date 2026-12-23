@@ -60,7 +60,7 @@ class VintedSalesController extends Controller
 
                 $data[] = [
                     'id' => $row->id,
-                    'product_name' => $row->description ? substr(str_replace(["\r", "\n"], ' ', $row->description), 0, 120) : '',
+                    'product_name' => $row->description ? mb_substr(str_replace(["\r", "\n"], ' ', $row->description), 0, 120, 'UTF-8') : '',
                     'size' => $row->size,
                     'sku' => $row->sku_code ?? '',
                     'sku_source' => $row->sku_source ?? null, // null = exact, 'guess', 'manual'
