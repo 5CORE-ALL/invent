@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Support\AutomatedTaskSchedule;
 use App\Support\Marketplace\ListingChannelCounts;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -74,7 +75,7 @@ class MissingListingDailyAutomatedTask
             return;
         }
 
-        $payload['schedule_days'] = '';
+        $payload['schedule_days'] = AutomatedTaskSchedule::dailyDaysForAssignee('', self::ASSIGN_TO);
         $payload['start_date'] = $now;
         $payload['due_date'] = $now;
         $payload['order'] = 0;

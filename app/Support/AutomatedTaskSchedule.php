@@ -10,6 +10,9 @@ class AutomatedTaskSchedule
 {
     public const DEFAULT_WEEKLY_DAYS = 'Mon';
 
+    /** Daily templates for people who have Sunday off run Monday–Saturday. */
+    public const WEEKDAYS_EXCEPT_SUNDAY = 'Mon,Tue,Wed,Thu,Fri,Sat';
+
     public static function resolveWeeklyDays(?string $scheduleDays): string
     {
         $days = trim((string) $scheduleDays);
@@ -28,16 +31,59 @@ class AutomatedTaskSchedule
     }
 
     /**
+     * Drop Sunday from a daily weekday list. An empty list becomes Monday–Saturday.
+     */
+    public static function withoutSunday(?string $scheduleDays): string
+    {
+        $raw = trim((string) $scheduleDays);
+        if ($raw === '') {
+            return self::WEEKDAYS_EXCEPT_SUNDAY;
+        }
+
+        $kept = [];
+        foreach (explode(',', $raw) as $day) {
+            $day = trim((string) $day);
+            $token = strtolower($day);
+            if ($day === '' || str_starts_with($token, 'sun')) {
+                continue;
+            }
+            $kept[] = $day;
+        }
+
+        return $kept === [] ? self::WEEKDAYS_EXCEPT_SUNDAY : implode(',', $kept);
+    }
+
+    /**
+     * Daily days for this assignee. Sunday stays only when the assignee works Sunday
+     * (China users, Candy, Sruthi). Everyone else is Monday–Saturday.
+     */
+    public static function dailyDaysForAssignee(?string $scheduleDays, ?string $assignTo): string
+    {
+        $days = trim((string) $scheduleDays);
+        if (AutomatedTaskSundayRule::assigneeWorksSunday($assignTo)) {
+            return $days;
+        }
+
+        return self::withoutSunday($days);
+    }
+
+    /**
      * Whether a DAILY template should create an instance on the given weekday.
      *
      * Daily templates normally have an empty schedule_days and run every day.
      * If weekdays are listed (e.g. "Mon,Tue,Wed,Thu,Fri,Sat"), the template is
      * skipped on the other days (used for week offs such as Sunday).
+     * When $assignTo is given, Sunday is also skipped unless that assignee works Sunday.
      *
      * @param  string  $dayToken  three-letter lowercase weekday (mon, tue, …)
      */
-    public static function dailyRunsOn(?string $scheduleDays, string $dayToken): bool
+    public static function dailyRunsOn(?string $scheduleDays, string $dayToken, ?string $assignTo = null): bool
     {
+        $dayToken = strtolower($dayToken);
+        if ($dayToken === 'sun' && $assignTo !== null && ! AutomatedTaskSundayRule::assigneeWorksSunday($assignTo)) {
+            return false;
+        }
+
         if (trim((string) $scheduleDays) === '') {
             return true;
         }
@@ -52,7 +98,7 @@ class AutomatedTaskSchedule
             return true;
         }
 
-        return in_array(strtolower($dayToken), $tokens, true);
+        return in_array($dayToken, $tokens, true);
     }
 
     /**

@@ -29,4 +29,11 @@ class AutomatedTaskScheduleTest extends TestCase
         $this->assertSame('', AutomatedTaskSchedule::applyDefaultDays('monthly', null));
         $this->assertSame('1,15', AutomatedTaskSchedule::applyDefaultDays('monthly', '1,15'));
     }
+
+    public function test_without_sunday_keeps_monday_to_saturday(): void
+    {
+        $this->assertSame('Mon,Tue,Wed,Thu,Fri,Sat', AutomatedTaskSchedule::withoutSunday(''));
+        $this->assertSame('Mon,Tue,Wed,Thu,Fri,Sat', AutomatedTaskSchedule::withoutSunday('Mon,Tue,Wed,Thu,Fri,Sat,Sun'));
+        $this->assertSame('Mon,Wed', AutomatedTaskSchedule::withoutSunday('Mon,Sun,Wed'));
+    }
 }

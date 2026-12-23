@@ -43,13 +43,12 @@ class AutomatedTaskImmediateFirer
             $scheduleType = 'daily';
         }
 
-        if ($scheduleType === 'daily' && ! AutomatedTaskSchedule::dailyRunsOn($autoTask->schedule_days ?? '', strtolower($now->format('D')))) {
-            return null;
-        }
-
         $assignTo = trim((string) ($autoTask->assign_to ?? ''));
         if ($assignTo === '') {
             $assignTo = trim((string) ($autoTask->assignor ?? ''));
+        }
+        if ($scheduleType === 'daily' && ! AutomatedTaskSchedule::dailyRunsOn($autoTask->schedule_days ?? '', strtolower($now->format('D')), $assignTo)) {
+            return null;
         }
         if (! AutomatedTaskSundayRule::allows($assignTo, $now)) {
             return null;

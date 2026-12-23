@@ -223,9 +223,12 @@ class AceController extends Controller
                     ? implode(', ', array_map(fn ($id) => (string) ($users[$id] ?? $id), $opt['assignee_ids'])).(! empty($opt['split']) ? ' (split)' : (count($opt['assignee_ids']) > 1 ? ' (joint)' : ''))
                     : (string) ($users[$r->assignee_id] ?? '—'),
             };
+            $savedFreq = array_values(array_unique(array_map('strval', (array) ($opt['task_frequency'] ?? ['one_time']))));
+            $recurringFreq = array_values(array_intersect(['daily', 'weekly', 'monthly'], $savedFreq));
+            $shownFreq = $recurringFreq !== [] ? $recurringFreq : ($savedFreq ?: ['one_time']);
             $taskFreq = implode(', ', array_map(
                 fn ($f) => ['one_time' => 'One Time', 'daily' => 'Daily', 'weekly' => 'Weekly', 'monthly' => 'Monthly'][$f] ?? $f,
-                $opt['task_frequency'] ?? ['one_time']
+                $shownFreq
             ));
             $extras = [];
             if (count($opt['titles'] ?? []) > 1) {
@@ -531,7 +534,9 @@ class AceController extends Controller
         $out['etc_minutes'] = isset($raw['etc_minutes']) && $raw['etc_minutes'] !== '' ? (int) $raw['etc_minutes'] : 10;
         $out['is_corrective_action'] = ! empty($raw['is_corrective_action']);
         $freq = array_values(array_unique(array_filter((array) ($raw['task_frequency'] ?? []), fn ($f) => in_array($f, ['one_time', 'daily', 'weekly', 'monthly'], true))));
-        $out['task_frequency'] = $freq ?: ['one_time'];
+        $recurring = array_values(array_intersect(['daily', 'weekly', 'monthly'], $freq));
+        // Recurring already creates the live task; do not also keep One Time.
+        $out['task_frequency'] = $recurring !== [] ? $recurring : ($freq ?: ['one_time']);
         foreach (['l2', 'training_link', 'video_link', 'form_link', 'form_report_link', 'checklist_link', 'pl', 'process'] as $k) {
             $val = trim((string) ($raw[$k] ?? ''));
             if ($val !== '') {

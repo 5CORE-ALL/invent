@@ -4,6 +4,7 @@ namespace App\Support;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use App\Support\AutomatedTaskSchedule;
 
 /**
  * Daily automated task for the listing manager: review the cells marked with red text on /ebay1-data.
@@ -47,7 +48,7 @@ class Ebay1RedTextReviewAutomatedTask
             'link1' => self::LINK,
             'schedule_type' => 'daily',
             'schedule_time' => TaskBusinessTime::dailyGenerateTime(),
-            'schedule_days' => '',
+            'schedule_days' => AutomatedTaskSchedule::dailyDaysForAssignee('', self::ASSIGN_TO),
             'status' => 'Todo',
             'link8' => self::MARKER,
             'start_date' => $now,

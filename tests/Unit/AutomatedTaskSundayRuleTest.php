@@ -40,4 +40,27 @@ class AutomatedTaskSundayRuleTest extends TestCase
         $this->assertTrue(AutomatedTaskSundayRule::allows('purchase@5core.com', $sunday));
         $this->assertTrue(AutomatedTaskSundayRule::allows('mgr-operations@5core.com', $monday));
     }
+
+    public function test_sunday_off_daily_task_is_not_a_missed_sunday_work_task(): void
+    {
+        $this->assertTrue(AutomatedTaskSundayRule::isSundayOffTask(
+            '2026-12-20 12:00:00',
+            'mgr-operations@5core.com'
+        ));
+        $this->assertFalse(AutomatedTaskSundayRule::isSundayOffTask(
+            '2026-12-20 12:00:00',
+            'sourcing1@5core.com'
+        ));
+    }
+
+    public function test_sunday_off_assignees_get_monday_to_saturday_daily_days(): void
+    {
+        $this->assertSame(
+            'Mon,Tue,Wed,Thu,Fri,Sat',
+            \App\Support\AutomatedTaskSchedule::dailyDaysForAssignee('', 'mgr-operations@5core.com')
+        );
+        $this->assertSame('', \App\Support\AutomatedTaskSchedule::dailyDaysForAssignee('', 'purchase@5core.com'));
+        $this->assertFalse(\App\Support\AutomatedTaskSchedule::dailyRunsOn('', 'sun', 'mgr-operations@5core.com'));
+        $this->assertTrue(\App\Support\AutomatedTaskSchedule::dailyRunsOn('', 'sun', 'purchase@5core.com'));
+    }
 }

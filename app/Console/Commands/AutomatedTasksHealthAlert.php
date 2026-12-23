@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Support\AutomatedTaskSchedule;
+use App\Support\AutomatedTaskSundayRule;
 use App\Support\TaskBusinessTime;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
@@ -60,8 +61,13 @@ class AutomatedTasksHealthAlert extends Command
                 ->exists();
 
             $isDailyDueWindow = $currentTime >= $dailyGenHm;
+            $assignTo = trim((string) ($task->assign_to ?? ''));
+            if ($assignTo === '') {
+                $assignTo = trim((string) ($task->assignor ?? ''));
+            }
             if ($scheduleType === 'daily' && !$hasTodayInstance && $isDailyDueWindow
-                && AutomatedTaskSchedule::dailyRunsOn($task->schedule_days ?? '', $currentDow)) {
+                && AutomatedTaskSchedule::dailyRunsOn($task->schedule_days ?? '', $currentDow, $assignTo)
+                && AutomatedTaskSundayRule::allows($assignTo, $now)) {
                 $missingDaily[] = ['id' => $task->id, 'title' => (string) $task->title];
                 continue;
             }

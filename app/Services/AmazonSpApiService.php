@@ -7053,9 +7053,10 @@ class AmazonSpApiService
      * Amazon applies a B2B quantity discount to both B2B and B2C orders after the update.
      *
      * @param  list<array<string, mixed>>|null  $plan  quantity_discount_plan payload, or null to remove it
+     * @param  bool  $preview  When true, Amazon only validates (mode=VALIDATION_PREVIEW) and applies nothing.
      * @return array{success?: bool, skipped?: bool, sku?: string, errors?: list<array{code?: string, message?: string}>}
      */
-    public function patchQuantityDiscountPlan(string $sku, ?array $plan): array
+    public function patchQuantityDiscountPlan(string $sku, ?array $plan, bool $preview = false): array
     {
         $sku = $this->normalizeListingsSellerSku(trim($sku));
         if ($sku === '') {
@@ -7090,21 +7091,29 @@ class AmazonSpApiService
             $productType = $this->getAmazonProductType($sku, $amazonSku, $accessToken) ?: 'PRODUCT';
             $url = $this->endpoint.'/listings/2021-08-01/items/'
                 .rawurlencode($sellerId).'/'.rawurlencode($amazonSku)
-                .'?marketplaceIds='.rawurlencode($marketplaceId);
+                .'?marketplaceIds='.rawurlencode($marketplaceId)
+                .($preview ? '&mode=VALIDATION_PREVIEW' : '');
 
-            $payload = [
-                'productType' => $productType,
-                'patches' => [[
-                    'op' => 'merge',
-                    'path' => '/attributes/purchasable_offer',
-                    'value' => [[
-                        'marketplace_id' => $marketplaceId,
-                        'currency' => 'USD',
-                        'audience' => 'B2B',
-                        'quantity_discount_plan' => $plan,
+            if ($preview) {
+                $payload = $this->quantityDiscountPreviewPayload($sellerId, $amazonSku, $accessToken, $marketplaceId, $productType, $plan);
+                if (isset($payload['errors'])) {
+                    return $payload;
+                }
+            } else {
+                $payload = [
+                    'productType' => $productType,
+                    'patches' => [[
+                        'op' => 'merge',
+                        'path' => '/attributes/purchasable_offer',
+                        'value' => [[
+                            'marketplace_id' => $marketplaceId,
+                            'currency' => 'USD',
+                            'audience' => 'B2B',
+                            'quantity_discount_plan' => $plan,
+                        ]],
                     ]],
-                ]],
-            ];
+                ];
+            }
 
             $response = Http::withToken($accessToken)
                 ->withHeaders([
@@ -7147,6 +7156,34 @@ class AmazonSpApiService
                 return $responseData;
             }
 
+            if ($preview) {
+                $status = strtoupper((string) ($responseData['status'] ?? ''));
+                $issues = is_array($responseData['issues'] ?? null) ? $responseData['issues'] : [];
+                $errors = [];
+                foreach ($issues as $issue) {
+                    if (! is_array($issue)) {
+                        continue;
+                    }
+                    if (strtoupper((string) ($issue['severity'] ?? '')) === 'ERROR') {
+                        $errors[] = [
+                            'code' => (string) ($issue['code'] ?? 'ListingIssue'),
+                            'message' => trim((string) ($issue['message'] ?? 'Amazon rejected the Multi Buy preview.')),
+                        ];
+                    }
+                }
+                if ($status !== 'VALID' || $errors !== []) {
+                    return ['errors' => $errors !== [] ? $errors : [[
+                        'code' => 'ListingsPatchNotAccepted',
+                        'message' => 'Amazon did not accept the Multi Buy preview (status: '.($status !== '' ? $status : 'unknown').').',
+                    ]]];
+                }
+
+                return [
+                    'success' => true,
+                    'sku' => $amazonSku,
+                ];
+            }
+
             $patchFailure = $this->listingsPatchFailureFromResponseBody($responseData);
             if ($patchFailure !== null) {
                 return $patchFailure;
@@ -7164,6 +7201,110 @@ class AmazonSpApiService
 
             return ['errors' => [['code' => 'Exception', 'message' => $e->getMessage()]]];
         }
+    }
+
+    /**
+     * VALIDATION_PREVIEW rejects merge, so the dry run sends the current offers back with Multi Buy on B2B.
+     *
+     * @param  list<array<string, mixed>>|null  $plan
+     * @return array<string, mixed>
+     */
+    private function quantityDiscountPreviewPayload(string $sellerId, string $amazonSku, string $accessToken, string $marketplaceId, string $productType, ?array $plan): array
+    {
+        $url = $this->endpoint.'/listings/2021-08-01/items/'
+            .rawurlencode($sellerId).'/'.rawurlencode($amazonSku)
+            .'?marketplaceIds='.rawurlencode($marketplaceId).'&includedData=attributes';
+        $response = Http::withHeaders([
+            'x-amz-access-token' => $accessToken,
+            'accept' => 'application/json',
+        ])->timeout(45)->get($url);
+        if ($response->status() === 429) {
+            sleep(4);
+            $response = Http::withHeaders([
+                'x-amz-access-token' => $accessToken,
+                'accept' => 'application/json',
+            ])->timeout(45)->get($url);
+        }
+        if (! $response->successful()) {
+            return ['errors' => [['code' => 'APIError', 'message' => 'Could not read the listing for Multi Buy preview.']]];
+        }
+        $offers = $response->json()['attributes']['purchasable_offer'] ?? [];
+        if (! is_array($offers) || $offers === []) {
+            return ['errors' => [['code' => 'InvalidInput', 'message' => 'Listing has no purchasable offer to preview.']]];
+        }
+
+        $writeOffers = [];
+        $allOffer = null;
+        $sawB2b = false;
+        foreach ($offers as $offer) {
+            if (! is_array($offer)) {
+                continue;
+            }
+            $clean = $this->writablePurchasableOffer($offer, $marketplaceId);
+            if (strtoupper((string) ($clean['audience'] ?? 'ALL')) === 'B2B') {
+                $sawB2b = true;
+                if ($plan !== null) {
+                    $clean['quantity_discount_plan'] = $plan;
+                } else {
+                    unset($clean['quantity_discount_plan']);
+                }
+            } else {
+                $allOffer = $clean;
+            }
+            $writeOffers[] = $clean;
+        }
+        if (! $sawB2b) {
+            $b2b = [
+                'marketplace_id' => $marketplaceId,
+                'currency' => 'USD',
+                'audience' => 'B2B',
+            ];
+            if (is_array($allOffer) && isset($allOffer['our_price'])) {
+                $b2b['our_price'] = $allOffer['our_price'];
+            }
+            if ($plan !== null) {
+                $b2b['quantity_discount_plan'] = $plan;
+            }
+            $writeOffers[] = $b2b;
+        }
+
+        return [
+            'productType' => $productType,
+            'patches' => [[
+                'op' => 'replace',
+                'path' => '/attributes/purchasable_offer',
+                'value' => $writeOffers,
+            ]],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $offer
+     * @return array<string, mixed>
+     */
+    private function writablePurchasableOffer(array $offer, string $marketplaceId): array
+    {
+        $keep = [
+            'marketplace_id',
+            'currency',
+            'audience',
+            'our_price',
+            'discounted_price',
+            'minimum_seller_allowed_price',
+            'maximum_seller_allowed_price',
+            'quantity_discount_plan',
+        ];
+        $clean = [];
+        foreach ($keep as $key) {
+            if (array_key_exists($key, $offer)) {
+                $clean[$key] = $offer[$key];
+            }
+        }
+        $clean['marketplace_id'] = $clean['marketplace_id'] ?? $marketplaceId;
+        $clean['currency'] = $clean['currency'] ?? 'USD';
+        $clean['audience'] = $clean['audience'] ?? 'ALL';
+
+        return $clean;
     }
 
     /**

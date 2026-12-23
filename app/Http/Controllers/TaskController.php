@@ -3553,6 +3553,8 @@ class TaskController extends Controller
             $scheduleDays = AutomatedTaskSchedule::resolveWeeklyDays(null);
         } elseif ($frequency === 'monthly') {
             $scheduleDays = '1';
+        } elseif ($frequency === 'daily') {
+            $scheduleDays = AutomatedTaskSchedule::dailyDaysForAssignee('', $assigneeEmail);
         }
 
         $startDate = $validated['tid'] ?? now();
@@ -3601,6 +3603,9 @@ class TaskController extends Controller
                         $row['title'] = $title;
                         $row['assign_to'] = $person->email;
                         $row['split_tasks'] = 1;
+                        if (($row['schedule_type'] ?? '') === 'daily') {
+                            $row['schedule_days'] = AutomatedTaskSchedule::dailyDaysForAssignee($row['schedule_days'] ?? '', $person->email);
+                        }
                         DB::table('automate_tasks')->insert($row);
                         $count++;
                     }
@@ -3611,6 +3616,9 @@ class TaskController extends Controller
                 $row['title'] = $title;
                 $row['assign_to'] = $assigneeEmail;
                 $row['split_tasks'] = 0;
+                if (($row['schedule_type'] ?? '') === 'daily') {
+                    $row['schedule_days'] = AutomatedTaskSchedule::dailyDaysForAssignee($row['schedule_days'] ?? '', $assigneeEmail);
+                }
                 DB::table('automate_tasks')->insert($row);
                 $count++;
             }
@@ -6110,6 +6118,9 @@ class TaskController extends Controller
                     $row = $baseTemplate;
                     $row['group'] = $group;
                     $row['assign_to'] = $assignTo !== '' ? $assignTo : null;
+                    if (($row['schedule_type'] ?? '') === 'daily') {
+                        $row['schedule_days'] = AutomatedTaskSchedule::dailyDaysForAssignee($row['schedule_days'] ?? '', $row['assign_to']);
+                    }
                     \DB::table('automate_tasks')->insert($row);
                     $count++;
                 }
@@ -6190,7 +6201,8 @@ class TaskController extends Controller
         }
         if ($scheduleType === 'daily') {
             // Daily templates run every day unless specific weekdays are listed.
-            $scheduleDays = trim($scheduleDays);
+            // Sunday-off assignees keep Monday–Saturday only.
+            $scheduleDays = AutomatedTaskSchedule::dailyDaysForAssignee(trim($scheduleDays), $task->assign_to ?: null);
         }
 
         $now = now();
@@ -6409,6 +6421,12 @@ class TaskController extends Controller
         if ($request->filled('assignee_id')) {
             $assigneeUser = User::find($validated['assignee_id']);
             $assigneeEmail = $assigneeUser ? $assigneeUser->email : null;
+        }
+        if (($validated['schedule_type'] ?? '') === 'daily') {
+            $validated['schedule_days'] = AutomatedTaskSchedule::dailyDaysForAssignee(
+                $validated['schedule_days'] ?? '',
+                $assigneeEmail ?: ($existing->assign_to ?? null)
+            );
         }
 
         $imageName = $existing->image ?? null;

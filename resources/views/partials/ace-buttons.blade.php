@@ -200,7 +200,7 @@
                         <div class="form-check form-check-inline mb-0"><input class="form-check-input ace-tfreq" type="checkbox" value="daily" id="{{ $aceUid }}_t2"><label class="form-check-label" for="{{ $aceUid }}_t2">Daily</label></div>
                         <div class="form-check form-check-inline mb-0"><input class="form-check-input ace-tfreq" type="checkbox" value="weekly" id="{{ $aceUid }}_t3"><label class="form-check-label" for="{{ $aceUid }}_t3">Weekly</label></div>
                         <div class="form-check form-check-inline mb-0"><input class="form-check-input ace-tfreq" type="checkbox" value="monthly" id="{{ $aceUid }}_t4"><label class="form-check-label" for="{{ $aceUid }}_t4">Monthly</label></div>
-                        <div class="ace-hint">Daily / Weekly / Monthly create the first task immediately, then keep going on that schedule.</div>
+                        <div class="ace-hint">Daily / Weekly / Monthly create the first task immediately, then keep going on that schedule. They do not also create a One Time copy.</div>
                     </div>
 
                     <div class="row g-2 mb-2">
@@ -658,7 +658,18 @@
         $('rcount').textContent = n ? n + ' selected' : 'None selected';
     }
     function readTFreq() {
-        return Array.prototype.map.call($('newModal').querySelectorAll('.ace-tfreq:checked'), function (c) { return c.value; });
+        var freq = Array.prototype.map.call($('newModal').querySelectorAll('.ace-tfreq:checked'), function (c) { return c.value; });
+        var recurring = freq.filter(function (f) { return f === 'daily' || f === 'weekly' || f === 'monthly'; });
+        return recurring.length ? recurring : (freq.length ? freq : ['one_time']);
+    }
+    function syncTFreq(changed) {
+        if (changed && changed.value === 'one_time' && changed.checked) {
+            $('t2').checked = false; $('t3').checked = false; $('t4').checked = false;
+        } else if (changed && changed.value !== 'one_time' && changed.checked) {
+            $('t1').checked = false;
+        } else if (!$('t1').checked && !$('t2').checked && !$('t3').checked && !$('t4').checked) {
+            $('t1').checked = true;
+        }
     }
     var OPT_KEYS = ['l2', 'training_link', 'video_link', 'form_link', 'form_report_link', 'checklist_link', 'pl', 'process'];
 
@@ -771,8 +782,10 @@
         $('etc').value = o.etc_minutes != null ? o.etc_minutes : 10;
         $('ca').checked = !!o.is_corrective_action;
         var tf = o.task_frequency && o.task_frequency.length ? o.task_frequency : ['one_time'];
-        $('t1').checked = tf.indexOf('one_time') !== -1; $('t2').checked = tf.indexOf('daily') !== -1;
+        var recurringSaved = tf.indexOf('daily') !== -1 || tf.indexOf('weekly') !== -1 || tf.indexOf('monthly') !== -1;
+        $('t1').checked = !recurringSaved && tf.indexOf('one_time') !== -1; $('t2').checked = tf.indexOf('daily') !== -1;
         $('t3').checked = tf.indexOf('weekly') !== -1; $('t4').checked = tf.indexOf('monthly') !== -1;
+        if (!$('t1').checked && !$('t2').checked && !$('t3').checked && !$('t4').checked) $('t1').checked = true;
         $('prio').value = f.priority || 'normal';
         $('due').value = f.due_in_days != null ? f.due_in_days : 1;
         var anyMore = false;
@@ -1012,6 +1025,9 @@
         vis.forEach(function (l) { l.querySelector('input').checked = !all; });
         $('rlist').dataset.meAuto = '0';
         syncAssignors();
+    });
+    $('newModal').addEventListener('change', function (e) {
+        if (e.target && e.target.classList && e.target.classList.contains('ace-tfreq')) syncTFreq(e.target);
     });
     $('moreBtn').addEventListener('click', function () {
         var hidden = $('more').classList.toggle('d-none');

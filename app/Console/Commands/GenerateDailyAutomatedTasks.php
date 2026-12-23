@@ -84,7 +84,12 @@ class GenerateDailyAutomatedTasks extends Command
                 ->chunk(100, function ($automatedTasks) use ($now, $today, $taskWhatsApp, &$generated, &$skipped) {
                     foreach ($automatedTasks as $autoTask) {
                         // Week off: a daily template with weekdays listed only runs on those days.
-                        if (! AutomatedTaskSchedule::dailyRunsOn($autoTask->schedule_days ?? '', strtolower($now->format('D')))) {
+                        // Sunday is also off unless the assignee is a China user, Candy or Sruthi.
+                        $assignToForDay = trim((string) ($autoTask->assign_to ?? ''));
+                        if ($assignToForDay === '') {
+                            $assignToForDay = trim((string) ($autoTask->assignor ?? ''));
+                        }
+                        if (! AutomatedTaskSchedule::dailyRunsOn($autoTask->schedule_days ?? '', strtolower($now->format('D')), $assignToForDay)) {
                             $skipped++;
                             $this->line("⊘ Skipped (week off today): {$autoTask->title}");
 

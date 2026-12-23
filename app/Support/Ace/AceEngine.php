@@ -599,7 +599,8 @@ class AceEngine
 
         $freqs = array_values(array_unique(array_map('strval', (array) ($opt['task_frequency'] ?? ['one_time']))));
         $recurring = array_values(array_intersect(['daily', 'weekly', 'monthly'], $freqs));
-        $includeOneTime = in_array('one_time', $freqs, true) || $recurring === [];
+        // Daily / Weekly / Monthly already create the live task. A One Time copy on top of that is a duplicate.
+        $includeOneTime = $recurring === [];
         $split = ! empty($opt['split']) && count($assignees) > 1;
 
         $due = now()->addDays((int) $ace->due_in_days);
@@ -746,7 +747,11 @@ class AceEngine
             if (! $byRule) {
                 foreach ($titles as $title) {
                     if (! $scope()->where('title', $title)->exists()) {
-                        $newIds[] = (int) DB::table('automate_tasks')->insertGetId($tpl + ['title' => $title, 'assign_to' => $email, 'split_tasks' => $isSplit]);
+                        $row = $tpl + ['title' => $title, 'assign_to' => $email, 'split_tasks' => $isSplit];
+                        if ($freq === 'daily') {
+                            $row['schedule_days'] = AutomatedTaskSchedule::dailyDaysForAssignee($tpl['schedule_days'] ?? '', $email);
+                        }
+                        $newIds[] = (int) DB::table('automate_tasks')->insertGetId($row);
                     }
                 }
 
@@ -777,7 +782,11 @@ class AceEngine
                 if (isset($existing[$n])) {
                     DB::table('automate_tasks')->where('id', $existing[$n]->id)->update(['title' => $title, 'updated_at' => now()]);
                 } else {
-                    $newIds[] = (int) DB::table('automate_tasks')->insertGetId($tpl + ['title' => $title, 'assign_to' => $email, 'split_tasks' => $isSplit]);
+                    $row = $tpl + ['title' => $title, 'assign_to' => $email, 'split_tasks' => $isSplit];
+                    if ($freq === 'daily') {
+                        $row['schedule_days'] = AutomatedTaskSchedule::dailyDaysForAssignee($tpl['schedule_days'] ?? '', $email);
+                    }
+                    $newIds[] = (int) DB::table('automate_tasks')->insertGetId($row);
                 }
             }
         }

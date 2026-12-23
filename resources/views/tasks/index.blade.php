@@ -4055,6 +4055,7 @@
             /** Set from session (e.g. Task Summary dot); OR filter assignor/assignee; cleared when assignee dropdown changes away from this name */
             var taskManagerSessionUserFocus = @json(trim((string) ($selectedUserName ?? '')));
             var taskBusinessToday = @json($taskBusinessToday ?? '');
+            var sundayWorkKeys = @json(array_keys(\App\Support\AutomatedTaskSundayRule::exemptUsers()));
             // Overdue uses the California calendar date (not the business timezone's date).
             var taskOverdueToday = @json($taskOverdueToday ?? ($taskBusinessToday ?? ''));
             /** Groups (Sourcing / Purchase) that get a longer overdue window, and how many days */
@@ -4636,8 +4637,38 @@
             // Missed applies to every task, not only rows already stamped status "Missed".
             // Weekly/monthly automated tasks: created date + 6 days.
             // Daily automated and normal tasks: the TID day has passed.
+            function isSundayOffTaskRow(rowData) {
+                if (!rowData) {
+                    return false;
+                }
+                var start = String(rowData.start_date || rowData.tid_business_date || '');
+                var ymd = start.slice(0, 10);
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) {
+                    return false;
+                }
+                var day = new Date(ymd + 'T12:00:00');
+                if (isNaN(day.getTime()) || day.getDay() !== 0) {
+                    return false;
+                }
+                var keys = String(rowData.assignee_email || rowData.assign_to || rowData.assignee_name || '')
+                    .toLowerCase()
+                    .split(/[,;]+/)
+                    .map(function (part) { return part.trim(); })
+                    .filter(Boolean);
+                for (var i = 0; i < keys.length; i++) {
+                    if (sundayWorkKeys.indexOf(keys[i]) !== -1) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
             function taskCountsAsMissed(rowData) {
                 if (!rowData) {
+                    return false;
+                }
+                // Sunday is off for everyone except China users, Candy and Sruthi.
+                if (isSundayOffTaskRow(rowData)) {
                     return false;
                 }
                 var status = String(rowData.status || '').trim();

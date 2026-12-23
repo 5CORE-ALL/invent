@@ -3673,7 +3673,10 @@
                 }).join('');
 
                 var tf = (o.task_frequency && o.task_frequency.length) ? o.task_frequency : ['one_time'];
-                document.querySelectorAll('.ate-e-tf').forEach(function (cb) { cb.checked = tf.indexOf(cb.value) !== -1; });
+                var recurringSaved = tf.indexOf('daily') !== -1 || tf.indexOf('weekly') !== -1 || tf.indexOf('monthly') !== -1;
+                document.querySelectorAll('.ate-e-tf').forEach(function (cb) {
+                    cb.checked = cb.value === 'one_time' ? (!recurringSaved && tf.indexOf('one_time') !== -1) : tf.indexOf(cb.value) !== -1;
+                });
                 document.querySelectorAll('.ate-e-opt').forEach(function (inp) { inp.value = o[inp.getAttribute('data-k')] || ''; });
 
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('ateEditModal')).show();
@@ -3703,6 +3706,8 @@
                 var assignees = fixed ? Array.prototype.map.call(document.querySelectorAll('.ate-e-a:checked'), function (c) { return parseInt(c.value, 10); }) : [];
                 var assignors = Array.prototype.map.call(document.querySelectorAll('.ate-e-r:checked'), function (c) { return parseInt(c.value, 10); });
                 var tf = Array.prototype.map.call(document.querySelectorAll('.ate-e-tf:checked'), function (c) { return c.value; });
+                var recurringTf = tf.filter(function (f) { return f === 'daily' || f === 'weekly' || f === 'monthly'; });
+                tf = recurringTf.length ? recurringTf : (tf.length ? tf : ['one_time']);
                 var etc = parseInt(ateEId('etc').value, 10);
 
                 var opts = {
@@ -3770,6 +3775,16 @@
             $('#ate-table-body').on('click', 'button[data-ate-edit]', function () { ateOpenEdit($(this).data('id')); });
             $('#ate-e-conds').on('click', '.ate-e-cdel', function () { $(this).closest('.ate-e-cond').remove(); });
             $('#ate-e-amode').on('change', ateEditSyncAssign);
+            $(document).on('change', '.ate-e-tf', function () {
+                var boxes = document.querySelectorAll('.ate-e-tf');
+                if (this.value === 'one_time' && this.checked) {
+                    boxes.forEach(function (cb) { if (cb.value !== 'one_time') cb.checked = false; });
+                } else if (this.value !== 'one_time' && this.checked) {
+                    boxes.forEach(function (cb) { if (cb.value === 'one_time') cb.checked = false; });
+                } else if (!Array.prototype.some.call(boxes, function (cb) { return cb.checked; })) {
+                    boxes.forEach(function (cb) { if (cb.value === 'one_time') cb.checked = true; });
+                }
+            });
             $('#ate-e-save').on('click', ateEditSave);
 
             $('#ate-filter-search').on('input', renderAteRules);

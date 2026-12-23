@@ -25,7 +25,7 @@ class AmazonMultiBuyService
      * @param  array{buy2?: mixed, buy3?: mixed, buy4?: mixed}|null  $discounts
      * @return array{status: string, message: string, listings: int, pushed: int, skipped: int, failed: int, errors: list<string>}
      */
-    public function apply(?array $discounts = null, ?callable $log = null): array
+    public function apply(?array $discounts = null, ?callable $log = null, bool $dryRun = false, ?string $onlySku = null, int $previewLimit = 3): array
     {
         $say = $log ?? static function (string $m): void {};
         $checked = AmazonMultiBuyRule::validate($discounts ?? AmazonMultiBuyRule::load());
@@ -38,9 +38,70 @@ class AmazonMultiBuyService
         }
 
         $skus = $this->listedSkus();
+        $onlySku = $onlySku !== null ? trim($onlySku) : '';
+        if ($onlySku !== '') {
+            $skus = array_values(array_filter($skus, static fn (string $sku) => strcasecmp($sku, $onlySku) === 0));
+            if ($skus === []) {
+                $skus = [$onlySku];
+            }
+        }
         $say('Listed Amazon SKUs: '.count($skus));
+        $say('Plan: '.AmazonMultiBuyRule::label($checked['discounts']));
         if ($skus === []) {
             return $this->result('empty', 'No Amazon listed SKUs were found.');
+        }
+
+        if ($dryRun) {
+            $want = max(1, $previewLimit);
+            $say('Dry run: Amazon will validate up to '.$want.' SKU'.($want === 1 ? '' : 's').' and apply nothing.');
+            $pushed = 0;
+            $skipped = 0;
+            $failed = 0;
+            $errors = [];
+            $tried = 0;
+            $maxTries = max($want, min(count($skus), $want * 5));
+            foreach ($skus as $sku) {
+                if ($pushed >= $want || $tried >= $maxTries) {
+                    break;
+                }
+                $tried++;
+                $res = $this->spApi->patchQuantityDiscountPlan($sku, $plan, true);
+                if (! empty($res['success'])) {
+                    $pushed++;
+                    $say('Preview accepted: '.$sku);
+                } elseif (! empty($res['skipped'])) {
+                    $skipped++;
+                    $say('Preview skipped: '.$sku);
+                } else {
+                    $msg = (string) ($res['errors'][0]['message'] ?? 'Amazon rejected the quantity discount preview.');
+                    if (stripos($msg, 'no purchasable offer') !== false) {
+                        $skipped++;
+                        $say('Preview skipped: '.$sku.': '.$msg);
+                        continue;
+                    }
+                    $failed++;
+                    $errors[] = $sku.': '.$msg;
+                    $say('Preview failed: '.$sku.': '.$msg);
+                    break;
+                }
+            }
+            $status = $failed > 0 && $pushed === 0 ? 'failed' : 'dry-run';
+            $message = 'Dry run: '.AmazonMultiBuyRule::label($checked['discounts']).' would go to '.count($skus)
+                .' listing'.(count($skus) === 1 ? '' : 's')
+                .'. Preview accepted '.$pushed
+                .($skipped ? ', skipped '.$skipped : '')
+                .($failed ? ', failed '.$failed : '')
+                .'. Nothing was applied.';
+
+            return [
+                'status' => $status,
+                'message' => $message,
+                'listings' => count($skus),
+                'pushed' => $pushed,
+                'skipped' => $skipped,
+                'failed' => $failed,
+                'errors' => $errors,
+            ];
         }
 
         $pushed = 0;
