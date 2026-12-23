@@ -1004,7 +1004,7 @@ class Kernel extends ConsoleKernel
             ->appendOutputTo($log);
 
         // FLUF API: pull orders from every FLUF-connected marketplace into Shopify and /order-fulfillment.
-        $schedule->command('fluf:sync-orders --days=14')
+        $schedule->command('fluf:sync-orders --days=7')
             ->everyFifteenMinutes()
             ->when(fn () => trim((string) config('fluf.api.token')) !== '')
             ->name('fluf-sync-orders')
