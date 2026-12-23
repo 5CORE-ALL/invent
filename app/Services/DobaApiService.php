@@ -2515,6 +2515,10 @@ class DobaApiService
         }
 
         $response = null;
+        // Doba rejects an MSRP below its dropshipping price (our price + Doba's fee + shipping): start at a multiple of the price and raise it if refused.
+        $baseMult = max(1.0, (float) config('services.doba.msrp_multiplier', 1.5));
+        for ($m = 0; $m < 3; $m++) {
+        $payload['skus'][0]['msrp'] = number_format($price * $baseMult * [1, 1.4, 2][$m], 2, '.', '');
         for ($try = 0; $try < 2; $try++) {
             $timestamp = $this->getMillisecond();
             $response = Http::withoutVerifying()->timeout(60)->withHeaders([
@@ -2545,7 +2549,13 @@ class DobaApiService
             }
             $why = $bizMsg !== '' ? $bizMsg : ($apiMsg !== '' ? $apiMsg : 'HTTP '.$response->status().' '.mb_substr((string) $response->body(), 0, 200));
 
-            return ['success' => false, 'message' => 'Doba refused the new product: '.$why];
+            if ($m < 2 && stripos($why, 'msrp') !== false) {
+                continue;
+            }
+
+            return ['success' => false, 'message' => 'Doba refused the new product: '.$why.(stripos($why, 'msrp') !== false ? ' (MSRP sent: '.$payload['skus'][0]['msrp'].')' : '')];
+        }
+        break;
         }
 
         $created = is_array($business['data'] ?? null) ? $business['data'] : [];

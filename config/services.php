@@ -967,6 +967,7 @@ return [
         'default_category_id' => env('DOBA_DEFAULT_CATEGORY_ID', ''),
         'shipping_template_id' => env('DOBA_SHIPPING_TEMPLATE_ID', ''),
         'processing_time' => (int) env('DOBA_PROCESSING_TIME', 2),
+        'msrp_multiplier' => (float) env('DOBA_MSRP_MULTIPLIER', 1.5),
     ],
 
     /*
