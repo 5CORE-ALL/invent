@@ -134,6 +134,8 @@ class VeeqoBillingController extends Controller
 
         return response()->json([
             'last_page' => $page->lastPage(),
+            // Tabulator's "Showing 1-1000 of N rows" counts last_page x page size unless it is given the real total.
+            'last_row' => $page->total(),
             'total' => $page->total(),
             'data' => $rows,
         ]);
