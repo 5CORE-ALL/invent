@@ -2339,6 +2339,17 @@ class DobaApiService
         return array_slice($out, 0, $limit);
     }
 
+    /** Doba only accepts English (ASCII) text in names and selling points: swap typographic symbols, drop what cannot be written in English. */
+    private function toEnglishText(string $s): string
+    {
+        $s = strtr($s, ["\u{2018}" => "'", "\u{2019}" => "'", "\u{201C}" => '"', "\u{201D}" => '"', "\u{2013}" => '-', "\u{2014}" => '-', "\u{2022}" => '-', "\u{2026}" => '...', "\u{00A0}" => ' ', "\u{2122}" => '', "\u{00AE}" => '', "\u{00A9}" => '', "\u{00B0}" => ' deg', "\u{00D7}" => 'x']);
+        $ascii = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s);
+        $s = is_string($ascii) && $ascii !== '' ? $ascii : $s;
+        $s = preg_replace('/[^\x20-\x7E\r\n\t]+/', '', $s) ?? $s;
+
+        return trim(preg_replace('/[ \t]{2,}/', ' ', $s) ?? $s);
+    }
+
     /** Doba's raw answer for the account's shipping fee templates. */
     public function shippingTemplatesRaw(): array
     {
@@ -2398,7 +2409,7 @@ class DobaApiService
     public function createProduct(array $item): array
     {
         $sku = trim((string) ($item['sku'] ?? ''));
-        $title = trim(preg_replace('/\s+/', ' ', strip_tags((string) ($item['title'] ?? ''))) ?? '');
+        $title = $this->toEnglishText(trim(preg_replace('/\s+/', ' ', strip_tags((string) ($item['title'] ?? ''))) ?? ''));
         if ($sku === '' || $title === '') {
             return ['success' => false, 'message' => 'A title is needed to create the product on Doba.'];
         }
@@ -2459,13 +2470,13 @@ class DobaApiService
             mb_substr($clean($sku), 0, 50),
         ])));
         $bullets = array_slice(array_values(array_filter(array_map(
-            static fn ($b) => mb_substr(trim(strip_tags((string) $b)), 0, 500),
+            fn ($b) => mb_substr($this->toEnglishText(trim(strip_tags((string) $b))), 0, 500),
             (array) ($item['bullets'] ?? [])
         ), static fn ($b) => $b !== '')), 0, 5);
         if ($bullets === []) {
             $bullets = [mb_substr($title, 0, 500)];
         }
-        $description = trim((string) ($item['description'] ?? ''));
+        $description = $this->toEnglishText(trim((string) ($item['description'] ?? '')));
         $quantity = max(0, (int) ($item['quantity'] ?? 0));
         $upc = preg_replace('/\D+/', '', (string) ($item['upc'] ?? '')) ?? '';
 
