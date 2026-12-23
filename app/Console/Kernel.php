@@ -2048,6 +2048,13 @@ class Kernel extends ConsoleKernel
                 ->runInBackground()
                 ->appendOutputTo($log);
         }
+        // Product page coupon box: drop it from SKUs the job above took off a SAVE5 coupon.
+        $schedule->command('shopify:coupon-box-sync')
+            ->cron('5-59/10 * * * *')
+            ->name('shopify-coupon-box-sync')
+            ->withoutOverlapping(self::HF_MUTEX_EVERY_TEN)
+            ->runInBackground()
+            ->appendOutputTo($log);
 
         // Headless Auto Push of the item specifics of /ebay1-data, /ebay2-data and /ebay3-data. The page's own Auto Push
         // only runs while the page is open in a browser and only sends cells edited there, so values filled by autofill,
