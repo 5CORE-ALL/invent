@@ -2123,6 +2123,100 @@ class DobaApiService
     }
 
     /**
+     * Every Doba category with its full path name, from "Get the List of Product Category" (crawled level by level, then
+     * kept for 30 days). The crawl is long (Doba allows 3 calls a second), so it only runs from `php artisan doba:categories`.
+     *
+     * @return array<string, array{name: string, leaf: bool}>
+     */
+    public function categoryTree(bool $refresh = false, ?callable $progress = null): array
+    {
+        $key = 'doba_category_tree_v1';
+        if (! $refresh) {
+            $cached = Cache::get($key);
+            if (is_array($cached) && $cached !== []) {
+                return $cached;
+            }
+        }
+        $all = [];
+        $queue = ['0'];
+        $calls = 0;
+        while ($queue !== []) {
+            $parent = array_shift($queue);
+            $res = $this->dobaSignedGet('/category-backend/get', ['parentCategoryId' => $parent]);
+            $rows = $res['businessData']['data'] ?? null;
+            $calls++;
+            if (! is_array($rows)) {
+                if ($parent === '0') {
+                    throw new Exception('Doba category list failed: '.mb_substr(json_encode($res), 0, 200));
+                }
+                usleep(1200000);
+
+                continue;
+            }
+            foreach ($rows as $row) {
+                if (! is_array($row) || trim((string) ($row['categoryId'] ?? '')) === '') {
+                    continue;
+                }
+                $all[(string) $row['categoryId']] = ['name' => (string) ($row['categoryName'] ?? ''), 'leaf' => (bool) ($row['leaf'] ?? false)];
+                if (! ($row['leaf'] ?? false)) {
+                    $queue[] = (string) $row['categoryId'];
+                }
+            }
+            if ($progress !== null && $calls % 25 === 0) {
+                $progress($calls, count($all), count($queue));
+            }
+            usleep(380000);
+        }
+        if ($all !== []) {
+            Cache::put($key, $all, now()->addDays(30));
+        }
+
+        return $all;
+    }
+
+    /**
+     * Leaf categories whose path contains every word of $query (or, failing that, the most words), best first.
+     *
+     * @return list<array{id: string, name: string, score: int}>
+     */
+    public function searchCategories(string $query, int $limit = 15): array
+    {
+        $tree = Cache::get('doba_category_tree_v1');
+        if (! is_array($tree) || $tree === []) {
+            return [];
+        }
+        $words = array_values(array_unique(array_filter(
+            preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($query)) ?: [],
+            static fn ($w) => mb_strlen($w) >= 3
+        )));
+        if ($words === []) {
+            return [];
+        }
+        $out = [];
+        foreach ($tree as $id => $cat) {
+            if (! ($cat['leaf'] ?? false)) {
+                continue;
+            }
+            $name = mb_strtolower((string) $cat['name']);
+            $score = 0;
+            foreach ($words as $w) {
+                // a whole word in the path counts double, a part of a word once (conga / congas)
+                if (preg_match('/(^|[^\p{L}\p{N}])'.preg_quote($w, '/').'([^\p{L}\p{N}]|$)/u', $name)) {
+                    $score += 2;
+                } elseif (str_contains($name, $w) || (mb_strlen($w) > 4 && str_contains($name, mb_substr($w, 0, -1)))) {
+                    $score += 1;
+                }
+            }
+            if ($score > 0) {
+                $out[] = ['id' => (string) $id, 'name' => (string) $cat['name'], 'score' => $score];
+            }
+        }
+        usort($out, static fn ($a, $b) => $b['score'] <=> $a['score'] ?: strlen($a['name']) <=> strlen($b['name']));
+
+        return array_slice($out, 0, $limit);
+    }
+
+    /**
      * The shipping fee template to ship from the US with: DOBA_SHIPPING_TEMPLATE_ID, else the first US template of the account.
      *
      * @return array{id: string, message: string}
@@ -2171,8 +2265,24 @@ class DobaApiService
             return ['success' => false, 'message' => 'Doba needs the package length, width, height and weight: fill them in Dim/Wt Master for this SKU.'];
         }
         $categoryId = $this->resolveCategoryIdForSku($sku);
+        $categoryNote = '';
         if ($categoryId === '') {
-            return ['success' => false, 'message' => 'No Doba category for this SKU: no other SKU of its category is on Doba yet. Set DOBA_DEFAULT_CATEGORY_ID in .env (category ids: Doba API "Get the List of Product Category").'];
+            // No sibling on Doba: match the title against Doba's category list (needs `php artisan doba:categories` once).
+            $pmCategory = '';
+            try {
+                if (Schema::hasTable('product_master') && Schema::hasColumn('product_master', 'category')) {
+                    $pmCategory = trim((string) DB::table('product_master')->where('sku', $sku)->value('category'));
+                }
+            } catch (\Throwable) {
+            }
+            $guess = $this->searchCategories($pmCategory.' '.$title, 3)[0] ?? null;
+            if ($guess !== null && $guess['score'] >= 2) {
+                $categoryId = $guess['id'];
+                $categoryNote = ' Category: '.$guess['name'].'.';
+            }
+        }
+        if ($categoryId === '') {
+            return ['success' => false, 'message' => 'No Doba category for this SKU. Run "php artisan doba:categories conga drum" on the server (once; it saves Doba\'s category list and shows matching ids), then put the id in DOBA_DEFAULT_CATEGORY_ID in .env or publish again.'];
         }
         $template = $this->resolveShippingTemplateId();
         if ($template['id'] === '') {
@@ -2318,7 +2428,7 @@ class DobaApiService
 
         return [
             'success' => true,
-            'message' => 'Created on Doba'.($uploadErrors === [] ? '' : ' (images skipped: '.implode(' | ', array_slice($uploadErrors, 0, 2)).')').'. Doba may review a new product before it goes live.',
+            'message' => 'Created on Doba.'.$categoryNote.($uploadErrors === [] ? '' : ' (images skipped: '.implode(' | ', array_slice($uploadErrors, 0, 2)).')').'. Doba may review a new product before it goes live.',
             'item_no' => $itemNo,
             'spu_id' => $spuId,
         ];
