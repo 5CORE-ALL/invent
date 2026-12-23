@@ -46,6 +46,7 @@ class AllMarketplaceMasterTodayBadgesTest extends TestCase
         // gross 250, spend 100 (10% ads) -> net 150 on 1000 sales = 15% (not the L30 20%)
         $this->assertSame(15.0, $out['t_npft_pct']);
         $this->assertSame(10.0, $out['t_ads_pct']);
+        $this->assertSame(100.0, $out['t_spend']);
         // today COGS = 1000 * 40% = 400 (measured, not L30 COGS pro-rated)
         $this->assertSame(62.5, $out['t_groi_pct']);
         $this->assertSame(37.5, $out['t_nroi_pct']);
@@ -161,5 +162,6 @@ class AllMarketplaceMasterTodayBadgesTest extends TestCase
         // Sales and Ads% are still Today's own figures.
         $this->assertSame(1000.0, $out['today_sales']);
         $this->assertSame(10.0, $out['t_ads_pct']);
+        $this->assertSame(100.0, $out['t_spend']);
     }
 }

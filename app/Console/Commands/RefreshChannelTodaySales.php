@@ -56,6 +56,8 @@ class RefreshChannelTodaySales extends Command
             $payload = app(ChannelMasterController::class)->getAllMarketplaceMasterChannelPayload();
             // Per-channel T Orders / T Views / T CVR history (graphs on those columns).
             $this->info('T column history values saved: '.\App\Support\Marketplace\AmmColumnHistory::recordToday($payload['data'] ?? []));
+            $yDay = \Carbon\Carbon::now('America/Los_Angeles')->subDay()->startOfDay();
+            $this->info('Y Spend history values saved: '.\App\Support\Marketplace\AmmColumnHistory::recordYesterdaySpendFromAmm($payload['data'] ?? [], $yDay));
 
             $today = AllMarketplaceMasterBadgeAggregator::todayMetrics($payload['data'] ?? []);
             unset($today['today_sales']);

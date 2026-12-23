@@ -7,7 +7,7 @@ use Carbon\Carbon;
 use Illuminate\Console\Command;
 
 /**
- * Re-saves the Y column history (Y Orders / Y Views / Y CVR / Y Ads%) for past Pacific days on
+ * Re-saves the Y column history (Y Orders / Y Views / Y CVR / Y Ads% / Y Spend) for past Pacific days on
  * /all-marketplace-master, using each day's own sales and ad spend.
  *
  * Needed once after the Y Ads% fix: older points divided the newest imported ad day (L1) by

@@ -8,7 +8,7 @@ use Carbon\Carbon;
 
 /**
  * Daily history for the Yesterday / Today columns on /all-marketplace-master
- * (Y Orders, Y Views, Y CVR, T Orders, T Views, T CVR).
+ * (Y Orders, Y Views, Y CVR, Y Spend, T Orders, T Views, T CVR, T Spend).
  *
  * Rows go into badges_data_histories:
  *   - per channel  -> page_name "amm-channel:{snapshotKey}"
@@ -25,7 +25,7 @@ class AmmColumnHistory
 
     /** Chart metric keys that read from this history. */
     public const FIELDS = [
-        'y_orders', 'y_views', 'y_cvr', 'y_ads_pct', 't_orders', 't_views', 't_cvr', 't_ads_pct', 'p_cvr',
+        'y_orders', 'y_views', 'y_cvr', 'y_ads_pct', 'y_spend', 't_orders', 't_views', 't_cvr', 't_ads_pct', 't_spend', 'p_cvr',
         // INV block: Inv@SP / Inv@LP $ per DIL band (all channels), one point per day.
         'inv_sp_zero', 'inv_sp_red', 'inv_sp_red1', 'inv_sp_red2', 'inv_sp_green', 'inv_sp_pink',
         'inv_lp_zero', 'inv_lp_red', 'inv_lp_red1', 'inv_lp_red2', 'inv_lp_green', 'inv_lp_pink',
@@ -117,6 +117,51 @@ class AmmColumnHistory
         $spend = self::num($row['T Ad Spend'] ?? 0);
 
         return $spend > 0 ? $spend : null;
+    }
+
+    /**
+     * T Spend $ for an All Marketplace Master payload row. Same formula as
+     * tSpendFromRow() on the page: Amazon live spend when measured, else Today Sales × ad rate.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    public static function tSpendFromAmmRow(array $row): float
+    {
+        $sales = self::num($row['Today Sales'] ?? 0);
+        if ($sales <= 0) {
+            return 0.0;
+        }
+        $measured = self::measuredTodaySpend($row);
+        if ($measured !== null) {
+            return $measured;
+        }
+        $adsRate = self::measuredAdsRate($row) ?? self::num($row['Ads%'] ?? ($row['TACOS'] ?? 0));
+
+        return $sales * $adsRate / 100;
+    }
+
+    /**
+     * Y Spend $ for an All Marketplace Master payload row. Same formula as
+     * ySpendFromRow() on the page: real one-day spend when measured, else Y Sales × Ads%.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    public static function ySpendFromAmmRow(array $row): float
+    {
+        $ySales = self::num($row['Y Sales'] ?? 0);
+        $daySales = self::num($row['Y Day Sales'] ?? 0);
+        $sales = $ySales > 0 ? $ySales : $daySales;
+        $measured = ! empty($row['Y Ads Measured']);
+        $adSpend = self::num($row['Y Ad Spend'] ?? 0);
+        if ($sales <= 0) {
+            return $measured ? $adSpend : 0.0;
+        }
+        if ($measured && $daySales > 0) {
+            return $adSpend;
+        }
+        $ads = self::num($row['Ads%'] ?? ($row['TACOS'] ?? 0));
+
+        return $sales * $ads / 100;
     }
 
     /**
@@ -216,7 +261,7 @@ class AmmColumnHistory
     {
         try {
             $since = now(BadgeDataHistory::TZ)->subDays(30)->toDateString();
-            foreach (['y_orders', 'y_views'] as $field) {
+            foreach (['y_orders', 'y_views', 'y_spend'] as $field) {
                 $days = BadgeDataHistory::query()
                     ->where('page_name', self::ALL_PAGE)
                     ->where('field', $field)
@@ -294,7 +339,7 @@ class AmmColumnHistory
     {
         $out = [];
         $since = now(BadgeDataHistory::TZ)->subDays(30)->toDateString();
-        foreach (['y_orders', 'y_views', 'y_cvr'] as $field) {
+        foreach (['y_orders', 'y_views', 'y_cvr', 'y_spend'] as $field) {
             try {
                 $out[$field] = (int) BadgeDataHistory::query()
                     ->where('page_name', self::ALL_PAGE)
@@ -437,6 +482,8 @@ class AmmColumnHistory
         $anyViews = false;
         $totAdSpend = 0.0;
         $totAdSales = 0.0;
+        $totYSpend = 0.0;
+        $anyYSpend = false;
 
         foreach ($rows as $row) {
             $key = AllMarketplaceMasterBadgeCalculator::snapshotKey((string) ($row['channel'] ?? ''));
@@ -488,6 +535,19 @@ class AmmColumnHistory
                 $totAdSales += $ySales;
             }
 
+            // Y Spend $: real one-day campaign spend for channels with a daily ad report.
+            // Estimated channels (Y Sales × L30 Ads%) are filled from the live page payload
+            // by recordYesterdaySpendFromAmm() so the graph matches the Y Spend column.
+            if (! empty($row['computed'])
+                && empty($row['ad_unmeasured'])
+                && self::hasYesterdayAdsSource((string) ($row['channel'] ?? ''))
+                && $ySpend >= 0
+                && ($ySales > 0 || $ySpend > 0)) {
+                $data['y_spend'] = round($ySpend, 2);
+                $totYSpend += $ySpend;
+                $anyYSpend = true;
+            }
+
             if ($data !== []) {
                 BadgeDataHistory::recordPage(self::PAGE_PREFIX.$key, $data, $day);
                 $written += count($data);
@@ -497,6 +557,9 @@ class AmmColumnHistory
         $all = [];
         if ($totAdSales > 0) {
             $all['y_ads_pct'] = round(($totAdSpend / $totAdSales) * 100, 4);
+        }
+        if ($anyYSpend) {
+            $all['y_spend'] = round($totYSpend, 2);
         }
         if ($anyOrders) {
             $all['y_orders'] = $totOrders;
@@ -516,6 +579,46 @@ class AmmColumnHistory
         // day. Saving it from only the rows of one run left it short whenever a channel's value
         // arrived or was corrected later (Amazon settles ~3 days late, Temu / eBay refills).
         if ($anyViews && self::reconcileAllYViews($day)) {
+            $written++;
+        }
+
+        return $written;
+    }
+
+    /**
+     * Save Y Spend from the live All Marketplace Master payload under yesterday's Pacific date.
+     * Uses the same per-channel formula as the Y Spend column, including estimated channels.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     */
+    public static function recordYesterdaySpendFromAmm(array $rows, Carbon $day): int
+    {
+        $written = 0;
+        $tot = 0.0;
+        $any = false;
+
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $name = (string) ($row['Channel '] ?? $row['Channel'] ?? '');
+            $key = AllMarketplaceMasterBadgeCalculator::snapshotKey($name);
+            if ($key === '') {
+                continue;
+            }
+            $spend = self::ySpendFromAmmRow($row);
+            $ySales = self::num($row['Y Sales'] ?? 0);
+            if ($spend <= 0 && $ySales <= 0) {
+                continue;
+            }
+            BadgeDataHistory::recordPage(self::PAGE_PREFIX.$key, ['y_spend' => round($spend, 2)], $day);
+            $written++;
+            $tot += $spend;
+            $any = true;
+        }
+
+        if ($any) {
+            BadgeDataHistory::recordPage(self::ALL_PAGE, ['y_spend' => round($tot, 2)], $day);
             $written++;
         }
 
@@ -643,6 +746,8 @@ class AmmColumnHistory
         $written = 0;
         $totViews = 0.0;
         $totUnits = 0.0;
+        $totTSpend = 0.0;
+        $anyTSpend = false;
 
         foreach ($rows as $row) {
             if (! is_array($row)) {
@@ -675,6 +780,10 @@ class AmmColumnHistory
                     ? ($tSpend / $sales) * 100
                     : (self::measuredAdsRate($row) ?? self::num($row['Ads%'] ?? ($row['TACOS'] ?? 0)));
                 $data['t_ads_pct'] = round((float) $adsRaw, 4);
+                $spendAmt = self::tSpendFromAmmRow($row);
+                $data['t_spend'] = round($spendAmt, 2);
+                $totTSpend += $spendAmt;
+                $anyTSpend = true;
             }
 
             if ($ratio > 0 && $views > 0) {
@@ -696,6 +805,10 @@ class AmmColumnHistory
 
         if ($totViews > 0) {
             BadgeDataHistory::recordPage(self::ALL_PAGE, ['t_cvr' => round(($totUnits / $totViews) * 100, 4)]);
+            $written++;
+        }
+        if ($anyTSpend) {
+            BadgeDataHistory::recordPage(self::ALL_PAGE, ['t_spend' => round($totTSpend, 2)]);
             $written++;
         }
 

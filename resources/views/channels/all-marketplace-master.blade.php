@@ -1212,8 +1212,8 @@
                         <span class="badge bg-primary fs-6 p-2 badge-chart-link" data-metric="t_nroi_pct" style="color: white; font-weight: bold; cursor:pointer;" title="TNROI% = Σ (today gross PFT − today ad spend) ÷ Σ today COGS, measured from today's own orders.">
                             <span class="summary-trend-dot none" data-metric="t_nroi" title="Vs L30 NROI%"></span>NROI%: <span id="avg-t-nroi">0.0%</span>
                         </span>
-                        <span class="badge bg-secondary fs-6 p-2" style="color: white; font-weight: bold;" title="T Spend = today ad spend (sum of the T Spend column).">
-                            Spend: <span id="total-t-spend">$0</span>
+                        <span class="badge bg-secondary fs-6 p-2 badge-chart-link" data-metric="t_spend" style="color: white; font-weight: bold; cursor:pointer;" title="T Spend = today ad spend (sum of the T Spend column). Click for daily history.">
+                            <span class="summary-trend-dot none" data-metric="t_spend" title="Rolling history"></span>Spend: <span id="total-t-spend">$0</span>
                         </span>
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="t_ads_pct" style="background-color: #d63384; color: white; font-weight: bold; cursor:pointer;" title="T Ads% = Σ (Today Sales × ad rate) ÷ Σ Today Sales. Rate = latest measured day’s Ads% where the channel has a daily ad report, else L30 Ads%.">
                             <span class="summary-trend-dot none" data-metric="t_ads" title="Vs L30 Ads%"></span>Ads%: <span id="avg-t-ads">0.0%</span>
@@ -1256,8 +1256,8 @@
                         <span class="badge bg-primary fs-6 p-2 badge-chart-link" data-metric="y_nroi_pct" style="color: white; font-weight: bold; cursor:pointer;" title="YNROI% = (Σ yesterday net PFT $) ÷ (Σ yesterday COGS), measured from yesterday's orders alone.">
                             <span class="summary-trend-dot none" data-metric="y_nroi_pct" title="Rolling history"></span>NROI%: <span id="avg-y-nroi">0.0%</span>
                         </span>
-                        <span class="badge bg-secondary fs-6 p-2" style="color: white; font-weight: bold;" title="Y Spend = yesterday ad spend (sum of the Y Spend column).">
-                            Spend: <span id="total-y-spend">$0</span>
+                        <span class="badge bg-secondary fs-6 p-2 badge-chart-link" data-metric="y_spend" style="color: white; font-weight: bold; cursor:pointer;" title="Y Spend = yesterday ad spend (sum of the Y Spend column). Click for daily history.">
+                            <span class="summary-trend-dot none" data-metric="y_spend" title="Rolling history"></span>Spend: <span id="total-y-spend">$0</span>
                         </span>
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="y_ads_pct" style="background-color: #d63384; color: white; font-weight: bold; cursor:pointer;" title="Y Ads% = Σ yesterday ad spend ÷ Σ yesterday sales × 100. Spend is the real one-day campaign spend for channels with a daily ad report, else the channel’s L30 Ads%.">
                             <span class="summary-trend-dot none" data-metric="y_ads_pct" title="Vs L30 Ads%"></span>Ads%: <span id="avg-y-ads">0.0%</span>
@@ -2185,7 +2185,7 @@
         }
 
         var METRIC_DIFF_MONEY = {
-            l30_sales: 1, y_sales: 1, y_pft: 1, y_npft_amt: 1, p_sales: 1, p_npft_amt: 1, ad_spend: 1, pft: 1, ad_sales: 1,
+            l30_sales: 1, y_sales: 1, y_pft: 1, y_npft_amt: 1, p_sales: 1, p_npft_amt: 1, ad_spend: 1, t_spend: 1, y_spend: 1, pft: 1, ad_sales: 1,
             inv_at_lp: 1, inv_at_sp: 1, inventory: 1, l60_sales: 1
         };
 
@@ -3067,7 +3067,7 @@
             var lastDotPairByKey = {};
             var chartSyncedAllMetrics = {};
             var chartSyncedChannelMetrics = {};
-            var invertedDotMetrics = ['acos', 'ads_pct', 'y_ads_pct', 't_ads', 't_ads_pct', 'p_ads_pct', 'tat'];
+            var invertedDotMetrics = ['acos', 'ads_pct', 'y_ads_pct', 't_ads', 't_ads_pct', 'p_ads_pct', 'tat', 't_spend', 'y_spend'];
             // Projected badges: true = projected is better than L30 (green), false = not (red).
             // Filled in updateSummaryStats(); applied last in paintDotBadgeBackgrounds().
             var projVsL30Good = {};
@@ -3082,9 +3082,9 @@
             // graph series is known (prefetched on load or opened by click) the dot is re-synced
             // to the graph (last point vs the day before) — see syncAllBadgeDotWithChart.
             var chartDotSynced = {};
-            var yVsL30DotMetrics = { y_sales: 1, y_orders: 1, y_npft_pct: 1, y_groi_pct: 1, y_nroi_pct: 1, y_ads_pct: 1, y_views: 1,
+            var yVsL30DotMetrics = { y_sales: 1, y_orders: 1, y_npft_pct: 1, y_groi_pct: 1, y_nroi_pct: 1, y_ads_pct: 1, y_views: 1, y_spend: 1,
                 // Today badges: today's pace vs the L30 baseline (daily average for counts, L30 % for ratios).
-                t_orders: 1, t_npft: 1, t_groi: 1, t_nroi: 1, t_ads: 1, t_views: 1, t_cvr: 1, y_cvr: 1 };
+                t_orders: 1, t_npft: 1, t_groi: 1, t_nroi: 1, t_ads: 1, t_spend: 1, t_views: 1, t_cvr: 1, y_cvr: 1 };
             var yOrdersExact = null;
             // YNPFT% badge = yesterday's saved Today Nprft% (same value the Today graph shows for
             // that date). Loaded once from the graph endpoint; null until then (live value shown).
@@ -3214,7 +3214,7 @@
                 rows.forEach(function(row) {
                     var key = snapshotChannelKey(row['Channel '] || '');
                     if (!key) return;
-                    var live = { t_cvr: row['T CVR'], t_orders: row['T Orders'], t_views: row['T Views'], t_ads_pct: row['T Ads%'] };
+                    var live = { t_cvr: row['T CVR'], t_orders: row['T Orders'], t_views: row['T Views'], t_ads_pct: row['T Ads%'], t_spend: row['T Spend'] };
                     Object.keys(live).forEach(function(metric) {
                         var v = live[metric];
                         if (v === null || v === undefined || v === '' || !isFinite(Number(v))) return;
@@ -3257,6 +3257,11 @@
                     if (yAdsVal != null && isFinite(yAdsVal)) setL30FallbackDot(key, 'y_ads_pct', l30AdsPct, yAdsVal);
                     var tAdsVal = tAdsPctFromRow(row);
                     if (tAdsVal != null && isFinite(tAdsVal)) setL30FallbackDot(key, 't_ads_pct', l30AdsPct, tAdsVal);
+                    var l30DailySpend = parseNumber(row['Total Ad Spend'] || 0) / 30;
+                    var ySpendVal = ySpendFromRow(row);
+                    if (ySpendVal > 0 || parseNumber(row['Y Sales'] || 0) > 0) setL30FallbackDot(key, 'y_spend', l30DailySpend, ySpendVal);
+                    var tSpendVal = tSpendFromRow(row);
+                    if (parseNumber(row['Today Sales'] || 0) > 0) setL30FallbackDot(key, 't_spend', l30DailySpend, tSpendVal);
                 });
                 paintMetricDots(channelKeysFromTableData());
             }
@@ -4411,25 +4416,28 @@
                     {
                         title: "Y Spend",
                         field: "Y Spend",
-                        headerTooltip: "Yesterday ad spend $ — the same spend Y Ads% divides by Y Sales. Real one-day campaign spend for Amazon, eBay 1/2/3, Temu 1/2 and Shopify; other channels use Y Sales × L30 Ads%. NYS when a channel had no yesterday sales and no measured spend.",
+                        headerTooltip: "Yesterday ad spend $ — the same spend Y Ads% divides by Y Sales. Real one-day campaign spend for Amazon, eBay 1/2/3, Temu 1/2 and Shopify; other channels use Y Sales × L30 Ads%. NYS when a channel had no yesterday sales and no measured spend. Dot: green = lower than the previous day. Click the dot for daily history.",
                         hozAlign: "center",
                         sorter: "number",
-                        width: 100,
+                        width: 110,
                         mutator: function(value, data) {
                             return ySpendFromRow(data);
                         },
                         formatter: function(cell) {
                             const row = cell.getRow().getData();
+                            const channel = (row['Channel '] || '').trim();
                             const ySales = parseNumber(row['Y Sales'] || 0);
                             const value = parseNumber(cell.getValue() || 0);
+                            const chartIcon = ammHistoryDot(channel, 'y_spend');
                             if (!ySales && !(value > 0)) {
-                                return '<span style="color:#adb5bd;font-weight:600;" title="No Yesterday Sales">NYS</span>';
+                                return `<span style="color:#adb5bd;font-weight:600;" title="No Yesterday Sales">NYS</span>${chartIcon}`;
                             }
                             if (!(value > 0)) {
-                                return '<span style="color:#adb5bd;font-weight:600;">$0</span>';
+                                return `<span style="color:#adb5bd;font-weight:600;">$0</span>${chartIcon}`;
                             }
-                            return `<span style="font-weight:600;color:#d63384;">$${Math.round(value).toLocaleString('en-US')}</span>`;
+                            return `<span style="font-weight:600;color:#d63384;">$${Math.round(value).toLocaleString('en-US')}</span>${chartIcon}`;
                         },
+                        cellClick: ammOpenHistoryDot,
                         bottomCalc: function(values, data) {
                             let sum = 0;
                             data.forEach(function(row) { sum += ySpendFromRow(row); });
@@ -4752,25 +4760,28 @@
                     {
                         title: "T Spend",
                         field: "T Spend",
-                        headerTooltip: "Today ad spend $ — the same spend T Ads% divides by Today Sales. Amazon uses today's SP + SB spend so far when that pull is live; other channels apply the latest measured day's Ads% (eBay 1/2/3, Temu 1/2, Shopify) or their L30 Ads% to Today Sales. Blank when Today Sales is 0.",
+                        headerTooltip: "Today ad spend $ — the same spend T Ads% divides by Today Sales. Amazon uses today's SP + SB spend so far when that pull is live; other channels apply the latest measured day's Ads% (eBay 1/2/3, Temu 1/2, Shopify) or their L30 Ads% to Today Sales. Blank when Today Sales is 0. Dot: green = lower than the previous day. Click the dot for daily history.",
                         hozAlign: "center",
                         sorter: "number",
-                        width: 100,
+                        width: 110,
                         mutator: function(value, data) {
                             return tSpendFromRow(data);
                         },
                         formatter: function(cell) {
                             const row = cell.getRow().getData();
+                            const channel = (row['Channel '] || '').trim();
                             const todaySales = parseNumber(row['Today Sales'] || 0);
                             const value = parseNumber(cell.getValue() || 0);
+                            const chartIcon = ammHistoryDot(channel, 't_spend');
                             if (!(todaySales > 0)) {
-                                return '<span style="color:#adb5bd;font-weight:600;" title="No sales yet today (Eastern)">—</span>';
+                                return `<span style="color:#adb5bd;font-weight:600;" title="No sales yet today (Eastern)">—</span>${chartIcon}`;
                             }
                             if (!(value > 0)) {
-                                return '<span style="color:#adb5bd;font-weight:600;">$0</span>';
+                                return `<span style="color:#adb5bd;font-weight:600;">$0</span>${chartIcon}`;
                             }
-                            return `<span style="font-weight:600;color:#d63384;">$${Math.round(value).toLocaleString('en-US')}</span>`;
+                            return `<span style="font-weight:600;color:#d63384;">$${Math.round(value).toLocaleString('en-US')}</span>${chartIcon}`;
                         },
+                        cellClick: ammOpenHistoryDot,
                         bottomCalc: function(values, data) {
                             let sum = 0;
                             data.forEach(function(row) { sum += tSpendFromRow(row); });
@@ -7662,8 +7673,24 @@
                         setBadgeExact($el, null);
                     }
                 })();
-                $('#total-y-spend').text('$' + Math.round(totalYSpend).toLocaleString('en-US'));
-                $('#total-t-spend').text('$' + Math.round(totalTodayAdSpend).toLocaleString('en-US'));
+                (function() {
+                    const ySpendVal = Math.round(totalYSpend);
+                    const $ySpend = $('#total-y-spend');
+                    $ySpend.text('$' + ySpendVal.toLocaleString('en-US'));
+                    $ySpend.closest('.badge').attr('title',
+                        'Y Spend = yesterday ad spend (sum of the Y Spend column). $' + ySpendVal.toLocaleString('en-US') + '. Click for daily history.');
+                    setBadgeExact($ySpend, ySpendVal);
+                    prefetchAllBadgeChartDot('y_spend', ySpendVal);
+                })();
+                (function() {
+                    const tSpendVal = Math.round(totalTodayAdSpend);
+                    const $tSpend = $('#total-t-spend');
+                    $tSpend.text('$' + tSpendVal.toLocaleString('en-US'));
+                    $tSpend.closest('.badge').attr('title',
+                        'T Spend = today ad spend (sum of the T Spend column). $' + tSpendVal.toLocaleString('en-US') + '. Click for daily history.');
+                    setBadgeExact($tSpend, tSpendVal);
+                    prefetchAllBadgeChartDot('t_spend', tSpendVal);
+                })();
                 (function() {
                     const val = Math.round(totalTodaySales);
                     const $el = $('#total-today-sales');
@@ -8153,6 +8180,10 @@
                     'Green when yesterday NROI% is above the L30 NROI%.');
                 pinSummaryDot('y_ads_pct', avgAdsPercent, yAdsSavedVal !== null ? yAdsSavedVal : (totalYAdSales > 0 ? (totalYAdSpend / totalYAdSales) * 100 : 0),
                     'Green when yesterday Ads% is below the L30 Ads%.');
+                pinSummaryDot('y_spend', totalAdSpend / 30, totalYSpend,
+                    'Green when yesterday spend is below the L30 daily average (L30 Spend ÷ 30).');
+                pinSummaryDot('t_spend', totalAdSpend / 30, totalTodayAdSpend,
+                    'Green when today spend is below the L30 daily average (L30 Spend ÷ 30).');
                 l30DailyOrders = totalL30Orders / 30;
                 l30DailyViews = totalViews / 30;
                 if (yOrdersExact != null) {
@@ -9151,6 +9182,7 @@
                 't_groi_pct': 'Today Groi%',
                 't_nroi_pct': 'Today NROI%',
                 't_ads_pct': 'Today Ads%',
+                't_spend': 'Today Spend',
                 't_views': 'Today Views',
                 't_cvr': 'Today CVR',
                 'p_orders': 'Projected Orders',
@@ -9161,6 +9193,7 @@
                 'y_views': 'Y Views',
                 'y_cvr': 'Y CVR',
                 'y_ads_pct': 'Y Ads%',
+                'y_spend': 'Y Spend',
                 'fa_msl_lp': 'Forecast MSL_LP',
                 'fa_msl_sp': 'Forecast MSL_SP',
                 'fa_ord': 'Forecast Ord',
@@ -9967,7 +10000,7 @@
                     if (/^inv_(ypct|tpct)_/.test(m)) {
                         return v.toFixed(2) + '%';
                     }
-                    if (m === 'spend' || m === 'sales' || m === 'l30_sales' || m === 'y_sales' || m === 'today_sales' || m === 'y_pft' || m === 'y_npft_amt' || m === 'p_sales' || m === 'p_npft_amt' || m === 'l7_sales' || m === 'ad_spend' || m === 'ad_sales' || m === 'pft' || m === 'inv_at_lp' || m === 'inv_at_sp' || m === 'inventory') {
+                    if (m === 'spend' || m === 'sales' || m === 'l30_sales' || m === 'y_sales' || m === 'today_sales' || m === 'y_pft' || m === 'y_npft_amt' || m === 'p_sales' || m === 'p_npft_amt' || m === 'l7_sales' || m === 'ad_spend' || m === 't_spend' || m === 'y_spend' || m === 'ad_sales' || m === 'pft' || m === 'inv_at_lp' || m === 'inv_at_sp' || m === 'inventory') {
                         return '$' + Math.round(v).toLocaleString('en-US');
                     }
                     // Listing CVR / Ads CVR shift slowly inside a rolling window — show 2 decimals
@@ -9990,7 +10023,7 @@
 
                 // --- Dot colors: green=UP red=DOWN. ACOS, TAcos %, and TAT invert (lower is better). ---
                 // 0 Sold / Red inventory growing is the bad direction, so those two invert too.
-                const invertedMetrics = ['acos', 'ads_pct', 't_ads_pct', 'y_ads_pct', 'p_ads_pct', 'tat',
+                const invertedMetrics = ['acos', 'ads_pct', 't_ads_pct', 'y_ads_pct', 'p_ads_pct', 't_spend', 'y_spend', 'tat',
                     'inv_sp_zero', 'inv_sp_red1', 'inv_sp_red2', 'inv_lp_zero', 'inv_lp_red1', 'inv_lp_red2'];
                 // SKUs / Inv / % of total in the 0 Sold and Red bands: growing is bad too (sales columns never invert).
                 const isInverted = invertedMetrics.includes(currentChartMetric)

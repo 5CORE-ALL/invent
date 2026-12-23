@@ -193,10 +193,12 @@ class CalculateChannelMasterData extends Command
                     // (not from the channel rows), so read the same source and save it under
                     // the day it measured.
                     $yPayload = app(YesterdayMarketplaceMetricsService::class)->build();
+                    $yDay = Carbon::parse((string) ($yPayload['date'] ?? now('America/Los_Angeles')->subDay()->toDateString()), 'America/Los_Angeles')->startOfDay();
                     $yWritten = \App\Support\Marketplace\AmmColumnHistory::recordYesterday(
                         $yPayload['rows'] ?? [],
-                        Carbon::parse((string) ($yPayload['date'] ?? now('America/Los_Angeles')->subDay()->toDateString()), 'America/Los_Angeles')->startOfDay()
+                        $yDay
                     );
+                    $yWritten += \App\Support\Marketplace\AmmColumnHistory::recordYesterdaySpendFromAmm($channels, $yDay);
                     $this->info("✓ Y column history values saved: {$yWritten}");
                 } catch (\Throwable $e) {
                     $this->warn('Y column history save failed: '.$e->getMessage());

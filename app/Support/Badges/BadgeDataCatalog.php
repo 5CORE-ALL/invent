@@ -58,6 +58,8 @@ class BadgeDataCatalog
                 't_groi_pct' => 'Today Groi%',
                 't_nroi_pct' => 'Today NROI%',
                 't_ads_pct' => 'Today Ads%',
+                't_spend' => 'Today Spend',
+                'y_spend' => 'Y Spend',
                 't_views' => 'Today Views',
                 'p_sales' => 'P-Sales',
                 'p_orders' => 'Projected Orders',
@@ -319,7 +321,7 @@ class BadgeDataCatalog
         }
 
         // Explicit higher-is-worse fields. TAT is months of stock (inv ÷ sales).
-        if (in_array($f, ['nmap', 'missing_l', 'missing_video', 'tat'], true)) {
+        if (in_array($f, ['nmap', 'missing_l', 'missing_video', 'tat', 't_spend', 'y_spend'], true)) {
             return true;
         }
 

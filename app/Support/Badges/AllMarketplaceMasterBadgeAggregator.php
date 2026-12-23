@@ -19,6 +19,7 @@ class AllMarketplaceMasterBadgeAggregator
         't_groi_pct',
         't_nroi_pct',
         't_ads_pct',
+        't_spend',
         't_views',
     ];
 
@@ -213,6 +214,7 @@ class AllMarketplaceMasterBadgeAggregator
             't_groi_pct' => $today['t_groi_pct'],
             't_nroi_pct' => $today['t_nroi_pct'],
             't_ads_pct' => $today['t_ads_pct'],
+            't_spend' => $today['t_spend'],
             't_views' => $today['t_views'],
             'p_sales' => round($totalPSales, 2),
             'p_orders' => $projected['p_orders'],
@@ -290,7 +292,7 @@ class AllMarketplaceMasterBadgeAggregator
      * channels/all-marketplace-master.blade.php.
      *
      * @param  list<array<string, mixed>>  $rows
-     * @return array{today_sales: float, t_orders: int, t_npft_pct: float|null, t_groi_pct: float|null, t_nroi_pct: float|null, t_ads_pct: float, t_views: int}
+     * @return array{today_sales: float, t_orders: int, t_npft_pct: float|null, t_groi_pct: float|null, t_nroi_pct: float|null, t_ads_pct: float, t_spend: float, t_views: int}
      */
     public static function todayMetrics(array $rows): array
     {
@@ -353,6 +355,7 @@ class AllMarketplaceMasterBadgeAggregator
             't_groi_pct' => $totalCogs > 0 ? round(($totalGross / $totalCogs) * 100, 2) : null,
             't_nroi_pct' => $totalCogs > 0 ? round(($totalNet / $totalCogs) * 100, 2) : null,
             't_ads_pct' => $totalSales > 0 ? round(($totalSpend / $totalSales) * 100, 2) : 0.0,
+            't_spend' => round($totalSpend, 2),
             't_views' => (int) round($totalViews),
         ];
     }

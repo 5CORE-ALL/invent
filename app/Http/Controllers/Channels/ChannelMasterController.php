@@ -8893,7 +8893,7 @@ class ChannelMasterController extends Controller
     private function c2cAggregatedBadgeHistory(string $metric, int $days, ?float $liveValue, array $c2cKeys): array
     {
         $sumMetrics = [
-            't_orders', 't_views', 'y_orders', 'y_views', 'p_orders', 'p_views',
+            't_orders', 't_views', 't_spend', 'y_orders', 'y_views', 'y_spend', 'p_orders', 'p_views',
             'today_sales', 'y_sales', 'l30_sales', 'l30_orders', 'qty', 'total_views',
             'ad_spend', 'p_sales', 'pft', 'clicks', 'missing_l', 'map', 'nmap', 'reviews',
         ];
@@ -19465,7 +19465,7 @@ class ChannelMasterController extends Controller
                 || in_array($metric, \App\Support\Marketplace\AmmColumnHistory::FIELDS, true)) {
                 $live = $request->input('badge_value');
                 // T Orders / T Views / T CVR cells: the cell value is today's point (per channel too).
-                $isTodayColumn = in_array($metric, ['t_orders', 't_views', 't_cvr', 't_ads_pct'], true);
+                $isTodayColumn = in_array($metric, ['t_orders', 't_views', 't_cvr', 't_ads_pct', 't_spend'], true);
                 $liveValue = ((($isAll && in_array($metric, $ammBadgeFields, true)) || $isTodayColumn)
                     && $live !== null && $live !== '' && is_numeric($live))
                     ? (float) $live
@@ -19491,7 +19491,7 @@ class ChannelMasterController extends Controller
                 // Y / T Orders, Views, CVR cells: the graph's newest point must be the number
                 // the cell shows (same idea as pinAllYSalesChartLastPoint for Y Sales), so a
                 // graph and its cell can never disagree on the latest day.
-                if (in_array($metric, ['y_ads_pct', 'y_orders', 'y_views', 'y_cvr'], true)
+                if (in_array($metric, ['y_ads_pct', 'y_spend', 'y_orders', 'y_views', 'y_cvr'], true)
                     && $live !== null && $live !== '' && is_numeric($live)) {
                     // Y cells are Pacific yesterday's value, but the newest saved point can be an
                     // older day (Amazon views settle late, a channel's save can lag). Pin the cell
@@ -20780,7 +20780,7 @@ class ChannelMasterController extends Controller
                 foreach ($fields as $field => $points) {
                     $values = array_column($points, 1);
                     $n = count($values);
-                    if (in_array($field, ['t_orders', 't_views', 't_cvr', 't_ads_pct'], true)) {
+                    if (in_array($field, ['t_orders', 't_views', 't_cvr', 't_ads_pct', 't_spend'], true)) {
                         // Graph = saved earlier days + today's live cell value, so the dot's
                         // baseline is the last day before today (the page supplies today's value).
                         $before = array_values(array_filter($points, static fn ($p) => $p[0] < $today));
@@ -20810,7 +20810,8 @@ class ChannelMasterController extends Controller
         // v14: Amazon / Temu 2 last point follows the table cell, not live orders.
         // v15: Temu 2 L30 Sales dot = last two live rolling points (same as the graph).
         // v16: T Orders / Views / CVR dots use the last day before today as baseline.
-        return 'amm_dot_trends_v16_w'.$window;
+        // v17: T Spend / Y Spend column history dots.
+        return 'amm_dot_trends_v17_w'.$window;
     }
 
     /**
