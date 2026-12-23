@@ -140,6 +140,7 @@ class FetchReverbData extends Command
                 'views' => $views,
                 'remaining_inventory' => $remainingInventory,
                 'bump_bid' => $listingAds['bump_bid'] ?? $existingBumpBids[$sku] ?? null,
+                'last_synced_at' => now(),
                 'updated_at' => now(),
                 'created_at' => now(),
             ];
