@@ -3180,6 +3180,15 @@ class Kernel extends ConsoleKernel
         $retryFiveTimesUntil('app:ebay2-campaign-reports', 'ebay2-campaign-reports', '19:15');
         $retryFiveTimesUntil('app:ebay3-campaign-reports', 'ebay3-campaign-reports', '19:20');
 
+        // Promoted Stores charges (billing records). eBay posts the previous day's charge around 19:05 IST.
+        $schedule->command('ebay:fetch-promoted-store-charges')
+            ->dailyAt('19:45')
+            ->timezone('Asia/Kolkata')
+            ->name('ebay-fetch-promoted-store-charges')
+            ->withoutOverlapping(30)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         
         $schedule->command('ebay:sync-campaign-listings')
             ->dailyAt('20:30')

@@ -8103,6 +8103,13 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::post('/ebay/campaign-ads/auto-enroll-eligible', 'autoEnrollEligibleHttp')->name('ebay.campaign.ads.auto.enroll');
     });
 
+    Route::controller(\App\Http\Controllers\Campaigns\EbayPromotedStoresController::class)->group(function () {
+        Route::get('/ebay/promoted-stores', 'index')->name('ebay.promoted.stores');
+        Route::get('/ebay/promoted-stores/data', 'data')->name('ebay.promoted.stores.data');
+        Route::post('/ebay/promoted-stores/fetch', 'fetch')->middleware('throttle:6,1')->name('ebay.promoted.stores.fetch');
+        Route::post('/ebay/promoted-stores/campaign-name', 'saveCampaignName')->name('ebay.promoted.stores.campaign.name');
+    });
+
     Route::controller(EbayKwPromotedController::class)->group(function () {
         Route::get('/ebay/kw-promoted', 'index')->name('ebay.kw.promoted');
         Route::get('/ebay/kw-promoted/data', 'data')->name('ebay.kw.promoted.data');
