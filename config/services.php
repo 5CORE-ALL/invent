@@ -962,6 +962,11 @@ return [
         'app_key' => env('DOBA_APP_KEY'),
         'private_key' => env('DOBA_PRIVATE_KEY'),
         'public_key' => env('DOBA_PUBLIC_KEY'),
+        // Creating a new product (POST /goods/add): optional overrides. The category comes from the SKUs of the same
+        // category that are already on Doba, the shipping template from the account's first US template.
+        'default_category_id' => env('DOBA_DEFAULT_CATEGORY_ID', ''),
+        'shipping_template_id' => env('DOBA_SHIPPING_TEMPLATE_ID', ''),
+        'processing_time' => (int) env('DOBA_PROCESSING_TIME', 2),
     ],
 
     /*

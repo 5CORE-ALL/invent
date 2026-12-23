@@ -217,6 +217,8 @@ class DirectStoreListingPublishService
             'images' => array_slice($images, 0, 10),
             'upc' => $upc,
             'weight_lb' => $weight,
+            'brand' => trim((string) ($hydrated['brand'] ?? '')),
+            'bullets' => is_array($hydrated['bullets'] ?? null) ? array_values($hydrated['bullets']) : [],
         ];
     }
 
@@ -992,7 +994,7 @@ class DirectStoreListingPublishService
     // ---------------------------------------------------------------- Doba
 
     /**
-     * Doba's OpenAPI has no create-goods endpoint, so only existing Doba items can be updated.
+     * An item already on Doba is updated; one that is not is created with Doba's "Add New Products" (POST /goods/add).
      *
      * @param  array<string, mixed>  $item
      * @return array{success: bool, message: string, id?: string, created?: bool}
@@ -1007,9 +1009,17 @@ class DirectStoreListingPublishService
         $sku = $item['sku'];
         $itemNo = $api->resolveItemNo($sku);
         if (! $itemNo) {
+            // Not on Doba yet: create it (Doba's "Add New Products", POST /goods/add).
+            $created = $api->createProduct($item);
+            if (! ($created['success'] ?? false)) {
+                return ['success' => false, 'message' => (string) ($created['message'] ?? 'Doba could not create the product.')];
+            }
+
             return [
-                'success' => false,
-                'message' => 'Not on Doba yet. Doba\'s API cannot create new items: add it once in seller.doba.com, sync Doba, then Save & Publish here to update it.',
+                'success' => true,
+                'message' => (string) ($created['message'] ?? 'Created on Doba.'),
+                'id' => (string) ($created['item_no'] ?? ''),
+                'created' => true,
             ];
         }
 

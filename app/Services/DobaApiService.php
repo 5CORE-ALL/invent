@@ -2091,4 +2091,236 @@ class DobaApiService
 
         return $out;
     }
+
+    // ---------------------------------------------------------------- Create a new Doba product (POST /goods/add)
+
+    /**
+     * Doba category id for a SKU: DOBA_DEFAULT_CATEGORY_ID, else the one most used by the SKUs of the same Product Master
+     * category that are already on Doba (doba_metrics.cat_id).
+     */
+    public function resolveCategoryIdForSku(string $sku): string
+    {
+        $sku = trim($sku);
+        try {
+            if (Schema::hasTable('product_master') && Schema::hasColumn('product_master', 'category') && Schema::hasColumn('doba_metrics', 'cat_id')) {
+                $category = trim((string) DB::table('product_master')->where('sku', $sku)->value('category'));
+                if ($category !== '') {
+                    $siblings = DB::table('product_master')->where('category', $category)->where('sku', '!=', $sku)->limit(2000)->pluck('sku')->all();
+                    if ($siblings !== []) {
+                        $best = DB::table('doba_metrics')->whereIn('sku', $siblings)->whereNotNull('cat_id')->where('cat_id', '!=', '')
+                            ->select('cat_id', DB::raw('COUNT(*) as n'))->groupBy('cat_id')->orderByDesc('n')->first();
+                        if ($best && trim((string) $best->cat_id) !== '') {
+                            return trim((string) $best->cat_id);
+                        }
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Doba category lookup failed', ['sku' => $sku, 'error' => $e->getMessage()]);
+        }
+
+        return trim((string) config('services.doba.default_category_id', ''));
+    }
+
+    /**
+     * The shipping fee template to ship from the US with: DOBA_SHIPPING_TEMPLATE_ID, else the first US template of the account.
+     *
+     * @return array{id: string, message: string}
+     */
+    public function resolveShippingTemplateId(): array
+    {
+        $configured = trim((string) config('services.doba.shipping_template_id', ''));
+        if ($configured !== '') {
+            return ['id' => $configured, 'message' => ''];
+        }
+        $res = $this->dobaSignedGet('/shipping/fee/templates');
+        $rows = $res['businessData']['data'] ?? null;
+        if (! is_array($rows) || $rows === []) {
+            return ['id' => '', 'message' => 'Doba has no shipping fee template on this account (create one in seller.doba.com > Shipping, or set DOBA_SHIPPING_TEMPLATE_ID).'];
+        }
+        foreach ($rows as $row) {
+            if (is_array($row) && strcasecmp((string) ($row['shippingFromAddress']['countryCode'] ?? ''), 'US') === 0 && trim((string) ($row['templateId'] ?? '')) !== '') {
+                return ['id' => trim((string) $row['templateId']), 'message' => ''];
+            }
+        }
+        $first = is_array($rows[0] ?? null) ? trim((string) ($rows[0]['templateId'] ?? '')) : '';
+
+        return ['id' => $first, 'message' => $first === '' ? 'Doba returned no usable shipping fee template.' : ''];
+    }
+
+    /**
+     * Doba's "Add New Products": one SPU with one SKU. Doba's API does create products (POST /goods/add); only the images
+     * have to be on Doba first, so they are uploaded here.
+     *
+     * @param  array{sku: string, title: string, description?: string, price?: float|null, quantity?: int|null, images?: list<string>, upc?: string, brand?: string, bullets?: list<string>, length_in?: float|null, width_in?: float|null, height_in?: float|null, weight_lb?: float|null}  $item
+     * @return array{success: bool, message: string, item_no?: string, spu_id?: string}
+     */
+    public function createProduct(array $item): array
+    {
+        $sku = trim((string) ($item['sku'] ?? ''));
+        $title = trim(preg_replace('/\s+/', ' ', strip_tags((string) ($item['title'] ?? ''))) ?? '');
+        if ($sku === '' || $title === '') {
+            return ['success' => false, 'message' => 'A title is needed to create the product on Doba.'];
+        }
+        $price = (float) ($item['price'] ?? 0);
+        if ($price <= 0) {
+            return ['success' => false, 'message' => 'A price is needed to create the product on Doba (Doba "wholesale price").'];
+        }
+        $dims = [(float) ($item['length_in'] ?? 0), (float) ($item['width_in'] ?? 0), (float) ($item['height_in'] ?? 0), (float) ($item['weight_lb'] ?? 0)];
+        if (in_array(0.0, $dims, true)) {
+            return ['success' => false, 'message' => 'Doba needs the package length, width, height and weight: fill them in Dim/Wt Master for this SKU.'];
+        }
+        $categoryId = $this->resolveCategoryIdForSku($sku);
+        if ($categoryId === '') {
+            return ['success' => false, 'message' => 'No Doba category for this SKU: no other SKU of its category is on Doba yet. Set DOBA_DEFAULT_CATEGORY_ID in .env (category ids: Doba API "Get the List of Product Category").'];
+        }
+        $template = $this->resolveShippingTemplateId();
+        if ($template['id'] === '') {
+            return ['success' => false, 'message' => $template['message']];
+        }
+
+        $imageIds = [];
+        $uploadErrors = [];
+        foreach (array_slice(array_values(array_filter((array) ($item['images'] ?? []))), 0, 10) as $i => $src) {
+            $up = $this->uploadImageToDoba((string) $src);
+            if (($up['success'] ?? false) && ($up['id'] ?? '') !== '') {
+                $imageIds[] = $up['id'];
+            } else {
+                $uploadErrors[] = 'Image '.($i + 1).': '.($up['message'] ?? 'failed');
+            }
+            usleep(350000);
+        }
+        $imageIds = array_values(array_unique($imageIds));
+        if ($imageIds === []) {
+            return ['success' => false, 'message' => 'Doba needs at least one image and none could be uploaded. '.implode(' | ', array_slice($uploadErrors, 0, 2))];
+        }
+
+        $brand = mb_substr(trim((string) ($item['brand'] ?? '')) ?: '5 Core', 0, 50);
+        $clean = static fn (string $s): string => trim(preg_replace('/\s+/', ' ', preg_replace('/[^\p{L}\p{N} ]+/u', ' ', $s) ?? $s) ?? $s);
+        $keywords = array_values(array_unique(array_filter([
+            mb_substr($clean($brand.' '.$title), 0, 50),
+            mb_substr($clean($sku), 0, 50),
+        ])));
+        $bullets = array_slice(array_values(array_filter(array_map(
+            static fn ($b) => mb_substr(trim(strip_tags((string) $b)), 0, 500),
+            (array) ($item['bullets'] ?? [])
+        ), static fn ($b) => $b !== '')), 0, 5);
+        if ($bullets === []) {
+            $bullets = [mb_substr($title, 0, 500)];
+        }
+        $description = trim((string) ($item['description'] ?? ''));
+        $quantity = max(0, (int) ($item['quantity'] ?? 0));
+        $upc = preg_replace('/\D+/', '', (string) ($item['upc'] ?? '')) ?? '';
+
+        $skuRow = [
+            'skuCode' => $sku,
+            'images' => $imageIds,
+            'msrp' => number_format($price, 2, '.', ''),
+            'stocks' => [[
+                'shipFrom' => 'us',
+                'anticipatedIncome' => number_format($price, 2, '.', ''),
+                'availableInventory' => (string) $quantity,
+            ]],
+            // Same default the product updates use for a product with no variation option.
+            'variationProps' => [['propName' => 'Style', 'propValue' => mb_substr($sku, 0, 50)]],
+        ];
+        if (preg_match('/^\d{8,14}$/', $upc)) {
+            $skuRow['upc'] = $upc;
+        }
+
+        $payload = [
+            'spuCode' => mb_substr(preg_replace('/[^A-Za-z0-9_]+/', '_', $sku) ?? $sku, 0, 40),
+            'brand' => $brand,
+            'categoryId' => $categoryId,
+            'keywords' => $keywords,
+            'processingTime' => max(1, min(3, (int) config('services.doba.processing_time', 2))),
+            'productName' => mb_substr($title, 0, 200),
+            'productPackages' => [
+                'packageCount' => 1,
+                'packages' => [[
+                    'sizeUnit' => 'in',
+                    'length' => (string) round($dims[0], 2),
+                    'width' => (string) round($dims[1], 2),
+                    'height' => (string) round($dims[2], 2),
+                    'weightUnit' => 'lb',
+                    'weight' => (string) round($dims[3], 3),
+                    'packageContent' => mb_substr($title, 0, 100),
+                ]],
+            ],
+            'sellingPoints' => $bullets,
+            'shipFroms' => ['US'],
+            'shippingFeeTemplates' => [['shipFrom' => 'us', 'templateId' => $template['id']]],
+            'skus' => [$skuRow],
+            'returnAddress' => ['useDefault' => 'Yes'],
+        ];
+        if ($description !== '') {
+            $payload['productDetails'] = mb_substr($description, 0, 40000);
+        }
+
+        $response = null;
+        for ($try = 0; $try < 2; $try++) {
+            $timestamp = $this->getMillisecond();
+            $response = Http::withoutVerifying()->timeout(60)->withHeaders([
+                'appKey' => config('services.doba.app_key'),
+                'signType' => 'rsa2',
+                'timestamp' => $timestamp,
+                'sign' => $this->generateSignature($this->getContent($timestamp)),
+            ])->asJson()->post($this->baseUrl.'/goods/add', $payload);
+            if ($response->status() !== 429) {
+                break;
+            }
+            sleep(4);
+        }
+        $data = $response->json();
+        $data = is_array($data) ? $data : [];
+        $business = is_array($data['businessData'] ?? null) ? $data['businessData'] : [];
+        Log::info('Doba goods/add response', ['sku' => $sku, 'status' => $response->status(), 'response' => mb_substr((string) $response->body(), 0, 1200)]);
+
+        if ($response->status() === 429) {
+            return ['success' => false, 'message' => 'Doba rate limit hit (HTTP 429). Wait a minute and publish again.'];
+        }
+        $apiMsg = trim((string) ($data['responseMessage'] ?? $data['message'] ?? ''));
+        $bizMsg = trim((string) ($business['businessMessage'] ?? ''));
+        $bizStatus = (string) ($business['businessStatus'] ?? '');
+        if (! $response->successful() || (isset($data['responseCode']) && (string) $data['responseCode'] !== '000000') || ($bizStatus !== '' && trim($bizStatus) !== '000000')) {
+            if (stripos($apiMsg, 'whitelist') !== false) {
+                return ['success' => false, 'message' => 'Doba API IP whitelist check failed: add this server IP in the Doba Open Platform app settings.'];
+            }
+            $why = $bizMsg !== '' ? $bizMsg : ($apiMsg !== '' ? $apiMsg : 'HTTP '.$response->status().' '.mb_substr((string) $response->body(), 0, 200));
+
+            return ['success' => false, 'message' => 'Doba refused the new product: '.$why];
+        }
+
+        $created = is_array($business['data'] ?? null) ? $business['data'] : [];
+        $spuId = trim((string) ($created['spuId'] ?? ''));
+        $itemNo = '';
+        foreach ((array) ($created['skus'] ?? []) as $row) {
+            foreach ((array) ($row['stocks'] ?? []) as $stock) {
+                if (trim((string) ($stock['itemNo'] ?? '')) !== '') {
+                    $itemNo = trim((string) $stock['itemNo']);
+                    break 2;
+                }
+            }
+        }
+
+        try {
+            $record = ['item_id' => $itemNo !== '' ? $itemNo : null, 'goods_id' => $spuId !== '' ? $spuId : null, 'cat_id' => $categoryId];
+            $columns = array_filter($record, static fn ($v) => $v !== null);
+            foreach (array_keys($columns) as $col) {
+                if (! Schema::hasColumn('doba_metrics', $col)) {
+                    unset($columns[$col]);
+                }
+            }
+            DobaMetric::query()->updateOrCreate(['sku' => $sku], $columns);
+        } catch (\Throwable $e) {
+            Log::warning('Doba: created product could not be saved locally', ['sku' => $sku, 'error' => $e->getMessage()]);
+        }
+
+        return [
+            'success' => true,
+            'message' => 'Created on Doba'.($uploadErrors === [] ? '' : ' (images skipped: '.implode(' | ', array_slice($uploadErrors, 0, 2)).')').'. Doba may review a new product before it goes live.',
+            'item_no' => $itemNo,
+            'spu_id' => $spuId,
+        ];
+    }
 }
