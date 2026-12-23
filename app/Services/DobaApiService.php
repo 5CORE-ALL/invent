@@ -2553,7 +2553,9 @@ class DobaApiService
                 continue;
             }
 
-            return ['success' => false, 'message' => 'Doba refused the new product: '.$why.(stripos($why, 'msrp') !== false ? ' (MSRP sent: '.$payload['skus'][0]['msrp'].')' : '')];
+            $catName = $this->readCategoryTree()[$categoryId]['name'] ?? '?';
+
+            return ['success' => false, 'message' => 'Doba refused the new product: '.$why.' [category '.$categoryId.' "'.$catName.'"'.(stripos($why, 'msrp') !== false ? ', MSRP sent '.$payload['skus'][0]['msrp'] : '').'. Change it with: php artisan doba:set-category "'.$sku.'" <id>]'];
         }
         break;
         }
