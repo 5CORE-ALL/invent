@@ -430,6 +430,23 @@ class TaskPolicy
     }
 
     /**
+     * Auto-deleted missed rows on /tasks live in deleted_tasks. Same delete rules as a live task.
+     */
+    public static function userCanDeleteDeletedTask(User $user, \App\Models\DeletedTask $task): bool
+    {
+        if (self::userCanDeleteAnyTask($user)) {
+            return true;
+        }
+
+        $corrective = ! empty($task->is_corrective_action);
+        if ($corrective) {
+            return self::userIsListedAssignee($user, $task->assign_to ?? null);
+        }
+
+        return self::userIsAssignor($user, $task->assignor);
+    }
+
+    /**
      * Full task access: any action on any task. Checked by login email only.
      * Extra emails are pulled from users.name (Jasmine, Ritu, Joy, Ineet, Priyanka, Amarjit, Shobha).
      */

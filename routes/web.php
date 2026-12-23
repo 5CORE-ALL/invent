@@ -8929,6 +8929,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/tasks/{id}', [\App\Http\Controllers\TaskController::class, 'show'])->name('tasks.show');
     Route::get('/tasks/{id}/edit', [\App\Http\Controllers\TaskController::class, 'edit'])->name('tasks.edit');
     Route::put('/tasks/{id}', [\App\Http\Controllers\TaskController::class, 'update'])->name('tasks.update');
+    Route::delete('/tasks/missed/{id}', [\App\Http\Controllers\TaskController::class, 'destroyMissed'])->whereNumber('id')->name('tasks.missed.destroy');
     Route::delete('/tasks/{id}', [\App\Http\Controllers\TaskController::class, 'destroy'])->name('tasks.destroy');
     Route::get('/tasks/{id}/done-checklist', [\App\Http\Controllers\TaskController::class, 'doneChecklist'])->name('tasks.doneChecklist');
     Route::get('/tasks/{id}/done-checklist-review', [\App\Http\Controllers\TaskController::class, 'doneChecklistReview'])->name('tasks.doneChecklistReview');

@@ -4261,6 +4261,35 @@ class TaskController extends Controller
     }
 
     /**
+     * Remove an auto-deleted missed row from /tasks. These rows are already in deleted_tasks.
+     */
+    public function destroyMissed($id)
+    {
+        $task = DeletedTask::query()
+            ->where('is_missed', 1)
+            ->findOrFail($id);
+        $user = Auth::user();
+
+        if (! $user || ! TaskPolicy::userCanDeleteDeletedTask($user, $task)) {
+            $message = ! empty($task->is_corrective_action)
+                ? 'Corrective action tasks can only be deleted by the assignee or president@5core.com.'
+                : 'You can only delete tasks you assigned.';
+
+            return response()->json([
+                'success' => false,
+                'message' => $message,
+            ], 403);
+        }
+
+        $task->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Missed task deleted successfully!',
+        ]);
+    }
+
+    /**
      * Open (or create) the task's discussion chat between the opener and the task's assignor/assignee(s).
      */
     public function openChat($id): JsonResponse

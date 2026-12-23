@@ -5907,7 +5907,15 @@
                             var id = rowData.id;
                             var st = rowData.status || '';
                             if (rowData.missed_archived) {
-                                return '<span style="font-size:11px;color:#842029;" title="Auto-deleted because it was missed. View only.">Auto-deleted</span>';
+                                var missedHtml = '<span style="font-size:11px;color:#842029;" title="Auto-deleted because it was missed.">Auto-deleted</span>';
+                                if (userCanDeleteTaskRow(rowData)) {
+                                    missedHtml += `
+                                        <button class="action-btn-icon action-btn-delete delete-task" data-id="${id}" title="Delete this missed task">
+                                            <i class="mdi mdi-delete"></i>
+                                        </button>
+                                    `;
+                                }
+                                return '<div style="white-space: nowrap;">' + missedHtml + '</div>';
                             }
                             
                             // Full edit (title, group, date, assignee, etc): assignor + senior override.
@@ -6421,10 +6429,56 @@
                 return wrapped;
             }
 
+            function taskFilterFieldValue(data, field) {
+                if (!data || !field) {
+                    return '';
+                }
+                var value = data[field];
+                return value == null ? '' : value;
+            }
+
+            function taskMatchesOneFilter(data, filter) {
+                if (typeof filter === 'function') {
+                    return !!filter(data);
+                }
+                if (!filter || typeof filter !== 'object') {
+                    return true;
+                }
+                var raw = taskFilterFieldValue(data, filter.field);
+                var type = filter.type || '=';
+                var expected = filter.value;
+                if (type === 'like') {
+                    return String(raw).toLowerCase().indexOf(String(expected == null ? '' : expected).toLowerCase()) !== -1;
+                }
+                return raw == expected || String(raw) === String(expected == null ? '' : expected);
+            }
+
+            function taskMatchesFilterEntry(data, filter) {
+                if (Array.isArray(filter)) {
+                    return filter.some(function (entry) {
+                        return taskMatchesOneFilter(data, entry);
+                    });
+                }
+                return taskMatchesOneFilter(data, filter);
+            }
+
             function replaceTableFilters(filters) {
                 // setFilter replaces the previous filter. Do not re-sort or reload.
+                // Tabulator 6 ignores a function placed inside the filters array, which
+                // made Missed / Overdue / empty-assignor filters show every row.
                 if (filters && filters.length) {
-                    table.setFilter(filters);
+                    var needsCustom = filters.some(function (filter) {
+                        return typeof filter === 'function';
+                    });
+                    if (!needsCustom) {
+                        table.setFilter(filters);
+                        return;
+                    }
+                    table.setFilter(function (data) {
+                        return filters.every(function (filter) {
+                            return taskMatchesFilterEntry(data, filter);
+                        });
+                    });
                 } else {
                     table.setFilter(function () { return true; });
                 }
@@ -9341,12 +9395,17 @@
                     return;
                 }
 
-                if (!confirm('Delete this task? This cannot be undone.')) {
+                var isMissedArchived = !!(rowData && rowData.missed_archived);
+                if (!confirm(isMissedArchived ? 'Delete this missed task from the list?' : 'Delete this task? This cannot be undone.')) {
                     return;
                 }
 
+                var deleteUrl = isMissedArchived
+                    ? '/tasks/missed/' + Math.abs(parseInt(taskId, 10))
+                    : '/tasks/' + taskId;
+
                 $.ajax({
-                    url: '/tasks/' + taskId,
+                    url: deleteUrl,
                     type: 'DELETE',
                     data: { _token: '{{ csrf_token() }}' },
                     success: function(response) {

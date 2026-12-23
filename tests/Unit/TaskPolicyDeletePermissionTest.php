@@ -269,6 +269,26 @@ class TaskPolicyDeletePermissionTest extends TestCase
         $this->assertFalse(TaskPolicy::userCanDeleteTask($other, $missedCa));
     }
 
+    public function test_auto_deleted_missed_rows_follow_the_same_delete_rules(): void
+    {
+        TaskPolicy::resetFullAccessEmailCache();
+
+        $missed = new \App\Models\DeletedTask;
+        $missed->assignor = 'someone@5core.com';
+        $missed->assign_to = 'shebha@5core.com';
+        $missed->is_missed = 1;
+
+        $president = $this->user('president@5core.com', 'President');
+        $assignor = $this->user('someone@5core.com', 'Someone');
+        $assignee = $this->user('shebha@5core.com', 'Shebha');
+        $other = $this->user('other@5core.com', 'Other Person');
+
+        $this->assertTrue(TaskPolicy::userCanDeleteDeletedTask($president, $missed));
+        $this->assertTrue(TaskPolicy::userCanDeleteDeletedTask($assignor, $missed));
+        $this->assertFalse(TaskPolicy::userCanDeleteDeletedTask($assignee, $missed));
+        $this->assertFalse(TaskPolicy::userCanDeleteDeletedTask($other, $missed));
+    }
+
     public function test_name_needles_are_used_only_to_find_users_table_emails(): void
     {
         $this->assertTrue(TaskPolicy::userNameMatchesFullAccessNeedles('Jasmine'));
