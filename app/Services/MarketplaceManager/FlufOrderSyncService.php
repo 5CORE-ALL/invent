@@ -21,13 +21,13 @@ class FlufOrderSyncService
     public const REFERENCE_PREFIX = 'fluf:';
 
     /**
-     * Backfill: the day each channel's import stopped, minus one day. The one-day overlap is covered by the
-     * duplicate checks, so nothing that already imported is created twice.
+     * Backfill: the day each channel's import stopped. Only orders from that day on are imported; a sale on
+     * the boundary day that already exists in Shopify is detected and linked, not created again.
      */
     public const BACKFILL_SINCE = [
-        'depop' => '2026-12-03',
-        'vinted' => '2026-12-10',
-        'mercari' => '2026-12-02',
+        'depop' => '2026-12-04',
+        'vinted' => '2026-12-11',
+        'mercari' => '2026-12-03',
     ];
 
     /** Treat every imported order as fulfilled (backfill of already shipped sales). */
@@ -58,6 +58,10 @@ class FlufOrderSyncService
         $createShopify = $toShopify && (bool) config('fluf.api.create_shopify_orders', true);
         $importApp = $toApp && (bool) config('fluf.api.import_to_app', true);
         $delay = $backfill ? 0 : max(0, (int) config('fluf.api.shopify_delay_minutes', 30));
+
+        if ($backfill && ! $dryRun && empty($opts['since'])) {
+            $say('Removed '.$this->pruneBeforeCutoff().' earlier-imported row(s) from before the cut-off dates.');
+        }
 
         $jobs = [];
         $wanted = $channel ? array_values(array_filter(array_map('trim', explode(',', strtolower($channel))))) : [];
@@ -101,6 +105,14 @@ class FlufOrderSyncService
 
             if ($createShopify && $this->shouldPushToShopify($order, $delay)) {
                 $shopifyId = $this->shopifyPush->push($order, $this->isFulfilled($order));
+                // Shopify allows ~2 calls/second; on a rate limit wait and try once more (nothing was created).
+                if ($shopifyId === null && str_contains((string) $this->shopifyPush->lastFailureReason, '429')) {
+                    sleep(10);
+                    $shopifyId = $this->shopifyPush->push($order, $this->isFulfilled($order));
+                }
+                if ($shopifyId !== null && $this->shopifyPush->lastDuplicateLinkMessage === null) {
+                    usleep(1200000);
+                }
                 if ($shopifyId !== null) {
                     $order->shopify_order_id = $shopifyId;
                     $order->shopify_pushed_at = now();
@@ -158,6 +170,31 @@ class FlufOrderSyncService
         }
 
         return ! empty($result['already_shipped']) ? 'FLUF already had this order as shipped.' : 'Marked shipped on FLUF / the marketplace.';
+    }
+
+    /**
+     * An earlier backfill used a one-day wider window. Drop the rows it added to /order-fulfillment (and the Mercari
+     * sheet) for sales from before each channel's cut-off date, so only the missing days remain.
+     */
+    private function pruneBeforeCutoff(): int
+    {
+        $removed = 0;
+        foreach (self::BACKFILL_SINCE as $channel => $cutoff) {
+            $label = FlufShopifyOrderPushService::channelLabel($channel);
+            $removed += OrderFulfillmentManualOrder::query()
+                ->where('reference', 'like', self::REFERENCE_PREFIX.$channel.':%')
+                ->where('order_date', '<', $cutoff.' 00:00:00')
+                ->whereRaw('LOWER(marketplace) = ?', [strtolower($label)])
+                ->delete();
+            if ($channel === 'mercari' && Schema::hasTable('mercari_daily_data')) {
+                $ids = FlufOrder::query()->where('channel', 'mercari')->where('sold_at', '<', $cutoff.' 00:00:00')->pluck('order_id')->all();
+                if ($ids !== []) {
+                    $removed += DB::table('mercari_daily_data')->whereIn('item_id', $ids)->where('created_at', '>=', now()->subHours(8))->delete();
+                }
+            }
+        }
+
+        return $removed;
     }
 
     /**

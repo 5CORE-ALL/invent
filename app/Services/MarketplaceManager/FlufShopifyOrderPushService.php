@@ -101,7 +101,8 @@ class FlufShopifyOrderPushService
             }
             $sku = trim((string) ($item['sku'] ?? ''));
             $line = [
-                'title' => (string) (($item['title'] ?? '') !== '' ? $item['title'] : ($sku !== '' ? $sku : 'FLUF item')),
+                // Shopify rejects line item titles over 255 characters (Depop titles are longer).
+                'title' => mb_substr((string) (($item['title'] ?? '') !== '' ? $item['title'] : ($sku !== '' ? $sku : 'FLUF item')), 0, 250),
                 'quantity' => max(1, (int) ($item['quantity'] ?? 1)),
                 'price' => number_format((float) ($item['price'] ?? 0), 2, '.', ''),
             ];
