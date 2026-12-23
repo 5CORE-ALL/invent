@@ -2737,25 +2737,36 @@
                 return pushed;
             }
 
+            // Dim/Wt and category checks go through hundreds of SKUs one by one (a long run). They run on their own lock, so the
+            // edited cells (item specifics, title, price) are never held back behind them.
+            let autoBgBusy = false;
+            async function runAutoBackground() {
+                if (!autoPushOn || autoBgBusy) return;
+                autoBgBusy = true;
+                try {
+                    if (E1_DIMWT && rows.some(function (row) { return row.dw_state === 'changed' && !dwSeen.has(String(row.sku)); })) {
+                        let sent = 0;
+                        try { sent = await autoDimWtSync(); } catch (e) {}
+                        if (sent) await loadData();
+                    }
+                    if (E1_CAT_SYNC && rows.some(function (row) { return row.cat_sync && !catSeen.has(String(row.sku)); })) {
+                        let moved = 0;
+                        try { moved = await autoCategorySync(); } catch (e) {}
+                        if (moved) await loadData();
+                    }
+                } finally {
+                    autoBgBusy = false;
+                }
+            }
+
             async function runAutoPush() {
-                if (!autoPushOn || autoPushBusy) return;
-                if (E1_DIMWT && rows.some(function (row) { return row.dw_state === 'changed' && !dwSeen.has(String(row.sku)); })) {
-                    autoPushBusy = true;
-                    let sent = 0;
-                    try { sent = await autoDimWtSync(); } catch (e) {}
-                    autoPushBusy = false;
-                    if (sent) await loadData();
-                }
-                if (E1_CAT_SYNC && rows.some(function (row) { return row.cat_sync && !catSeen.has(String(row.sku)); })) {
-                    autoPushBusy = true;
-                    let moved = 0;
-                    try { moved = await autoCategorySync(); } catch (e) {}
-                    autoPushBusy = false;
-                    if (moved) await loadData();
-                }
-                if (!E1_CAN_PUSH) return; // pages without a live attribute push: only the Dim/Wt sync above is automatic
+                if (!autoPushOn) return;
+                // Edited cells first; the long background checks start after this request is on its way.
+                if (autoPushBusy) return;
+                if (!E1_CAN_PUSH) { runAutoBackground(); return; } // pages without a live attribute push: only the Dim/Wt sync is automatic
                 const items = autoItems(false);
-                if (!items.length) return;
+                if (!items.length) { runAutoBackground(); return; }
+                runAutoBackground();
                 const status = document.getElementById('e1dPullStatus');
                 const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
                 autoPushBusy = true;
@@ -2791,6 +2802,8 @@
                 else if (pushed) rowToast('Auto push: ' + pushed + ' SKU' + (pushed === 1 ? '' : 's') + ' pushed to {{ $ebayCfg['label'] }}.', true);
                 // Reload so the pushed cells are no longer marked as waiting.
                 if (pushed || unchanged) await loadData();
+                // Cells edited while this push was running were skipped by the lock: send them now.
+                if (autoPushOn && autoItems(false).length) autoPushSoon();
             }
 
             async function toggleAutoPush() {
