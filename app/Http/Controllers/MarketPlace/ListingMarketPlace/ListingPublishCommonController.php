@@ -234,7 +234,9 @@ class ListingPublishCommonController extends Controller
                 ], 422);
             }
             $existingId = trim((string) $request->input('existing_listing_id', ''));
-            if ($attach === 'existing' && ! preg_match('/^[A-Za-z0-9_\-]{3,64}$/', $existingId)) {
+            // Amazon identifies a parent by its seller SKU (may contain spaces, e.g. "WALL SPK PARENT"); the others use a numeric/alphanumeric id.
+            $idPattern = \App\Support\Marketplace\ListingExistingParents::isAmazon($channel) ? '/^[\x20-\x7E]{3,100}$/' : '/^[A-Za-z0-9_\-]{3,64}$/';
+            if ($attach === 'existing' && ! preg_match($idPattern, $existingId)) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Select the existing parent listing to add this variation to.',

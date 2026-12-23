@@ -7686,6 +7686,53 @@ class AmazonSpApiService
     }
 
     /**
+     * One exact seller SKU on Amazon (a single Listings Items call): used to find a variation parent such as "WALL SPK PARENT"
+     * and read its product type and variation theme, so a new child can be attached to it.
+     *
+     * @return array{found: bool, seller_sku?: string, asin?: string, title?: string, product_type?: string, variation_theme?: string, is_parent?: bool}
+     */
+    public function parentListingInfo(string $sellerSku): array
+    {
+        $sellerSku = trim($sellerSku);
+        $sellerId = (string) config('services.amazon_sp.seller_id');
+        if ($sellerSku === '' || $sellerId === '' || ! $this->isConfigured()) {
+            return ['found' => false];
+        }
+        try {
+            $token = $this->getAccessToken();
+            if (! $token) {
+                return ['found' => false];
+            }
+            $response = Http::withoutVerifying()->timeout(30)
+                ->withHeaders(['x-amz-access-token' => $token, 'Accept' => 'application/json'])
+                ->get($this->endpoint.'/listings/2021-08-01/items/'.rawurlencode($sellerId).'/'.rawurlencode($sellerSku), [
+                    'marketplaceIds' => 'ATVPDKIKX0DER',
+                    'includedData' => 'summaries,attributes,identifiers',
+                ]);
+            $body = $response->json();
+            if (! $response->successful() || ! is_array($body) || ! empty($body['errors'])) {
+                return ['found' => false];
+            }
+            $summary = is_array($body['summaries'][0] ?? null) ? $body['summaries'][0] : [];
+            $attrs = is_array($body['attributes'] ?? null) ? $body['attributes'] : [];
+
+            return [
+                'found' => true,
+                'seller_sku' => trim((string) ($body['sku'] ?? $sellerSku)),
+                'asin' => trim((string) ($summary['asin'] ?? self::extractAsinFromListingsItem($body))),
+                'title' => trim((string) ($summary['itemName'] ?? '')),
+                'product_type' => trim((string) ($summary['productType'] ?? '')),
+                'variation_theme' => trim((string) ($attrs['variation_theme'][0]['name'] ?? '')),
+                'is_parent' => strtolower(trim((string) ($attrs['parentage_level'][0]['value'] ?? ''))) === 'parent',
+            ];
+        } catch (\Throwable $e) {
+            Log::warning('Amazon parent listing lookup failed', ['sku' => $sellerSku, 'error' => $e->getMessage()]);
+
+            return ['found' => false];
+        }
+    }
+
+    /**
      * What Amazon currently says is wrong with one listing (ERROR issues: missing image, missing required
      * attribute, image that could not be downloaded ...). Read right after a publish so an incomplete listing is
      * reported instead of shown as a clean success.

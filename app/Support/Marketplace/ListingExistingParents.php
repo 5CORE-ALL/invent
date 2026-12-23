@@ -22,11 +22,18 @@ final class ListingExistingParents
         'aliexpress',
         // Temu adds the new SKU to the chosen goods id (see Temu2ListingPublishService::publishSkus).
         'temu', 'temu2', 'temu3',
+        // Amazon: the child SKU is sent with child_parent_sku_relationship pointing at the parent's seller SKU.
+        'amazon', 'amazonfba', 'amz', 'amzfbm',
     ];
 
     public static function supports(string $channel): bool
     {
         return in_array(ListingChannelCounts::normalize($channel), self::SUPPORTED, true);
+    }
+
+    public static function isAmazon(string $channel): bool
+    {
+        return in_array(ListingChannelCounts::normalize($channel), ['amazon', 'amazonfba', 'amz', 'amzfbm'], true);
     }
 
     public static function isEbay(string $channel): bool
@@ -43,6 +50,9 @@ final class ListingExistingParents
      */
     public static function forGroup(string $channel, array $groupSkus, array $listedMap): array
     {
+        if (self::isAmazon($channel)) {
+            return self::amazonParentsForGroup($groupSkus);
+        }
         $byId = [];
         foreach ($groupSkus as $sku) {
             $sku = trim((string) $sku);
@@ -122,7 +132,19 @@ final class ListingExistingParents
             return [];
         }
 
-        $all = Cache::remember('lp_existing_parents_v2:'.$key, 300, static fn () => self::buildAll($channel));
+        $all = Cache::remember('lp_existing_parents_v2:'.$key, 300, static fn () => self::isAmazon($channel) ? self::amazonStoredParents() : self::buildAll($channel));
+
+        if (self::isAmazon($channel)) {
+            $q = trim($query);
+            // Not in the stored report (a parent has no price or stock, so it may not be in it): ask Amazon for the exact SKU typed.
+            $typed = self::amazonProbe($q === '' ? [] : [$q, $q.' PARENT', 'PARENT '.$q]);
+            $known = array_column($all, 'id');
+            foreach ($typed as $row) {
+                if (! in_array($row['id'], $known, true)) {
+                    array_unshift($all, $row);
+                }
+            }
+        }
 
         $q = strtolower(trim($query));
         $prefer = strtolower(trim($preferParent));
@@ -152,6 +174,159 @@ final class ListingExistingParents
 
             return $row;
         }, array_slice($hits, 0, max(1, $limit)));
+    }
+
+    /** "WALL SPK PARENT" / "PARENT WALL SPK" -> "WALL SPK" (the Product Master parent name). */
+    public static function amazonParentName(string $sellerSku): string
+    {
+        $name = preg_replace('/\bPARENT\b/i', ' ', $sellerSku) ?? $sellerSku;
+        $name = trim(preg_replace('/\s+/', ' ', $name) ?? $name, " \t-_");
+
+        return $name;
+    }
+
+    /**
+     * Child SKUs of a parent name from Product Master, to show how many variations it holds.
+     *
+     * @param  list<string>  $names
+     * @return array<string, list<string>> lower-case parent name => SKUs
+     */
+    private static function childrenByParentName(array $names): array
+    {
+        $names = array_values(array_unique(array_filter(array_map(static fn ($n) => strtolower(trim((string) $n)), $names))));
+        if ($names === []) {
+            return [];
+        }
+        $out = [];
+        try {
+            $rows = ProductMaster::query()->whereNull('deleted_at')->whereNotNull('sku')
+                ->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(parent))'), $names)
+                ->whereRaw("UPPER(TRIM(sku)) NOT LIKE '%PARENT%'")
+                ->get(['sku', 'parent']);
+            foreach ($rows as $r) {
+                $out[strtolower(trim((string) $r->parent))][] = trim((string) $r->sku);
+            }
+        } catch (\Throwable) {
+        }
+
+        return $out;
+    }
+
+    /**
+     * Variation parents of Amazon saved from the listings report (seller SKU containing PARENT).
+     *
+     * @return list<array{id: string, title: string, parent: string, skus: list<string>, sku_count: int}>
+     */
+    private static function amazonStoredParents(): array
+    {
+        if (! Schema::hasTable('amazon_listings_raw')) {
+            return [];
+        }
+        $rows = \App\Models\AmazonListingRaw::query()
+            ->whereNotNull('seller_sku')
+            ->whereRaw("UPPER(seller_sku) LIKE '%PARENT%'")
+            ->orderBy('seller_sku')
+            ->limit(1500)
+            ->get(['seller_sku', 'item_name']);
+        $names = [];
+        foreach ($rows as $r) {
+            $names[] = self::amazonParentName((string) $r->seller_sku);
+        }
+        $children = self::childrenByParentName($names);
+        $out = [];
+        $seen = [];
+        foreach ($rows as $r) {
+            $id = trim((string) $r->seller_sku);
+            if ($id === '' || isset($seen[strtolower($id)])) {
+                continue;
+            }
+            $seen[strtolower($id)] = true;
+            $name = self::amazonParentName($id);
+            $kids = $children[strtolower($name)] ?? [];
+            $out[] = ['id' => $id, 'title' => trim((string) $r->item_name), 'parent' => $name, 'skus' => $kids, 'sku_count' => count($kids)];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Ask Amazon for these exact seller SKUs; the ones that exist are parent candidates.
+     *
+     * @param  list<string>  $skus
+     * @return list<array{id: string, title: string, parent: string, skus: list<string>, sku_count: int}>
+     */
+    private static function amazonProbe(array $skus): array
+    {
+        $skus = array_values(array_unique(array_filter(array_map(static fn ($s) => trim((string) $s), $skus), static fn ($s) => $s !== '' && strlen($s) <= 100)));
+        if ($skus === []) {
+            return [];
+        }
+        $found = [];
+        foreach ($skus as $sku) {
+            $info = Cache::remember('lp_amz_probe_v1:'.md5(strtolower($sku)), 300, static function () use ($sku) {
+                try {
+                    return app(\App\Services\AmazonSpApiService::class)->parentListingInfo($sku);
+                } catch (\Throwable) {
+                    return ['found' => false];
+                }
+            });
+            if (! ($info['found'] ?? false)) {
+                continue;
+            }
+            // A listing that is a child (or standalone) is not a parent to add to.
+            if (! ($info['is_parent'] ?? false) && stripos($sku, 'PARENT') === false) {
+                continue;
+            }
+            $id = trim((string) ($info['seller_sku'] ?? $sku)) ?: $sku;
+            $name = self::amazonParentName($id);
+            $kids = self::childrenByParentName([$name])[strtolower($name)] ?? [];
+            $found[$id] = ['id' => $id, 'title' => trim((string) ($info['title'] ?? '')), 'parent' => $name, 'skus' => $kids, 'sku_count' => count($kids)];
+        }
+
+        return array_values($found);
+    }
+
+    /**
+     * The Amazon parent(s) of this group of SKUs: stored report first, else ask Amazon for "<parent> PARENT" / "PARENT <parent>".
+     *
+     * @param  list<string>  $groupSkus
+     * @return list<array{id: string, title: string, parent: string, skus: list<string>, sku_count: int}>
+     */
+    private static function amazonParentsForGroup(array $groupSkus): array
+    {
+        $names = [];
+        try {
+            $rows = ProductMaster::query()->whereNull('deleted_at')->whereIn('sku', array_values(array_filter(array_map('trim', $groupSkus))))->pluck('parent');
+            foreach ($rows as $p) {
+                $p = trim((string) $p);
+                if ($p !== '' && strcasecmp($p, 'standalone') !== 0) {
+                    $names[strtolower($p)] = $p;
+                }
+            }
+        } catch (\Throwable) {
+        }
+        if ($names === []) {
+            return [];
+        }
+        $out = [];
+        foreach (self::amazonStoredParents() as $row) {
+            if (isset($names[strtolower($row['parent'])])) {
+                $out[$row['id']] = $row;
+            }
+        }
+        if ($out === []) {
+            $probe = [];
+            foreach ($names as $n) {
+                $probe[] = $n.' PARENT';
+                $probe[] = 'PARENT '.$n;
+                $probe[] = $n;
+            }
+            foreach (self::amazonProbe($probe) as $row) {
+                $out[$row['id']] = $row;
+            }
+        }
+
+        return array_values($out);
     }
 
     /**

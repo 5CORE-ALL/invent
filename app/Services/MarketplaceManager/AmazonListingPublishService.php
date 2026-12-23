@@ -164,6 +164,16 @@ class AmazonListingPublishService
      * Product type for a new Amazon listing: this SKU's catalog row, a sibling
      * listing in the same family, then Amazon's product-type search on the title.
      */
+    /**
+     * An existing variation parent on Amazon (exact seller SKU): its product type and variation theme.
+     *
+     * @return array{found: bool, seller_sku?: string, product_type?: string, variation_theme?: string, is_parent?: bool}
+     */
+    public function parentInfo(string $parentSku): array
+    {
+        return $this->api->parentListingInfo($parentSku);
+    }
+
     public function apiIsConfigured(): bool
     {
         return $this->api->isConfigured();
@@ -591,6 +601,21 @@ class AmazonListingPublishService
                 'marketplace_id' => $mp,
             ]],
         ];
+
+        // Adding to a parent that already exists on Amazon: link this SKU as its variation child.
+        $parentSku = trim((string) ($details['amazon_parent_sku'] ?? ''));
+        if ($parentSku !== '') {
+            $attributes['parentage_level'] = $attr('child');
+            $attributes['child_parent_sku_relationship'] = [[
+                'child_relationship_type' => 'variation',
+                'parent_sku' => $parentSku,
+                'marketplace_id' => $mp,
+            ]];
+            $theme = trim((string) ($details['amazon_variation_theme'] ?? ''));
+            if ($theme !== '') {
+                $attributes['variation_theme'] = [['name' => $theme, 'marketplace_id' => $mp]];
+            }
+        }
 
         $attributes = array_merge($attributes, self::sizeAttributesFromDetails($details), $this->depthWidthHeightAttribute($details));
         if ($price > 0) {

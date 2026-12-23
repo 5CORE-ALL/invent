@@ -393,7 +393,11 @@ class ListingVariationPreviewService
             return $this->mirakl->publishSkus($skus, $channel, $expandSiblings, $mode, $parentHint, $code, $overrides);
         }
         if ($this->isAmazonChannel($channel)) {
-            return $this->publishAmazon($skus, $categoryName);
+            return $this->publishAmazon(
+                $skus,
+                $categoryName,
+                (string) ($overrides['attach_mode'] ?? '') === 'existing' ? trim((string) ($overrides['existing_listing_id'] ?? '')) : ''
+            );
         }
 
         $label = $this->channelLabel($channel);
@@ -600,9 +604,14 @@ class ListingVariationPreviewService
      * @param  list<string>  $skus
      * @return array{success: bool, message: string, goods_id?: string|null, skus?: list<string>}
      */
-    private function publishAmazon(array $skus, ?string $categoryName = null): array
+    private function publishAmazon(array $skus, ?string $categoryName = null, string $parentSku = ''): array
     {
         $publisher = app(AmazonListingPublishService::class);
+        // Adding to a parent that already exists on Amazon: its product type and variation theme are the children's too.
+        $parent = $parentSku !== '' ? $publisher->parentInfo($parentSku) : null;
+        if ($parentSku !== '' && ! ($parent['found'] ?? false)) {
+            return ['success' => false, 'message' => 'Amazon has no parent listing with the SKU "'.$parentSku.'" (Seller Central > Manage All Inventory). Pick another parent or create a new one.'];
+        }
         $ok = [];
         $errors = [];
         $missing = [];
@@ -625,6 +634,9 @@ class ListingVariationPreviewService
                 continue;
             }
             $pickedType = trim((string) $categoryName);
+            if ($parent !== null && trim((string) ($parent['product_type'] ?? '')) !== '') {
+                $pickedType = trim((string) $parent['product_type']); // a child must be the same product type as its parent
+            }
             $productType = $pickedType !== '' ? $pickedType : $publisher->suggestProductType($sku, $content['title']);
             if ($productType === '') {
                 $errors[] = $sku.': Amazon product type could not be matched from the title or an existing family listing.';
@@ -640,6 +652,10 @@ class ListingVariationPreviewService
             ];
             foreach ($content['bullets'] as $i => $line) {
                 $details['bullet_'.($i + 1)] = $line;
+            }
+            if ($parent !== null) {
+                $details['amazon_parent_sku'] = (string) ($parent['seller_sku'] ?? $parentSku);
+                $details['amazon_variation_theme'] = (string) ($parent['variation_theme'] ?? '');
             }
             // Fields Amazon asked for on an earlier try and the user filled in (kept on Amz Data).
             $extras = AmazonRequiredAttributes::askedExtras($sku);
