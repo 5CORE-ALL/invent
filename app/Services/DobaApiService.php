@@ -2165,6 +2165,7 @@ class DobaApiService
         return [
             'skus' => is_array($map['skus'] ?? null) ? $map['skus'] : [],
             'categories' => is_array($map['categories'] ?? null) ? $map['categories'] : [],
+            'refused' => is_array($map['refused'] ?? null) ? $map['refused'] : [],
         ];
     }
 
@@ -2178,6 +2179,99 @@ class DobaApiService
         }
 
         return '';
+    }
+
+    /** @return array<string, int> category id => number of your Doba products in it: the categories your account is allowed to sell in */
+    private function inScopeCategories(): array
+    {
+        try {
+            if (Schema::hasTable('doba_metrics') && Schema::hasColumn('doba_metrics', 'cat_id')) {
+                return DB::table('doba_metrics')->whereNotNull('cat_id')->where('cat_id', '!=', '')
+                    ->select('cat_id', DB::raw('COUNT(*) as n'))->groupBy('cat_id')->orderByDesc('n')->pluck('n', 'cat_id')->map(fn ($n) => (int) $n)->all();
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Doba in-scope categories lookup failed', ['error' => $e->getMessage()]);
+        }
+
+        return [];
+    }
+
+    private function saveCategoryMap(array $map): void
+    {
+        @file_put_contents($this->categoryMapPath(), json_encode($map, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+    }
+
+    /** Doba said this category is outside the account's business scope: do not try it again. */
+    private function rememberRefusedCategory(string $categoryId): void
+    {
+        $map = $this->readCategoryMap();
+        $refused = is_array($map['refused'] ?? null) ? $map['refused'] : [];
+        $refused[$categoryId] = true;
+        $map['refused'] = $refused;
+        $this->saveCategoryMap($map);
+    }
+
+    /** Doba created the product in this category: use it again for the SKU's Product Master category. */
+    private function rememberWorkingCategory(string $sku, string $categoryId): void
+    {
+        $map = $this->readCategoryMap();
+        $map['skus'][strtoupper($sku)] = $categoryId;
+        $pm = mb_strtolower($this->productMasterCategory($sku));
+        if ($pm !== '' && ! isset($map['categories'][$pm])) {
+            $map['categories'][$pm] = $categoryId;
+        }
+        $this->saveCategoryMap($map);
+    }
+
+    /**
+     * Categories to try for a new product, best first. Doba only accepts categories inside the account's business scope, and
+     * there is no API that lists them, so: the category chosen for the SKU, then categories that fit the title (those your
+     * account already sells in first), then your most used category as a last resort. The first one Doba accepts is remembered.
+     *
+     * @return list<string>
+     */
+    private function categoryCandidates(string $sku, string $title): array
+    {
+        $out = [];
+        $add = static function (string $id) use (&$out): void {
+            if ($id !== '' && ! in_array($id, $out, true)) {
+                $out[] = $id;
+            }
+        };
+        $map = $this->readCategoryMap();
+        $refused = is_array($map['refused'] ?? null) ? $map['refused'] : [];
+
+        $first = $this->resolveCategoryIdForSku($sku);
+        if ($first !== trim((string) config('services.doba.default_category_id', ''))) {
+            $add($first); // chosen for this SKU / used by its siblings (a plain default stays the last resort)
+        }
+        $inScope = $this->inScopeCategories();
+        $query = $this->productMasterCategory($sku).' '.$title;
+        $matches = $this->searchCategories($query, 60);
+        // a category that fits the title and is one the account already sells in: safe and relevant
+        foreach ($matches as $m) {
+            if ($m['score'] >= 4 && isset($inScope[$m['id']])) {
+                $add($m['id']);
+            }
+        }
+        // the best-fitting categories of all of Doba (skipping ones already refused): may be outside the scope, then the next is tried
+        $tried = 0;
+        foreach ($matches as $m) {
+            if ($m['score'] >= 4 && ! isset($refused[$m['id']]) && $tried < 3) {
+                $add($m['id']);
+                $tried++;
+            }
+        }
+        foreach ($matches as $m) {
+            if ($m['score'] >= 2 && isset($inScope[$m['id']]) && count($out) < 6) {
+                $add($m['id']);
+            }
+        }
+        // last resort: the category most of the account's products are in (it is always inside the scope)
+        $configured = trim((string) config('services.doba.default_category_id', ''));
+        $add($configured !== '' ? $configured : (string) (array_key_first($inScope) ?? ''));
+
+        return $out;
     }
 
     /** Doba category chosen with doba:set-category for this SKU, or for the Product Master category it belongs to. */
@@ -2421,26 +2515,10 @@ class DobaApiService
         if (in_array(0.0, $dims, true)) {
             return ['success' => false, 'message' => 'Doba needs the package length, width, height and weight: fill them in Dim/Wt Master for this SKU.'];
         }
-        $categoryId = $this->resolveCategoryIdForSku($sku);
         $categoryNote = '';
-        if ($categoryId === '') {
-            // No sibling on Doba: match the title against Doba's category list (needs `php artisan doba:categories` once).
-            $pmCategory = '';
-            try {
-                if (Schema::hasTable('product_master') && Schema::hasColumn('product_master', 'category')) {
-                    $pmCategory = trim((string) DB::table('product_master')->where('sku', $sku)->value('category'));
-                }
-            } catch (\Throwable) {
-            }
-            $guess = $this->searchCategories($pmCategory.' '.$title, 3)[0] ?? null;
-            // Only a clear match (two whole words) is used: a wrong category cannot be changed afterwards.
-            if ($guess !== null && $guess['score'] >= 4) {
-                $categoryId = $guess['id'];
-                $categoryNote = ' Category: '.$guess['name'].'.';
-            }
-        }
-        if ($categoryId === '') {
-            return ['success' => false, 'message' => 'No Doba category chosen for this SKU yet. On the server run: php artisan doba:categories <words>  (shows matching category ids), then: php artisan doba:set-category "'.$sku.'" <id>  and publish again.'];
+        $candidates = $this->categoryCandidates($sku, $title);
+        if ($candidates === []) {
+            return ['success' => false, 'message' => 'No Doba category could be chosen for this SKU. On the server run: php artisan doba:categories --mine  and  php artisan doba:set-category "'.$sku.'" <id>'];
         }
         $template = $this->resolveShippingTemplateId();
         if ($template['id'] === '') {
@@ -2499,7 +2577,7 @@ class DobaApiService
         $payload = [
             'spuCode' => mb_substr(preg_replace('/[^A-Za-z0-9_]+/', '_', $sku) ?? $sku, 0, 40),
             'brand' => $brand,
-            'categoryId' => $categoryId,
+            'categoryId' => $candidates[0],
             'keywords' => $keywords,
             'processingTime' => max(1, min(3, (int) config('services.doba.processing_time', 2))),
             'productName' => mb_substr($title, 0, 200),
@@ -2526,50 +2604,72 @@ class DobaApiService
         }
 
         $response = null;
+        $data = [];
+        $business = [];
+        $accepted = false;
+        $failures = [];
         // Doba rejects an MSRP below its dropshipping price (our price + Doba's fee + shipping): start at a multiple of the price and raise it if refused.
         $baseMult = max(1.0, (float) config('services.doba.msrp_multiplier', 1.5));
-        for ($m = 0; $m < 3; $m++) {
-        $payload['skus'][0]['msrp'] = number_format($price * $baseMult * [1, 1.4, 2][$m], 2, '.', '');
-        for ($try = 0; $try < 2; $try++) {
-            $timestamp = $this->getMillisecond();
-            $response = Http::withoutVerifying()->timeout(60)->withHeaders([
-                'appKey' => config('services.doba.app_key'),
-                'signType' => 'rsa2',
-                'timestamp' => $timestamp,
-                'sign' => $this->generateSignature($this->getContent($timestamp)),
-            ])->asJson()->post($this->baseUrl.'/goods/add', $payload);
-            if ($response->status() !== 429) {
+        foreach ($candidates as $categoryId) {
+            $payload['categoryId'] = $categoryId;
+            $scopeRefused = false;
+            for ($m = 0; $m < 3; $m++) {
+                $payload['skus'][0]['msrp'] = number_format($price * $baseMult * [1, 1.4, 2][$m], 2, '.', '');
+                for ($try = 0; $try < 2; $try++) {
+                    $timestamp = $this->getMillisecond();
+                    $response = Http::withoutVerifying()->timeout(60)->withHeaders([
+                        'appKey' => config('services.doba.app_key'),
+                        'signType' => 'rsa2',
+                        'timestamp' => $timestamp,
+                        'sign' => $this->generateSignature($this->getContent($timestamp)),
+                    ])->asJson()->post($this->baseUrl.'/goods/add', $payload);
+                    if ($response->status() !== 429) {
+                        break;
+                    }
+                    sleep(4);
+                }
+                $data = $response->json();
+                $data = is_array($data) ? $data : [];
+                $business = is_array($data['businessData'] ?? null) ? $data['businessData'] : [];
+                Log::info('Doba goods/add response', ['sku' => $sku, 'category' => $categoryId, 'status' => $response->status(), 'response' => mb_substr((string) $response->body(), 0, 1200)]);
+
+                if ($response->status() === 429) {
+                    return ['success' => false, 'message' => 'Doba rate limit hit (HTTP 429). Wait a minute and publish again.'];
+                }
+                $apiMsg = trim((string) ($data['responseMessage'] ?? $data['message'] ?? ''));
+                $bizMsg = trim((string) ($business['businessMessage'] ?? ''));
+                $bizStatus = (string) ($business['businessStatus'] ?? '');
+                $failed = ! $response->successful() || (isset($data['responseCode']) && (string) $data['responseCode'] !== '000000') || ($bizStatus !== '' && trim($bizStatus) !== '000000');
+                if (! $failed) {
+                    $accepted = true;
+                    break 2;
+                }
+                if (stripos($apiMsg, 'whitelist') !== false) {
+                    return ['success' => false, 'message' => 'Doba API IP whitelist check failed: add this server IP in the Doba Open Platform app settings.'];
+                }
+                $why = $bizMsg !== '' ? $bizMsg : ($apiMsg !== '' ? $apiMsg : 'HTTP '.$response->status().' '.mb_substr((string) $response->body(), 0, 200));
+                if ($m < 2 && stripos($why, 'msrp') !== false) {
+                    continue;
+                }
+                $catName = $this->readCategoryTree()[$categoryId]['name'] ?? '?';
+                $failures[] = $why.' [category '.$categoryId.' "'.$catName.'"'.(stripos($why, 'msrp') !== false ? ', MSRP sent '.$payload['skus'][0]['msrp'] : '').']';
+                $scopeRefused = stripos($why, 'business scope') !== false;
+                if ($scopeRefused) {
+                    $this->rememberRefusedCategory($categoryId);
+                }
                 break;
             }
-            sleep(4);
-        }
-        $data = $response->json();
-        $data = is_array($data) ? $data : [];
-        $business = is_array($data['businessData'] ?? null) ? $data['businessData'] : [];
-        Log::info('Doba goods/add response', ['sku' => $sku, 'status' => $response->status(), 'response' => mb_substr((string) $response->body(), 0, 1200)]);
-
-        if ($response->status() === 429) {
-            return ['success' => false, 'message' => 'Doba rate limit hit (HTTP 429). Wait a minute and publish again.'];
-        }
-        $apiMsg = trim((string) ($data['responseMessage'] ?? $data['message'] ?? ''));
-        $bizMsg = trim((string) ($business['businessMessage'] ?? ''));
-        $bizStatus = (string) ($business['businessStatus'] ?? '');
-        if (! $response->successful() || (isset($data['responseCode']) && (string) $data['responseCode'] !== '000000') || ($bizStatus !== '' && trim($bizStatus) !== '000000')) {
-            if (stripos($apiMsg, 'whitelist') !== false) {
-                return ['success' => false, 'message' => 'Doba API IP whitelist check failed: add this server IP in the Doba Open Platform app settings.'];
+            // Only "category outside your business scope" is worth another category; any other refusal would repeat.
+            if (! $scopeRefused) {
+                break;
             }
-            $why = $bizMsg !== '' ? $bizMsg : ($apiMsg !== '' ? $apiMsg : 'HTTP '.$response->status().' '.mb_substr((string) $response->body(), 0, 200));
-
-            if ($m < 2 && stripos($why, 'msrp') !== false) {
-                continue;
-            }
-
-            $catName = $this->readCategoryTree()[$categoryId]['name'] ?? '?';
-
-            return ['success' => false, 'message' => 'Doba refused the new product: '.$why.' [category '.$categoryId.' "'.$catName.'"'.(stripos($why, 'msrp') !== false ? ', MSRP sent '.$payload['skus'][0]['msrp'] : '').'. Change it with: php artisan doba:set-category "'.$sku.'" <id>]'];
         }
-        break;
+        if (! $accepted) {
+            return ['success' => false, 'message' => 'Doba refused the new product: '.implode(' | then ', array_slice($failures, -3)).'. To choose the category yourself: php artisan doba:set-category "'.$sku.'" <id>'];
         }
+        $categoryNote = $categoryNote !== '' ? $categoryNote : ' Category: '.($this->readCategoryTree()[$categoryId]['name'] ?? $categoryId).'.';
+        // Next time (this SKU's Product Master category) goes straight to the category Doba accepted.
+        $this->rememberWorkingCategory($sku, $categoryId);
 
         $created = is_array($business['data'] ?? null) ? $business['data'] : [];
         $spuId = trim((string) ($created['spuId'] ?? ''));
