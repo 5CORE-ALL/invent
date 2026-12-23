@@ -2101,6 +2101,10 @@ class DobaApiService
     public function resolveCategoryIdForSku(string $sku): string
     {
         $sku = trim($sku);
+        $mapped = $this->mappedCategoryId($sku);
+        if ($mapped !== '') {
+            return $mapped;
+        }
         try {
             if (Schema::hasTable('product_master') && Schema::hasColumn('product_master', 'category') && Schema::hasColumn('doba_metrics', 'cat_id')) {
                 $category = trim((string) DB::table('product_master')->where('sku', $sku)->value('category'));
@@ -2122,6 +2126,100 @@ class DobaApiService
         return trim((string) config('services.doba.default_category_id', ''));
     }
 
+    private function categoryTreePath(): string
+    {
+        return storage_path('app/doba_categories.json');
+    }
+
+    private function categoryMapPath(): string
+    {
+        return storage_path('app/doba_category_map.json');
+    }
+
+    /** @return array<string, array{name: string, leaf: bool}> */
+    private function readCategoryTree(): array
+    {
+        $path = $this->categoryTreePath();
+        if (is_file($path)) {
+            $tree = json_decode((string) @file_get_contents($path), true);
+            if (is_array($tree) && $tree !== []) {
+                return $tree;
+            }
+        }
+        // a list saved by the first version of the command lived in the cache: keep it in a file from now on
+        $legacy = Cache::get('doba_category_tree_v1');
+        if (is_array($legacy) && $legacy !== []) {
+            @file_put_contents($path, json_encode($legacy, JSON_UNESCAPED_UNICODE));
+
+            return $legacy;
+        }
+
+        return [];
+    }
+
+    /** @return array{skus: array<string, string>, categories: array<string, string>} */
+    private function readCategoryMap(): array
+    {
+        $map = is_file($this->categoryMapPath()) ? json_decode((string) @file_get_contents($this->categoryMapPath()), true) : [];
+
+        return [
+            'skus' => is_array($map['skus'] ?? null) ? $map['skus'] : [],
+            'categories' => is_array($map['categories'] ?? null) ? $map['categories'] : [],
+        ];
+    }
+
+    private function productMasterCategory(string $sku): string
+    {
+        try {
+            if (Schema::hasTable('product_master') && Schema::hasColumn('product_master', 'category')) {
+                return trim((string) DB::table('product_master')->where('sku', $sku)->value('category'));
+            }
+        } catch (\Throwable) {
+        }
+
+        return '';
+    }
+
+    /** Doba category chosen with doba:set-category for this SKU, or for the Product Master category it belongs to. */
+    public function mappedCategoryId(string $sku): string
+    {
+        $map = $this->readCategoryMap();
+        $key = strtoupper(trim($sku));
+        if (($map['skus'][$key] ?? '') !== '') {
+            return (string) $map['skus'][$key];
+        }
+        $category = mb_strtolower($this->productMasterCategory(trim($sku)));
+
+        return $category !== '' ? (string) ($map['categories'][$category] ?? '') : '';
+    }
+
+    /**
+     * Remember which Doba category a SKU (and every SKU of its Product Master category) is created in.
+     *
+     * @return array{success: bool, message: string}
+     */
+    public function setCategoryForSku(string $sku, string $categoryId): array
+    {
+        $sku = trim($sku);
+        $categoryId = trim($categoryId);
+        $tree = $this->readCategoryTree();
+        if ($tree !== [] && ! isset($tree[$categoryId])) {
+            return ['success' => false, 'message' => 'Doba has no category with id '.$categoryId.'.'];
+        }
+        if ($tree !== [] && ! ($tree[$categoryId]['leaf'] ?? false)) {
+            return ['success' => false, 'message' => '"'.($tree[$categoryId]['name'] ?? $categoryId).'" has sub-categories: choose one of them (a product can only be put in a last-level category).'];
+        }
+        $map = $this->readCategoryMap();
+        $map['skus'][strtoupper($sku)] = $categoryId;
+        $pm = mb_strtolower($this->productMasterCategory($sku));
+        if ($pm !== '') {
+            $map['categories'][$pm] = $categoryId;
+        }
+        @file_put_contents($this->categoryMapPath(), json_encode($map, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+
+        return ['success' => true, 'message' => ($tree[$categoryId]['name'] ?? $categoryId).' is now the Doba category of '.$sku.($pm !== '' ? ' and of every SKU in the Product Master category "'.$pm.'"' : '').'.'];
+    }
+
     /**
      * Every Doba category with its full path name, from "Get the List of Product Category" (crawled level by level, then
      * kept for 30 days). The crawl is long (Doba allows 3 calls a second), so it only runs from `php artisan doba:categories`.
@@ -2130,10 +2228,9 @@ class DobaApiService
      */
     public function categoryTree(bool $refresh = false, ?callable $progress = null): array
     {
-        $key = 'doba_category_tree_v1';
         if (! $refresh) {
-            $cached = Cache::get($key);
-            if (is_array($cached) && $cached !== []) {
+            $cached = $this->readCategoryTree();
+            if ($cached !== []) {
                 return $cached;
             }
         }
@@ -2192,7 +2289,8 @@ class DobaApiService
             usleep(380000);
         }
         if ($all !== []) {
-            Cache::put($key, $all, now()->addDays(30));
+            // a file, not the cache: php artisan optimize:clear empties the cache and would throw 10,000 categories away
+            @file_put_contents($this->categoryTreePath(), json_encode($all, JSON_UNESCAPED_UNICODE));
             Cache::forget($stateKey);
         }
 
@@ -2206,8 +2304,8 @@ class DobaApiService
      */
     public function searchCategories(string $query, int $limit = 15): array
     {
-        $tree = Cache::get('doba_category_tree_v1');
-        if (! is_array($tree) || $tree === []) {
+        $tree = $this->readCategoryTree();
+        if ($tree === []) {
             return [];
         }
         $words = array_values(array_unique(array_filter(
@@ -2301,13 +2399,14 @@ class DobaApiService
             } catch (\Throwable) {
             }
             $guess = $this->searchCategories($pmCategory.' '.$title, 3)[0] ?? null;
-            if ($guess !== null && $guess['score'] >= 2) {
+            // Only a clear match (two whole words) is used: a wrong category cannot be changed afterwards.
+            if ($guess !== null && $guess['score'] >= 4) {
                 $categoryId = $guess['id'];
                 $categoryNote = ' Category: '.$guess['name'].'.';
             }
         }
         if ($categoryId === '') {
-            return ['success' => false, 'message' => 'No Doba category for this SKU. Run "php artisan doba:categories conga drum" on the server (once; it saves Doba\'s category list and shows matching ids), then put the id in DOBA_DEFAULT_CATEGORY_ID in .env or publish again.'];
+            return ['success' => false, 'message' => 'No Doba category chosen for this SKU yet. On the server run: php artisan doba:categories <words>  (shows matching category ids), then: php artisan doba:set-category "'.$sku.'" <id>  and publish again.'];
         }
         $template = $this->resolveShippingTemplateId();
         if ($template['id'] === '') {
