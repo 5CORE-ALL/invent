@@ -171,6 +171,38 @@ class FlufOrderSyncService
         }
     }
 
+    /** @var array<string, string>|null UPPER(sku) => sku, longest first */
+    private ?array $pmSkus = null;
+
+    /**
+     * The Product Master SKU a listing title ends with (longest match), or ''.
+     */
+    private function skuFromTitle(string $title): string
+    {
+        if ($this->pmSkus === null) {
+            $this->pmSkus = [];
+            if (Schema::hasTable('product_master')) {
+                foreach (DB::table('product_master')->whereNull('deleted_at')->whereNotNull('sku')->pluck('sku') as $s) {
+                    $s = trim(str_replace("\xC2\xA0", ' ', (string) $s));
+                    if ($s === '' || stripos($s, 'PARENT') === 0) {
+                        continue;
+                    }
+                    $this->pmSkus[strtoupper(preg_replace('/\s+/', ' ', $s))] = $s;
+                }
+                uksort($this->pmSkus, static fn ($a, $b) => strlen($b) <=> strlen($a));
+            }
+        }
+        $t = strtoupper(preg_replace('/\s+/', ' ', trim(str_replace("\xC2\xA0", ' ', $title))));
+        foreach ($this->pmSkus as $upper => $sku) {
+            $len = strlen($upper);
+            if (strlen($t) > $len && str_ends_with($t, $upper) && in_array($t[strlen($t) - $len - 1], [' ', '-'], true)) {
+                return $sku;
+            }
+        }
+
+        return '';
+    }
+
     private function isFulfilled(FlufOrder $order): bool
     {
         return $this->forceFulfilled || $order->shipped || $order->delivered;
@@ -343,9 +375,14 @@ class FlufOrderSyncService
         $items = [];
         foreach ((array) ($o['items'] ?? []) as $item) {
             if (is_array($item)) {
+                $sku = trim((string) ($item['sku'] ?? ''));
+                if ($sku === '') {
+                    // Fluf often sends no SKU, but the listing title ends with it ("... capo al red").
+                    $sku = $this->skuFromTitle((string) ($item['title'] ?? ''));
+                }
                 $items[] = [
                     'title' => (string) ($item['title'] ?? ''),
-                    'sku' => trim((string) ($item['sku'] ?? '')),
+                    'sku' => $sku,
                     'quantity' => max(1, (int) ($item['quantity'] ?? 1)),
                     'price' => (float) ($item['price'] ?? 0),
                     'listing_id' => $item['listing_id'] ?? null,
