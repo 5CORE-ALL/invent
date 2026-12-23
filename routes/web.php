@@ -4618,6 +4618,10 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/shopify-b2b/save-sprice', [\App\Http\Controllers\MarketPlace\Shopifyb2bController::class, 'saveSpriceToDatabase'])->name('shopify.b2b.save.sprice');
     Route::post('/shopify-b2b/push-website-sprice', [\App\Http\Controllers\MarketPlace\Shopifyb2bController::class, 'pushSpriceToWebsite'])->name('shopify.b2b.push.website.sprice');
     Route::post('/shopify-b2b/pull-website-prices', [\App\Http\Controllers\MarketPlace\Shopifyb2bController::class, 'pullWebsitePrices'])->name('shopify.b2b.pull.website.prices');
+    Route::get('/business-5core-volume-pricing', [\App\Http\Controllers\MarketPlace\Business5CoreVolumePricingController::class, 'index'])->name('business5core.volume-pricing');
+    Route::get('/business-5core-volume-pricing/data', [\App\Http\Controllers\MarketPlace\Business5CoreVolumePricingController::class, 'data'])->name('business5core.volume-pricing.data');
+    Route::get('/business-5core-volume-pricing/rule', [\App\Http\Controllers\MarketPlace\Business5CoreVolumePricingController::class, 'rule'])->name('business5core.volume-pricing.rule');
+    Route::post('/business-5core-volume-pricing/rule', [\App\Http\Controllers\MarketPlace\Business5CoreVolumePricingController::class, 'save'])->name('business5core.volume-pricing.rule.save');
 
     // eBay 2 Sales Routes
     Route::get('/ebay2/daily-sales-data', [\App\Http\Controllers\Sales\Ebay2SalesController::class, 'getData'])->name('ebay2.daily.sales.data');

@@ -673,6 +673,11 @@
                         <i class="fas fa-cloud-download-alt"></i> Pull Price
                     </button>
 
+                    <a href="{{ route('business5core.volume-pricing') }}" class="btn btn-sm btn-success"
+                       title="Buy 2 / Buy 3 / Buy 4 percent off on Business 5 Core">
+                        <i class="fas fa-tags"></i> Volume Pricing
+                    </a>
+
                     {{-- Prc Mode dropdown (same UI as /amazon-tabulator-view) --}}
                     <div class="btn-group">
                         <button type="button" id="shopify-b2b-price-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode">
