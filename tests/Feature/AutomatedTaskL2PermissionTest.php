@@ -150,25 +150,32 @@ class AutomatedTaskL2PermissionTest extends TestCase
         $this->assertStringStartsWith('L2 permission test ', $row->title);
     }
 
-    public function test_outsider_cannot_open_the_form_or_change_l2_or_other_fields(): void
+    public function test_outsider_can_edit_links_but_cannot_change_other_fields(): void
     {
         $this->actingAs($this->outsider)
             ->get('/tasks/automated/'.$this->taskId.'/edit')
+            ->assertOk()
+            ->assertSee('You can update L1, L2, Training, Video, Form, Form Report, Checklist, Image and Time. Other fields stay locked.');
+
+        $this->actingAs($this->outsider)
+            ->put('/tasks/automated/'.$this->taskId, [
+                'title' => 'Hacked title',
+                'group' => 'HACKED',
+                'schedule_type' => 'monthly',
+                'l1' => 'https://example.com/l1-outsider',
+                'l2' => 'https://example.com/l2-outsider',
+                'training_link' => 'https://example.com/sop-outsider',
+                'video_link' => 'https://example.com/video-outsider',
+            ])
             ->assertRedirect(route('tasks.automated'));
 
         $this->actingAs($this->outsider)
-            ->putJson('/tasks/automated/'.$this->taskId, [
-                'title' => 'Hacked title',
-                'schedule_type' => 'daily',
-                'l2' => 'https://evil.example/l2',
-            ])
-            ->assertForbidden();
-
-        $this->actingAs($this->outsider)
             ->postJson('/tasks/automated/'.$this->taskId.'/l2', [
-                'l2' => 'https://evil.example/l2',
+                'l2' => 'https://example.com/l2-outsider-api',
+                'title' => 'Hacked title',
             ])
-            ->assertForbidden();
+            ->assertOk()
+            ->assertJsonPath('link2', 'https://example.com/l2-outsider-api');
 
         $this->actingAs($this->outsider)
             ->postJson('/tasks/automated/'.$this->taskId.'/sop', [
@@ -177,8 +184,11 @@ class AutomatedTaskL2PermissionTest extends TestCase
             ->assertForbidden();
 
         $row = DB::table('automate_tasks')->where('id', $this->taskId)->first();
-        $this->assertSame('https://example.com/l2-old', $row->link2);
-        $this->assertSame('https://example.com/l1', $row->link1);
+        $this->assertSame('https://example.com/l2-outsider-api', $row->link2);
+        $this->assertSame('https://example.com/l1-outsider', $row->link1);
+        $this->assertSame('https://example.com/sop-outsider', $row->link3);
+        $this->assertSame('TEST-L2', $row->group);
+        $this->assertSame('daily', $row->schedule_type);
         $this->assertStringStartsWith('L2 permission test ', $row->title);
     }
 
@@ -225,6 +235,20 @@ class AutomatedTaskL2PermissionTest extends TestCase
     public function test_automated_data_marks_l2_editable_for_assignee_and_not_modifiable(): void
     {
         $rows = $this->actingAs($this->assignee)
+            ->getJson('/tasks/automated/data')
+            ->assertOk()
+            ->json();
+
+        $row = collect($rows)->firstWhere('id', $this->taskId);
+        $this->assertNotNull($row);
+        $this->assertTrue((bool) $row['can_edit_l2']);
+        $this->assertFalse((bool) $row['can_modify']);
+        $this->assertFalse((bool) $row['can_delete']);
+    }
+
+    public function test_automated_data_lists_the_template_for_an_outsider_who_can_edit_links(): void
+    {
+        $rows = $this->actingAs($this->outsider)
             ->getJson('/tasks/automated/data')
             ->assertOk()
             ->json();

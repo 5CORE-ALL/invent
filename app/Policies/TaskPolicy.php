@@ -273,8 +273,10 @@ class TaskPolicy
     }
 
     /**
-     * View an automate_tasks row: admins and full-access users see all;
-     * everyone else sees templates they assigned or that are assigned to them.
+     * View an automate_tasks row for SOP / checklist / update-form work.
+     * The Automated Tasks list itself shows every template so any user can edit links.
+     * Admins and full-access users see all; everyone else sees templates they assigned
+     * or that are assigned to them for those other actions.
      */
     public static function userCanViewAutomatedTask(User $user, object $task): bool
     {

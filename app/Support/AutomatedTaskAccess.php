@@ -31,36 +31,9 @@ class AutomatedTaskAccess
     public static function filterVisible(User $user, iterable $tasks): Collection
     {
         // Templates written by an ATE rule are auto-generated: they are not listed on this page.
-        $tasks = collect($tasks)->filter(fn ($task) => empty($task->ace_id))->values();
-        if (TaskPolicy::userHasAutomatedTaskAdminAccess($user)) {
-            return $tasks;
-        }
-
-        $visible = [];
-        foreach ($tasks as $task) {
-            if (TaskPolicy::userCanViewAutomatedTask($user, $task)) {
-                $visible[(int) $task->id] = true;
-            }
-        }
-
-        // Subtask templates belong to the parent the user is allowed to see.
-        $added = true;
-        while ($added) {
-            $added = false;
-            foreach ($tasks as $task) {
-                $id = (int) $task->id;
-                if (isset($visible[$id])) {
-                    continue;
-                }
-                $parentId = (int) ($task->parent_task_id ?? 0);
-                if ($parentId > 0 && isset($visible[$parentId])) {
-                    $visible[$id] = true;
-                    $added = true;
-                }
-            }
-        }
-
-        return $tasks->filter(fn ($task) => isset($visible[(int) $task->id]))->values();
+        // Every signed-in user can see every template so they can edit its links.
+        // Full edit and delete stay limited to the assignor / automated-task admins.
+        return collect($tasks)->filter(fn ($task) => empty($task->ace_id))->values();
     }
 
     /**
@@ -88,14 +61,14 @@ class AutomatedTaskAccess
     }
 
     /**
-     * L2 is the second image/link column. Anyone who can see the template may edit it.
-     * Full-form editors keep that right through canModify.
+     * Link fields (L1, L2, Training, Video, Form, Checklist) may be edited by every signed-in user
+     * on every template. Full-form editors keep that right through canModify.
      *
      * @param  array<int, object>|null  $byId
      */
     public static function canEditL2(User $user, object $task, ?array $byId = null): bool
     {
-        return self::canModify($user, $task, $byId) || self::canView($user, $task, $byId);
+        return true;
     }
 
     /**

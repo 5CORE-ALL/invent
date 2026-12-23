@@ -79,7 +79,7 @@ class AutomatedTaskAccessTest extends TestCase
         $this->assertTrue(AutomatedTaskAccess::canEditL2($assignor, $task));
         $this->assertTrue(AutomatedTaskAccess::canModify($assignor, $task));
         $this->assertFalse(AutomatedTaskAccess::canView($outsider, $task));
-        $this->assertFalse(AutomatedTaskAccess::canEditL2($outsider, $task));
+        $this->assertTrue(AutomatedTaskAccess::canEditL2($outsider, $task));
     }
 
     public function test_name_stored_assignor_still_owns_the_template(): void
@@ -123,7 +123,7 @@ class AutomatedTaskAccessTest extends TestCase
         $this->assertTrue(TaskPolicy::userCanModifyAutomatedTask($president, $theirs));
     }
 
-    public function test_listing_hides_other_users_templates_and_keeps_owned_and_assigned(): void
+    public function test_listing_shows_every_template_so_any_user_can_edit_links(): void
     {
         $user = $this->user('a@5core.com', 'User A');
         $rows = [
@@ -137,7 +137,7 @@ class AutomatedTaskAccessTest extends TestCase
         $visibleIds = AutomatedTaskAccess::filterVisible($user, $rows)->pluck('id')->map(fn ($id) => (int) $id)->all();
         sort($visibleIds);
 
-        $this->assertSame([1, 3, 4], $visibleIds);
+        $this->assertSame([1, 2, 3, 4, 5], $visibleIds);
     }
 
     public function test_owner_of_parent_can_modify_and_delete_a_child_template(): void

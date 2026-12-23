@@ -404,21 +404,9 @@ class TaskController extends Controller
      */
     protected function taskManagerVisibilityQuery(): Builder
     {
-        $user = Auth::user();
-        $isAdmin = \App\Support\SuperAdminAccess::isTaskAdmin($user);
-
-        $tasksQuery = Task::query();
-        if (!$isAdmin) {
-            $tasksQuery->where(function ($query) use ($user) {
-                $query->where('is_automate_task', 1)
-                    ->orWhere(function ($q) use ($user) {
-                        $q->where('assignor', $user->email)
-                            ->orWhere('assign_to', 'LIKE', '%' . $user->email . '%');
-                    });
-            });
-        }
-
-        return $tasksQuery;
+        // Every signed-in user can see every task so they can open it and edit links.
+        // Full edit, delete, and status stay limited to the assignor / assignee / president.
+        return Task::query();
     }
 
     /**
@@ -3745,8 +3733,8 @@ class TaskController extends Controller
         try {
             $task = Task::findOrFail($id);
             
-            // Check if user can view this task
-            $this->authorize('view', $task);
+            // Anyone who can attach links may load the task so the links editor can open.
+            $this->authorize('updateLinks', $task);
             
             // Map email to names for display
             $taskData = $task->toArray();
