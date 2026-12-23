@@ -3106,15 +3106,35 @@ final class EbayTradingReviseItem
         $itemChanged = false;
         $variationChanged = false;
         $changedCount = 0;
+        $refused = [];
+        // eBay (#21916664 / #21916585) refuses a ReviseItem on a multi-variation listing when its ItemSpecifics also carry an
+        // aspect the listing varies by (Color ...). Those belong to the variations, so they are never sent at item level.
+        if ($variesBy !== []) {
+            $itemRows = array_values(array_filter($itemRows, static fn ($existing) => ! isset($variesBy[self::aspectKey((string) ($existing['name'] ?? ''))])));
+        }
         foreach ($clean as $row) {
             $key = self::aspectKey($row['name']);
             if (! isset($variationKeys[$key]) && isset($variesBy[$key])) {
+                $refused[] = $row['name'].' is an option this listing varies by, so it is set on each variation and cannot be changed here.';
+
                 continue;
             }
             if (isset($variationKeys[$key])) {
                 $currentName = $variationKeys[$key];
                 $current = trim((string) ($variationMap[$currentName] ?? ''));
                 if (strcasecmp($current, $row['value']) === 0) {
+                    continue;
+                }
+                // A variation can only take a value the listing already offers for that option (eBay #21916664).
+                $offered = [];
+                foreach (self::variationAspects($getItemResponse) as $aspectName => $aspectValues) {
+                    if (self::aspectKey((string) $aspectName) === $key) {
+                        $offered = $aspectValues;
+                    }
+                }
+                if ($offered !== [] && ! in_array(strtolower($row['value']), array_map('strtolower', $offered), true)) {
+                    $refused[] = $row['name'].' = "'.$row['value'].'" is not one of the values this listing offers ('.implode(', ', array_slice($offered, 0, 8)).'), so eBay would refuse it.';
+
                     continue;
                 }
                 $variationMap[$currentName] = $row['value'];
@@ -3134,20 +3154,24 @@ final class EbayTradingReviseItem
                     break;
                 }
                 $existing['name'] = $row['name'];
-                $existing['values'] = [$row['value']];
+                $existing['values'] = self::splitLongSpecificValue($row['value']);
                 $itemChanged = true;
                 $changedCount++;
                 break;
             }
             unset($existing);
             if (! $replaced) {
-                $itemRows[] = ['name' => $row['name'], 'values' => [$row['value']]];
+                $itemRows[] = ['name' => $row['name'], 'values' => self::splitLongSpecificValue($row['value'])];
                 $itemChanged = true;
                 $changedCount++;
             }
         }
 
         if (! $itemChanged && ! $variationChanged) {
+            if ($refused !== []) {
+                return ['success' => false, 'message' => implode(' ', $refused)];
+            }
+
             return ['success' => true, 'message' => 'No values changed. Blank and matching values were not sent to eBay.'];
         }
 
@@ -3174,8 +3198,38 @@ final class EbayTradingReviseItem
         }
 
         $summary = 'Sent '.$changedCount.' changed value'.($changedCount === 1 ? '' : 's').'. Blank values were not sent.';
+        if ($refused !== []) {
+            $summary .= ' Not sent: '.implode(' ', $refused);
+        }
 
         return ['success' => true, 'message' => $summary.' '.implode(' ', $messages)];
+    }
+
+    /**
+     * eBay allows at most 65 characters in ONE value of an item specific. A longer comma separated text
+     * ("PA Speakers, DJ Speakers, ...") is sent as several values of the same specific instead.
+     *
+     * @return list<string>
+     */
+    private static function splitLongSpecificValue(string $value): array
+    {
+        $value = trim($value);
+        if (mb_strlen($value) <= 65) {
+            return [$value];
+        }
+        $parts = [];
+        foreach (preg_split('/\s*[,;|]\s*/u', $value) ?: [] as $part) {
+            $part = trim((string) preg_replace('/^(and|or)\s+/i', '', trim($part)), " \t.");
+            if ($part === '') {
+                continue;
+            }
+            $part = mb_strlen($part) > 65 ? rtrim(mb_substr($part, 0, 65)) : $part;
+            if (! in_array(strtolower($part), array_map('strtolower', $parts), true)) {
+                $parts[] = $part;
+            }
+        }
+
+        return $parts === [] ? [mb_substr($value, 0, 65)] : array_slice($parts, 0, 30);
     }
 
     /**
