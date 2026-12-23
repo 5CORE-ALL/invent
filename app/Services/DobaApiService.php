@@ -2137,17 +2137,38 @@ class DobaApiService
                 return $cached;
             }
         }
-        $all = [];
-        $queue = ['0'];
+        // The crawl takes minutes and a network hiccup must not lose it: progress is kept and the next run carries on.
+        $stateKey = 'doba_category_crawl_v1';
+        $state = $refresh ? null : Cache::get($stateKey);
+        $all = is_array($state['all'] ?? null) ? $state['all'] : [];
+        $queue = is_array($state['queue'] ?? null) && $state['queue'] !== [] ? $state['queue'] : ['0'];
+        if ($refresh) {
+            Cache::forget($stateKey);
+        }
         $calls = 0;
+        $failures = 0;
         while ($queue !== []) {
             $parent = array_shift($queue);
-            $res = $this->dobaSignedGet('/category-backend/get', ['parentCategoryId' => $parent]);
-            $rows = $res['businessData']['data'] ?? null;
+            $res = null;
+            for ($attempt = 0; $attempt < 4; $attempt++) {
+                try {
+                    $res = $this->dobaSignedGet('/category-backend/get', ['parentCategoryId' => $parent]);
+                    break;
+                } catch (\Throwable $e) {
+                    sleep(2 * ($attempt + 1));
+                }
+            }
+            $rows = is_array($res) ? ($res['businessData']['data'] ?? null) : null;
             $calls++;
             if (! is_array($rows)) {
                 if ($parent === '0') {
                     throw new Exception('Doba category list failed: '.mb_substr(json_encode($res), 0, 200));
+                }
+                // put it back at the end and keep going; stop (progress saved) when the network keeps failing
+                $queue[] = $parent;
+                if (++$failures >= 12) {
+                    Cache::put($stateKey, ['all' => $all, 'queue' => $queue], now()->addDays(2));
+                    throw new Exception('Doba kept timing out after '.count($all).' categories. Run the same command again: it carries on from there.');
                 }
                 usleep(1200000);
 
@@ -2162,6 +2183,9 @@ class DobaApiService
                     $queue[] = (string) $row['categoryId'];
                 }
             }
+            if ($calls % 10 === 0) {
+                Cache::put($stateKey, ['all' => $all, 'queue' => $queue], now()->addDays(2));
+            }
             if ($progress !== null && $calls % 25 === 0) {
                 $progress($calls, count($all), count($queue));
             }
@@ -2169,6 +2193,7 @@ class DobaApiService
         }
         if ($all !== []) {
             Cache::put($key, $all, now()->addDays(30));
+            Cache::forget($stateKey);
         }
 
         return $all;
