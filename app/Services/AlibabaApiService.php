@@ -2044,6 +2044,21 @@ class AlibabaApiService extends AliExpressApiService
             ];
         }
 
+        // FOB / sourcing listings often have no SKU code. The seller SKU is the Model Number.
+        if ($rows === []) {
+            $sku = $this->icbuFallbackListingSku($info, $productId);
+            if ($sku !== '') {
+                $rows[] = [
+                    'product_id' => $productId,
+                    'sku' => $sku,
+                    'price' => $this->icbuProductLevelPrice($info),
+                    'stock' => $this->icbuStock($info),
+                    'product_name' => $productName,
+                    'status' => $status,
+                ];
+            }
+        }
+
         return $rows;
     }
 
@@ -2338,6 +2353,9 @@ class AlibabaApiService extends AliExpressApiService
         $fallbackSku = '';
         if ($this->skuDefinitionNodes($product) === []) {
             $fallbackSku = trim((string) AlibabaMetric::query()->where('product_id', $productId)->value('sku'));
+            if ($fallbackSku === '') {
+                $fallbackSku = $this->icbuFallbackListingSku($product, $productId);
+            }
         }
 
         return $this->analyticsRowsFromProduct($product, $productId, $fallbackSku);
@@ -2377,8 +2395,8 @@ class AlibabaApiService extends AliExpressApiService
         }
 
         if ($parsed === []) {
-            $sku = trim((string) $fallbackSku);
-            if ($sku === '' || strcasecmp($sku, $productId) === 0) {
+            $sku = $this->icbuFallbackListingSku($product, $productId, $fallbackSku);
+            if ($sku === '') {
                 return [];
             }
             $parsed[] = [
@@ -2451,6 +2469,64 @@ class AlibabaApiService extends AliExpressApiService
         }
 
         return $this->icbuPrice($product['wholesaleTrade'] ?? $product['wholesale_trade'] ?? []);
+    }
+
+    /**
+     * Seller SKU for a listing with no SKU code: metrics / caller hint, else the Model Number attribute.
+     * A pack size in the title is appended the same way as a one-SKU listing ("GS EL" + "6 Pcs" → "GS EL 6PCS").
+     *
+     * @param  array<string, mixed>  $product
+     */
+    public function icbuFallbackListingSku(array $product, string $productId, ?string $fallbackSku = null): string
+    {
+        $productId = trim($productId);
+        $sku = trim((string) $fallbackSku);
+        if ($sku === '' || ($productId !== '' && strcasecmp($sku, $productId) === 0)) {
+            $sku = $this->icbuModelNumberSku($product);
+        }
+        if ($sku === '' || ($productId !== '' && strcasecmp($sku, $productId) === 0)) {
+            return '';
+        }
+        $subject = $this->icbuText($product['subject'] ?? $product['product_name'] ?? $product['title'] ?? null) ?? '';
+        $hint = trim($subject.' '.$this->icbuAttributeText($product));
+
+        return $this->skuLabeledWithPieceCount($sku, $hint, [$sku]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $product
+     */
+    public function icbuModelNumberSku(array $product): string
+    {
+        $attrs = $product['attributes'] ?? $product['productAttribute'] ?? $product['product_attribute'] ?? [];
+        if (isset($attrs['productAttribute']) && is_array($attrs['productAttribute'])) {
+            $attrs = $attrs['productAttribute'];
+        } elseif (isset($attrs['product_attribute']) && is_array($attrs['product_attribute'])) {
+            $attrs = $attrs['product_attribute'];
+        }
+        if (! is_array($attrs)) {
+            return '';
+        }
+        if ($attrs !== [] && ! array_is_list($attrs) && (isset($attrs['attributeName']) || isset($attrs['attribute_name']))) {
+            $attrs = [$attrs];
+        }
+        foreach ($attrs as $attr) {
+            if (! is_array($attr)) {
+                continue;
+            }
+            $name = strtolower(trim((string) ($attr['attributeName'] ?? $attr['attribute_name'] ?? $attr['name'] ?? '')));
+            if ($name !== 'model number' && $name !== 'model') {
+                continue;
+            }
+            $value = trim((string) ($attr['valueName'] ?? $attr['value_name'] ?? $attr['value'] ?? $attr['customValueName'] ?? ''));
+            if ($value === '' || preg_match('/^(na|n\/a|none|null|-)$/i', $value) === 1) {
+                continue;
+            }
+
+            return $value;
+        }
+
+        return '';
     }
 
     /**

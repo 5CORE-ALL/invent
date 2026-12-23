@@ -644,9 +644,10 @@ class AlibabaSprcDilAutoPushService
             }
             $inv = (float) ($r['INV'] ?? 0);
             $price = (float) ($r['price'] ?? 0);
+            $sprice = (float) ($r['sprice'] ?? 0);
             $productId = trim((string) ($r['product_id'] ?? ''));
-            // No listing price or no product id = not on Alibaba, so nothing to push to.
-            if (! ($inv > 0) || ! ($price > 0) || $productId === '') {
+            // No product id = not on Alibaba, so nothing to push to. A listed SKU with no live price yet still needs S PRC.
+            if (! ($inv > 0) || $productId === '' || ! ($sprice > 0)) {
                 continue;
             }
             // One row per LISTING (SKU + Alibaba product id), not per SKU. The same SKU can be live on several Alibaba

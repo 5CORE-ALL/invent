@@ -493,7 +493,7 @@
                 const pct = Number(m.dar_l30_pct) || 0;
                 const count = Number(m.dar_l30_count) || 0;
                 const target = Number(m.dar_l30_target) || 25;
-                const title = 'DAR — ' + count + '/' + target + ' last 30 days (' + pct + '%)';
+                const title = 'DAR — ' + count + '/' + target + ' last 30 days (' + pct + '%). Sundays and days with no login are skipped.';
                 btn.title = title;
                 btn.setAttribute('aria-label', title);
                 btn.classList.remove('is-dar-high', 'is-dar-mid', 'is-dar-low');

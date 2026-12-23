@@ -518,6 +518,12 @@ class ChannelPushedPricePullService
                         if (! ($live > 0)) {
                             $live = (float) ($product['minPrice'] ?? 0);
                         }
+                        if (! ($live > 0)) {
+                            $sourcing = $product['sourcingTrade'] ?? $product['sourcing_trade'] ?? [];
+                            if (is_array($sourcing)) {
+                                $live = (float) ($sourcing['fobMinPrice'] ?? $sourcing['fob_min_price'] ?? 0);
+                            }
+                        }
                     }
                 }
                 if (! ($live > 0)) {

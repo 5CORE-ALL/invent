@@ -568,10 +568,11 @@ class SalaryFabController extends Controller
         $today = now()->startOfDay();
         $since = $today->copy()->subDays($days - 1 + $window - 1)->toDateString();
 
+        $userId = (int) $request->user()->id;
         $filed = [];
         if (Schema::hasTable('dars')) {
             \App\Models\Dar::query()
-                ->where('user_id', (int) $request->user()->id)
+                ->where('user_id', $userId)
                 ->whereDate('report_date', '>=', $since)
                 ->pluck('report_date')
                 ->each(function ($d) use (&$filed) {
@@ -581,20 +582,34 @@ class SalaryFabController extends Controller
                     }
                 });
         }
+        $loggedIn = DarL30Metrics::loggedInDatesByUser([$userId], $since, $today->toDateString());
+        $loggedInDays = $loggedIn[$userId] ?? [];
+        foreach ($filed as $ymd => $_) {
+            $loggedInDays[$ymd] = true;
+        }
+
+        $counted = [];
+        foreach ($filed as $ymd => $_) {
+            if (DarL30Metrics::dayCounts($ymd, $loggedInDays)) {
+                $counted[$ymd] = true;
+            }
+        }
 
         $points = [];
         for ($i = $days - 1; $i >= 0; $i--) {
             $day = $today->copy()->subDays($i);
             $count = 0;
             for ($k = 0; $k < $window; $k++) {
-                if (isset($filed[$day->copy()->subDays($k)->toDateString()])) {
+                if (isset($counted[$day->copy()->subDays($k)->toDateString()])) {
                     $count++;
                 }
             }
+            $ymd = $day->toDateString();
             $points[] = [
-                'date' => $day->toDateString(),
+                'date' => $ymd,
                 'value' => $filed === [] ? null : DarL30Metrics::percent($count),
-                'filed' => isset($filed[$day->toDateString()]), // a DAR was filed on this very day
+                'filed' => isset($counted[$ymd]),
+                'required' => ! DarL30Metrics::isSunday($ymd) && isset($loggedInDays[$ymd]),
             ];
         }
 

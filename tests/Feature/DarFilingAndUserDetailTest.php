@@ -186,6 +186,13 @@ class DarFilingAndUserDetailTest extends TestCase
             'active_seconds' => 5400,
             'total_work_seconds' => 7200,
         ]);
+        AttendanceDailySummary::create([
+            'user_id' => $user->id,
+            'work_date' => $yesterday,
+            'first_clock_in' => $yesterday.' 09:00:00',
+            'active_seconds' => 3600,
+            'total_work_seconds' => 3600,
+        ]);
 
         DB::table('tasks')->insert([
             'title' => 'Finished listing',
@@ -228,6 +235,7 @@ class DarFilingAndUserDetailTest extends TestCase
         $this->assertSame('Finished listing', $days[$today]['tasks'][0]['title']);
         $this->assertFalse($days[$today]['tasks'][0]['missed']);
 
+        $this->assertTrue($days[$yesterday]['logged_in']);
         $this->assertTrue($days[$yesterday]['dar_missed']);
         $this->assertSame([], $days[$yesterday]['dar']);
         $this->assertSame('Missed follow-up', $days[$yesterday]['tasks'][0]['title']);

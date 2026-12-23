@@ -1577,7 +1577,7 @@
                                         <span class="summary-trend-dot none task-summary-col-history" data-ts-metric="y_done" title="Y Done history" role="button" tabindex="0" aria-label="Y Done history"></span>
                                         Y Done <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" data-col="dar" data-col-group="tasks" data-col-title="DAR" class="task-summary-th-sort" data-sort-key="dar_l30" data-sort-type="number" title="DAR — unique daily reports in the last 30 days, as a % of the 25-day target. Click the dot for each person’s DAR. Click a row dot for that person’s last 30 days." role="button" tabindex="0">
+                                    <th scope="col" data-col="dar" data-col-group="tasks" data-col-title="DAR" class="task-summary-th-sort" data-sort-key="dar_l30" data-sort-type="number" title="DAR — counted daily reports in the last 30 days, as a % of the 25-day target. Sundays and days with no login are skipped. Click the dot for each person’s DAR. Click a row dot for that person’s last 30 days." role="button" tabindex="0">
                                         <span class="summary-trend-dot none task-summary-col-history" data-ts-metric="dar_l30" data-ts-title="DAR Analytics" title="DAR by person" role="button" tabindex="0" aria-label="DAR by person"></span>
                                         DAR <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
@@ -5101,8 +5101,12 @@
                 destroyChart();
                 var mount = el('ts-darhist-chart');
                 if (!mount || typeof ApexCharts === 'undefined') return;
-                // Sundays are not plotted; the rolling % still counts anything submitted on them.
-                var shown = points.filter(function (p) { return new Date(p.date + 'T12:00:00').getDay() !== 0; });
+                // Sundays and days with no login are not plotted and do not count.
+                var shown = points.filter(function (p) {
+                    var sunday = new Date(p.date + 'T12:00:00').getDay() === 0;
+                    var loggedIn = p.logged_in === undefined || p.logged_in === null ? true : !!Number(p.logged_in) || p.logged_in === true;
+                    return !sunday && loggedIn;
+                });
                 var categories = shown.map(function (p) { return p.label || p.date || ''; });
                 var submitted = shown.map(function (p) { return Number(p.submitted) ? 1 : 0; });
                 var rolling = [];

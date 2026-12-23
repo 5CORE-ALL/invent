@@ -84,6 +84,7 @@ class DarController extends Controller
             'month' => Carbon::parse($p['date'])->format('M'),
             'dow' => Carbon::parse($p['date'])->format('D'),
             'weekend' => $p['weekend'],
+            'sunday' => ! empty($p['sunday']),
         ], $series));
 
         $users = User::active()->orderBy('name')->get(['id', 'name', 'email', 'avatar']);
@@ -103,9 +104,17 @@ class DarController extends Controller
                 });
         }
 
-        $rows = $users->map(function ($u) use ($filedByUser, $end) {
+        $metricsByUser = DarL30Metrics::forUserIds($users->pluck('id')->all(), $end);
+
+        $rows = $users->map(function ($u) use ($filedByUser, $metricsByUser) {
             $days = $filedByUser[(int) $u->id] ?? [];
-            $m = DarL30Metrics::forUser(array_keys($days), $end);
+            $m = $metricsByUser[(int) $u->id] ?? DarL30Metrics::forUser([], null, []);
+            $offDays = [];
+            foreach ($m['dar_l30_series'] as $pt) {
+                if (! empty($pt['sunday']) || empty($pt['logged_in'])) {
+                    $offDays[$pt['date']] = 1;
+                }
+            }
 
             return [
                 'id' => $u->id,
@@ -116,6 +125,7 @@ class DarController extends Controller
                 'dar_pct' => $m['dar_l30_pct'],
                 'dar_band' => $m['dar_l30_band'],
                 'days' => (object) $days,
+                'off_days' => (object) $offDays,
             ];
         })->sortBy([['dar_pct', 'desc'], ['user_name', 'asc']])->values();
 
@@ -146,6 +156,8 @@ class DarController extends Controller
                 'time_spent' => 0,
                 'dar_missed' => false,
                 'weekend' => $cursor->isWeekend(),
+                'sunday' => $cursor->isSunday(),
+                'logged_in' => false,
             ];
         }
 
@@ -278,10 +290,20 @@ class DarController extends Controller
             }
         }
 
-        // A missed DAR is a past working day since the person joined. Weekends are not counted (as on the Summary grid).
+        // A missed DAR is a past day the person was logged in, since they joined.
+        // Sundays and days with no login are not counted.
         $joined = $user->created_at ? $user->created_at->toDateString() : '';
+        $loggedIn = DarL30Metrics::loggedInDatesByUser([(int) $user->id], $from->toDateString(), $end->toDateString());
+        $loggedInDays = $loggedIn[(int) $user->id] ?? [];
         foreach ($days as $date => $day) {
-            $days[$date]['dar_missed'] = $date < $today && $date >= $joined && ! $day['weekend'] && $day['dar'] === [];
+            $wasLoggedIn = isset($loggedInDays[$date]) || $day['dar'] !== [];
+            $days[$date]['logged_in'] = $wasLoggedIn;
+            $days[$date]['dar_missed'] = $date < $today
+                && $date >= $joined
+                && ! $day['weekend']
+                && ! $day['sunday']
+                && $wasLoggedIn
+                && $day['dar'] === [];
         }
 
         $metrics = DarL30Metrics::forUserId((int) $user->id, $end);

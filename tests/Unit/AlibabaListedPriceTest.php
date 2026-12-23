@@ -320,4 +320,80 @@ class AlibabaListedPriceTest extends TestCase
         $this->assertEqualsWithDelta(19.00, $rows[2]['sku_price'], 0.001);
         $this->assertSame('Active', $rows[0]['status']);
     }
+
+    public function test_fob_listing_without_a_sku_code_uses_the_model_number_and_fob_price(): void
+    {
+        $rows = app(AlibabaApiService::class)->analyticsRowsFromProduct([
+            'display' => 'Y',
+            'status' => 'approved',
+            'subject' => '5Core Coaxial Door Car Speakers Model CS 04 2W',
+            'priceType' => 'fob_price',
+            'productType' => 'sourcing',
+            'sourcingTrade' => [
+                'fobMinPrice' => '8.30',
+            ],
+            'attributes' => [
+                ['attributeName' => 'Brand Name', 'valueName' => '5 Core'],
+                ['attributeName' => 'Model Number', 'valueName' => 'CS 04 2W'],
+            ],
+        ], '10000043423984');
+
+        $this->assertCount(1, $rows);
+        $this->assertSame('CS 04 2W', $rows[0]['sku']);
+        $this->assertEqualsWithDelta(8.30, $rows[0]['sku_price'], 0.001);
+        $this->assertSame('10000043423984', $rows[0]['product_id']);
+    }
+
+    public function test_fob_listing_appends_the_pack_size_from_the_title(): void
+    {
+        $rows = app(AlibabaApiService::class)->analyticsRowsFromProduct([
+            'display' => 'Y',
+            'status' => 'approved',
+            'subject' => '5 Core Durable Polished Electric Guitar Strings Steel 6 Pcs Set Pack',
+            'sourcingTrade' => [
+                'fobMinPrice' => '1.09',
+            ],
+            'attributes' => [
+                ['attributeName' => 'Model Number', 'valueName' => 'GS EL'],
+            ],
+        ], '10000043390518');
+
+        $this->assertCount(1, $rows);
+        $this->assertSame('GS EL 6PCS', $rows[0]['sku']);
+        $this->assertEqualsWithDelta(1.09, $rows[0]['sku_price'], 0.001);
+    }
+
+    public function test_fob_listing_ignores_a_placeholder_model_number(): void
+    {
+        $rows = app(AlibabaApiService::class)->analyticsRowsFromProduct([
+            'subject' => 'Cat 6 Ethernet Cable',
+            'sourcingTrade' => [
+                'fobMinPrice' => '4.10',
+            ],
+            'attributes' => [
+                ['attributeName' => 'Model Number', 'valueName' => 'NA'],
+            ],
+        ], '10000054777178');
+
+        $this->assertSame([], $rows);
+    }
+
+    public function test_pull_reads_the_model_number_sku_on_a_fob_listing(): void
+    {
+        $rows = app(AlibabaApiService::class)->extractSkuRowsFromProductInfo([
+            'subject' => '5 Core WX-82 Wireless Karaoke Singing Mic',
+            'priceType' => 'fob_price',
+            'productType' => 'sourcing',
+            'sourcingTrade' => [
+                'fobMinPrice' => '25.44',
+            ],
+            'attributes' => [
+                ['attributeName' => 'Model Number', 'valueName' => 'WX-82'],
+            ],
+        ], '10000043395393');
+
+        $this->assertCount(1, $rows);
+        $this->assertSame('WX-82', $rows[0]['sku']);
+        $this->assertEqualsWithDelta(25.44, $rows[0]['price'], 0.001);
+    }
 }

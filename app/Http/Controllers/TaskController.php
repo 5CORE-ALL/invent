@@ -880,21 +880,9 @@ class TaskController extends Controller
                 });
         }
 
-        $darDatesByUser = [];
-        if (Schema::hasTable('dars') && $members->isNotEmpty()) {
-            $darCutoff = \Carbon\Carbon::now()->subDays(DarL30Metrics::WINDOW_DAYS - 1)->toDateString();
-            Dar::query()
-                ->whereIn('user_id', $members->pluck('id'))
-                ->whereDate('report_date', '>=', $darCutoff)
-                ->get(['user_id', 'report_date'])
-                ->each(function ($row) use (&$darDatesByUser) {
-                    $uid = (int) $row->user_id;
-                    $ymd = optional($row->report_date)->format('Y-m-d');
-                    if ($ymd === null) {
-                        return;
-                    }
-                    $darDatesByUser[$uid][$ymd] = $ymd;
-                });
+        $darMetricsByUser = [];
+        if ($members->isNotEmpty()) {
+            $darMetricsByUser = DarL30Metrics::forUserIds($members->pluck('id')->all());
         }
 
         // Same TAT as the Salary tab: calendar days, start → done, last 30 days,
@@ -944,7 +932,7 @@ class TaskController extends Controller
                 }
             }
 
-            $darMetrics = DarL30Metrics::forUser(array_values($darDatesByUser[$member->id] ?? []));
+            $darMetrics = $darMetricsByUser[(int) $member->id] ?? DarL30Metrics::forUser([], null, []);
 
             $rows[] = array_merge([
                 'user_id' => $member->id,

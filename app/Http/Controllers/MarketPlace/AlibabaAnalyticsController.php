@@ -139,13 +139,16 @@ class AlibabaAnalyticsController extends Controller
             if (! isset($listedPm[$this->stdKey($pmSku)])) {
                 $k = $this->stdKey($pmSku);
                 // Not in the Alibaba sheet: still shown, with price / product id from pricing or metrics when known.
+                $fallbackPid = trim((string) ($fallbackProductId[$k] ?? ''));
                 $listRows[] = (object) [
                     'sku' => $pmSku,
-                    'product_id' => $fallbackProductId[$k] ?? '',
+                    'product_id' => $fallbackPid,
                     'status' => null,
-                    'sku_price' => $fallbackPrice[$k] ?? null,
+                    // A leftover Price with no product id is not a live Alibaba listing.
+                    'sku_price' => $fallbackPid !== '' ? ($fallbackPrice[$k] ?? null) : null,
                     'soh' => null,
                     'inv_update' => null,
+                    'from_sheet' => false,
                 ];
             }
         }
@@ -165,7 +168,8 @@ class AlibabaAnalyticsController extends Controller
             $dil = $inv > 0 ? round(($ovL30 / $inv) * 100, 2) : 0.0;
             $parent = trim((string) ($pm->parent ?? ''));
             $price = $row->sku_price !== null ? (float) $row->sku_price : 0.0;
-            if (! ($price > 0)) {
+            $fromSheet = $row instanceof AlibabaSheetPrice;
+            if (! ($price > 0) && ! $fromSheet && $productId !== '') {
                 // Display SKU only: a pack listing (… 2PCS) never borrows the single-unit price.
                 $price = (float) ($fallbackPrice[$this->stdKey($sku)] ?? 0);
             }
@@ -199,7 +203,7 @@ class AlibabaAnalyticsController extends Controller
                 'image_path' => $image,
                 'image' => $image,
                 'product_id' => $productId,
-                'not_listed' => $productId === '' && ! ($price > 0),
+                'not_listed' => $productId === '',
                 'product_url' => $this->productPageUrl($productId),
                 'status' => $row->status,
                 'sku_price' => $row->sku_price !== null ? (float) $row->sku_price : null,
@@ -823,7 +827,7 @@ class AlibabaAnalyticsController extends Controller
         $page = max(1, $page);
         $pageSize = 8;
         if ($reset || $page === 1) {
-            Cache::put(self::SYNC_CACHE, ['ids' => [], 'skus' => []], now()->addHours(6));
+            Cache::put(self::SYNC_CACHE, ['ids' => [], 'listed_ids' => [], 'skus' => [], 'first_id' => ''], now()->addHours(6));
         }
 
         $list = $api->listIcbuProducts($page, $pageSize);
@@ -836,16 +840,27 @@ class AlibabaAnalyticsController extends Controller
             ];
         }
 
-        $state = Cache::get(self::SYNC_CACHE, ['ids' => [], 'skus' => []]);
+        $state = Cache::get(self::SYNC_CACHE, ['ids' => [], 'listed_ids' => [], 'skus' => [], 'first_id' => '']);
         $ids = is_array($state['ids'] ?? null) ? $state['ids'] : [];
+        $listedIds = is_array($state['listed_ids'] ?? null) ? $state['listed_ids'] : [];
         $skusByProduct = is_array($state['skus'] ?? null) ? $state['skus'] : [];
         $saved = 0;
+        $pageFirstId = '';
 
         foreach ($list['products'] as $brief) {
             if (! is_array($brief)) {
                 continue;
             }
             $productId = trim((string) ($brief['id'] ?? $brief['product_id'] ?? ''));
+            if ($productId === '') {
+                continue;
+            }
+            if ($pageFirstId === '') {
+                $pageFirstId = $productId;
+            }
+            // Keep every live product id, even when this page could not read a SKU. Deleting those
+            // rows is what dropped FOB listings (no SKU code) and left Price stuck on a stale value.
+            $listedIds[] = $productId;
             $rows = $api->icbuAnalyticsRows($productId);
             if ($rows === []) {
                 continue;
@@ -892,12 +907,16 @@ class AlibabaAnalyticsController extends Controller
         }
 
         $ids = array_values(array_unique(array_filter($ids)));
+        $listedIds = array_values(array_unique(array_filter($listedIds)));
         $total = $list['total_item'];
         $fetched = count($list['products']);
-        $done = $fetched === 0 || $fetched < $pageSize || ($total !== null && ($page * $pageSize) >= $total);
+        // Alibaba can return a short page while more products remain. Stop only on an empty page
+        // or when the same first product id comes back (the last page repeated).
+        $repeated = $pageFirstId !== '' && $pageFirstId === (string) ($state['first_id'] ?? '') && $page > 1;
+        $done = $fetched === 0 || $repeated;
 
-        if ($done && $ids !== []) {
-            AlibabaSheetPrice::query()->whereNotIn('product_id', $ids)->delete();
+        if ($done && $listedIds !== []) {
+            AlibabaSheetPrice::query()->whereNotIn('product_id', $listedIds)->delete();
             foreach ($skusByProduct as $seenProductId => $seenSkus) {
                 $keep = array_keys(is_array($seenSkus) ? $seenSkus : []);
                 if ($keep === []) {
@@ -908,9 +927,15 @@ class AlibabaAnalyticsController extends Controller
                     ->whereNotIn('sku', $keep)
                     ->delete();
             }
+            $this->clearResolvedMissingProductIdErrors();
         }
 
-        Cache::put(self::SYNC_CACHE, ['ids' => $ids, 'skus' => $skusByProduct], now()->addHours(6));
+        Cache::put(self::SYNC_CACHE, [
+            'ids' => $ids,
+            'listed_ids' => $listedIds,
+            'skus' => $skusByProduct,
+            'first_id' => $pageFirstId !== '' ? $pageFirstId : (string) ($state['first_id'] ?? ''),
+        ], now()->addHours(6));
 
         return [
             'success' => true,
@@ -918,10 +943,10 @@ class AlibabaAnalyticsController extends Controller
             'page_size' => $pageSize,
             'saved' => $saved,
             'total_item' => $total,
-            'synced' => count($ids),
+            'synced' => count($listedIds),
             'done' => $done,
             'message' => $done
-                ? 'Loaded '.count($ids).' products from the Alibaba API.'
+                ? 'Loaded '.count($listedIds).' products from the Alibaba API.'
                 : 'API page '.$page.' saved '.$saved.' product(s).',
         ];
     }
@@ -949,6 +974,34 @@ class AlibabaAnalyticsController extends Controller
         }
 
         return $names;
+    }
+
+    /** After a full catalog sync, drop "No Alibaba product id" on SKUs that are listed again. */
+    protected function clearResolvedMissingProductIdErrors(): void
+    {
+        if (! Schema::hasTable('alibaba_pricing_prices') || ! Schema::hasColumn('alibaba_pricing_prices', 'sprice_error')) {
+            return;
+        }
+        $listed = [];
+        foreach (AlibabaSheetPrice::query()->whereNotNull('sku')->pluck('sku') as $sku) {
+            $key = strtoupper(trim((string) $sku));
+            if ($key !== '') {
+                $listed[$key] = true;
+            }
+        }
+        if ($listed === []) {
+            return;
+        }
+        foreach (AlibabaPricingPrice::query()->whereNotNull('sprice_error')->where('sprice_error', '!=', '')->get(['sku', 'sprice_error']) as $row) {
+            $message = (string) $row->sprice_error;
+            if (stripos($message, 'No Alibaba product id') === false) {
+                continue;
+            }
+            $key = strtoupper(trim((string) $row->sku));
+            if ($key !== '' && isset($listed[$key])) {
+                \App\Support\AlibabaPushError::forget((string) $row->sku);
+            }
+        }
     }
 
     protected function productPageUrl(string $productId): ?string
