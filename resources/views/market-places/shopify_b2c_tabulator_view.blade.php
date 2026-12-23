@@ -634,6 +634,14 @@
                         <option value="13plus">13%+</option>
                     </select>
 
+                    <select id="cvr-trend-filter" class="form-select form-select-sm"
+                        title="CVR trend = CVR Δ: CVR% vs LT O CVR using the CVR Price Rule targets">
+                        <option value="all">CVR trend</option>
+                        <option value="up">&#8593; Up</option>
+                        <option value="same">-- Same</option>
+                        <option value="down">&#8595; Down</option>
+                    </select>
+
                     {{-- Sold dropdown (mirrors Amazon tabulator + /doba page). Backed by `B2B L30`:
                          all  → no filter
                          sold → B2B L30 > 0
@@ -4152,6 +4160,19 @@
                 });
             }
 
+            // CVR trend filter — same Up / Same / Down as the CVR Δ column
+            const cvrTrendFilter = $('#cvr-trend-filter').val();
+            if (cvrTrendFilter && cvrTrendFilter !== 'all') {
+                table.addFilter(function(data) {
+                    if (isShopifyB2cParentRow(data)) return true;
+                    const t = (typeof ebayCvrRuleTrendValue === 'function') ? ebayCvrRuleTrendValue(data, null) : null;
+                    if (cvrTrendFilter === 'up') return t === 1;
+                    if (cvrTrendFilter === 'down') return t === -1;
+                    if (cvrTrendFilter === 'same') return t === 0;
+                    return true;
+                });
+            }
+
             // DIL filter — same slabs as Amazon (OV L30 / INV × 100)
             if (dilFilter !== 'all') {
                 table.addFilter(function(data) {
@@ -4301,6 +4322,7 @@
             $('#nroi-filter').val('all');
             $('#npft-filter').val('all');
             $('#cvr-filter').val('all');
+            $('#cvr-trend-filter').val('all');
             $('#inventory-filter').val('more');
             $('#parent-filter').val('skus');
             $('#sku-search').val('');
@@ -4376,7 +4398,7 @@
             applyFilters();
         });
 
-        $('#inventory-filter, #nrl-filter, #gpft-filter, #roi-filter, #nroi-filter, #npft-filter, #cvr-filter, #sold-filter, #pl30-trend-filter, #parent-filter').on('change', function() {
+        $('#inventory-filter, #nrl-filter, #gpft-filter, #roi-filter, #nroi-filter, #npft-filter, #cvr-filter, #cvr-trend-filter, #sold-filter, #pl30-trend-filter, #parent-filter').on('change', function() {
             applyFilters();
         });
 
