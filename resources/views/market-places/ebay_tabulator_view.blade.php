@@ -5001,141 +5001,6 @@
                         width: 50
                     },
                     {
-                        title: "CVR 60",
-                        field: "CVR_60",
-                        visible: false,
-                        hozAlign: "center",
-                        sorter: "number",
-                        formatter: function(cell) {
-                            const val = parseFloat(cell.getValue()) || 0;
-                            let color = val <= 4 ? '#a00211' : (val > 4 && val <= 7 ? '#ffc107' : (
-                                val > 7 && val <= 13 ? '#28a745' : '#e83e8c'));
-                            return `<span style="color: ${color}; font-weight: 600;">${val.toFixed(1)}%</span>`;
-                        },
-                        width: 60
-                    },
-                    {
-                        title: "CVR 45",
-                        field: "CVR_45",
-                        visible: false,
-                        hozAlign: "center",
-                        sorter: "number",
-                        formatter: function(cell) {
-                            const val = parseFloat(cell.getValue()) || 0;
-                            let color = val <= 4 ? '#a00211' : (val > 4 && val <= 7 ? '#ffc107' : (
-                                val > 7 && val <= 13 ? '#28a745' : '#e83e8c'));
-                            return `<span style="color: ${color}; font-weight: 600;">${val.toFixed(1)}%</span>`;
-                        },
-                        width: 60
-                    },
-                    {
-                        title: "CVR 30",
-                        field: "SCVR",
-                        hozAlign: "center",
-                        // No fixed width — fitDataStretch sizes to value + trend arrow
-                        minWidth: 72,
-                        resizable: true,
-                        sorter: function(a, b, aRow, bRow) {
-                            const aData = aRow.getData();
-                            const bData = bRow.getData();
-                            const aVal = parseFloat(aData.SCVR) || 0;
-                            const bVal = parseFloat(bData.SCVR) || 0;
-                            return aVal - bVal;
-                        },
-                        formatter: function(cell) {
-                            const rowData = cell.getRow().getData();
-                            const val = parseFloat(cell.getValue()) || 0;
-                            const cvr60 = parseFloat(rowData.CVR_60) || 0;
-                            const tol = 0.1;
-                            let arrowHtml = '';
-                            const isParent = rowData.Parent && String(rowData.Parent).toUpperCase()
-                                .startsWith('PARENT');
-                            if (!isParent) {
-                                let arrowColor = '#ffc107';
-                                let arrowIcon = 'fa-minus';
-                                if (val === 0 || val < cvr60 - tol) {
-                                    arrowColor = '#a00211';
-                                    arrowIcon = 'fa-arrow-down';
-                                } else if (val > cvr60 + tol) {
-                                    // CVR 30 > CVR 60 (improving)
-                                    arrowColor = '#28a745';
-                                    arrowIcon = 'fa-arrow-up';
-                                }
-                                arrowHtml =
-                                    ` <span title="CVR 30 vs CVR 60: ${cvr60.toFixed(1)}%" style="vertical-align: middle;"><i class="fas ${arrowIcon}" style="color: ${arrowColor}; font-size: 12px;"></i></span>`;
-                            }
-                            const color = val <= 4 ? '#a00211' : (val > 4 && val <= 7 ? '#ffc107' :
-                                (val > 7 && val <= 13 ? '#28a745' : '#e83e8c'));
-                            const sku = rowData['(Child) sku'] || '';
-                            // Click the % value to open CVR chart (dot removed)
-                            const valueHtml = (sku && !isParent)
-                                ? `<span class="view-sku-chart" data-sku="${sku}" data-metric="cvr" title="View CVR chart" style="color: ${color}; font-weight: 600; cursor: pointer;">${val.toFixed(1)}%</span>`
-                                : `<span style="color: ${color}; font-weight: 600;">${val.toFixed(1)}%</span>`;
-                            return `<span style="white-space: nowrap; display: inline-flex; align-items: center; gap: 2px;">${valueHtml}${arrowHtml}</span>`;
-                        },
-                    },
-                    {
-                        title: "LT O CVR",
-                        field: "LT_O_CVR",
-                        hozAlign: "center",
-                        minWidth: 72,
-                        headerTooltip: "Overall CVR over the last 60 days: (eBay L30 + eBay L31–60 units) ÷ (L30 views + views of the prior 30 days) × 100. Prior views come from the daily snapshot saved 30 days ago. Blank when that snapshot is missing.",
-                        formatter: function(cell) {
-                            const row = cell.getRow().getData();
-                            let lto = (row.LT_O_CVR === null || row.LT_O_CVR === undefined || row.LT_O_CVR === '') ? NaN : parseFloat(row.LT_O_CVR);
-                            const isParent = row.Parent && String(row.Parent).toUpperCase().startsWith('PARENT');
-                            // CVR Price Rule (Amazon version): a SKU with no lifetime CVR starts from LT O CVR = 0%.
-                            if (!isFinite(lto) && !isParent && !row.is_parent_summary && typeof EBAY_CVR_V2 !== 'undefined' && EBAY_CVR_V2) lto = 0;
-                            if (!isFinite(lto)) return '<span class="text-muted">—</span>';
-                            let tip = 'LT O CVR (last 60 days, ads + organic)';
-                            if (!isParent) {
-                                const units = (parseFloat(row['eBay L30']) || 0) + (parseFloat(row['eBay L60']) || 0);
-                                const views = (parseFloat(row.views) || 0) + (parseFloat(row.views_prior) || 0);
-                                tip = units + ' orders ÷ ' + views + ' views (L30 + prior 30 days)';
-                            }
-                            return '<span title="' + String(tip).replace(/"/g, '&quot;') + '">' + lto.toFixed(1) + '%</span>';
-                        },
-                        sorter: function(a, b) {
-                            const x = (a === null || a === undefined || a === '') ? NaN : parseFloat(a);
-                            const y = (b === null || b === undefined || b === '') ? NaN : parseFloat(b);
-                            return (isFinite(x) ? x : -1) - (isFinite(y) ? y : -1);
-                        },
-                    },
-                    {
-                        title: "CVR Δ",
-                        field: "CVR_VS_LTO",
-                        hozAlign: "center",
-                        width: 66,
-                        headerTooltip: "CVR 30 vs LT O CVR using the targets set in CVR Price Rule (default 20%): within the targets shows --, above the Up target the up arrow, below the Down target the down arrow. A CVR L30 between 7% and 13% never shows an up / down arrow. A pink up arrow is added when CVR L30 is above the pink target set in the CVR Price Rule modal (default 12.99%).",
-                        formatter: function(cell) {
-                            const row = cell.getRow().getData();
-                            const t = (typeof ebayCvrRuleTrendValue === 'function') ? ebayCvrRuleTrendValue(row, null) : null;
-                            const v2 = (typeof EBAY_CVR_V2 !== 'undefined' && EBAY_CVR_V2);
-                            // CVR L30 above the pink target (CVR Price Rule modal, default 12.99%): an extra pink up arrow next to the normal arrow.
-                            let pinkUp = '';
-                            if (v2 && t !== null) {
-                                const cvr30 = parseFloat(row.SCVR) || 0;
-                                const pinkAbove = (typeof ebayCvrRulePinkAbove === 'function') ? ebayCvrRulePinkAbove() : 12.99;
-                                if (cvr30 > pinkAbove) pinkUp = '<span title="CVR L30 ' + cvr30.toFixed(1) + '% is above ' + pinkAbove + '%"><i class="fas fa-arrow-up" style="color:#e83e8c;font-size:12px;"></i></span>';
-                            }
-                            if (t === null) return '<span class="text-muted">—</span>';
-                            const ltoRaw = parseFloat(row.LT_O_CVR);
-                            const lto = isFinite(ltoRaw) ? ltoRaw : 0; // no lifetime CVR starts from 0%
-                            const tip = 'CVR ' + (parseFloat(row.SCVR) || 0).toFixed(1) + '% vs LT O CVR ' + lto.toFixed(1) + '%';
-                            const pcts = ebayCvrRuleBandPcts(null);
-                            let main;
-                            if (t > 0) main = '<span title="' + tip + ' · more than ' + pcts.up + '% above"><i class="fas fa-arrow-up" style="color:#28a745;font-size:12px;"></i></span>';
-                            else if (t < 0) main = '<span title="' + tip + ' · more than ' + pcts.down + '% below"><i class="fas fa-arrow-down" style="color:#a00211;font-size:12px;"></i></span>';
-                            else main = '<span title="' + tip + ' · within the CVR targets">--</span>';
-                            return pinkUp ? (main + ' ' + pinkUp) : main;
-                        },
-                        sorter: function(a, b, aRow, bRow) {
-                            const x = ebayCvrRuleTrendValue(aRow.getData(), null);
-                            const y = ebayCvrRuleTrendValue(bRow.getData(), null);
-                            return (x === null ? -2 : x) - (y === null ? -2 : y);
-                        },
-                    },
-                    {
                         title: "NRL",
                         field: "NRL",
                         hozAlign: "center",
@@ -5281,6 +5146,141 @@
                             const title = pending ? 'Sending ' + code + ' to eBay' : shown + ' is live on eBay';
                             return '<span style="color:' + color + ';font-weight:600;font-size:11px;" title="' + title + '">' + shown + '</span>';
                         }
+                    },
+                    {
+                        title: "CVR 60",
+                        field: "CVR_60",
+                        visible: false,
+                        hozAlign: "center",
+                        sorter: "number",
+                        formatter: function(cell) {
+                            const val = parseFloat(cell.getValue()) || 0;
+                            let color = val <= 4 ? '#a00211' : (val > 4 && val <= 7 ? '#ffc107' : (
+                                val > 7 && val <= 13 ? '#28a745' : '#e83e8c'));
+                            return `<span style="color: ${color}; font-weight: 600;">${val.toFixed(1)}%</span>`;
+                        },
+                        width: 60
+                    },
+                    {
+                        title: "CVR 45",
+                        field: "CVR_45",
+                        visible: false,
+                        hozAlign: "center",
+                        sorter: "number",
+                        formatter: function(cell) {
+                            const val = parseFloat(cell.getValue()) || 0;
+                            let color = val <= 4 ? '#a00211' : (val > 4 && val <= 7 ? '#ffc107' : (
+                                val > 7 && val <= 13 ? '#28a745' : '#e83e8c'));
+                            return `<span style="color: ${color}; font-weight: 600;">${val.toFixed(1)}%</span>`;
+                        },
+                        width: 60
+                    },
+                    {
+                        title: "CVR 30",
+                        field: "SCVR",
+                        hozAlign: "center",
+                        // No fixed width — fitDataStretch sizes to value + trend arrow
+                        minWidth: 72,
+                        resizable: true,
+                        sorter: function(a, b, aRow, bRow) {
+                            const aData = aRow.getData();
+                            const bData = bRow.getData();
+                            const aVal = parseFloat(aData.SCVR) || 0;
+                            const bVal = parseFloat(bData.SCVR) || 0;
+                            return aVal - bVal;
+                        },
+                        formatter: function(cell) {
+                            const rowData = cell.getRow().getData();
+                            const val = parseFloat(cell.getValue()) || 0;
+                            const cvr60 = parseFloat(rowData.CVR_60) || 0;
+                            const tol = 0.1;
+                            let arrowHtml = '';
+                            const isParent = rowData.Parent && String(rowData.Parent).toUpperCase()
+                                .startsWith('PARENT');
+                            if (!isParent) {
+                                let arrowColor = '#ffc107';
+                                let arrowIcon = 'fa-minus';
+                                if (val === 0 || val < cvr60 - tol) {
+                                    arrowColor = '#a00211';
+                                    arrowIcon = 'fa-arrow-down';
+                                } else if (val > cvr60 + tol) {
+                                    // CVR 30 > CVR 60 (improving)
+                                    arrowColor = '#28a745';
+                                    arrowIcon = 'fa-arrow-up';
+                                }
+                                arrowHtml =
+                                    ` <span title="CVR 30 vs CVR 60: ${cvr60.toFixed(1)}%" style="vertical-align: middle;"><i class="fas ${arrowIcon}" style="color: ${arrowColor}; font-size: 12px;"></i></span>`;
+                            }
+                            const color = val <= 4 ? '#a00211' : (val > 4 && val <= 7 ? '#ffc107' :
+                                (val > 7 && val <= 13 ? '#28a745' : '#e83e8c'));
+                            const sku = rowData['(Child) sku'] || '';
+                            // Click the % value to open CVR chart (dot removed)
+                            const valueHtml = (sku && !isParent)
+                                ? `<span class="view-sku-chart" data-sku="${sku}" data-metric="cvr" title="View CVR chart" style="color: ${color}; font-weight: 600; cursor: pointer;">${val.toFixed(1)}%</span>`
+                                : `<span style="color: ${color}; font-weight: 600;">${val.toFixed(1)}%</span>`;
+                            return `<span style="white-space: nowrap; display: inline-flex; align-items: center; gap: 2px;">${valueHtml}${arrowHtml}</span>`;
+                        },
+                    },
+                    {
+                        title: "LT O CVR",
+                        field: "LT_O_CVR",
+                        hozAlign: "center",
+                        minWidth: 72,
+                        headerTooltip: "Overall CVR over the last 60 days: (eBay L30 + eBay L31–60 units) ÷ (L30 views + views of the prior 30 days) × 100. Prior views come from the daily snapshot saved 30 days ago. Blank when that snapshot is missing.",
+                        formatter: function(cell) {
+                            const row = cell.getRow().getData();
+                            let lto = (row.LT_O_CVR === null || row.LT_O_CVR === undefined || row.LT_O_CVR === '') ? NaN : parseFloat(row.LT_O_CVR);
+                            const isParent = row.Parent && String(row.Parent).toUpperCase().startsWith('PARENT');
+                            // CVR Price Rule (Amazon version): a SKU with no lifetime CVR starts from LT O CVR = 0%.
+                            if (!isFinite(lto) && !isParent && !row.is_parent_summary && typeof EBAY_CVR_V2 !== 'undefined' && EBAY_CVR_V2) lto = 0;
+                            if (!isFinite(lto)) return '<span class="text-muted">—</span>';
+                            let tip = 'LT O CVR (last 60 days, ads + organic)';
+                            if (!isParent) {
+                                const units = (parseFloat(row['eBay L30']) || 0) + (parseFloat(row['eBay L60']) || 0);
+                                const views = (parseFloat(row.views) || 0) + (parseFloat(row.views_prior) || 0);
+                                tip = units + ' orders ÷ ' + views + ' views (L30 + prior 30 days)';
+                            }
+                            return '<span title="' + String(tip).replace(/"/g, '&quot;') + '">' + lto.toFixed(1) + '%</span>';
+                        },
+                        sorter: function(a, b) {
+                            const x = (a === null || a === undefined || a === '') ? NaN : parseFloat(a);
+                            const y = (b === null || b === undefined || b === '') ? NaN : parseFloat(b);
+                            return (isFinite(x) ? x : -1) - (isFinite(y) ? y : -1);
+                        },
+                    },
+                    {
+                        title: "CVR Δ",
+                        field: "CVR_VS_LTO",
+                        hozAlign: "center",
+                        width: 66,
+                        headerTooltip: "CVR 30 vs LT O CVR using the targets set in CVR Price Rule (default 20%): within the targets shows --, above the Up target the up arrow, below the Down target the down arrow. A CVR L30 between 7% and 13% never shows an up / down arrow. A pink up arrow is added when CVR L30 is above the pink target set in the CVR Price Rule modal (default 12.99%).",
+                        formatter: function(cell) {
+                            const row = cell.getRow().getData();
+                            const t = (typeof ebayCvrRuleTrendValue === 'function') ? ebayCvrRuleTrendValue(row, null) : null;
+                            const v2 = (typeof EBAY_CVR_V2 !== 'undefined' && EBAY_CVR_V2);
+                            // CVR L30 above the pink target (CVR Price Rule modal, default 12.99%): an extra pink up arrow next to the normal arrow.
+                            let pinkUp = '';
+                            if (v2 && t !== null) {
+                                const cvr30 = parseFloat(row.SCVR) || 0;
+                                const pinkAbove = (typeof ebayCvrRulePinkAbove === 'function') ? ebayCvrRulePinkAbove() : 12.99;
+                                if (cvr30 > pinkAbove) pinkUp = '<span title="CVR L30 ' + cvr30.toFixed(1) + '% is above ' + pinkAbove + '%"><i class="fas fa-arrow-up" style="color:#e83e8c;font-size:12px;"></i></span>';
+                            }
+                            if (t === null) return '<span class="text-muted">—</span>';
+                            const ltoRaw = parseFloat(row.LT_O_CVR);
+                            const lto = isFinite(ltoRaw) ? ltoRaw : 0; // no lifetime CVR starts from 0%
+                            const tip = 'CVR ' + (parseFloat(row.SCVR) || 0).toFixed(1) + '% vs LT O CVR ' + lto.toFixed(1) + '%';
+                            const pcts = ebayCvrRuleBandPcts(null);
+                            let main;
+                            if (t > 0) main = '<span title="' + tip + ' · more than ' + pcts.up + '% above"><i class="fas fa-arrow-up" style="color:#28a745;font-size:12px;"></i></span>';
+                            else if (t < 0) main = '<span title="' + tip + ' · more than ' + pcts.down + '% below"><i class="fas fa-arrow-down" style="color:#a00211;font-size:12px;"></i></span>';
+                            else main = '<span title="' + tip + ' · within the CVR targets">--</span>';
+                            return pinkUp ? (main + ' ' + pinkUp) : main;
+                        },
+                        sorter: function(a, b, aRow, bRow) {
+                            const x = ebayCvrRuleTrendValue(aRow.getData(), null);
+                            const y = ebayCvrRuleTrendValue(bRow.getData(), null);
+                            return (x === null ? -2 : x) - (y === null ? -2 : y);
+                        },
                     },
                     {
                         title: "L30 View",
@@ -7358,8 +7358,8 @@
 
                 // General product / inventory / listing
                 if (
-                    /^(image_path|Parent|\(Child\) sku|INV|L30|rating|links_column|eBay Stock|nr_req|nrp|NRL|NR|eBay L30|eBay L7|eBay L45|eBay L60|growth_percent|_select|_parent_sort)$/i.test(f) ||
-                    /\b(image|parent|sku|inv|ov\s*l30|links|rating|stock|nr\/req|nrp|nrl|nra|growth|e\s*l\d+)\b/i.test(tl)
+                    /^(image_path|Parent|\(Child\) sku|INV|L30|rating|links_column|eBay Stock|nr_req|nrp|NRL|NR|eBay L30|eBay L7|eBay L45|eBay L60|p_el7|growth_percent|_select|_parent_sort)$/i.test(f) ||
+                    /\b(image|parent|sku|inv|ov\s*l30|links|rating|stock|nr\/req|nrp|nrl|nra|growth|e\s*l\d+|pel\s*30)\b/i.test(tl)
                 ) {
                     return 'general';
                 }
@@ -7405,10 +7405,37 @@
                 setTimeout(function() { ebaySortReapplyGuard = false; }, 0);
             });
 
+            function placeEbay1SoldColumnsAfterDil() {
+                if (typeof table === 'undefined' || !table) return;
+                const sold = ['eBay L60', 'eBay L45', 'eBay L30', 'eBay L7', 'p_el7'];
+                const fields = table.getColumns().map(function(c) { return c.getField(); }).filter(Boolean);
+                const dil = fields.indexOf('E Dil%');
+                const l30 = fields.indexOf('eBay L30');
+                const cvr = fields.indexOf('SCVR');
+                if (dil < 0 || l30 < 0) return;
+                // Only lift the sold group while E L30 still sits after CVR 30.
+                if (!(cvr >= 0 && l30 > cvr)) return;
+                let after = 'E Dil%';
+                sold.forEach(function(field) {
+                    if (!table.getColumn(field)) return;
+                    table.moveColumn(field, after, true);
+                    after = field;
+                });
+                if (table.getColumn('zero_sold_coupon_code') && table.getColumn('p_el7')) {
+                    table.moveColumn('zero_sold_coupon_code', 'p_el7', true);
+                }
+                if (typeof tcm !== 'undefined' && tcm && typeof tcm.saveOrder === 'function') tcm.saveOrder();
+            }
+
             table.on('tableBuilt', function() {
                 applySectionColumnVisibility('all');
-                applyColumnVisibilityFromServer();
-                buildColumnDropdown();
+                Promise.resolve(applyColumnVisibilityFromServer()).then(function() {
+                    placeEbay1SoldColumnsAfterDil();
+                    buildColumnDropdown();
+                }).catch(function() {
+                    placeEbay1SoldColumnsAfterDil();
+                    buildColumnDropdown();
+                });
                 applyFilters();
             });
 
@@ -7539,11 +7566,11 @@
                 'INV': 'INV',
                 'L30': 'L30',
                 'E Dil%': 'Dil%',
+                'eBay L60': 'eBay L60',
+                'eBay L45': 'eBay L45',
                 'eBay L30': 'eBay L30',
                 'eBay L7': 'EL7 Sold',
                 'p_el7': 'PEL30',
-                'eBay L45': 'eBay L45',
-                'eBay L60': 'eBay L60',
                 'growth_percent': 'Growth',
                 'eBay Stock': 'eBay Stock',
                 'eBay Price': 'eBay Price',
