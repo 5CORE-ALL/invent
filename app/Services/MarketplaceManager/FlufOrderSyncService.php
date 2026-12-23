@@ -6,7 +6,9 @@ use App\Models\FlufOrder;
 use App\Models\OrderFulfillmentManualOrder;
 use App\Services\FlufApiService;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Pulls sales from the FLUF API and sends each one to:
@@ -18,6 +20,19 @@ class FlufOrderSyncService
 {
     public const REFERENCE_PREFIX = 'fluf:';
 
+    /**
+     * Backfill: the day each channel's import stopped, minus one day. The one-day overlap is covered by the
+     * duplicate checks, so nothing that already imported is created twice.
+     */
+    public const BACKFILL_SINCE = [
+        'depop' => '2026-12-03',
+        'vinted' => '2026-12-10',
+        'mercari' => '2026-12-02',
+    ];
+
+    /** Treat every imported order as fulfilled (backfill of already shipped sales). */
+    private bool $forceFulfilled = false;
+
     public function __construct(
         private readonly FlufApiService $api,
         private readonly FlufShopifyOrderPushService $shopifyPush,
@@ -25,23 +40,40 @@ class FlufOrderSyncService
 
     /**
      * @param  callable(string): void|null  $log
+     * @param  array{backfill?: bool, since?: ?string, mark_fulfilled?: bool}  $opts
      * @return array<string, int>
      */
-    public function run(int $days, ?string $channel, bool $toShopify, bool $toApp, bool $dryRun, ?callable $log = null): array
+    public function run(int $days, ?string $channel, bool $toShopify, bool $toApp, bool $dryRun, ?callable $log = null, array $opts = []): array
     {
         $stats = [
             'fetched' => 0, 'skipped_channel' => 0, 'new' => 0, 'updated' => 0,
             'shopify_created' => 0, 'shopify_linked' => 0, 'shopify_failed' => 0, 'shopify_waiting' => 0,
-            'app_created' => 0, 'app_updated' => 0,
+            'app_created' => 0, 'app_updated' => 0, 'mercari_rows' => 0,
         ];
         $say = $log ?? static function (string $m): void {};
-        $since = Carbon::now('UTC')->subDays(max(1, $days))->toDateString();
+        $backfill = (bool) ($opts['backfill'] ?? false);
+        $this->forceFulfilled = $backfill || (bool) ($opts['mark_fulfilled'] ?? false);
+        $since = ! empty($opts['since']) ? (string) $opts['since'] : Carbon::now('UTC')->subDays(max(1, $days))->toDateString();
         $skip = array_map('strtolower', array_map('trim', (array) config('fluf.api.skip_channels', [])));
         $createShopify = $toShopify && (bool) config('fluf.api.create_shopify_orders', true);
         $importApp = $toApp && (bool) config('fluf.api.import_to_app', true);
-        $delay = max(0, (int) config('fluf.api.shopify_delay_minutes', 30));
+        $delay = $backfill ? 0 : max(0, (int) config('fluf.api.shopify_delay_minutes', 30));
 
-        foreach ($this->api->orders($since, null, $channel) as $raw) {
+        $jobs = [];
+        $wanted = $channel ? array_values(array_filter(array_map('trim', explode(',', strtolower($channel))))) : [];
+        if ($backfill) {
+            foreach ($wanted !== [] ? $wanted : array_keys(self::BACKFILL_SINCE) as $c) {
+                $jobs[] = [$c, ! empty($opts['since']) ? $since : (self::BACKFILL_SINCE[$c] ?? $since)];
+            }
+        } elseif ($wanted !== []) {
+            foreach ($wanted as $c) {
+                $jobs[] = [$c, $since];
+            }
+        } else {
+            $jobs[] = [null, $since];
+        }
+
+        foreach ($this->fetchAll($jobs) as $raw) {
             $stats['fetched']++;
             $data = $this->normalise($raw);
             if ($data === null) {
@@ -68,7 +100,7 @@ class FlufOrderSyncService
             }
 
             if ($createShopify && $this->shouldPushToShopify($order, $delay)) {
-                $shopifyId = $this->shopifyPush->push($order);
+                $shopifyId = $this->shopifyPush->push($order, $this->isFulfilled($order));
                 if ($shopifyId !== null) {
                     $order->shopify_order_id = $shopifyId;
                     $order->shopify_pushed_at = now();
@@ -93,6 +125,11 @@ class FlufOrderSyncService
                 } elseif ($result === 'updated') {
                     $stats['app_updated']++;
                 }
+            }
+
+            // Mercari has its own sales sheet (mercari_daily_data); filled on backfill only so a later CSV upload cannot double it.
+            if ($backfill && $order->channel === 'mercari' && ! $order->refunded) {
+                $stats['mercari_rows'] += $this->syncMercariSheet($order);
             }
         }
 
@@ -123,9 +160,83 @@ class FlufOrderSyncService
         return ! empty($result['already_shipped']) ? 'FLUF already had this order as shipped.' : 'Marked shipped on FLUF / the marketplace.';
     }
 
+    /**
+     * @param  list<array{0: ?string, 1: string}>  $jobs  [channel, since] pairs
+     * @return \Generator<int, array<string, mixed>>
+     */
+    private function fetchAll(array $jobs): \Generator
+    {
+        foreach ($jobs as [$channel, $since]) {
+            yield from $this->api->orders($since, null, $channel);
+        }
+    }
+
+    private function isFulfilled(FlufOrder $order): bool
+    {
+        return $this->forceFulfilled || $order->shipped || $order->delivered;
+    }
+
     private function eligibleForShopify(FlufOrder $order): bool
     {
-        return ! $order->refunded && ! $order->shipped && ! $order->delivered;
+        if ($order->refunded) {
+            return false;
+        }
+
+        return $this->forceFulfilled || (! $order->shipped && ! $order->delivered);
+    }
+
+    /**
+     * One mercari_daily_data row per item line (the Mercari sales sheets read SKUs out of the title).
+     */
+    private function syncMercariSheet(FlufOrder $order): int
+    {
+        if (! Schema::hasTable('mercari_daily_data')) {
+            return 0;
+        }
+        $oid = (string) $order->order_id;
+        $exists = DB::table('mercari_daily_data')
+            ->where(function ($q) use ($oid) {
+                $q->where('item_id', $oid)->orWhere('item_id', 'like', $oid.'-%');
+            })->exists();
+        if ($exists) {
+            return 0;
+        }
+        $sold = ($order->sold_at ?: now())->copy()->setTimezone('America/Los_Angeles');
+        $items = array_values(array_filter((array) $order->items, 'is_array'));
+        $added = 0;
+        foreach ($items as $i => $item) {
+            $sku = trim((string) ($item['sku'] ?? ''));
+            $price = round((float) ($item['price'] ?? 0) * max(1, (int) ($item['quantity'] ?? 1)), 2);
+            if ($sku !== '') {
+                // Already on the sheet from a CSV upload: same SKU in the title, same price, same day +-1.
+                $dup = DB::table('mercari_daily_data')
+                    ->whereBetween('sold_date', [$sold->copy()->subDay()->startOfDay()->format('Y-m-d H:i:s'), $sold->copy()->addDay()->endOfDay()->format('Y-m-d H:i:s')])
+                    ->where('item_price', $price)
+                    ->where('item_title', 'like', '%'.$sku.'%')
+                    ->exists();
+                if ($dup) {
+                    continue;
+                }
+            }
+            $fees = $i === 0 ? $order->fees : null;
+            $shipping = $i === 0 && (float) ($order->shipping ?? 0) > 0 ? (float) $order->shipping : null;
+            DB::table('mercari_daily_data')->insert([
+                'item_id' => $i === 0 ? $oid : $oid.'-'.($i + 1),
+                'sold_date' => $sold->format('Y-m-d H:i:s'),
+                'completed_date' => $sold->format('Y-m-d H:i:s'),
+                'item_title' => mb_substr(trim(($sku !== '' ? $sku.' - ' : '').(string) ($item['title'] ?? '')), 0, 1000),
+                'order_status' => 'Completed',
+                'item_price' => $price,
+                'buyer_shipping_fee' => $shipping,
+                'mercari_selling_fee' => $fees,
+                'net_seller_proceeds' => $fees !== null ? round($price - (float) $fees, 2) : null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $added++;
+        }
+
+        return $added;
     }
 
     private function shouldPushToShopify(FlufOrder $order, int $delayMinutes): bool
@@ -151,7 +262,7 @@ class FlufOrderSyncService
         $targetStatus = OrderFulfillmentManualOrder::STATUS_CREATED;
         if ($order->refunded) {
             $targetStatus = OrderFulfillmentManualOrder::STATUS_CANCELLED;
-        } elseif ($order->shipped || $order->delivered) {
+        } elseif ($this->isFulfilled($order)) {
             $targetStatus = OrderFulfillmentManualOrder::STATUS_FULFILLED;
         }
 

@@ -28,14 +28,18 @@ class FlufShopifyOrderPushService
 
     public ?string $lastDuplicateLinkMessage = null;
 
+    /** Create the Shopify order already fulfilled (sale shipped on the marketplace / backfill). */
+    private bool $createFulfilled = false;
+
     /** @var list<string> */
     private const NOTE_KEYS = ['fluf_order_id', 'marketplace_order_id'];
 
     /**
      * @return string|null Shopify order id (new or already existing) or null on failure
      */
-    public function push(FlufOrder $order): ?string
+    public function push(FlufOrder $order, bool $fulfilled = false): ?string
     {
+        $this->createFulfilled = $fulfilled;
         $this->lastFailureReason = null;
         $this->lastDuplicateLinkMessage = null;
 
@@ -138,6 +142,9 @@ class FlufShopifyOrderPushService
                 ['name' => 'marketplace', 'value' => $label],
             ],
         ];
+        if ($this->createFulfilled) {
+            $payload['fulfillment_status'] = 'fulfilled';
+        }
         if ($order->sold_at) {
             $payload['created_at'] = Carbon::parse($order->sold_at)->toIso8601String();
             $payload['processed_at'] = $payload['created_at'];
