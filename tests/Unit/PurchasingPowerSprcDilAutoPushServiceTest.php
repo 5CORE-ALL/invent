@@ -83,6 +83,40 @@ class PurchasingPowerSprcDilAutoPushServiceTest extends TestCase
         $this->assertFalse($out['amz_capped']);
     }
 
+    public function test_rules_off_still_prices_clearance_from_the_clearance_nroi(): void
+    {
+        // Page still shows the clearance price when both rule switches are OFF. The job must save and push that same price,
+        // even when the saved S PRC was cleared.
+        $row = $this->row(['ship' => 4, 'margin' => 0.80, 'amz' => 60, 'clearance' => true, 'clearance_nroi' => 10, 'sprice' => 0]);
+
+        $blue = $this->service()->targetWhenRulesOff($row, true);
+        $twiceDaily = $this->service()->targetWhenRulesOff($row, false);
+
+        $this->assertSame(32.5, $blue['sprice']);
+        $this->assertSame(32.5, $twiceDaily['sprice']);
+    }
+
+    public function test_rules_off_non_clearance_uses_saved_sprice_only_on_blue_catch_up(): void
+    {
+        $saved = $this->row(['sprice' => 19.99, 'clearance' => false]);
+        $cleared = $this->row(['sprice' => 0, 'clearance' => false]);
+
+        $this->assertSame(19.99, $this->service()->targetWhenRulesOff($saved, true)['sprice']);
+        $this->assertNull($this->service()->targetWhenRulesOff($saved, false));
+        $this->assertNull($this->service()->targetWhenRulesOff($cleared, true));
+    }
+
+    public function test_rules_off_keeps_a_hand_set_clearance_sprice(): void
+    {
+        $row = $this->row([
+            'ship' => 4, 'margin' => 0.80, 'clearance' => true, 'clearance_nroi' => 10,
+            'sprice' => 21.00, 'sprice_manual' => true,
+        ]);
+
+        $this->assertSame(21.0, $this->service()->targetWhenRulesOff($row, true)['sprice']);
+        $this->assertNull($this->service()->targetWhenRulesOff($row, false));
+    }
+
     public function test_clearance_price_is_the_same_in_both_modes_and_needs_lp_and_inventory(): void
     {
         $row = $this->row(['ship' => 4, 'margin' => 0.80, 'amz' => 60, 'clearance' => true, 'clearance_nroi' => 10]);

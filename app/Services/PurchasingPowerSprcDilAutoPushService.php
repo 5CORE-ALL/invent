@@ -71,23 +71,13 @@ class PurchasingPowerSprcDilAutoPushService
     ): array {
         // Rules saved a moment ago (a queue worker keeps the old ones in memory) must be read again.
         StdPrcVsDilPricer::flush();
-        // Both OFF: the save-only runs do not reprice. The 10-minute push still sends the saved S PRC where the live price differs.
+        // Both OFF: Sprc Dil / Std prc vs dil do not reprice. Clearance SKUs still use the Clearance Target NROI%
+        // (same as the page). The 10-minute push still sends the saved S PRC for other SKUs where the live price differs.
         $rulesOff = SpriceActiveRule::forChannel('purchasing_power') === 'none';
-        if ($rulesOff && ! $blueCatchUp) {
-            $this->log($logger, 'Skipped: Sprc Dil and Std prc vs dil are both OFF');
-
-            return ['dry_run' => $dryRun, 'skip_push' => $skipPush, 'stats' => [
-                'candidates' => 0,
-                'applied' => 0,
-                'pushed' => 0,
-                'skipped_unchanged' => 0,
-                'skipped' => 0,
-                'push_failed' => 0,
-                'errors' => [],
-            ]];
-        }
         if ($rulesOff) {
-            $this->log($logger, 'Rules off: push the saved S PRC where it still differs from the live price.');
+            $this->log($logger, $blueCatchUp
+                ? 'Rules off: clearance SKUs use the Clearance Target NROI%; other SKUs push the saved S PRC where it still differs from the live price.'
+                : 'Rules off: Sprc Dil and Std prc vs dil are both OFF. Clearance SKUs still use the Clearance Target NROI%.');
             $pricer = null;
             $dilContext = null;
         } else {
@@ -175,7 +165,7 @@ class PurchasingPowerSprcDilAutoPushService
             foreach ($rows as $i => $row) {
                 try {
                     $computed = $rulesOff
-                        ? SpriceActiveRule::savedPushTarget($row)
+                        ? $this->targetWhenRulesOff($row, $blueCatchUp)
                         : $this->computeTarget($row, $pricer, $dilContext);
                     if ($onlySkus !== null && $onlySkus !== []) {
                         // Single-SKU run: show the inputs and the result, so a row that looks wrong can be traced.
@@ -341,7 +331,7 @@ class PurchasingPowerSprcDilAutoPushService
         }
         // Clearance SKUs (Inv days clearance = YES): only the Clearance Target NROI% (last row of the Sprc Dil modal) prices
         // them, in either mode: (LP × (1 + NROI%) + Ship BB) ÷ take-home. No slab, Diff, Std, CVR or A Price rule applies.
-        if ((new StdPrcVsDilPricer([], 'purchasing_power'))->isClearanceRow($row)) {
+        if ($this->rowIsClearance($row)) {
             return $this->computeClearanceTarget($row);
         }
         if ($dilContext !== null) {
@@ -410,6 +400,38 @@ class PurchasingPowerSprcDilAutoPushService
             'lp' => $lp,
             'ship' => $ship,
         ];
+    }
+
+    /**
+     * Both rule switches OFF: clearance still prices from the Clearance Target NROI% (the page does the same).
+     * Other SKUs keep the saved S PRC, and only the 10-minute catch-up pushes it.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>|null
+     */
+    public function targetWhenRulesOff(array $row, bool $blueCatchUp): ?array
+    {
+        if ($this->rowIsClearance($row)) {
+            // Hand-set price with a saved S PRC stays as saved, same as the page.
+            if (! empty($row['sprice_manual']) && (float) ($row['sprice'] ?? 0) >= 0.01) {
+                return $blueCatchUp ? SpriceActiveRule::savedPushTarget($row) : null;
+            }
+            if (! ((float) ($row['inv'] ?? 0) > 0)) {
+                return null;
+            }
+
+            return $this->computeClearanceTarget($row);
+        }
+
+        return $blueCatchUp ? SpriceActiveRule::savedPushTarget($row) : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    protected function rowIsClearance(array $row): bool
+    {
+        return (new StdPrcVsDilPricer([], 'purchasing_power'))->isClearanceRow($row);
     }
 
     /**
@@ -597,6 +619,8 @@ class PurchasingPowerSprcDilAutoPushService
 
         $out = [];
         $seen = [];
+        $clearancePricer = new StdPrcVsDilPricer([], 'purchasing_power');
+        $manualSkus = \App\Services\Support\ManualSpriceFlag::skus(PurchasingPowerDataView::class, 'value');
         foreach ($pageRows as $r) {
             if (! is_array($r)) {
                 continue;
@@ -650,6 +674,8 @@ class PurchasingPowerSprcDilAutoPushService
                 'age_days' => $ageDays->ageDays($sku, $inv, $agePushBySku, $ageLastSaleBySku),
                 'standard_price' => (float) ($r['STANDARD_PRICE'] ?? 0),
                 'sprice' => (float) ($r['SPRICE'] ?? 0),
+                'clearance' => $clearancePricer->isClearanceRow(['sku' => $sku]),
+                'sprice_manual' => isset($manualSkus[$key]),
                 'amz_capped' => ! empty($r['AMZ_CAPPED']),
                 'pushed_value' => isset($r['SPRICE_PUSHED_VALUE']) && is_numeric($r['SPRICE_PUSHED_VALUE'])
                     ? (float) $r['SPRICE_PUSHED_VALUE']
