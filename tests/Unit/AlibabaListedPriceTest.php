@@ -321,6 +321,49 @@ class AlibabaListedPriceTest extends TestCase
         $this->assertSame('Active', $rows[0]['status']);
     }
 
+    public function test_fob_listing_without_skus_is_pushed_as_one_fob_price(): void
+    {
+        $xml = app(AlibabaApiService::class)->listedPriceUpdateXml([
+            'priceType' => 'fob_price',
+            'productType' => 'sourcing',
+            'sourcingTrade' => [
+                'fobCurrency' => 'USD',
+                'fobMinPrice' => '8.30',
+                'fobMaxPrice' => '8.30',
+                'minOrderQuantity' => '1.0',
+            ],
+            'attributes' => [
+                ['attributeName' => 'Model Number', 'valueName' => 'CS 04 2W'],
+            ],
+        ], 8.30, 'CS 04 2W');
+
+        $this->assertStringContainsString('<field id="range_min" type="input"><value>8.30</value></field>', $xml);
+        $this->assertStringContainsString('<field id="range_max" type="input"><value>8.30</value></field>', $xml);
+        $this->assertStringNotContainsString('ladderPrice', $xml);
+
+        $afterLadder = app(AlibabaApiService::class)->listedPriceUpdateXml([
+            'priceType' => 'ladder_price',
+            'productType' => 'sourcing',
+            'sourcingTrade' => [
+                'fobCurrency' => 'USD',
+                'fobMinPrice' => '17.38',
+                'fobMaxPrice' => '19.31',
+                'minOrderQuantity' => '1',
+            ],
+            'productSku' => [
+                'skus' => [[
+                    'skuId' => -1,
+                    'bulkDiscountPrices' => [
+                        ['startQuantity' => 1, 'price' => '19.31'],
+                        ['startQuantity' => 4, 'price' => '17.38'],
+                    ],
+                ]],
+            ],
+        ], 19.31, 'CS 06 2W 2PAIR');
+        $this->assertStringContainsString('<field id="range_min" type="input"><value>19.31</value></field>', $afterLadder);
+        $this->assertStringNotContainsString('ladderPrice', $afterLadder);
+    }
+
     public function test_fob_listing_without_a_sku_code_uses_the_model_number_and_fob_price(): void
     {
         $rows = app(AlibabaApiService::class)->analyticsRowsFromProduct([
@@ -342,9 +385,23 @@ class AlibabaListedPriceTest extends TestCase
         $this->assertSame('CS 04 2W', $rows[0]['sku']);
         $this->assertEqualsWithDelta(8.30, $rows[0]['sku_price'], 0.001);
         $this->assertSame('10000043423984', $rows[0]['product_id']);
+
+        $range = app(AlibabaApiService::class)->analyticsRowsFromProduct([
+            'display' => 'Y',
+            'status' => 'approved',
+            'subject' => '5Core Coaxial Door Car Speakers Model CS 04 2W',
+            'sourcingTrade' => [
+                'fobMinPrice' => '7.47',
+                'fobMaxPrice' => '8.30',
+            ],
+            'attributes' => [
+                ['attributeName' => 'Model Number', 'valueName' => 'CS 04 2W'],
+            ],
+        ], '10000043423984');
+        $this->assertEqualsWithDelta(8.30, $range[0]['sku_price'], 0.001);
     }
 
-    public function test_fob_listing_appends_the_pack_size_from_the_title(): void
+    public function test_fob_listing_keeps_the_model_number_when_the_title_has_a_pack_size(): void
     {
         $rows = app(AlibabaApiService::class)->analyticsRowsFromProduct([
             'display' => 'Y',
@@ -359,7 +416,7 @@ class AlibabaListedPriceTest extends TestCase
         ], '10000043390518');
 
         $this->assertCount(1, $rows);
-        $this->assertSame('GS EL 6PCS', $rows[0]['sku']);
+        $this->assertSame('GS EL', $rows[0]['sku']);
         $this->assertEqualsWithDelta(1.09, $rows[0]['sku_price'], 0.001);
     }
 
@@ -395,5 +452,66 @@ class AlibabaListedPriceTest extends TestCase
         $this->assertCount(1, $rows);
         $this->assertSame('WX-82', $rows[0]['sku']);
         $this->assertEqualsWithDelta(25.44, $rows[0]['price'], 0.001);
+    }
+
+    public function test_pull_reads_the_unit_price_after_a_ladder_write_on_a_fob_listing(): void
+    {
+        $product = [
+            'subject' => '5 Core Durable Polished Electric Guitar Strings Steel 6 Pcs Set Pack',
+            'priceType' => 'ladder_price',
+            'productType' => 'sourcing',
+            'wholesaleTrade' => [
+                'price' => '0.98',
+                'minOrderQuantity' => 1,
+            ],
+            'productSku' => [
+                'skus' => [[
+                    'skuId' => -1,
+                    'bulkDiscountPrices' => [
+                        ['startQuantity' => 1, 'price' => '1.09'],
+                        ['startQuantity' => 2, 'price' => '1.06'],
+                        ['startQuantity' => 3, 'price' => '1.02'],
+                        ['startQuantity' => 4, 'price' => '0.98'],
+                    ],
+                ]],
+            ],
+            'attributes' => [
+                ['attributeName' => 'Model Number', 'valueName' => 'GS EL'],
+            ],
+        ];
+
+        $rows = app(AlibabaApiService::class)->extractSkuRowsFromProductInfo($product, '10000043390518');
+        $this->assertCount(1, $rows);
+        $this->assertSame('GS EL', $rows[0]['sku']);
+        $this->assertEqualsWithDelta(1.09, $rows[0]['price'], 0.001);
+
+        $analytics = app(AlibabaApiService::class)->analyticsRowsFromProduct($product, '10000043390518');
+        $this->assertCount(1, $analytics);
+        $this->assertEqualsWithDelta(1.09, $analytics[0]['sku_price'], 0.001);
+
+        $fobWins = [
+            'subject' => '5Core 6.5 Inch Car Speakers',
+            'priceType' => 'ladder_price',
+            'productType' => 'sourcing',
+            'sourcingTrade' => [
+                'fobMinPrice' => '11.42',
+                'fobMaxPrice' => '11.42',
+            ],
+            'productSku' => [
+                'skus' => [[
+                    'skuId' => -1,
+                    'bulkDiscountPrices' => [
+                        ['startQuantity' => 1, 'price' => '23.45'],
+                    ],
+                ]],
+            ],
+            'attributes' => [
+                ['attributeName' => 'Model Number', 'valueName' => 'HW 405 BLK 2PCS'],
+            ],
+        ];
+        $fobRows = app(AlibabaApiService::class)->extractSkuRowsFromProductInfo($fobWins, '11000038208723');
+        $this->assertEqualsWithDelta(11.42, $fobRows[0]['price'], 0.001);
+        $fobAnalytics = app(AlibabaApiService::class)->analyticsRowsFromProduct($fobWins, '11000038208723');
+        $this->assertEqualsWithDelta(11.42, $fobAnalytics[0]['sku_price'], 0.001);
     }
 }

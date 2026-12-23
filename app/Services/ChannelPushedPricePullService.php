@@ -511,18 +511,37 @@ class ChannelPushedPricePullService
                     if (count($skuDefs) <= 1) {
                         $first = is_array($skuDefs[0] ?? null) ? $skuDefs[0] : [];
                         $tiers = is_array($first['bulkDiscountPrices'] ?? null) ? $first['bulkDiscountPrices'] : [];
-                        $live = (float) ($tiers[0]['price'] ?? 0);
+                        $moqPrice = 0.0;
+                        $moqQty = null;
+                        foreach ($tiers as $tier) {
+                            if (! is_array($tier)) {
+                                continue;
+                            }
+                            $amount = (float) ($tier['price'] ?? 0);
+                            $qty = $tier['startQuantity'] ?? $tier['start_quantity'] ?? null;
+                            if ($amount <= 0 || ! is_numeric($qty) || (int) $qty < 1) {
+                                continue;
+                            }
+                            if ($moqQty === null || (int) $qty < $moqQty) {
+                                $moqQty = (int) $qty;
+                                $moqPrice = $amount;
+                            }
+                        }
+                        $live = 0.0;
+                        $sourcing = $product['sourcingTrade'] ?? $product['sourcing_trade'] ?? [];
+                        if (is_array($sourcing)) {
+                            $min = (float) ($sourcing['fobMinPrice'] ?? $sourcing['fob_min_price'] ?? 0);
+                            $max = (float) ($sourcing['fobMaxPrice'] ?? $sourcing['fob_max_price'] ?? 0);
+                            $live = ($max > $min && $min > 0) ? $max : $min;
+                        }
+                        if (! ($live > 0)) {
+                            $live = $moqPrice;
+                        }
                         if (! ($live > 0)) {
                             $live = (float) ($product['wholesaleTrade']['price'] ?? 0);
                         }
                         if (! ($live > 0)) {
                             $live = (float) ($product['minPrice'] ?? 0);
-                        }
-                        if (! ($live > 0)) {
-                            $sourcing = $product['sourcingTrade'] ?? $product['sourcing_trade'] ?? [];
-                            if (is_array($sourcing)) {
-                                $live = (float) ($sourcing['fobMinPrice'] ?? $sourcing['fob_min_price'] ?? 0);
-                            }
                         }
                     }
                 }

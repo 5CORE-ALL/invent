@@ -839,6 +839,14 @@ class AlibabaAnalyticsController extends Controller
                 'done' => true,
             ];
         }
+        // Alibaba sometimes answers one page with no products while later pages still have listings.
+        for ($try = 0; $try < 3 && ($list['products'] ?? []) === []; $try++) {
+            usleep(400000);
+            $list = $api->listIcbuProducts($page, $pageSize);
+            if (empty($list['success'])) {
+                break;
+            }
+        }
 
         $state = Cache::get(self::SYNC_CACHE, ['ids' => [], 'listed_ids' => [], 'skus' => [], 'first_id' => '']);
         $ids = is_array($state['ids'] ?? null) ? $state['ids'] : [];
@@ -909,13 +917,16 @@ class AlibabaAnalyticsController extends Controller
         $ids = array_values(array_unique(array_filter($ids)));
         $listedIds = array_values(array_unique(array_filter($listedIds)));
         $total = $list['total_item'];
-        $fetched = count($list['products']);
-        // Alibaba can return a short page while more products remain. Stop only on an empty page
-        // or when the same first product id comes back (the last page repeated).
+        $fetched = count($list['products'] ?? []);
+        $seen = count($listedIds);
+        $totalN = is_numeric($total) ? (int) $total : 0;
+        // Alibaba can return a short or empty page while more products remain. Keep going until the
+        // catalog count is reached, the last page repeats, or an empty page arrives after a full catalog.
         $repeated = $pageFirstId !== '' && $pageFirstId === (string) ($state['first_id'] ?? '') && $page > 1;
-        $done = $fetched === 0 || $repeated;
+        $catalogComplete = $totalN > 0 && $seen >= $totalN;
+        $done = $repeated || $catalogComplete || ($fetched === 0 && ($totalN === 0 || $seen >= (int) floor($totalN * 0.95)));
 
-        if ($done && $listedIds !== []) {
+        if ($done && $listedIds !== [] && ($totalN === 0 || $seen >= (int) floor($totalN * 0.95))) {
             AlibabaSheetPrice::query()->whereNotIn('product_id', $listedIds)->delete();
             foreach ($skusByProduct as $seenProductId => $seenSkus) {
                 $keep = array_keys(is_array($seenSkus) ? $seenSkus : []);

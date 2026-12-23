@@ -3,7 +3,10 @@
 namespace App\Services;
 
 use App\Models\AlibabaMetric;
+use App\Models\ProductMaster;
+use App\Models\ShopifySku;
 use App\Support\AlibabaBundleDiscountRule;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Alibaba.com Open Platform (ICBU) — same IOP/REST signing model as AliExpress,
@@ -2352,9 +2355,11 @@ class AlibabaApiService extends AliExpressApiService
 
         $fallbackSku = '';
         if ($this->skuDefinitionNodes($product) === []) {
-            $fallbackSku = trim((string) AlibabaMetric::query()->where('product_id', $productId)->value('sku'));
+            // Model Number is the live seller SKU. A metrics row can still hold a stale pack suffix
+            // from an earlier sync ("DM E7 BLK 7PCS"), which would hide the Product Master listing.
+            $fallbackSku = $this->icbuFallbackListingSku($product, $productId);
             if ($fallbackSku === '') {
-                $fallbackSku = $this->icbuFallbackListingSku($product, $productId);
+                $fallbackSku = trim((string) AlibabaMetric::query()->where('product_id', $productId)->value('sku'));
             }
         }
 
@@ -2378,7 +2383,8 @@ class AlibabaApiService extends AliExpressApiService
         $hint = trim($subject.' '.$this->icbuAttributeText($product));
 
         $parsed = [];
-        foreach ($this->skuDefinitionNodes($product) as $node) {
+        $skuNodes = $this->skuDefinitionNodes($product);
+        foreach ($skuNodes as $node) {
             $code = trim((string) ($node['skuCode'] ?? $node['sku_code'] ?? ''));
             if ($code === '' || strcasecmp($code, $productId) === 0) {
                 continue;
@@ -2399,15 +2405,22 @@ class AlibabaApiService extends AliExpressApiService
             if ($sku === '') {
                 return [];
             }
+            $nodePrice = count($skuNodes) === 1 ? $this->listedSkuPrice($skuNodes[0]) : 0.0;
             $parsed[] = [
                 'sku' => $sku,
-                'price' => $productPrice,
+                // FOB / MOQ unit price wins over a leftover skuId -1 bulk tier.
+                'price' => $productPrice > 0 ? $productPrice : $nodePrice,
                 'soh' => null,
             ];
         }
 
         if (count($parsed) === 1) {
-            $parsed[0]['sku'] = $this->skuLabeledWithPieceCount($parsed[0]['sku'], $hint, array_column($parsed, 'sku'));
+            $labeled = $this->skuLabeledWithPieceCount($parsed[0]['sku'], $hint, array_column($parsed, 'sku'));
+            // Product Master SKU wins: "DM E7 BLK" must not become "DM E7 BLK 7PCS" just because the title says 7 pcs.
+            if ($labeled !== $parsed[0]['sku'] && $this->productMasterHasSku($parsed[0]['sku'])) {
+                $labeled = $parsed[0]['sku'];
+            }
+            $parsed[0]['sku'] = $labeled;
             if (! ($parsed[0]['price'] > 0)) {
                 $parsed[0]['price'] = $productPrice;
             }
@@ -2461,11 +2474,26 @@ class AlibabaApiService extends AliExpressApiService
     protected function icbuProductLevelPrice(array $product): float
     {
         $sourcing = $product['sourcingTrade'] ?? $product['sourcing_trade'] ?? [];
-        $price = is_array($sourcing)
+        $min = is_array($sourcing)
             ? $this->icbuMoney($sourcing['fobMinPrice'] ?? $sourcing['fob_min_price'] ?? null)
             : 0.0;
+        $max = is_array($sourcing)
+            ? $this->icbuMoney($sourcing['fobMaxPrice'] ?? $sourcing['fob_max_price'] ?? null)
+            : 0.0;
+        // A FOB range after a ladder write: max is the unit price, min is the bulk tier.
+        $price = ($max > $min && $min > 0) ? $max : $min;
         if ($price > 0) {
             return $price;
+        }
+
+        // A ladder write on a no-SKU listing stores the unit price on the MOQ tier.
+        // wholesaleTrade.price is the Buy 4 bulk price, which is not the Price column.
+        $nodes = $this->skuDefinitionNodes($product);
+        if (count($nodes) === 1) {
+            $fromSku = $this->listedSkuPrice($nodes[0]);
+            if ($fromSku > 0) {
+                return $fromSku;
+            }
         }
 
         return $this->icbuPrice($product['wholesaleTrade'] ?? $product['wholesale_trade'] ?? []);
@@ -2473,7 +2501,8 @@ class AlibabaApiService extends AliExpressApiService
 
     /**
      * Seller SKU for a listing with no SKU code: metrics / caller hint, else the Model Number attribute.
-     * A pack size in the title is appended the same way as a one-SKU listing ("GS EL" + "6 Pcs" → "GS EL 6PCS").
+     * Keep a Product Master SKU as-is. Only add a title pack size when Product Master has that packed SKU
+     * and does not have the bare model ("GS EL" vs "GS EL 6PCS").
      *
      * @param  array<string, mixed>  $product
      */
@@ -2487,10 +2516,45 @@ class AlibabaApiService extends AliExpressApiService
         if ($sku === '' || ($productId !== '' && strcasecmp($sku, $productId) === 0)) {
             return '';
         }
+        if ($this->productMasterHasSku($sku)) {
+            return $sku;
+        }
         $subject = $this->icbuText($product['subject'] ?? $product['product_name'] ?? $product['title'] ?? null) ?? '';
         $hint = trim($subject.' '.$this->icbuAttributeText($product));
+        $labeled = $this->skuLabeledWithPieceCount($sku, $hint, [$sku]);
+        if ($labeled !== $sku && $this->productMasterHasSku($labeled)) {
+            return $labeled;
+        }
 
-        return $this->skuLabeledWithPieceCount($sku, $hint, [$sku]);
+        return $sku;
+    }
+
+    /** @var array<string, true>|null */
+    private static ?array $productMasterSkuKeys = null;
+
+    protected function productMasterHasSku(string $sku): bool
+    {
+        $want = ShopifySku::normalizeSkuForShopifyLookup($sku);
+        if ($want === '') {
+            return false;
+        }
+        if (self::$productMasterSkuKeys === null) {
+            self::$productMasterSkuKeys = [];
+            try {
+                if (Schema::hasTable('product_master')) {
+                    foreach (ProductMaster::query()->whereNotNull('sku')->where('sku', '!=', '')->pluck('sku') as $pmSku) {
+                        $key = ShopifySku::normalizeSkuForShopifyLookup((string) $pmSku);
+                        if ($key !== '') {
+                            self::$productMasterSkuKeys[$key] = true;
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+                self::$productMasterSkuKeys = [];
+            }
+        }
+
+        return isset(self::$productMasterSkuKeys[$want]);
     }
 
     /**
@@ -2867,6 +2931,16 @@ class AlibabaApiService extends AliExpressApiService
 
         $type = $this->listedPriceType($product);
         $amount = number_format($price, 2, '.', '');
+
+        // A sourcing listing with no SKU code has one FOB price. Bundle / ladder XML turns that into a
+        // min–max range and Alibaba takes the listing offline (display=N, status=modified).
+        if (! $this->icbuHasRealSkuCodes($product)) {
+            $priceType = strtolower(trim((string) ($product['priceType'] ?? $product['price_type'] ?? '')));
+            $productType = strtolower(trim((string) ($product['productType'] ?? $product['product_type'] ?? '')));
+            if ($priceType === 'fob_price' || $productType === 'sourcing') {
+                return $this->fobPriceXml($product, $amount);
+            }
+        }
 
         if (AlibabaBundleDiscountRule::hasSaved()) {
             $bundleXml = $this->bundleLadderXml($product, $price, AlibabaBundleDiscountRule::load(), $sku);
@@ -3457,6 +3531,20 @@ class AlibabaApiService extends AliExpressApiService
      * @param  array<string, mixed>  $product
      * @return list<array<string, mixed>>
      */
+    /** True when the listing has at least one seller SKU code. A ladder write can leave skuId -1 and no code. */
+    protected function icbuHasRealSkuCodes(array $product): bool
+    {
+        $productId = trim((string) ($product['id'] ?? $product['productId'] ?? $product['product_id'] ?? ''));
+        foreach ($this->skuDefinitionNodes($product) as $node) {
+            $code = trim((string) ($node['skuCode'] ?? $node['sku_code'] ?? ''));
+            if ($code !== '' && ($productId === '' || strcasecmp($code, $productId) !== 0)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     protected function skuDefinitionNodes(array $product): array
     {
         $skuBag = $product['productSku']['skus'] ?? $product['product_sku']['skus'] ?? [];
