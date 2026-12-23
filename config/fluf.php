@@ -37,4 +37,18 @@ return [
 
     // Same alert is e-mailed at most once per this many minutes.
     'alert_cooldown_minutes' => (int) env('FLUF_ALERT_COOLDOWN_MINUTES', 720),
+
+    // FLUF developer API (fluf:sync-orders). Token: FLUF > More > Developers (fluf_pat_...).
+    'api' => [
+        'base_url' => env('FLUF_API_BASE_URL', 'https://fluf.io/wp-json/fc/api/v1'),
+        'token' => env('FLUF_API_TOKEN'),
+        // Which Shopify store receives the orders ('main' = SHOPIFY_STORE_URL).
+        'shopify_store' => env('FLUF_SHOPIFY_STORE', 'main'),
+        'create_shopify_orders' => (bool) env('FLUF_CREATE_SHOPIFY_ORDERS', true),
+        'import_to_app' => (bool) env('FLUF_IMPORT_TO_APP', true),
+        // Minutes to wait before creating a Shopify order, so FLUF's own Shopify mirror can land first.
+        'shopify_delay_minutes' => (int) env('FLUF_SHOPIFY_DELAY_MINUTES', 30),
+        // Channels this app already receives through its own marketplace integration.
+        'skip_channels' => array_values(array_filter(array_map('trim', explode(',', (string) env('FLUF_SKIP_CHANNELS', 'ebay,tiktok,tiktokshop,tiktok_shop,amazon,shopify'))))),
+    ],
 ];

@@ -1286,10 +1286,21 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
             $sibling->save();
         }
 
+        $flufMessage = null;
+        if (str_starts_with((string) $order->reference, 'fluf:')) {
+            try {
+                $flufMessage = app(\App\Services\MarketplaceManager\FlufOrderSyncService::class)
+                    ->shipFromReference((string) $order->reference, $number);
+            } catch (\Throwable $e) {
+                $flufMessage = 'Fulfilled here, but FLUF was not updated: '.$e->getMessage();
+            }
+        }
+
         return response()->json([
             'success' => true,
             'rows' => $this->manualOrderRowsForResponse($order, true),
             'updates' => $this->withCarrierOnUpdates($updates),
+            'fluf_message' => $flufMessage,
         ]);
     }
 

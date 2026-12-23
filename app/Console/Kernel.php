@@ -1003,6 +1003,15 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log);
 
+        // FLUF API: pull orders from every FLUF-connected marketplace into Shopify and /order-fulfillment.
+        $schedule->command('fluf:sync-orders --days=14')
+            ->everyFifteenMinutes()
+            ->when(fn () => trim((string) config('fluf.api.token')) !== '')
+            ->name('fluf-sync-orders')
+            ->withoutOverlapping(30)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         // Alerts when Fluf stops delivering Depop/Vinted orders, the Shopify token expires, or the sync stops
         // running. Non-zero exit also raises a cron-monitor failure.
         $schedule->command('fluf:health')
