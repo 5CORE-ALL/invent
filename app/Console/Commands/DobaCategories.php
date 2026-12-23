@@ -11,7 +11,7 @@ use Illuminate\Console\Command;
  */
 class DobaCategories extends Command
 {
-    protected $signature = 'doba:categories {terms?* : words to search for, e.g. conga drum} {--refresh : download the category list again}';
+    protected $signature = 'doba:categories {terms?* : words to search for, e.g. conga drum} {--refresh : download the category list again} {--mine : list the categories your existing Doba products are in}';
 
     protected $description = 'Download Doba\'s category list (once) and search it for a category id';
 
@@ -28,6 +28,16 @@ class DobaCategories extends Command
         }
         $leaves = count(array_filter($tree, static fn ($c) => $c['leaf'] ?? false));
         $this->info('Doba category list saved: '.count($tree).' categories, '.$leaves.' you can publish into.');
+
+        if ($this->option('mine')) {
+            // Doba only lets a supplier list in categories inside its approved "business scope": the ones its products already use are safe.
+            $rows = \Illuminate\Support\Facades\DB::table('doba_metrics')->whereNotNull('cat_id')->where('cat_id', '!=', '')
+                ->select('cat_id', \Illuminate\Support\Facades\DB::raw('COUNT(*) as n'))->groupBy('cat_id')->orderByDesc('n')->get();
+            $this->info('Categories your existing Doba products are in ('.count($rows).'):');
+            foreach ($rows as $row) {
+                $this->line($row->cat_id.'  |  '.($tree[$row->cat_id]['name'] ?? '?').'  |  '.$row->n.' products');
+            }
+        }
 
         $terms = trim(implode(' ', (array) $this->argument('terms')));
         if ($terms !== '') {

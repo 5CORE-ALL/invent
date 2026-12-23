@@ -2339,6 +2339,12 @@ class DobaApiService
         return array_slice($out, 0, $limit);
     }
 
+    /** Doba's raw answer for the account's shipping fee templates. */
+    public function shippingTemplatesRaw(): array
+    {
+        return $this->dobaSignedGet('/shipping/fee/templates');
+    }
+
     /**
      * The shipping fee template to ship from the US with: DOBA_SHIPPING_TEMPLATE_ID, else the first US template of the account.
      *
@@ -2351,16 +2357,33 @@ class DobaApiService
             return ['id' => $configured, 'message' => ''];
         }
         $res = $this->dobaSignedGet('/shipping/fee/templates');
-        $rows = $res['businessData']['data'] ?? null;
-        if (! is_array($rows) || $rows === []) {
-            return ['id' => '', 'message' => 'Doba has no shipping fee template on this account (create one in seller.doba.com > Shipping, or set DOBA_SHIPPING_TEMPLATE_ID).'];
+        $rows = [];
+        $collect = function ($node) use (&$collect, &$rows): void {
+            if (! is_array($node)) {
+                return;
+            }
+            if (isset($node['templateId']) && trim((string) $node['templateId']) !== '') {
+                $rows[] = $node;
+
+                return;
+            }
+            foreach ($node as $child) {
+                $collect($child);
+            }
+        };
+        $collect($res['businessData'] ?? $res);
+        if ($rows === []) {
+            $why = $res['businessData']['errors'] ?? $res['errors'] ?? $res['responseMessage'] ?? $res['message'] ?? null;
+            $raw = is_string($why) ? $why : mb_substr((string) json_encode($res, JSON_UNESCAPED_UNICODE), 0, 300);
+
+            return ['id' => '', 'message' => 'Could not get a shipping fee template from Doba ('.$raw.'). Create one in seller.doba.com > Shipping, or set DOBA_SHIPPING_TEMPLATE_ID in .env. Run "php artisan doba:shipping" to see Doba\'s answer.'];
         }
         foreach ($rows as $row) {
             if (is_array($row) && strcasecmp((string) ($row['shippingFromAddress']['countryCode'] ?? ''), 'US') === 0 && trim((string) ($row['templateId'] ?? '')) !== '') {
                 return ['id' => trim((string) $row['templateId']), 'message' => ''];
             }
         }
-        $first = is_array($rows[0] ?? null) ? trim((string) ($rows[0]['templateId'] ?? '')) : '';
+        $first = trim((string) ($rows[0]['templateId'] ?? ''));
 
         return ['id' => $first, 'message' => $first === '' ? 'Doba returned no usable shipping fee template.' : ''];
     }
