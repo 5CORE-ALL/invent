@@ -557,15 +557,16 @@ class SalaryFabController extends Controller
     }
 
     /**
-     * Current-month DAR % per day for the graph: on each day, counted DAR days
-     * from the 1st through that day, over the 25-day target (same rule as the DAR tile).
+     * Rolling DAR % per day for the graph: on each day, the days with a DAR filed in the 30 days
+     * ending that day, over the 25-day target (same rule as the DAR tile).
      */
     public function darHistory(Request $request): JsonResponse
     {
+        $days = (int) $request->query('days', 60);
+        $days = in_array($days, [30, 60, 90], true) ? $days : 60;
+        $window = DarL30Metrics::WINDOW_DAYS;
         $today = now()->startOfDay();
-        $from = $today->copy()->startOfMonth();
-        $since = $from->toDateString();
-        $days = (int) $from->diffInDays($today) + 1;
+        $since = $today->copy()->subDays($days - 1 + $window - 1)->toDateString();
 
         $userId = (int) $request->user()->id;
         $filed = [];
@@ -573,7 +574,6 @@ class SalaryFabController extends Controller
             \App\Models\Dar::query()
                 ->where('user_id', $userId)
                 ->whereDate('report_date', '>=', $since)
-                ->whereDate('report_date', '<=', $today->toDateString())
                 ->pluck('report_date')
                 ->each(function ($d) use (&$filed) {
                     $ymd = optional($d)->format('Y-m-d');
@@ -584,6 +584,9 @@ class SalaryFabController extends Controller
         }
         $loggedIn = DarL30Metrics::loggedInDatesByUser([$userId], $since, $today->toDateString());
         $loggedInDays = $loggedIn[$userId] ?? [];
+        foreach ($filed as $ymd => $_) {
+            $loggedInDays[$ymd] = true;
+        }
 
         $counted = [];
         foreach ($filed as $ymd => $_) {
@@ -593,20 +596,21 @@ class SalaryFabController extends Controller
         }
 
         $points = [];
-        $count = 0;
-        $cursor = $from->copy();
-        while ($cursor->lte($today)) {
-            $ymd = $cursor->toDateString();
-            if (isset($counted[$ymd])) {
-                $count++;
+        for ($i = $days - 1; $i >= 0; $i--) {
+            $day = $today->copy()->subDays($i);
+            $count = 0;
+            for ($k = 0; $k < $window; $k++) {
+                if (isset($counted[$day->copy()->subDays($k)->toDateString()])) {
+                    $count++;
+                }
             }
+            $ymd = $day->toDateString();
             $points[] = [
                 'date' => $ymd,
                 'value' => $filed === [] ? null : DarL30Metrics::percent($count),
                 'filed' => isset($counted[$ymd]),
-                'required' => isset($loggedInDays[$ymd]),
+                'required' => ! DarL30Metrics::isSunday($ymd) && isset($loggedInDays[$ymd]),
             ];
-            $cursor->addDay();
         }
 
         return response()->json(['success' => true, 'days' => $days, 'points' => $points]);
@@ -703,7 +707,7 @@ class SalaryFabController extends Controller
             SalaryProjection::where('user_id', $me->id)->first()
         );
 
-        // Performance: the logged-in user's OWN DAR % (current month) and overdue tasks.
+        // Performance: the logged-in user's OWN DAR % (last 30 days, same as the top bar) and overdue tasks.
         $mine['performance'] = $this->performance($me, $payrollRow);
 
         $data = [

@@ -321,7 +321,7 @@
         .task-summary-col-atc.is-atc-over {
             color: #dc2626 !important;
         }
-        /* DAR — current month, counted days / 25. Text stays black.
+        /* DAR (days/25) — last 30 days. Text stays black.
              > 90%   → green background
              80–90%  → yellow background
              < 80%   → red background */
@@ -1577,7 +1577,7 @@
                                         <span class="summary-trend-dot none task-summary-col-history" data-ts-metric="y_done" title="Y Done history" role="button" tabindex="0" aria-label="Y Done history"></span>
                                         Y Done <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" data-col="dar" data-col-group="tasks" data-col-title="DAR" class="task-summary-th-sort" data-sort-key="dar_l30" data-sort-type="number" title="DAR — counted daily reports this month, as a % of the 25-day target. A day counts only when the person worked. Click the dot for each person’s DAR. Click a row dot for that person’s days this month." role="button" tabindex="0">
+                                    <th scope="col" data-col="dar" data-col-group="tasks" data-col-title="DAR" class="task-summary-th-sort" data-sort-key="dar_l30" data-sort-type="number" title="DAR — counted daily reports in the last 30 days, as a % of the 25-day target. Sundays and days with no login are skipped. Click the dot for each person’s DAR. Click a row dot for that person’s last 30 days." role="button" tabindex="0">
                                         <span class="summary-trend-dot none task-summary-col-history" data-ts-metric="dar_l30" data-ts-title="DAR Analytics" title="DAR by person" role="button" tabindex="0" aria-label="DAR by person"></span>
                                         DAR <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
@@ -2058,7 +2058,7 @@
                                                     data-dar-target="{{ $darTarget }}"
                                                     data-dar-pct="{{ $darPct }}"
                                                     data-series="{{ json_encode($row['dar_l30_series'] ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
-                                                    title="DAR history — this month"
+                                                    title="DAR history — last 30 days"
                                                     aria-label="DAR history for {{ e($row['team_member']) }}"></button>{{ $darPct }}%
                                             <button type="button" class="ts-dar-view-btn ms-1"
                                                     data-user-id="{{ (int) ($row['user_id'] ?? 0) }}"
@@ -2690,7 +2690,7 @@
                     } else if (metric === 'y_done') {
                         yAxisNote = 'tasks completed yesterday.';
                     } else if (metric === 'dar_l30') {
-                        yAxisNote = 'DAR % (submitted days this month, out of 25).';
+                        yAxisNote = 'DAR % (submitted days in the last 30, out of 25).';
                     }
                     subEl.textContent = 'Chart uses visible table rows (after search). Top badges match Task Manager row counts. X-axis: team member. Y-axis: ' + yAxisNote;
                 }
@@ -5033,7 +5033,7 @@
         })();
 
         // -------------------------------------------------------------------
-        // DAR current-month history (dot beside the DAR % cell)
+        // DAR L30 rolling history (dot beside the DAR % cell)
         // -------------------------------------------------------------------
         (function () {
             var chartInstance = null;
@@ -5101,9 +5101,11 @@
                 destroyChart();
                 var mount = el('ts-darhist-chart');
                 if (!mount || typeof ApexCharts === 'undefined') return;
-                // Show a day only when the person worked that day.
+                // Sundays and days with no login are not plotted and do not count.
                 var shown = points.filter(function (p) {
-                    return p.logged_in === undefined || p.logged_in === null ? true : !!Number(p.logged_in) || p.logged_in === true;
+                    var sunday = new Date(p.date + 'T12:00:00').getDay() === 0;
+                    var loggedIn = p.logged_in === undefined || p.logged_in === null ? true : !!Number(p.logged_in) || p.logged_in === true;
+                    return !sunday && loggedIn;
                 });
                 var categories = shown.map(function (p) { return p.label || p.date || ''; });
                 var submitted = shown.map(function (p) { return Number(p.submitted) ? 1 : 0; });
@@ -5117,7 +5119,7 @@
                     chart: { type: 'line', height: 320, toolbar: { show: false }, fontFamily: 'inherit' },
                     series: [
                         { name: 'Submitted', type: 'column', data: submitted },
-                        { name: 'Month %', type: 'line', data: rolling }
+                        { name: 'Rolling % of 25', type: 'line', data: rolling }
                     ],
                     colors: ['#0f766e', '#7c3aed'],
                     stroke: { width: [0, 3], curve: 'smooth' },
@@ -5131,7 +5133,7 @@
                     },
                     yaxis: [
                         { min: 0, max: 1, tickAmount: 1, labels: { formatter: function (v) { return Number(v) ? 'Yes' : 'No'; } }, title: { text: 'Day' } },
-                        { opposite: true, min: 0, labels: { formatter: function (v) { return v + '%'; } }, title: { text: 'Month %' } }
+                        { opposite: true, min: 0, labels: { formatter: function (v) { return v + '%'; } }, title: { text: 'Rolling /25' } }
                     ],
                     legend: { position: 'top' },
                     dataLabels: { enabled: false }

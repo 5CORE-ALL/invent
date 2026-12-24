@@ -490,15 +490,14 @@
                 const m = res && res.dar;
                 const btn = document.getElementById('darTopbarOpenBtn');
                 if (!m || !btn) return;
-                const pct = Number(m.dar_pct) || 0;
-                const count = Number(m.dar_count) || 0;
-                const target = Number(m.dar_target) || 25;
-                const band = m.dar_band || 'low';
-                const title = 'DAR — ' + count + '/' + target + ' this month (' + pct + '%). Target is 25 days. A day counts only when the user worked.';
+                const pct = Number(m.dar_l30_pct) || 0;
+                const count = Number(m.dar_l30_count) || 0;
+                const target = Number(m.dar_l30_target) || 25;
+                const title = 'DAR — ' + count + '/' + target + ' last 30 days (' + pct + '%). Sundays and days with no login are skipped.';
                 btn.title = title;
                 btn.setAttribute('aria-label', title);
                 btn.classList.remove('is-dar-high', 'is-dar-mid', 'is-dar-low');
-                btn.classList.add(band === 'high' ? 'is-dar-high' : (band === 'mid' ? 'is-dar-mid' : 'is-dar-low'));
+                btn.classList.add(m.dar_l30_band === 'high' ? 'is-dar-high' : (m.dar_l30_band === 'mid' ? 'is-dar-mid' : 'is-dar-low'));
                 const span = btn.querySelector('.topbar-dar-btn__pct');
                 if (span) span.textContent = pct + '%';
             }

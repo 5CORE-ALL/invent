@@ -1,5 +1,5 @@
 {{--
-    Current-month DAR submission chart.
+    Last-30-days DAR submission chart.
 
     Opened from the history dot beside the Task Summary DAR % cell.
     Series is passed from the row (unique report_date flags), so this
@@ -58,7 +58,7 @@
                             <i class="ri-line-chart-line me-2" aria-hidden="true"></i>
                             <span id="ts-darhist-user">DAR history</span>
                         </h5>
-                        <div class="darhist-meta">This month · counted DAR days vs target of 25. A day counts only when the person worked.</div>
+                        <div class="darhist-meta">Last 30 days · counted DAR days vs target of 25. Sundays and days with no login are skipped.</div>
                     </div>
                     <div class="d-flex align-items-center gap-2 ms-2">
                         <span class="darhist-current" id="ts-darhist-current">—</span>
@@ -69,7 +69,7 @@
             <div class="modal-body">
                 <div id="ts-darhist-empty" class="d-none text-center py-4 text-muted">
                     <i class="ri-line-chart-line d-block mb-2" style="font-size:2rem;color:#94a3b8;"></i>
-                    <div class="fw-semibold mb-1">No DAR days this month</div>
+                    <div class="fw-semibold mb-1">No DAR days in the last 30 days</div>
                     <p class="small mb-0">A bar is drawn for each calendar day. Teal = submitted.</p>
                 </div>
                 <div id="ts-darhist-content">
@@ -77,7 +77,7 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <small class="text-muted me-auto"><i class="ri-information-line me-1"></i> Teal bar = counted · no bar = missed · Saturday, and Sunday without login and work, are not shown</small>
+                <small class="text-muted me-auto"><i class="ri-information-line me-1"></i> Teal bar = counted · no bar = missed · Sundays and days with no login are not shown</small>
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
             </div>
         </div>

@@ -634,7 +634,7 @@
                     : ($topbarDarBand === 'mid' ? 'is-dar-mid' : 'is-dar-low');
             }
             $topbarDarTitle = $topbarDarShowPct
-                ? 'DAR — '.$topbarDarCount.'/'.$topbarDarTarget.' this month ('.$topbarDarPct.'%). Target is 25 days. A day counts only when the user worked.'
+                ? 'DAR — '.$topbarDarCount.'/'.$topbarDarTarget.' last 30 days ('.$topbarDarPct.'%). Sundays and days with no login are skipped.'
                 : 'Daily Activity Report (DAR)';
         @endphp
         <button type="button" id="darTopbarOpenBtn" class="topbar-dar-btn {{ $topbarDarBandClass }}"

@@ -118,7 +118,7 @@
                         + ' data-dar-band="' + escapeHtml(String(m.dar_l30_band || 'low')) + '"'
                         + ' title="View DAR and tasks done, day by day" aria-label="View DAR details"><i class="ri-search-line" aria-hidden="true"></i></button>'
                     : '';
-                return '<div class="ts-udash-tile is-ring" title="DAR, this month">'
+                return '<div class="ts-udash-tile is-ring" title="DAR, last 30 days">'
                     + ringHtml(pct, m.dar_l30_band)
                     + '<div><div class="lbl">DAR</div><div class="val">' + count + ' / ' + target + '</div></div>'
                     + btn

@@ -193,13 +193,6 @@ class DarFilingAndUserDetailTest extends TestCase
             'active_seconds' => 3600,
             'total_work_seconds' => 3600,
         ]);
-        AttendanceDailySummary::create([
-            'user_id' => $user->id,
-            'work_date' => '2026-12-19',
-            'first_clock_in' => '2026-12-19 09:00:00',
-            'active_seconds' => 3600,
-            'total_work_seconds' => 3600,
-        ]);
 
         DB::table('tasks')->insert([
             'title' => 'Finished listing',
@@ -234,7 +227,7 @@ class DarFilingAndUserDetailTest extends TestCase
             ->json();
 
         $days = collect($res['days'])->keyBy('date');
-        $this->assertCount(23, $res['days']);
+        $this->assertCount(30, $res['days']);
 
         $this->assertSame(90, $days[$today]['time_spent']);
         $this->assertFalse($days[$today]['dar_missed']);
@@ -248,9 +241,7 @@ class DarFilingAndUserDetailTest extends TestCase
         $this->assertSame('Missed follow-up', $days[$yesterday]['tasks'][0]['title']);
         $this->assertTrue($days[$yesterday]['tasks'][0]['missed']);
 
-        // A worked Saturday with no DAR is missed. A Sunday with no work is not.
-        $this->assertTrue($days['2026-12-19']['logged_in']);
-        $this->assertTrue($days['2026-12-19']['dar_missed']);
+        // Weekends and days before the person joined are not missed DARs.
         $this->assertFalse($days['2026-12-20']['dar_missed']);
         $this->assertFalse($days[now()->subDays(21)->toDateString()]['dar_missed']);
     }

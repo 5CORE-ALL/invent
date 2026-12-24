@@ -270,13 +270,13 @@ class InventChatBot
         $metrics = DarL30Metrics::forUserId((int) $target->id);
         $pct = (int) ($metrics['dar_l30_pct'] ?? 0);
         $count = (int) ($metrics['dar_l30_count'] ?? 0);
-        $goal = (int) ($metrics['dar_l30_target'] ?? 0);
+        $goal = (int) ($metrics['dar_l30_target'] ?? DarL30Metrics::TARGET);
         $who = $target->id === $viewer->id ? 'Your' : $target->name."'s";
         $hint = $pct > 90
-            ? 'Above 90% — keep filing every work day.'
+            ? 'Above 90% — keep filing every weekday.'
             : UserDarNudge::logoutMessages()[array_rand(UserDarNudge::logoutMessages())];
 
-        return $who.' DAR is '.$pct.'% ('.$count.'/'.$goal.' this month).'."\n"
+        return $who.' DAR is '.$pct.'% ('.$count.'/'.$goal.' last 30 days).'."\n"
             .$hint."\n"
             .'Fill DAR from the top bar, or open '.url('/dar');
     }
@@ -467,10 +467,10 @@ class InventChatBot
             return null;
         }
         $count = (int) ($metrics['dar_l30_count'] ?? 0);
-        $goal = (int) ($metrics['dar_l30_target'] ?? 0);
+        $goal = (int) ($metrics['dar_l30_target'] ?? DarL30Metrics::TARGET);
         $msg = UserDarNudge::logoutMessages()[array_rand(UserDarNudge::logoutMessages())];
 
-        return "📋 DAR reminder — you are at {$pct}% ({$count}/{$goal} this month).\n"
+        return "📋 DAR reminder — you are at {$pct}% ({$count}/{$goal} last 30 days).\n"
             .$msg."\n"
             .'Fill DAR from the top bar.';
     }

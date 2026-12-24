@@ -47,30 +47,18 @@ class DarL30Metrics
     }
 
     /**
-     * A day counts toward DAR only when the user worked that day.
-     * Saturday and Sunday follow the same rule. Filing a DAR does not
-     * count as work by itself.
+     * A day counts toward DAR only when it is not Sunday and the user was logged in.
+     * Filing a DAR is itself proof of login for that day.
      *
      * @param  array<string, true>  $loggedIn
      */
     public static function dayCounts(string $ymd, array $loggedIn): bool
     {
-        if ($ymd === '') {
+        if ($ymd === '' || self::isSunday($ymd)) {
             return false;
         }
 
         return isset($loggedIn[$ymd]);
-    }
-
-    /**
-     * Filing a DAR does not mark the day as worked.
-     * Work comes from attendance, sessions, or team-logger hours.
-     *
-     * @param  array<string, true>  $loggedIn
-     */
-    public static function markFiledAsLoggedIn(array &$loggedIn, string $ymd): void
-    {
-        // Kept so older callers stay safe. A filing is not a work record.
     }
 
     /**
@@ -83,11 +71,30 @@ class DarL30Metrics
         $end = ($end ?? Carbon::now())->copy()->startOfDay();
         $filed = self::dateSet($submittedYmd);
         $loggedIn = $loggedInYmd === null ? null : self::dateSet($loggedInYmd);
+        if ($loggedIn !== null) {
+            foreach ($filed as $ymd => $_) {
+                $loggedIn[$ymd] = true;
+            }
+        }
 
         $out = [];
         $cursor = $end->copy()->subDays(self::WINDOW_DAYS - 1);
         for ($i = 0; $i < self::WINDOW_DAYS; $i++) {
-            $out[] = self::dayPoint($cursor, $filed, $loggedIn);
+            $ymd = $cursor->format('Y-m-d');
+            $isSunday = $cursor->isSunday();
+            $wasLoggedIn = $loggedIn === null ? true : isset($loggedIn[$ymd]);
+            $wasFiled = isset($filed[$ymd]);
+            $counted = $wasFiled && ! $isSunday && $wasLoggedIn;
+            $out[] = [
+                'date' => $ymd,
+                'label' => $cursor->format('d M'),
+                'submitted' => $counted ? 1 : 0,
+                'filed' => $wasFiled ? 1 : 0,
+                'weekend' => $cursor->isWeekend(),
+                'sunday' => $isSunday,
+                'logged_in' => $wasLoggedIn,
+                'counted' => $counted,
+            ];
             $cursor->addDay();
         }
 
@@ -95,70 +102,7 @@ class DarL30Metrics
     }
 
     /**
-     * Current calendar month through $end (office date). One row per day from the 1st.
-     *
-     * @param  list<string>  $submittedYmd
-     * @param  list<string>|null  $loggedInYmd  Null treats every day as logged in.
-     * @return list<array{date: string, label: string, submitted: int, filed: int, weekend: bool, sunday: bool, logged_in: bool, counted: bool}>
-     */
-    public static function monthSeries(array $submittedYmd, ?Carbon $end = null, ?array $loggedInYmd = null): array
-    {
-        $end = ($end ?? Carbon::now())->copy()->startOfDay();
-        $filed = self::dateSet($submittedYmd);
-        $loggedIn = $loggedInYmd === null ? null : self::dateSet($loggedInYmd);
-
-        $out = [];
-        $cursor = $end->copy()->startOfMonth();
-        while ($cursor->lte($end)) {
-            $out[] = self::dayPoint($cursor, $filed, $loggedIn);
-            $cursor->addDay();
-        }
-
-        return $out;
-    }
-
-    /**
-     * Current-month DAR for the top bar. Counted DAR days this month ÷ 25.
-     * A day counts only when the user worked that day.
-     *
-     * @return array{dar_count: int, dar_target: int, dar_pct: int, dar_band: string}
-     */
-    public static function forUserIdCurrentMonth(?int $userId, ?Carbon $end = null): array
-    {
-        $metrics = self::forUserId($userId, $end);
-
-        return [
-            'dar_count' => (int) ($metrics['dar_l30_count'] ?? 0),
-            'dar_target' => (int) ($metrics['dar_l30_target'] ?? self::TARGET),
-            'dar_pct' => (int) ($metrics['dar_l30_pct'] ?? 0),
-            'dar_band' => (string) ($metrics['dar_l30_band'] ?? 'low'),
-        ];
-    }
-
-    /**
-     * @param  list<string>  $submittedYmd
-     * @param  list<string>|null  $loggedInYmd
-     * @return array{dar_count: int, dar_target: int, dar_pct: int, dar_band: string}
-     */
-    public static function forUserMonth(array $submittedYmd, ?Carbon $end = null, ?array $loggedInYmd = null): array
-    {
-        $series = self::monthSeries($submittedYmd, $end, $loggedInYmd);
-        $count = 0;
-        foreach ($series as $pt) {
-            $count += (int) $pt['submitted'];
-        }
-        $pct = self::percent($count);
-
-        return [
-            'dar_count' => $count,
-            'dar_target' => self::TARGET,
-            'dar_pct' => $pct,
-            'dar_band' => self::band($pct),
-        ];
-    }
-
-    /**
-     * Current-month DAR metrics for one user id. Keys stay dar_l30_* so existing screens keep reading them.
+     * Same L30 DAR metrics as /tasks/summary for one user id.
      *
      * @return array{dar_l30_count: int, dar_l30_target: int, dar_l30_pct: int, dar_l30_band: string, dar_l30_series: list<array{date: string, label: string, submitted: int, filed: int, weekend: bool, sunday: bool, logged_in: bool, counted: bool}>}
      */
@@ -189,7 +133,7 @@ class DarL30Metrics
             return $out;
         }
 
-        $from = $end->copy()->startOfMonth()->toDateString();
+        $from = $end->copy()->subDays(self::WINDOW_DAYS - 1)->toDateString();
         $to = $end->toDateString();
         $filedByUser = self::filedDatesByUser($userIds, $from, $to);
         $loggedInByUser = self::loggedInDatesByUser($userIds, $from, $to);
@@ -204,28 +148,31 @@ class DarL30Metrics
     }
 
     /**
-     * Current calendar month through $end. Target is 25 days.
-     *
      * @param  list<string>  $submittedYmd
      * @param  list<string>|null  $loggedInYmd
      * @return array{dar_l30_count: int, dar_l30_target: int, dar_l30_pct: int, dar_l30_band: string, dar_l30_series: list<array{date: string, label: string, submitted: int, filed: int, weekend: bool, sunday: bool, logged_in: bool, counted: bool}>}
      */
     public static function forUser(array $submittedYmd, ?Carbon $end = null, ?array $loggedInYmd = null): array
     {
-        $month = self::forUserMonth($submittedYmd, $end, $loggedInYmd);
+        $series = self::series($submittedYmd, $end, $loggedInYmd);
+        $count = 0;
+        foreach ($series as $pt) {
+            $count += (int) $pt['submitted'];
+        }
+        $pct = self::percent($count);
 
         return [
-            'dar_l30_count' => $month['dar_count'],
-            'dar_l30_target' => $month['dar_target'],
-            'dar_l30_pct' => $month['dar_pct'],
-            'dar_l30_band' => $month['dar_band'],
-            'dar_l30_series' => self::monthSeries($submittedYmd, $end, $loggedInYmd),
+            'dar_l30_count' => $count,
+            'dar_l30_target' => self::TARGET,
+            'dar_l30_pct' => $pct,
+            'dar_l30_band' => self::band($pct),
+            'dar_l30_series' => $series,
         ];
     }
 
     /**
-     * Days the user worked, keyed by user id then Y-m-d.
-     * A filed DAR does not mark the day as worked.
+     * Days the user was logged in, keyed by user id then Y-m-d.
+     * A filed DAR also marks that day as logged in.
      *
      * @param  list<int>  $userIds
      * @return array<int, array<string, true>>
@@ -347,6 +294,12 @@ class DarL30Metrics
             }
         }
 
+        foreach (self::filedDatesByUser($userIds, $from, $to) as $uid => $dates) {
+            foreach ($dates as $ymd => $_) {
+                $out[$uid][$ymd] = true;
+            }
+        }
+
         return $out;
     }
 
@@ -371,7 +324,7 @@ class DarL30Metrics
 
         foreach ($series as $i => $pt) {
             $submitted = ! empty($pt['submitted']);
-            $off = array_key_exists('logged_in', $pt) && empty($pt['logged_in']);
+            $off = ! empty($pt['weekend']) || ! empty($pt['sunday']) || (array_key_exists('logged_in', $pt) && empty($pt['logged_in']));
             $bh = $submitted ? $height : max(2, (int) round($height * 0.18));
             $x = $i * $barW + ($gap / 2);
             $y = $height - $bh;
@@ -418,32 +371,6 @@ class DarL30Metrics
             });
 
         return $out;
-    }
-
-    /**
-     * @param  array<string, true>  $filed
-     * @param  array<string, true>|null  $loggedIn
-     * @return array{date: string, label: string, submitted: int, filed: int, weekend: bool, sunday: bool, logged_in: bool, counted: bool}
-     */
-    private static function dayPoint(Carbon $cursor, array $filed, ?array $loggedIn): array
-    {
-        $ymd = $cursor->format('Y-m-d');
-        $isSunday = $cursor->isSunday();
-        $wasLoggedIn = $loggedIn === null ? true : isset($loggedIn[$ymd]);
-        $wasFiled = isset($filed[$ymd]);
-        // A filed DAR counts only when the user worked that day.
-        $counted = $wasFiled && $wasLoggedIn;
-
-        return [
-            'date' => $ymd,
-            'label' => $cursor->format('d M'),
-            'submitted' => $counted ? 1 : 0,
-            'filed' => $wasFiled ? 1 : 0,
-            'weekend' => $cursor->isWeekend(),
-            'sunday' => $isSunday,
-            'logged_in' => $wasLoggedIn,
-            'counted' => $counted,
-        ];
     }
 
     /**

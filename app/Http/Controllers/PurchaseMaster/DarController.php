@@ -4,7 +4,6 @@ namespace App\Http\Controllers\PurchaseMaster;
 
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceDailySummary;
-use App\Models\AttendanceSession;
 use App\Models\Dar;
 use App\Support\DarL30Metrics;
 use App\Models\DeletedTask;
@@ -72,13 +71,13 @@ class DarController extends Controller
     }
 
     /**
-     * DAR summary: every active user with their current-month DAR score and a day-by-day
-     * filed / missed grid for this month (latest day first).
+     * DAR summary: every active user with their L30 DAR score and a day-by-day
+     * filed / missed grid for the last 30 days (latest day first).
      */
     public function summary(Request $request)
     {
         $end = Carbon::now()->startOfDay();
-        $series = DarL30Metrics::monthSeries([], $end);
+        $series = DarL30Metrics::series([], $end);
         $dates = array_reverse(array_map(fn ($p) => [
             'date' => $p['date'],
             'label' => Carbon::parse($p['date'])->format('d'),
@@ -92,7 +91,7 @@ class DarController extends Controller
 
         $filedByUser = [];
         if (Schema::hasTable('dars')) {
-            $cutoff = $end->copy()->startOfMonth()->toDateString();
+            $cutoff = $end->copy()->subDays(DarL30Metrics::WINDOW_DAYS - 1)->toDateString();
             Dar::query()
                 ->whereDate('report_date', '>=', $cutoff)
                 ->whereIn('user_id', $users->pluck('id'))
@@ -112,7 +111,7 @@ class DarController extends Controller
             $m = $metricsByUser[(int) $u->id] ?? DarL30Metrics::forUser([], null, []);
             $offDays = [];
             foreach ($m['dar_l30_series'] as $pt) {
-                if (empty($pt['logged_in'])) {
+                if (! empty($pt['sunday']) || empty($pt['logged_in'])) {
                     $offDays[$pt['date']] = 1;
                 }
             }
@@ -134,7 +133,7 @@ class DarController extends Controller
     }
 
     /**
-     * One user's current-month detail for the DAR vs tasks modal: per day, the DAR
+     * One user's last-30-days detail for the DAR vs tasks modal: per day, the DAR
      * entries they filed next to the tasks they completed or missed that same day,
      * plus the attendance time spent that day.
      */
@@ -142,13 +141,12 @@ class DarController extends Controller
     {
         $user = User::findOrFail((int) $request->query('user_id', 0));
         $end = Carbon::now()->startOfDay();
-        $from = $end->copy()->startOfMonth();
+        $from = $end->copy()->subDays(DarL30Metrics::WINDOW_DAYS - 1);
         $today = $end->toDateString();
         $email = strtolower(trim((string) $user->email));
 
         $days = [];
-        $span = (int) $from->diffInDays($end);
-        for ($i = 0; $i <= $span; $i++) {
+        for ($i = 0; $i < DarL30Metrics::WINDOW_DAYS; $i++) {
             $cursor = $end->copy()->subDays($i);
             $date = $cursor->toDateString();
             $days[$date] = [
@@ -292,17 +290,19 @@ class DarController extends Controller
             }
         }
 
-        // A missed DAR is a past work day, since they joined, with no DAR filed.
-        // Saturday and Sunday count only when the person worked that day.
+        // A missed DAR is a past day the person was logged in, since they joined.
+        // Sundays and days with no login are not counted.
         $joined = $user->created_at ? $user->created_at->toDateString() : '';
         $loggedIn = DarL30Metrics::loggedInDatesByUser([(int) $user->id], $from->toDateString(), $end->toDateString());
         $loggedInDays = $loggedIn[(int) $user->id] ?? [];
         foreach ($days as $date => $day) {
-            $present = isset($loggedInDays[$date]);
-            $days[$date]['logged_in'] = $present;
+            $wasLoggedIn = isset($loggedInDays[$date]) || $day['dar'] !== [];
+            $days[$date]['logged_in'] = $wasLoggedIn;
             $days[$date]['dar_missed'] = $date < $today
                 && $date >= $joined
-                && $present
+                && ! $day['weekend']
+                && ! $day['sunday']
+                && $wasLoggedIn
                 && $day['dar'] === [];
         }
 
@@ -472,13 +472,16 @@ class DarController extends Controller
     }
 
     /**
-     * The logged-in user's current-month DAR %, so the topbar can update without a reload.
+     * The logged-in user's DAR % (days filed in the last 30 ÷ 25), so the topbar can update without a reload.
      *
-     * @return array{dar_count: int, dar_target: int, dar_pct: int, dar_band: string}
+     * @return array{dar_l30_count: int, dar_l30_target: int, dar_l30_pct: int, dar_l30_band: string}
      */
     private function darBadgePayload(): array
     {
-        return DarL30Metrics::forUserIdCurrentMonth((int) Auth::id());
+        $metrics = DarL30Metrics::forUserId((int) Auth::id());
+        unset($metrics['dar_l30_series']);
+
+        return $metrics;
     }
 
     private function avatarUrl(?string $avatar): ?string

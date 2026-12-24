@@ -1,5 +1,5 @@
 {{--
-    One user's current month: DAR filed (left half) next to the tasks they
+    One user's last 30 days: DAR filed (left half) next to the tasks they
     completed the same day (right half).
 
     Open from anywhere with:
@@ -103,7 +103,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <div class="d-flex align-items-center gap-3" id="tsDarDetailHead"></div>
-                <span class="ms-auto me-3 text-muted small">This month &middot; DAR (left) vs tasks the same day (right)</span>
+                <span class="ms-auto me-3 text-muted small">Last 30 days &middot; DAR (left) vs tasks the same day (right)</span>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body" id="tsDarDetailBody"></div>
@@ -158,7 +158,7 @@
             }).join('')
             : (darMissed
                 ? '<div class="ts-dd-empty is-missed-dar">😢 Missed DAR</div>'
-                : '<div class="ts-dd-empty"><i class="ri-close-circle-line me-1"></i>' + (day.logged_in === false ? 'Not worked' : 'No DAR filed yet') + '</div>');
+                : '<div class="ts-dd-empty"><i class="ri-close-circle-line me-1"></i>' + (day.weekend ? 'Weekend' : (day.logged_in === false ? 'Not logged in' : 'No DAR filed yet')) + '</div>');
 
         var taskHtml = day.tasks.length
             ? day.tasks.map(function (t) {
@@ -218,7 +218,7 @@
             });
             body.innerHTML = days.length
                 ? days.map(renderDay).join('')
-                : '<div class="text-center text-muted py-5">No DAR or tasks this month.</div>';
+                : '<div class="text-center text-muted py-5">No DAR or tasks in the last 30 days.</div>';
         }).catch(function () {
             if (my !== token) return;
             body.innerHTML = '<div class="text-center text-danger py-5">Could not load this user.</div>';

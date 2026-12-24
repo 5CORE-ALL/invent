@@ -406,14 +406,15 @@
                         </li>
                     </ul>
                     <div class="tab-content">
-                    {{-- DAR Summary: all active users with their current-month DAR score + this month's filed/missed grid --}}
+                    {{-- DAR Summary: all active users with their L30 DAR score + 30-day filed/missed grid --}}
                     <div class="tab-pane fade show active" id="darSummaryPane" role="tabpanel" aria-labelledby="dar-summary-tab-btn">
                         <div class="d-flex justify-content-between align-items-center gap-2 mb-2 flex-wrap">
                             <div class="dar-summary-legend">
                                 <span><i class="dar-dot is-filed"></i> Filed</span>
                                 <span><i class="dar-dot is-missed"></i> Missed</span>
-                                <span><i class="dar-dot is-weekend"></i> Not worked</span>
-                                <span class="text-muted">Score = counted DAR days this month &divide; 25. A day counts only when the user worked.</span>
+                                <span><i class="dar-dot is-weekend"></i> Weekend</span>
+                                <span><i class="dar-dot is-weekend"></i> Not logged in</span>
+                                <span class="text-muted">Score = counted DAR days in last 30 &divide; 25. Sundays and days with no login are skipped.</span>
                             </div>
                             <span class="dar-count-badge">
                                 <i class="fas fa-users me-1"></i>Active users: <strong id="darSummaryCount">0</strong>
@@ -433,7 +434,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <div class="d-flex align-items-center gap-3" id="darUserDetailHead"></div>
-                    <span class="dar-modal-sub ms-auto me-3 text-muted small">This month &middot; DAR (left) vs tasks the same day (right)</span>
+                    <span class="dar-modal-sub ms-auto me-3 text-muted small">Last 30 days &middot; DAR (left) vs tasks the same day (right)</span>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body" id="darUserDetailBody"></div>
@@ -496,7 +497,7 @@
                 return `<img class="dar-avatar" src="${attr(avatar)}" alt="${attr(name)}" data-initial="${initial}" loading="lazy" onerror="darAvatarFallback(this)">`;
             }
 
-            // ---- DAR Summary tab: all active users, score + this month's grid ----
+            // ---- DAR Summary tab: all active users, score + last-30-days grid ----
             const summaryUrl = @json(route('dar.summary'));
             let summaryTable = null;
 
@@ -519,7 +520,7 @@
                     }).join('')
                     : (darMissed
                         ? '<div class="dar-d-empty is-missed-dar">😢 Missed DAR</div>'
-                        : `<div class="dar-d-empty"><i class="fas fa-circle-xmark me-1"></i>${day.logged_in === false ? 'Not worked' : 'No DAR filed yet'}</div>`);
+                        : `<div class="dar-d-empty"><i class="fas fa-circle-xmark me-1"></i>${day.weekend ? 'Weekend' : (day.logged_in === false ? 'Not logged in' : 'No DAR filed yet')}</div>`);
 
                 const taskHtml = day.tasks.length
                     ? day.tasks.map(function (t) {
@@ -573,7 +574,7 @@
                     });
                     $body.html(days.length
                         ? days.map(renderDetailDay).join('')
-                        : '<div class="text-center text-muted py-5">No DAR or tasks this month.</div>');
+                        : '<div class="text-center text-muted py-5">No DAR or tasks in the last 30 days.</div>');
                 }).fail(function () {
                     $body.html('<div class="text-center text-danger py-5">Could not load this user.</div>');
                 });
@@ -593,9 +594,10 @@
                             formatter: function (cell) {
                             var row = cell.getRow().getData() || {};
                             var off = row.off_days && row.off_days[d.date];
-                            if (off) return '<span class="dar-day is-weekend">&ndash;</span>';
-                            if (cell.getValue()) return '<span class="dar-day is-filed"><i class="fas fa-check"></i></span>';
-                            return '<span class="dar-day is-missed"><i class="fas fa-xmark"></i></span>';
+                            if (cell.getValue() && !d.sunday) return '<span class="dar-day is-filed"><i class="fas fa-check"></i></span>';
+                            return (d.weekend || d.sunday || off)
+                                ? '<span class="dar-day is-weekend">&ndash;</span>'
+                                : '<span class="dar-day is-missed"><i class="fas fa-xmark"></i></span>';
                         },
                     };
                 });
@@ -645,7 +647,7 @@
                             cssClass: 'dar-col-user',
                             formatter: function (cell) {
                                 const d = cell.getRow().getData();
-                                return `<span class="dar-score is-${esc(d.dar_band)}" title="${d.dar_count} of ${d.dar_target} DAR days counted this month. Target is 25 days. A day counts only when the user worked.">${Number(d.dar_pct) || 0}%</span>`;
+                                return `<span class="dar-score is-${esc(d.dar_band)}" title="${d.dar_count} of ${d.dar_target} DAR days counted in the last 30 days. Sundays and days with no login are skipped.">${Number(d.dar_pct) || 0}%</span>`;
                             },
                         },
                         {
