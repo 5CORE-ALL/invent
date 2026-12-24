@@ -1325,6 +1325,14 @@ class ShopifyAdsMasterController extends Controller
             if (str_contains((string) $channel, self::SUBROW_SEPARATOR) || $channel === 'Instagram') {
                 continue;
             }
+            // Hidden TikTok rows can still sit in old snapshots. The live Ads%
+            // total skips them, so the chart total has to skip them too.
+            if (! $this->showsTiktok() && in_array($channel, ['TikTok Video Ads', 'TikTok'], true)) {
+                continue;
+            }
+            if (! $this->showsTiktok2() && $channel === 'TikTok 2 Video Ads') {
+                continue;
+            }
             // A day inside a channel's recorded range with no row of its own
             // (nobody opened the page, no source data) holds the last known
             // value, so the rolled-up total does not dip by that channel's share.
@@ -2125,7 +2133,9 @@ class ShopifyAdsMasterController extends Controller
             return;
         }
 
-        $chMap = $this->facebookChMap();
+        $ctx = $this->loadFacebookContext();
+        $chMap = $ctx['chMap'] ?? $this->facebookChMap();
+        $baseCids = $ctx['baseCids'] ?? [];
         $adTypeMap = $this->facebookAdTypeMap();
         $subByType = $this->metaSubChannelsByAdType();
 
@@ -2135,17 +2145,17 @@ class ShopifyAdsMasterController extends Controller
         // are rebuilt with the current Active set. Without this a backfilled
         // day counted every campaign (34 active, 5,000 clicks) next to a
         // page-open day (16 active, 3,000 clicks).
-        $activeCids = $this->loadFacebookContext()['activeCids'] ?? [];
+        $activeCids = $ctx['activeCids'] ?? [];
 
         /** @var array<string, array<string, array{spend: float, clicks: float, sold: float, sales: float, active: float, clicks_active: float}>> $bucket */
         $bucket = [];
         foreach ($rows as $r) {
             $cid = (string) $r->campaign_id;
-            $code = $chMap[$cid] ?? null;
-            if ($code !== 'FB' && $code !== 'Insta') {
+            $parent = $this->metaHistoryParent($cid, $chMap, $baseCids);
+            if ($parent === null) {
                 continue;
             }
-            $parent = $code === 'FB' ? 'Facebook' : 'Instagram';
+            $code = $chMap[$cid] ?? null;
             $date = substr((string) $r->snapshot_date, 0, 10);
             $isActive = $activeCids === [] ? true : ! empty($activeCids[$cid]);
             $this->addMetaBucket($bucket, $parent, $date, $r, $isActive);
@@ -2221,22 +2231,24 @@ class ShopifyAdsMasterController extends Controller
             return;
         }
 
-        $chMap = $this->facebookChMap();
+        $ctx = $this->loadFacebookContext();
+        $chMap = $ctx['chMap'] ?? $this->facebookChMap();
+        $baseCids = $ctx['baseCids'] ?? [];
         $adTypeMap = $this->facebookAdTypeMap();
         $subByType = $this->metaSubChannelsByAdType();
-        $activeSet = $this->loadFacebookContext()['activeCids'] ?? [];
+        $activeSet = $ctx['activeCids'] ?? [];
         $facebookClicksActiveOnly = $activeSet === [] ? null : $activeSet;
 
         /** @var array<string, array<string, array{spend: float, clicks: float, sold: float, sales: float}>> $daily */
         $daily = [];
         foreach ($rows as $r) {
             $cid = (string) $r->meta_id;
-            $code = $chMap[$cid] ?? null;
-            if ($code !== 'FB' && $code !== 'Insta') {
+            $parent = $this->metaHistoryParent($cid, $chMap, $baseCids);
+            if ($parent === null) {
                 continue;
             }
+            $code = $chMap[$cid] ?? null;
             $date = substr((string) $r->d, 0, 10);
-            $parent = $code === 'FB' ? 'Facebook' : 'Instagram';
             $this->addInsightDay($daily, $parent, $date, $r, $parent === 'Facebook' ? $facebookClicksActiveOnly : null);
             if ($code === 'Insta') {
                 // Facebook row = all Meta, Instagram included.
@@ -3406,6 +3418,28 @@ class ShopifyAdsMasterController extends Controller
      *
      * @return array<string, string>
      */
+    /**
+     * History uses the same campaign set as the live Facebook row: every
+     * campaign on the Meta sheet, including rows whose CH tag is blank.
+     * Instagram-tagged campaigns stay on the Instagram reference row.
+     *
+     * @param  array<string, string>  $chMap
+     * @param  array<string, bool>  $baseCids
+     */
+    private function metaHistoryParent(string $cid, array $chMap, array $baseCids): ?string
+    {
+        $code = $chMap[$cid] ?? null;
+        if ($baseCids !== []) {
+            if (empty($baseCids[$cid])) {
+                return null;
+            }
+        } elseif ($code !== 'FB' && $code !== 'Insta') {
+            return null;
+        }
+
+        return $code === 'Insta' ? 'Instagram' : 'Facebook';
+    }
+
     private function facebookChMap(): array
     {
         $rows = FacebookAllAdsSheet::query()
