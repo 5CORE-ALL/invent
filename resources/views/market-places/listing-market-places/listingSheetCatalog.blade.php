@@ -174,6 +174,21 @@ document.addEventListener('DOMContentLoaded', function () {
         };
     }
 
+    // Re-applying the filter redraws the table and Tabulator jumps back to the first row: put the view back where it was
+    // so an edit never loses the place you were working at.
+    function refreshFilterKeepScroll() {
+        if (!table) return;
+        const holder = table.element ? table.element.querySelector('.tabulator-tableholder') : null;
+        const top = holder ? holder.scrollTop : 0;
+        const left = holder ? holder.scrollLeft : 0;
+        table.refreshFilter();
+        if (!holder) return;
+        const restore = function () { holder.scrollTop = top; holder.scrollLeft = left; };
+        restore();
+        requestAnimationFrame(restore);
+        setTimeout(restore, 60);
+    }
+
     // Same value for every selected row, one request, one recount.
     function saveBulk(rows, field, value, revert) {
         const skus = rows.map(function (r) { return String((r.getData() || {}).sku || ''); }).filter(Boolean);
@@ -204,7 +219,7 @@ document.addEventListener('DOMContentLoaded', function () {
             rows.forEach(function (r) { r.update(patch); });
             applyCounts(res.data && res.data.counts);
             if (table) {
-                table.refreshFilter();
+                refreshFilterKeepScroll();
                 paintSheetHeadCounts();
             }
         })
@@ -311,7 +326,7 @@ document.addEventListener('DOMContentLoaded', function () {
             row.update(patch);
             applyCounts(res.data && res.data.counts);
             if (table) {
-                table.refreshFilter();
+                refreshFilterKeepScroll();
                 paintSheetHeadCounts();
             }
         })
