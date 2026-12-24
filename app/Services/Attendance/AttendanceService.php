@@ -161,8 +161,8 @@ class AttendanceService
                 'status' => 'completed',
             ]);
             $closed[] = $session->fresh() ?: $session;
-            if ($session->started_at) {
-                $dates[$session->started_at->toDateString()] = true;
+            foreach ($this->sessionDates($session) as $date) {
+                $dates[$date] = true;
             }
         }
 
@@ -216,8 +216,8 @@ class AttendanceService
         // Anything else still open for this person (another device) is closed too.
         $this->clockOutAll($user);
 
-        if ($session->started_at) {
-            $this->analysisService->buildDailySummary($user, $session->started_at->toDateString());
+        foreach ($this->sessionDates($session) as $date) {
+            $this->analysisService->buildDailySummary($user, $date);
         }
 
         return [
@@ -510,7 +510,9 @@ class AttendanceService
             $session->increment('missed_heartbeat_count');
             $user = $session->user;
             if ($user) {
-                $this->analysisService->buildDailySummary($user, $session->started_at->toDateString());
+                foreach ($this->sessionDates($session) as $date) {
+                    $this->analysisService->buildDailySummary($user, $date);
+                }
             }
             $closed++;
         }
@@ -646,5 +648,25 @@ class AttendanceService
             'idle_seconds' => $idle,
             'break_seconds' => $break,
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function sessionDates(AttendanceSession $session): array
+    {
+        if (! $session->started_at) {
+            return [];
+        }
+
+        $dates = [];
+        $cursor = $session->started_at->copy()->startOfDay();
+        $end = ($session->ended_at ?? now())->copy()->startOfDay();
+        while ($cursor->lte($end)) {
+            $dates[] = $cursor->toDateString();
+            $cursor->addDay();
+        }
+
+        return $dates;
     }
 }

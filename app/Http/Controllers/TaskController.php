@@ -43,6 +43,7 @@ use App\Policies\TaskPolicy;
 use App\Services\TaskSheetImportService;
 use App\Services\TaskWhatsAppNotificationService;
 use App\Support\AttL30Metrics;
+use App\Support\AttendanceSessionDaySplit;
 use App\Support\ChatWorkspace;
 use App\Support\AutomatedTaskAccess;
 use App\Support\AutomatedTaskChecklistIds;
@@ -1149,22 +1150,7 @@ class TaskController extends Controller
         }
 
         if (Schema::hasTable('attendance_sessions')) {
-            $dbTz = config('app.timezone');
-            $sessionSeconds = []; // [user_id][Y-m-d] => seconds
-            AttendanceSession::query()
-                ->whereIn('user_id', $userIds)
-                ->where('started_at', '>=', $today->copy()->subDays(AttL30Metrics::WINDOW_DAYS - 1)->timezone($dbTz))
-                ->where('started_at', '<', $today->copy()->addDay()->timezone($dbTz))
-                ->get(['user_id', 'started_at', 'total_active_seconds'])
-                ->each(function ($row) use (&$sessionSeconds, $tz) {
-                    if (! $row->started_at) {
-                        return;
-                    }
-                    $day = $row->started_at->copy()->timezone($tz)->toDateString();
-                    $uid = (int) $row->user_id;
-                    $sessionSeconds[$uid][$day] = ($sessionSeconds[$uid][$day] ?? 0) + (int) ($row->total_active_seconds ?? 0);
-                });
-            foreach ($sessionSeconds as $uid => $days) {
+            foreach (AttendanceSessionDaySplit::activeSecondsByUserDay($userIds, $fromDate, $toDate) as $uid => $days) {
                 foreach ($days as $day => $seconds) {
                     $h = AttL30Metrics::dayHoursFromSeconds((int) $seconds);
                     $dayHours[$uid][$day] = max($dayHours[$uid][$day] ?? 0, $h);
@@ -2010,9 +1996,6 @@ class TaskController extends Controller
             return $out;
         }
 
-        $start = \Carbon\Carbon::parse($date, 'America/Los_Angeles')->startOfDay();
-        $end = $start->copy()->endOfDay();
-
         $summaryByUser = [];
         if (Schema::hasTable('attendance_daily_summaries')) {
             $summaryByUser = AttendanceDailySummary::query()
@@ -2024,16 +2007,8 @@ class TaskController extends Controller
 
         $sessionByUser = [];
         if (Schema::hasTable('attendance_sessions')) {
-            $sessions = AttendanceSession::query()
-                ->whereIn('user_id', $userIds)
-                ->where('started_at', '<=', $end)
-                ->where(function ($query) use ($start) {
-                    $query->whereNull('ended_at')->orWhere('ended_at', '>=', $start);
-                })
-                ->get(['user_id', 'total_active_seconds']);
-            foreach ($sessions as $session) {
-                $id = (int) $session->user_id;
-                $sessionByUser[$id] = ($sessionByUser[$id] ?? 0) + (int) $session->total_active_seconds;
+            foreach (AttendanceSessionDaySplit::activeSecondsByUserDay($userIds, $date, $date) as $id => $days) {
+                $sessionByUser[(int) $id] = (int) ($days[$date] ?? 0);
             }
         }
 
@@ -10677,22 +10652,7 @@ class TaskController extends Controller
         }
 
         if ($userIds !== [] && Schema::hasTable('attendance_sessions')) {
-            $dbTz = config('app.timezone');
-            $sessionSum = [];
-            AttendanceSession::query()
-                ->whereIn('user_id', $userIds)
-                ->where('started_at', '>=', $startDay->copy()->startOfDay()->timezone($dbTz))
-                ->where('started_at', '<=', $endDay->copy()->endOfDay()->timezone($dbTz))
-                ->get(['user_id', 'started_at', 'total_active_seconds'])
-                ->each(function ($row) use (&$sessionSum, $ptTz) {
-                    if (! $row->started_at) {
-                        return;
-                    }
-                    $date = $row->started_at->copy()->timezone($ptTz)->toDateString();
-                    $uid = (int) $row->user_id;
-                    $sessionSum[$uid][$date] = ($sessionSum[$uid][$date] ?? 0) + (int) $row->total_active_seconds;
-                });
-            foreach ($sessionSum as $uid => $perDay) {
+            foreach (AttendanceSessionDaySplit::activeSecondsByUserDay($userIds, $fromDate, $toDate) as $uid => $perDay) {
                 foreach ($perDay as $date => $value) {
                     $bump((int) $uid, (string) $date, (int) $value);
                 }
@@ -11102,22 +11062,14 @@ class TaskController extends Controller
                 });
         }
         if (Schema::hasTable('attendance_sessions')) {
-            $dbTz = config('app.timezone');
             $sessionSeconds = $blank;
-            AttendanceSession::query()
-                ->where('user_id', $user->id)
-                ->where('started_at', '>=', $startDay->copy()->timezone($dbTz))
-                ->where('started_at', '<', $endDay->copy()->addDay()->timezone($dbTz))
-                ->get(['started_at', 'total_active_seconds'])
-                ->each(function ($row) use (&$sessionSeconds, $tz, $dayKey) {
-                    if (! $row->started_at) {
-                        return;
-                    }
-                    $key = $dayKey($row->started_at->copy()->timezone($tz)->toDateString());
-                    if ($key !== null) {
-                        $sessionSeconds[$key] += (int) ($row->total_active_seconds ?? 0);
-                    }
-                });
+            $split = AttendanceSessionDaySplit::activeSecondsByUserDay([(int) $user->id], $fromDate, $toDate);
+            foreach ($split[(int) $user->id] ?? [] as $date => $seconds) {
+                $key = $dayKey((string) $date);
+                if ($key !== null) {
+                    $sessionSeconds[$key] += (int) $seconds;
+                }
+            }
             foreach ($sessionSeconds as $key => $seconds) {
                 if ($seconds > 0) {
                     $attHours[$key] = max($attHours[$key], AttL30Metrics::dayHoursFromSeconds((int) $seconds));

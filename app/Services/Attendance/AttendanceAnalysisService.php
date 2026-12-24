@@ -8,6 +8,7 @@ use App\Models\AttendancePolicy;
 use App\Models\AttendanceSession;
 use App\Models\User;
 use App\Services\TeamLoggerService;
+use App\Support\AttendanceSessionDaySplit;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -20,17 +21,72 @@ class AttendanceAnalysisService
     public function buildDailySummary(User $user, string $date): AttendanceDailySummary
     {
         $carbon = Carbon::parse($date);
+        $dayStart = $carbon->copy()->startOfDay();
+        $dayEnd = $carbon->copy()->endOfDay();
         $sessions = AttendanceSession::query()
             ->where('user_id', $user->id)
-            ->whereDate('started_at', $carbon)
+            ->where('started_at', '<=', $dayEnd)
+            ->where(function ($q) use ($dayStart) {
+                $q->whereNull('ended_at')->orWhere('ended_at', '>=', $dayStart);
+            })
             ->get();
 
-        $activeSeconds = (int) $sessions->sum('total_active_seconds');
-        $idleSeconds = (int) $sessions->sum('total_idle_seconds');
-        $workSeconds = (int) $sessions->sum(fn (AttendanceSession $s) => $s->durationSeconds());
+        // Split using every day the session has activity, then keep this date's slice.
+        $weights = AttendanceSessionDaySplit::logWeightsBySession($sessions->pluck('id')->all());
 
-        $firstIn = $sessions->min('started_at');
-        $lastOut = $sessions->max(fn (AttendanceSession $s) => $s->ended_at ?? $s->started_at);
+        $activeSeconds = 0;
+        $idleSeconds = 0;
+        $workSeconds = 0;
+        $daySessions = collect();
+        $firstIn = null;
+        $lastOut = null;
+        foreach ($sessions as $session) {
+            $parts = AttendanceSessionDaySplit::secondsForSession($session, $weights[(int) $session->id] ?? []);
+            $day = $parts[$carbon->toDateString()] ?? null;
+            if ($day === null) {
+                continue;
+            }
+            $daySessions->push($session);
+            $activeSeconds += (int) $day['active'];
+            $idleSeconds += (int) $day['idle'];
+            $workSeconds += (int) $day['work'];
+
+            $sessionStart = $session->started_at && $session->started_at->gte($dayStart)
+                ? $session->started_at
+                : null;
+            $sessionEnd = $session->ended_at && $session->ended_at->lte($dayEnd)
+                ? $session->ended_at
+                : null;
+            if ($sessionStart && ($firstIn === null || $sessionStart->lt($firstIn))) {
+                $firstIn = $sessionStart;
+            }
+            if ($sessionEnd && ($lastOut === null || $sessionEnd->gt($lastOut))) {
+                $lastOut = $sessionEnd;
+            }
+        }
+
+        $firstLog = AttendanceActivityLog::query()
+            ->where('user_id', $user->id)
+            ->whereBetween('recorded_at', [$dayStart, $dayEnd])
+            ->min('recorded_at');
+        $lastLog = AttendanceActivityLog::query()
+            ->where('user_id', $user->id)
+            ->whereBetween('recorded_at', [$dayStart, $dayEnd])
+            ->max('recorded_at');
+        if ($firstLog) {
+            $firstLogAt = Carbon::parse($firstLog);
+            if ($firstIn === null || $firstLogAt->lt($firstIn)) {
+                $firstIn = $firstLogAt;
+            }
+        }
+        if ($lastLog) {
+            $lastLogAt = Carbon::parse($lastLog);
+            if ($lastOut === null || $lastLogAt->gt($lastOut)) {
+                $lastOut = $lastLogAt;
+            }
+        }
+
+        $sessions = $daySessions;
 
         $policy = AttendancePolicy::resolveForUser($user);
         $status = $this->resolveDayStatus($sessions, $policy, $workSeconds, $firstIn);
@@ -48,7 +104,7 @@ class AttendanceAnalysisService
                 'total_work_seconds' => $workSeconds,
                 'active_seconds' => $activeSeconds,
                 'idle_seconds' => $idleSeconds,
-                'session_count' => $sessions->count(),
+                'session_count' => $daySessions->count(),
                 'status' => $status,
                 'team_logger_hours' => $teamLoggerHours,
                 'productivity_score' => $productivityScore,

@@ -11,6 +11,7 @@ use App\Models\DeletedTask;
 use App\Models\Task;
 use App\Models\User;
 use App\Support\AttL30Metrics;
+use App\Support\AttendanceSessionDaySplit;
 use App\Support\AutomatedTaskSundayRule;
 use App\Support\UserOverdueNudge;
 use Carbon\Carbon;
@@ -456,20 +457,8 @@ class DarController extends Controller
         }
 
         if (Schema::hasTable('attendance_sessions')) {
-            $sessionSeconds = [];
-            AttendanceSession::query()
-                ->where('user_id', $userId)
-                ->where('started_at', '>=', $from->copy()->startOfDay())
-                ->where('started_at', '<=', $end->copy()->endOfDay())
-                ->get(['started_at', 'total_active_seconds'])
-                ->each(function ($row) use (&$sessionSeconds) {
-                    if (! $row->started_at) {
-                        return;
-                    }
-                    $date = $row->started_at->toDateString();
-                    $sessionSeconds[$date] = ($sessionSeconds[$date] ?? 0) + (int) ($row->total_active_seconds ?? 0);
-                });
-            foreach ($sessionSeconds as $date => $value) {
+            $split = AttendanceSessionDaySplit::activeSecondsByUserDay([$userId], $fromDate, $toDate);
+            foreach ($split[$userId] ?? [] as $date => $value) {
                 $hours[$date] = max($hours[$date] ?? 0, AttL30Metrics::dayHoursFromSeconds((int) $value));
             }
         }
