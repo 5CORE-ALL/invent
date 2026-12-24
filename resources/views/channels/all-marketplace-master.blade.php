@@ -2184,6 +2184,25 @@
             });
         }
 
+        // Highest / Lowest take the colour of the day that actually reached
+        // that value. A later flat day at the same peak stays gray, and that
+        // gray must not paint the HIGHEST / LOWEST figure.
+        function metricChartExtremeIndex(values, dotColors, wantMax) {
+            var gray = '#6c757d';
+            var idx = 0;
+            for (var i = 1; i < values.length; i++) {
+                if (wantMax ? values[i] > values[idx] : values[i] < values[idx]) idx = i;
+            }
+            if ((dotColors[idx] || gray) === gray) {
+                for (var j = 0; j < values.length; j++) {
+                    if (values[j] === values[idx] && (dotColors[j] || gray) !== gray) {
+                        return j;
+                    }
+                }
+            }
+            return idx;
+        }
+
         var METRIC_DIFF_MONEY = {
             l30_sales: 1, y_sales: 1, y_pft: 1, y_npft_amt: 1, p_sales: 1, p_npft_amt: 1, ad_spend: 1, t_spend: 1, y_spend: 1, pft: 1, ad_sales: 1,
             inv_at_lp: 1, inv_at_sp: 1, inventory: 1, l60_sales: 1
@@ -10089,11 +10108,8 @@
                 // Labels + High/Low use the same day-over-day color as the dots.
                 const labelColors = dotColors.slice();
                 const refGray = '#6c757d';
-                let maxIdx = 0, minIdx = 0;
-                values.forEach((v, i) => {
-                    if (v >= values[maxIdx]) maxIdx = i;
-                    if (v <= values[minIdx]) minIdx = i;
-                });
+                const maxIdx = metricChartExtremeIndex(values, dotColors, true);
+                const minIdx = metricChartExtremeIndex(values, dotColors, false);
                 const highestEl = document.getElementById('adChartHighest');
                 const medianEl = document.getElementById('adChartMedian');
                 const lowestEl = document.getElementById('adChartLowest');
