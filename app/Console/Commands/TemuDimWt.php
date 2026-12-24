@@ -13,6 +13,7 @@ class TemuDimWt extends Command
     protected $signature = 'temu:dimwt {sku : Seller SKU}
                             {--shop=temu1 : temu1, temu2 or temu3}
                             {--raw : Print what the Temu product-detail call returns for this SKU}
+                            {--probe : Try other Temu update call names that might accept package size}
                             {--send : Actually push the Dim/Wt Master weight and size to Temu}';
 
     protected $description = 'Show the Dim/Wt Master figures, the live Temu package size, and (with --send) push them with the exact Temu answer.';
@@ -93,6 +94,35 @@ class TemuDimWt extends Command
 
         $live = (fn () => $this->temuLivePackage((string) $goodsId, (string) $skuId))->call($service);
         $this->line('Live Temu package: '.($live === [] ? 'could not be read' : json_encode($live)));
+
+        if ($this->option('probe')) {
+            $row = ['skuId' => (int) $skuId, 'outSkuSn' => $sku, 'productExpressInfo' => [
+                'weightInfo' => ['unit' => 'lb', 'weight' => number_format((float) ($wt ?? 1), 2, '.', '')],
+                'volumeInfo' => ['unit' => 'in', 'length' => number_format((float) ($l ?? 1), 2, '.', ''), 'width' => number_format((float) ($w ?? 1), 2, '.', ''), 'height' => number_format((float) ($h ?? 1), 2, '.', '')],
+            ]];
+            $this->info('Probing Temu update calls for package size (unknown call names answer "type not exists"):');
+            foreach ([
+                'bg.local.goods.sku.update', 'bg.local.goods.sku.info.update', 'bg.local.goods.sku.package.update',
+                'bg.local.goods.sku.size.update', 'bg.local.goods.sku.weight.update', 'bg.local.goods.package.update',
+                'bg.local.goods.sku.measure.update', 'bg.local.goods.sku.edit', 'bg.local.goods.edit',
+            ] as $type) {
+                try {
+                    $data = (fn () => $this->temuPostRaw([
+                        'type' => $type, 'goodsId' => (int) $goodsId, 'skuList' => [$row],
+                    ]))->call($service);
+                } catch (\Throwable $e) {
+                    $this->line(sprintf('  %-40s %s', $type, $e->getMessage()));
+
+                    continue;
+                }
+                $this->line(sprintf('  %-40s success=%s code=%s msg=%s', $type, json_encode($data['success'] ?? null), json_encode($data['errorCode'] ?? null), mb_substr((string) ($data['errorMsg'] ?? ''), 0, 120)));
+            }
+            sleep(5);
+            $after = (fn () => $this->temuLivePackage((string) $goodsId, (string) $skuId))->call($service);
+            $this->line('Live Temu package after probes: '.($after === [] ? 'could not be read' : json_encode($after)));
+
+            return self::SUCCESS;
+        }
 
         if (! $this->option('send')) {
             $this->comment('Add --send to push the figures.');
