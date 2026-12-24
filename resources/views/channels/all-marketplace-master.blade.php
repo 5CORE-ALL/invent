@@ -3495,9 +3495,23 @@
                 });
             }
 
+            const AMM_DATA_URL = "/channels-master-data";
+            const AMM_AJAX_PARAMS = AMM_C2C_ONLY ? { size: 10000, page: 1, section: 'C2C' } : { size: 10000, page: 1 };
+            function reloadAmmTable() {
+                if (!table) return Promise.resolve();
+                return table.setData(AMM_DATA_URL, AMM_AJAX_PARAMS);
+            }
+            function ammBlockRedraw() {
+                if (!table || typeof table.blockRedraw !== 'function') return false;
+                try { table.blockRedraw(); return true; } catch (e) { return false; }
+            }
+            function ammRestoreRedraw(blocked) {
+                if (!blocked || !table || typeof table.restoreRedraw !== 'function') return;
+                try { table.restoreRedraw(); } catch (e) { /* ignore */ }
+            }
+
             table = new Tabulator("#marketplace-table", {
-                ajaxURL: "/channels-master-data",
-                ajaxParams: AMM_C2C_ONLY ? { size: 10000, page: 1, section: 'C2C' } : { size: 10000, page: 1 },
+                ajaxParams: AMM_AJAX_PARAMS,
                 ajaxSorting: false,
                 layout: "fitData",
                 height: false,
@@ -6967,7 +6981,7 @@
                                     success: function(res) {
                                         if (res && res.success) {
                                             showToast('success', 'Channel "' + channelName + '" deleted');
-                                            table.setData();
+                                            reloadAmmTable();
                                         } else {
                                             $del.prop('disabled', false);
                                             showToast('error', (res && res.message) || 'Could not delete the channel');
@@ -7045,8 +7059,12 @@
                 ]
             });
 
+            var ammPaintDotsTimer = null;
             table.on('renderComplete', function() {
-                paintMetricDots(channelKeysFromTableData());
+                clearTimeout(ammPaintDotsTimer);
+                ammPaintDotsTimer = setTimeout(function() {
+                    paintMetricDots(channelKeysFromTableData());
+                }, 40);
                 bindAmmHorizontalScrollSync();
                 pinAmmTableHeader();
             });
@@ -7068,7 +7086,7 @@
                             if (fitted > 0) col.setWidth(Math.ceil(fitted) + 10);
                         } catch (e) { /* ignore */ }
                     });
-                }, 60);
+                }, 120);
             }
             // Cell content changes after first paint (Y Orders / Y Views / dots / fonts), so widths
             // measured at load time are too narrow. Re-fit once those late updates have landed.
@@ -7194,9 +7212,17 @@
 
                 if (!window.__ammHeaderFreezeBound) {
                     window.__ammHeaderFreezeBound = true;
-                    window.addEventListener('scroll', pinAmmTableHeader, { passive: true, capture: true });
-                    document.addEventListener('scroll', pinAmmTableHeader, { passive: true, capture: true });
-                    window.addEventListener('resize', pinAmmTableHeader);
+                    var ammPinRaf = 0;
+                    function schedulePinAmmTableHeader() {
+                        if (ammPinRaf) return;
+                        ammPinRaf = requestAnimationFrame(function() {
+                            ammPinRaf = 0;
+                            pinAmmTableHeader();
+                        });
+                    }
+                    window.addEventListener('scroll', schedulePinAmmTableHeader, { passive: true, capture: true });
+                    document.addEventListener('scroll', schedulePinAmmTableHeader, { passive: true, capture: true });
+                    window.addEventListener('resize', schedulePinAmmTableHeader);
                 }
             }
 
@@ -8351,23 +8377,28 @@
 
             function applyColumnVisibility() {
                 if (!table) return;
-                if (savedColumnVisibility && Object.keys(savedColumnVisibility).length) {
+                const blocked = ammBlockRedraw();
+                try {
+                    if (savedColumnVisibility && Object.keys(savedColumnVisibility).length) {
+                        table.getColumns().forEach(col => {
+                            const def = col.getDefinition();
+                            if (!def.field) return;
+                            if (savedColumnVisibility[def.field] === false) col.hide();
+                            else if (savedColumnVisibility[def.field] === true) col.show();
+                        });
+                    }
+                    const existingFields = {};
                     table.getColumns().forEach(col => {
-                        const def = col.getDefinition();
-                        if (!def.field) return;
-                        if (savedColumnVisibility[def.field] === false) col.hide();
-                        else if (savedColumnVisibility[def.field] === true) col.show();
+                        const field = col.getField();
+                        if (field) existingFields[field] = col;
                     });
+                    PERMANENTLY_HIDDEN_FIELDS.forEach(field => {
+                        const c = existingFields[field];
+                        if (c) c.hide();
+                    });
+                } finally {
+                    ammRestoreRedraw(blocked);
                 }
-                const existingFields = {};
-                table.getColumns().forEach(col => {
-                    const field = col.getField();
-                    if (field) existingFields[field] = col;
-                });
-                PERMANENTLY_HIDDEN_FIELDS.forEach(field => {
-                    const c = existingFields[field];
-                    if (c) c.hide();
-                });
             }
 
             function saveColumnVisibility() {
@@ -8473,28 +8504,48 @@
                     ['PNPFT%', 'P Growth'],
                 ];
                 let moved = false;
-                moves.forEach(function(pair) {
-                    if (!table.getColumn(pair[0]) || !table.getColumn(pair[1])) return;
-                    const fields = table.getColumns().map(function(c) { return c.getField(); });
-                    if (fields.indexOf(pair[0]) === fields.indexOf(pair[1]) + 1) return;
-                    table.moveColumn(pair[0], pair[1], true);
-                    moved = true;
-                });
-                const projectCol = table.getColumn('P Growth');
-                if (projectCol && !projectCol.isVisible()) projectCol.show();
+                const blocked = ammBlockRedraw();
+                try {
+                    moves.forEach(function(pair) {
+                        if (!table.getColumn(pair[0]) || !table.getColumn(pair[1])) return;
+                        const fields = table.getColumns().map(function(c) { return c.getField(); });
+                        if (fields.indexOf(pair[0]) === fields.indexOf(pair[1]) + 1) return;
+                        table.moveColumn(pair[0], pair[1], true);
+                        moved = true;
+                    });
+                    const projectCol = table.getColumn('P Growth');
+                    if (projectCol && !projectCol.isVisible()) projectCol.show();
+                } finally {
+                    ammRestoreRedraw(blocked);
+                }
                 if (moved && columnBox && columnBox.onTableColumnMoved) columnBox.onTableColumnMoved();
             }
 
-            // Table built event — load saved column visibility + order, apply them, then build the box.
-            table.on('tableBuilt', function() {
+            // Apply saved visibility/order before the first data paint so Tabulator
+            // does not render every column and then hide/move them one by one.
+            let ammInitialDataRequested = false;
+            function loadAmmInitialData() {
+                if (ammInitialDataRequested) return;
+                ammInitialDataRequested = true;
+                reloadAmmTable();
+            }
+            function applyAmmSavedLayoutThenLoad() {
+                if (applyAmmSavedLayoutThenLoad.started) return;
+                applyAmmSavedLayoutThenLoad.started = true;
                 fetchColumnVisibility().then(function() {
                     applyColumnVisibility();
                     return columnBox.loadOrder();
                 }).then(function() {
                     placeProfitPctAfterAds();
                     columnBox.build();
+                }).catch(function() {
+                    // Still load rows if saved layout cannot be applied.
+                }).then(function() {
+                    loadAmmInitialData();
                 });
-            });
+            }
+            table.on('tableBuilt', applyAmmSavedLayoutThenLoad);
+            if (table.initialized) applyAmmSavedLayoutThenLoad();
 
             // Table data loaded: rebuild dropdown; dot colors are loaded from ajaxResponse on first data load.
             table.on('dataLoaded', function() {
@@ -10416,7 +10467,7 @@
                             $('#channelSellerLink').val('');
                             $('#channelUpdate').val('');
                             $('#channelLogoPreview').html('<span class="placeholder-text">No logo</span>');
-                            table.setData(); // Reload data
+                            reloadAmmTable(); // Reload data
                             showToast('success', 'Channel added successfully');
                         } else {
                             showToast('error', res.message || 'Failed to add channel');
@@ -10492,7 +10543,7 @@
                             $('#editChannelUpdate').val('');
                             $('#editChannelLogoPreview').html('<span class="placeholder-text">No logo</span>');
                             $('#editExistingLogo').val('');
-                            table.setData(); // Reload data
+                            reloadAmmTable(); // Reload data
                             showToast('success', 'Channel updated successfully');
                         } else {
                             showToast('error', res.message || 'Update failed');
@@ -10751,18 +10802,26 @@
 
             function applyYOrdersToTable() {
                 if (!table || typeof table.getRows !== 'function' || !yOrdersByChannel) return;
-                table.getRows().forEach(function(tRow) {
-                    const key = snapshotChannelKey(tRow.getData()['Channel '] || '');
-                    const orders = Object.prototype.hasOwnProperty.call(yOrdersByChannel, key) ? yOrdersByChannel[key] : 0;
-                    const cvrRec = yCvrByChannel ? yCvrByChannel[key] : null;
-                    tRow.update({
-                        'Y Orders': orders,
-                        'Y CVR': cvrRec ? cvrRec.cvr : null,
-                        'Y Views': cvrRec ? cvrRec.views : null,
-                        'Y Views As Of': cvrRec ? cvrRec.asOf : null,
-                        'Y Views Est': cvrRec ? !!cvrRec.est : false
+                const blocked = (typeof table.blockRedraw === 'function');
+                if (blocked) table.blockRedraw();
+                try {
+                    table.getRows().forEach(function(tRow) {
+                        const key = snapshotChannelKey(tRow.getData()['Channel '] || '');
+                        const orders = Object.prototype.hasOwnProperty.call(yOrdersByChannel, key) ? yOrdersByChannel[key] : 0;
+                        const cvrRec = yCvrByChannel ? yCvrByChannel[key] : null;
+                        tRow.update({
+                            'Y Orders': orders,
+                            'Y CVR': cvrRec ? cvrRec.cvr : null,
+                            'Y Views': cvrRec ? cvrRec.views : null,
+                            'Y Views As Of': cvrRec ? cvrRec.asOf : null,
+                            'Y Views Est': cvrRec ? !!cvrRec.est : false
+                        });
                     });
-                });
+                } finally {
+                    if (blocked) {
+                        try { table.restoreRedraw(); } catch (e) { /* ignore */ }
+                    }
+                }
                 applyL30FallbackDots();
                 // Y Orders / Y Views / Y CVR cells just changed width — re-fit columns to the new data.
                 if (typeof window.fitAmmColumnsToData === 'function') window.fitAmmColumnsToData();

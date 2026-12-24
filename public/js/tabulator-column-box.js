@@ -180,6 +180,9 @@ function createTabulatorColumnBox(opts) {
         const frozen = frozenFields();
         const list = order.filter(function(f) { return frozen.indexOf(f) === -1; });
         applying = true;
+        // Each moveColumn remeasures every cell. Batch the saved order into one redraw.
+        const blocked = typeof t.blockRedraw === 'function';
+        if (blocked) t.blockRedraw();
         try {
             for (let i = 0; i < list.length; i++) {
                 const cols = leafCols().filter(function(c) { return c.getField() && !isFrozenCol(c); });
@@ -191,6 +194,9 @@ function createTabulatorColumnBox(opts) {
         } catch (err) {
             console.error('Error arranging columns:', err);
         } finally {
+            if (blocked) {
+                try { t.restoreRedraw(); } catch (e) { /* table may have been destroyed */ }
+            }
             applying = false;
         }
     }
