@@ -12,6 +12,7 @@ class TemuDimWt extends Command
 {
     protected $signature = 'temu:dimwt {sku : Seller SKU}
                             {--shop=temu1 : temu1, temu2 or temu3}
+                            {--raw : Print what the Temu product-detail call returns for this SKU}
                             {--send : Actually push the Dim/Wt Master weight and size to Temu}';
 
     protected $description = 'Show the Dim/Wt Master figures, the live Temu package size, and (with --send) push them with the exact Temu answer.';
@@ -61,6 +62,33 @@ class TemuDimWt extends Command
             $this->error('Temu ids are missing for this SKU: that alone makes Push Dim/Wt fail. Sync the Temu listings first.');
 
             return self::FAILURE;
+        }
+
+        if ($this->option('raw')) {
+            foreach (['bg.local.goods.detail.query', 'temu.local.goods.detail.retrieve'] as $type) {
+                try {
+                    $data = (fn () => $this->temuPostRaw(['type' => $type, 'goodsId' => (int) $goodsId]))->call($service);
+                } catch (\Throwable $e) {
+                    $this->line($type.': '.$e->getMessage());
+
+                    continue;
+                }
+                $result = is_array($data['result'] ?? null) ? $data['result'] : [];
+                $this->info($type.' -> success='.json_encode($data['success'] ?? null).' error='.json_encode($data['errorMsg'] ?? null));
+                $this->line('  result keys: '.implode(', ', array_keys($result)));
+                foreach (['skuList', 'skuInfoList'] as $listKey) {
+                    foreach ((array) ($result[$listKey] ?? []) as $item) {
+                        if (is_array($item) && (string) ($item['skuId'] ?? '') === (string) $skuId) {
+                            $this->line('  '.$listKey.' row for this SKU: '.mb_substr((string) json_encode($item, JSON_UNESCAPED_SLASHES), 0, 1800));
+                        }
+                    }
+                }
+                foreach (['goodsBasic', 'goodsServicePromise', 'goodsProperty'] as $k) {
+                    if (isset($result[$k])) {
+                        $this->line('  '.$k.': '.mb_substr((string) json_encode($result[$k], JSON_UNESCAPED_SLASHES), 0, 600));
+                    }
+                }
+            }
         }
 
         $live = (fn () => $this->temuLivePackage((string) $goodsId, (string) $skuId))->call($service);
