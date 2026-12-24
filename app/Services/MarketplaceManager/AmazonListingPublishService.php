@@ -343,6 +343,13 @@ class AmazonListingPublishService
             return $listing;
         }
 
+        // "The standard product ids (UPC ...) provided matches ASIN B0XXXXXXXX, but some of the listing data contradicts what is
+        // already in the Amazon catalog": the product already exists in the catalog. Sell it by attaching our offer to that ASIN.
+        if ($asin === '' && preg_match('/matches\s+ASIN\s+(B0[A-Z0-9]{8})/i', (string) ($listing['message'] ?? ''), $hit) === 1) {
+            $asin = strtoupper($hit[1]);
+            $attributes['merchant_suggested_asin'] = [['value' => $asin, 'marketplace_id' => 'ATVPDKIKX0DER']];
+            $matchedAsin = $asin;
+        }
         $this->api->putListingsItem($sku, $productType, self::sizeAttributesFromDetails($details) + (
             $asin !== '' ? ['merchant_suggested_asin' => $attributes['merchant_suggested_asin']] : []
         ), 'LISTING_PRODUCT_ONLY');
@@ -353,6 +360,11 @@ class AmazonListingPublishService
             // Only the price / stock offer went through. Amazon refused the full listing (images, specs, bullets),
             // so say why instead of reporting a clean success.
             $offer['incomplete'] = trim((string) ($listing['message'] ?? '')) ?: 'Amazon did not accept the full listing details.';
+            if (($matchedAsin ?? '') !== '') {
+                // The offer now sits on the catalog product, whose own title/images/specs Amazon keeps: not an error to chase.
+                $offer['asin'] = $matchedAsin;
+                $offer['incomplete'] = 'This UPC already belongs to Amazon catalog ASIN '.$matchedAsin.', so the offer was added to that existing product and its catalog page (title, images, specs) is Amazon\'s. Check on Amazon that ASIN '.$matchedAsin.' is really this product.';
+            }
 
             return $offer;
         }
