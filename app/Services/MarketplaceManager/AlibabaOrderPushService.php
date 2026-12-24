@@ -188,14 +188,6 @@ class AlibabaOrderPushService
         foreach ($unique as $line) {
             $checked++;
 
-            // Refresh the stored Alibaba payload so the latest buyer/address fields are used.
-            try {
-                $this->orderDetailService->fetchAndPersistOrderDetail((string) $line->order_id);
-                $line->refresh();
-            } catch (\Throwable $e) {
-                // use cached payload
-            }
-
             if (! $this->shopifyOrderNeedsAddress((string) $line->shopify_order_id, [
                 ['alibaba', 'customer'],
             ])) {
@@ -203,6 +195,14 @@ class AlibabaOrderPushService
                 usleep(200000);
 
                 continue;
+            }
+
+            // Refresh the stored Alibaba payload so the latest buyer/address fields are used.
+            try {
+                $this->orderDetailService->fetchAndPersistOrderDetail((string) $line->order_id);
+                $line->refresh();
+            } catch (\Throwable $e) {
+                // use cached payload
             }
 
             $result = $this->syncShippingAddressToShopify($line);

@@ -504,14 +504,21 @@ class AlibabaDetailFormatter
             'phone_area' => $pick(['phone_area', 'area_code']),
             'detail_address' => $pick(['detail_address', 'address_detail', 'street_address', 'street', 'address1',
                 'address_line1', 'address_line_1', 'address', 'detail']),
-            'address2' => $pick(['address2', 'address_line2', 'address_line_2', 'additional_address', 'apartment']),
+            'address2' => $pick(['address2', 'address_line2', 'address_line_2', 'additional_address', 'apartment',
+                'alternate_address']),
             'city' => $pick(['city', 'city_name']),
             'province' => $pick(['province', 'state', 'province_name', 'state_name', 'region']),
             'zip' => $pick(['zip', 'zip_code', 'postal_code', 'postcode', 'post_code']),
-            'country' => $pick(['country', 'country_code']),
-            'country_name' => $pick(['country_name']),
+            // ISO code first: Alibaba sends country_code "US" next to country "United States of America".
+            'country' => $pick(['country_code', 'country']),
+            'country_name' => $pick(['country_name', 'country']),
             'email' => $pick(['email', 'buyer_email']),
         ];
+        $mapped['detail_address'] = $this->stripAddressTail(
+            $mapped['detail_address'],
+            $mapped['city'],
+            $mapped['zip']
+        );
         $mapped['address'] = $mapped['detail_address'];
 
         foreach ($mapped as $key => $value) {
@@ -627,6 +634,31 @@ class AlibabaDetailFormatter
         $walk($node);
 
         return $flat;
+    }
+
+    /**
+     * Some orders send the whole line ("18447 Harlow St, Detroit, MI 48235-3274, United States") as the
+     * street; Shopify already has city/state/zip/country in their own fields, so keep only the street part.
+     */
+    protected function stripAddressTail(?string $street, ?string $city, ?string $zip): ?string
+    {
+        if ($street === null || $street === '') {
+            return $street;
+        }
+        $zipText = $zip !== null ? trim($zip) : '';
+        $cityText = $city !== null ? trim($city) : '';
+
+        if ($cityText !== '') {
+            $pos = stripos($street, ', '.$cityText);
+            if ($pos !== false && $pos > 0) {
+                $tail = substr($street, $pos);
+                if ($zipText === '' || stripos($tail, $zipText) !== false) {
+                    return rtrim(substr($street, 0, $pos), ', ');
+                }
+            }
+        }
+
+        return $street;
     }
 
     /** Alibaba masks buyer data it will not release (e.g. "***" or "J***n"). */
@@ -778,7 +810,13 @@ class AlibabaDetailFormatter
             return (bool) preg_match('/[\p{L}\p{N}]/u', $part);
         }));
 
-        return trim(implode(' ', $parts));
+        $clean = trim(implode(' ', $parts));
+        // Alibaba sends receiver names in capitals ("EVAN CHARLES BLAKE").
+        if ($clean !== '' && $clean === mb_strtoupper($clean) && $clean !== mb_strtolower($clean)) {
+            $clean = mb_convert_case($clean, MB_CASE_TITLE, 'UTF-8');
+        }
+
+        return $clean;
     }
 
     protected function normalizeCountryCode(?string $country): ?string
@@ -792,6 +830,7 @@ class AlibabaDetailFormatter
         }
         $map = [
             'united states' => 'US',
+            'united states of america' => 'US',
             'usa' => 'US',
             'united kingdom' => 'GB',
             'great britain' => 'GB',
