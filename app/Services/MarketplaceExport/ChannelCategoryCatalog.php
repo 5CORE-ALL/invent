@@ -206,6 +206,9 @@ class ChannelCategoryCatalog
      */
     public function fetchTree(string $channel): array
     {
+        if ($channel === 'doba') {
+            return $this->syncDobaCategories();
+        }
         $api = $this->api($channel);
         $label = $this->label($channel);
         if ($api === null) {
@@ -256,6 +259,69 @@ class ChannelCategoryCatalog
             } else {
                 DB::table('channel_item_categories')->insert([
                     'channel' => $channel, 'path' => $path, 'path_hash' => $hash, 'code' => $code, 'source' => 'api',
+                    'created_at' => $now, 'updated_at' => $now,
+                ]);
+            }
+            $count++;
+        }
+        $this->forget();
+
+        return ['count' => $count, 'error' => ''];
+    }
+
+    /**
+     * Doba: the categories Doba holds for your products (doba_metrics.cat_id, read from Doba's product list) become categories of
+     * the page. Doba's template sheet is one flat sheet ("All products"), so each of them gets that sheet's columns.
+     *
+     * @return array{count: int, error: string}
+     */
+    private function syncDobaCategories(): array
+    {
+        try {
+            $tree = app(\App\Services\DobaApiService::class)->savedCategoryTree();
+        } catch (\Throwable $e) {
+            return ['count' => 0, 'error' => $e->getMessage()];
+        }
+        if ($tree === []) {
+            return ['count' => 0, 'error' => 'Doba category names are not downloaded yet: run php artisan doba:categories on the server once.'];
+        }
+        if (! Schema::hasTable('doba_metrics') || ! Schema::hasColumn('doba_metrics', 'cat_id')) {
+            return ['count' => 0, 'error' => 'Doba category ids are not stored yet (doba_metrics.cat_id).'];
+        }
+        $ids = DB::table('doba_metrics')->whereNotNull('cat_id')->where('cat_id', '!=', '')->distinct()->pluck('cat_id')->map(fn ($v) => trim((string) $v))->filter()->all();
+
+        $baseFields = null;
+        foreach (DB::table('channel_item_categories')->where('channel', 'doba')->where('source', 'sheet')->orderBy('id')->get(['fields']) as $row) {
+            if (trim((string) ($row->fields ?? '')) !== '' && trim((string) $row->fields) !== '[]') {
+                $baseFields = $row->fields;
+                break;
+            }
+        }
+
+        $now = now();
+        $count = 0;
+        foreach ($ids as $id) {
+            $name = trim((string) ($tree[$id]['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+            $path = $name;
+            $hash = sha1($this->norm($path));
+            $existing = DB::table('channel_item_categories')->where('channel', 'doba')->where('path_hash', $hash)->first(['id', 'code']);
+            if ($existing && trim((string) $existing->code) !== '' && trim((string) $existing->code) !== $id) {
+                // two Doba categories with the same name (e.g. Megaphones): keep both, told apart by their id
+                $path = $name.' ('.$id.')';
+                $hash = sha1($this->norm($path));
+                $existing = DB::table('channel_item_categories')->where('channel', 'doba')->where('path_hash', $hash)->first(['id', 'code']);
+            }
+            if ($existing) {
+                if (trim((string) $existing->code) !== $id) {
+                    DB::table('channel_item_categories')->where('id', $existing->id)->update(['code' => $id, 'updated_at' => $now]);
+                }
+            } else {
+                DB::table('channel_item_categories')->insert([
+                    'channel' => 'doba', 'path' => mb_substr($path, 0, 500), 'path_hash' => $hash, 'code' => $id, 'source' => 'api',
+                    'fields' => $baseFields, 'fields_at' => $baseFields !== null ? $now : null,
                     'created_at' => $now, 'updated_at' => $now,
                 ]);
             }

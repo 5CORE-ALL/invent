@@ -649,6 +649,17 @@ class ChannelItemDataController extends Ebay1DataController
         if (! $this->isLinked()) {
             return false;
         }
+        if ($this->channelKey() === 'doba' && $this->catalog()->ready()) {
+            // Doba: the page's categories are the ones Doba holds for your products (kept up to date every few minutes).
+            \Illuminate\Support\Facades\Cache::remember('doba_item_categories_synced_v1', 300, function () {
+                try {
+                    return $this->catalog()->fetchTree('doba')['count'];
+                } catch (\Throwable) {
+                    return 0;
+                }
+            });
+            $this->catalog()->forget();
+        }
         if ($this->catalog()->all($this->channelKey()) === []) {
             try {
                 $this->linkedData()->importExistingTemplate(); // the template already uploaded on Marketplace Export

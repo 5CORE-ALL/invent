@@ -138,6 +138,22 @@ class LinkedItemDataService
             }
         }
 
+        // Doba: the category Doba itself holds for the SKU (doba_metrics.cat_id, from Doba's product list). It replaces the
+        // placeholder "All products"; a category chosen by hand on the page stays.
+        if ($this->channel === 'doba' && Schema::hasTable('doba_metrics') && Schema::hasColumn('doba_metrics', 'cat_id')) {
+            $placeholder = $this->catalog->norm(ExportTemplateParser::SINGLE_CATEGORY);
+            foreach (DB::table('doba_metrics')->whereNotNull('cat_id')->where('cat_id', '!=', '')->get(['sku', 'cat_id']) as $row) {
+                $key = $this->skuKey((string) $row->sku);
+                if ($key === '' || (isset($byKey[$key]) && $this->catalog->norm($byKey[$key]) !== $placeholder)) {
+                    continue;
+                }
+                $hit = $this->catalog->findLoose($this->channel, (string) $row->cat_id);
+                if ($hit !== null) {
+                    $byKey[$key] = $hit['path'];
+                }
+            }
+        }
+
         // A marketplace with a single category (a flat template): every SKU is in it.
         $all = $this->catalog->all($this->channel);
         if (count($all) === 1) {
@@ -184,6 +200,19 @@ class LinkedItemDataService
             $parent = $this->skuKey((string) ($item->parent ?? ''));
             if (! isset($out[$key]) && $parent !== '' && isset($byParent[$parent])) {
                 $out[$key] = $byParent[$parent];
+            }
+        }
+
+        if ($this->channel === 'doba') {
+            // A SKU Doba has no category for yet (not listed) stays in the flat sheet's own category.
+            $flat = $this->catalog->find($this->channel, ExportTemplateParser::SINGLE_CATEGORY);
+            if ($flat !== null) {
+                foreach ($listing as $item) {
+                    $key = $this->skuKey((string) ($item->sku ?? ''));
+                    if ($key !== '' && ! isset($out[$key])) {
+                        $out[$key] = $flat['path'];
+                    }
+                }
             }
         }
 

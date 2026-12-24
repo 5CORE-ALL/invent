@@ -2136,6 +2136,12 @@ class DobaApiService
         return storage_path('app/doba_category_map.json');
     }
 
+    /** The category list saved by `php artisan doba:categories` (id => name / leaf), [] until it has been downloaded. */
+    public function savedCategoryTree(): array
+    {
+        return $this->readCategoryTree();
+    }
+
     /** @return array<string, array{name: string, leaf: bool}> */
     private function readCategoryTree(): array
     {
