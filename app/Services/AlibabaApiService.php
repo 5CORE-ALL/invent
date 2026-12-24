@@ -339,10 +339,35 @@ class AlibabaApiService extends AliExpressApiService
     public function getOrderReceiptInfo(string $orderId): array
     {
         $orderId = trim($orderId);
-        $raw = $this->callIcbuFirst([
-            'alibaba.trade.getSellerView',
-            'alibaba.icbu.order.receipt.get',
-        ], ['order_id' => $orderId]);
+        // Buyer name / shipping address are privacy-protected on Alibaba.com; some apps must call the
+        // decrypt / address endpoint to receive them. Try the known names once (negative-cached for 30 min so
+        // an unsupported name does not slow every order), keep the first one that answers.
+        $attempts = [
+            ['alibaba.seller.order.decrypt', ['e_trade_id' => $orderId]],
+            ['alibaba.seller.order.address.get', ['e_trade_id' => $orderId]],
+            ['alibaba.trade.getSellerView', ['order_id' => $orderId]],
+            ['alibaba.icbu.order.receipt.get', ['order_id' => $orderId]],
+        ];
+        $raw = ['success' => false, 'message' => 'No Alibaba receipt/address API answered.'];
+        foreach ($attempts as [$method, $params]) {
+            $skipKey = 'alibaba:no_receipt_api:'.$method;
+            if (\Illuminate\Support\Facades\Cache::has($skipKey)) {
+                continue;
+            }
+            $try = $this->callIcbu($method, $params);
+            if (! empty($try['success'])) {
+                $raw = $try;
+                $raw['api_method'] = $method;
+                break;
+            }
+            if ($this->isAuthError($try)) {
+                return $try;
+            }
+            $raw = $try;
+            if (empty($try['network_error']) && ! $this->isFrequencyLimit($try)) {
+                \Illuminate\Support\Facades\Cache::put($skipKey, true, now()->addMinutes(30));
+            }
+        }
 
         if (empty($raw['success'])) {
             return $raw;
@@ -353,7 +378,17 @@ class AlibabaApiService extends AliExpressApiService
         $address = $result['receipt_address']
             ?? $result['shipping_address']
             ?? $result['receiver']
-            ?? $result;
+            ?? $result['receiver_info']
+            ?? $result['decrypted_info']
+            ?? $result['address']
+            ?? null;
+        if (! is_array($address)) {
+            // Whole-order responses (getSellerView) carry the address inside shipping_address already merged
+            // from /order/get; only a flat address-style answer (decrypt) is used as is.
+            $isWholeOrder = isset($result['order_products']) || isset($result['order_id']) || isset($result['id'])
+                || isset($result['child_order_list']);
+            $address = $isWholeOrder ? [] : $result;
+        }
 
         return [
             'success' => true,

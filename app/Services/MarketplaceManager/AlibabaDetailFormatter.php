@@ -118,8 +118,8 @@ class AlibabaDetailFormatter
     public function formatOrder(array $orderRoot, Collection $lines, AlibabaOrderMetric $primaryLine): array
     {
         $order = $this->arr($orderRoot);
-        $buyer = $this->arr($order['buyer_info'] ?? []);
-        $addr = $this->arr($order['receipt_address'] ?? []);
+        $buyer = $this->resolveBuyerInfo($order);
+        $addr = $this->resolveReceiptAddress($order);
         $amounts = $this->extractOrderAmounts($order, $lines);
         $funds = $this->extractOrderFunds($order);
         $logistics = $this->extractLogisticsList($order);
@@ -143,7 +143,7 @@ class AlibabaDetailFormatter
             'amounts' => $amounts,
             'funds' => $funds,
             'buyer' => [
-                'name' => $buyer['first_name'] ?? $addr['contact_person'] ?? $order['buyer_signer_fullname'] ?? null,
+                'name' => $buyer['first_name'] ?? $buyer['full_name'] ?? $addr['contact_person'] ?? $order['buyer_signer_fullname'] ?? null,
                 'last_name' => $buyer['last_name'] ?? null,
                 'login_id' => $buyer['login_id'] ?? $order['buyerloginid'] ?? $order['buyer_login_id'] ?? null,
                 'email' => $this->resolveBuyerEmail($buyer, $addr, $order),
@@ -358,7 +358,8 @@ class AlibabaDetailFormatter
             $address1 = (string) $shipping['detail_address'];
         }
 
-        if ($address1 !== '') {
+        $hasRealName = $recipient !== '' || trim((string) ($detail['buyer']['name'] ?? '')) !== '';
+        if ($address1 !== '' || ($hasRealName && (! empty($shipping['city']) || ! empty($shipping['country'])))) {
             $countryCode = $this->normalizeCountryCode($shipping['country'] ?? $shipping['country_name'] ?? null);
             $province = trim((string) ($shipping['province'] ?? ''));
             $address = array_filter([
@@ -447,6 +448,193 @@ class AlibabaDetailFormatter
         $lastName = trim($lastName);
 
         return $lastName !== '' ? $lastName : '.';
+    }
+
+    /**
+     * Alibaba.com order responses do not use one fixed address shape (receipt_address, shipping_address,
+     * receiver, nested address/contact/phone/country objects, camelCase keys). Flatten whatever is there into
+     * the receipt_address field names the rest of the formatter uses.
+     *
+     * @param  array<string, mixed>  $order
+     * @return array<string, mixed>
+     */
+    public function resolveReceiptAddress(array $order): array
+    {
+        $legacy = $this->arr($order['receipt_address'] ?? []);
+
+        $raw = [];
+        foreach ([
+            'shipping_address', 'receiver_address', 'receiver_info', 'receiver', 'delivery_address',
+            'consignee', 'address_info', 'buyer_address', 'ship_to', 'shipping_info', 'receipt_info', 'recipient',
+        ] as $key) {
+            $node = $this->arr($order[$key] ?? []);
+            if ($node !== []) {
+                $raw = array_replace_recursive($raw, $node);
+            }
+        }
+        if ($raw === [] && $legacy === []) {
+            return [];
+        }
+
+        $flat = $this->flattenAddressNode(array_replace_recursive($raw, $legacy));
+        $pick = function (array $keys) use ($flat): ?string {
+            foreach ($keys as $key) {
+                $value = $flat[$key] ?? null;
+                if (is_scalar($value) && trim((string) $value) !== '' && ! $this->isMaskedValue((string) $value)) {
+                    return trim((string) $value);
+                }
+            }
+
+            return null;
+        };
+
+        $first = $pick(['first_name', 'given_name']);
+        $last = $pick(['last_name', 'family_name', 'surname']);
+        $name = $pick(['contact_person', 'contact_name', 'receiver_name', 'receiver', 'consignee', 'recipient',
+            'full_name', 'person_name', 'name']);
+        if ($name === null && $first !== null) {
+            $name = trim($first.' '.($last ?? ''));
+        }
+
+        $mapped = [
+            'contact_person' => $name,
+            'mobile_no' => $pick(['mobile_no', 'mobile', 'mobile_phone', 'cell_phone', 'cellphone']),
+            'phone_number' => $pick(['phone_number', 'phone', 'tel', 'telephone', 'number']),
+            'phone_country' => $pick(['phone_country', 'phone_country_code', 'phone_country_number']),
+            'phone_area' => $pick(['phone_area', 'area_code']),
+            'detail_address' => $pick(['detail_address', 'address_detail', 'street_address', 'street', 'address1',
+                'address_line1', 'address_line_1', 'address', 'detail']),
+            'address2' => $pick(['address2', 'address_line2', 'address_line_2', 'additional_address', 'apartment']),
+            'city' => $pick(['city', 'city_name']),
+            'province' => $pick(['province', 'state', 'province_name', 'state_name', 'region']),
+            'zip' => $pick(['zip', 'zip_code', 'postal_code', 'postcode', 'post_code']),
+            'country' => $pick(['country', 'country_code']),
+            'country_name' => $pick(['country_name']),
+            'email' => $pick(['email', 'buyer_email']),
+        ];
+        $mapped['address'] = $mapped['detail_address'];
+
+        foreach ($mapped as $key => $value) {
+            if ($value !== null && (! isset($legacy[$key]) || trim((string) $legacy[$key]) === '' || $this->isMaskedValue((string) $legacy[$key]))) {
+                $legacy[$key] = $value;
+            }
+        }
+
+        return $legacy;
+    }
+
+    /**
+     * @param  array<string, mixed>  $order
+     * @return array<string, mixed>
+     */
+    public function resolveBuyerInfo(array $order): array
+    {
+        $buyer = [];
+        foreach (['buyer_info', 'buyer', 'buyer_user', 'buyer_account'] as $key) {
+            $node = $this->arr($order[$key] ?? []);
+            if ($node !== []) {
+                $buyer = array_replace($node, $buyer);
+            }
+        }
+        if ($buyer === []) {
+            return [];
+        }
+
+        $flat = $this->flattenAddressNode($buyer);
+        $out = $buyer;
+        foreach ([
+            'first_name' => ['first_name', 'given_name'],
+            'last_name' => ['last_name', 'family_name', 'surname'],
+            'full_name' => ['full_name', 'name', 'buyer_name', 'contact_name', 'nick_name'],
+            'login_id' => ['login_id', 'loginid', 'buyer_login_id', 'user_name'],
+            'email' => ['email', 'buyer_email'],
+            'country' => ['country', 'country_code'],
+        ] as $target => $keys) {
+            if (isset($out[$target]) && is_scalar($out[$target]) && trim((string) $out[$target]) !== '' && ! $this->isMaskedValue((string) $out[$target])) {
+                continue;
+            }
+            unset($out[$target]);
+            foreach ($keys as $key) {
+                $value = $flat[$key] ?? null;
+                if (is_scalar($value) && trim((string) $value) !== '' && ! $this->isMaskedValue((string) $value)) {
+                    $out[$target] = trim((string) $value);
+                    break;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  array<string, mixed>  $node
+     * @return array<string, mixed>  snake_case key => scalar
+     */
+    protected function flattenAddressNode(array $node): array
+    {
+        $flat = [];
+        $walk = function (array $items) use (&$walk, &$flat): void {
+            foreach ($items as $rawKey => $value) {
+                if (! is_string($rawKey)) {
+                    if (is_array($value)) {
+                        $walk($value);
+                    }
+                    continue;
+                }
+                $key = strtolower((string) preg_replace('/(?<=[a-z0-9])([A-Z])/', '_$1', $rawKey));
+
+                if (is_array($value)) {
+                    // country / province / city / phone objects: {code,name} or {country,area,number}.
+                    if (in_array($key, ['country', 'province', 'state', 'city'], true)) {
+                        $code = $value['code'] ?? $value['country_code'] ?? null;
+                        $text = $value['name'] ?? $value['en_name'] ?? $value['value'] ?? null;
+                        if ($key === 'country') {
+                            if (is_scalar($code) && ! isset($flat['country'])) {
+                                $flat['country'] = (string) $code;
+                            }
+                            if (is_scalar($text) && ! isset($flat['country_name'])) {
+                                $flat['country_name'] = (string) $text;
+                            }
+                        } elseif (is_scalar($text ?? $code) && ! isset($flat[$key])) {
+                            $flat[$key] = (string) ($text ?? $code);
+                        }
+                        continue;
+                    }
+                    if (in_array($key, ['phone', 'telephone', 'tel', 'mobile'], true)) {
+                        $country = $value['country'] ?? $value['country_code'] ?? null;
+                        $area = $value['area'] ?? $value['area_code'] ?? null;
+                        $number = $value['number'] ?? $value['phone_number'] ?? $value['phone'] ?? null;
+                        if (is_scalar($number) && trim((string) $number) !== '') {
+                            $flat[$key === 'mobile' ? 'mobile_no' : 'phone_number'] ??= (string) $number;
+                            if (is_scalar($country)) {
+                                $flat['phone_country'] ??= (string) $country;
+                            }
+                            if (is_scalar($area)) {
+                                $flat['phone_area'] ??= (string) $area;
+                            }
+                        }
+                        continue;
+                    }
+                    $walk($value);
+                    continue;
+                }
+
+                if ($value !== null && $value !== '' && ! isset($flat[$key])) {
+                    $flat[$key] = $value;
+                }
+            }
+        };
+        $walk($node);
+
+        return $flat;
+    }
+
+    /** Alibaba masks buyer data it will not release (e.g. "***" or "J***n"). */
+    protected function isMaskedValue(string $value): bool
+    {
+        $value = trim($value);
+
+        return $value !== '' && (bool) preg_match('/^[\*\s]+$/', $value);
     }
 
     protected function resolveProvinceCode(string $province, ?string $countryCode): ?string
