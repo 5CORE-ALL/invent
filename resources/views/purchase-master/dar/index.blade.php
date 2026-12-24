@@ -412,9 +412,8 @@
                             <div class="dar-summary-legend">
                                 <span><i class="dar-dot is-filed"></i> Filed</span>
                                 <span><i class="dar-dot is-missed"></i> Missed</span>
-                                <span><i class="dar-dot is-weekend"></i> Weekend</span>
-                                <span><i class="dar-dot is-weekend"></i> Not logged in</span>
-                                <span class="text-muted">Score = counted DAR days this month &divide; 25. Sunday counts only if the user logged in and worked.</span>
+                                <span><i class="dar-dot is-weekend"></i> Not worked</span>
+                                <span class="text-muted">Score = counted DAR days this month &divide; 25. A day counts only when the user worked.</span>
                             </div>
                             <span class="dar-count-badge">
                                 <i class="fas fa-users me-1"></i>Active users: <strong id="darSummaryCount">0</strong>
@@ -520,7 +519,7 @@
                     }).join('')
                     : (darMissed
                         ? '<div class="dar-d-empty is-missed-dar">😢 Missed DAR</div>'
-                        : `<div class="dar-d-empty"><i class="fas fa-circle-xmark me-1"></i>${day.weekend ? 'Weekend' : (day.logged_in === false ? 'Not logged in' : 'No DAR filed yet')}</div>`);
+                        : `<div class="dar-d-empty"><i class="fas fa-circle-xmark me-1"></i>${day.logged_in === false ? 'Not worked' : 'No DAR filed yet'}</div>`);
 
                 const taskHtml = day.tasks.length
                     ? day.tasks.map(function (t) {
@@ -594,11 +593,9 @@
                             formatter: function (cell) {
                             var row = cell.getRow().getData() || {};
                             var off = row.off_days && row.off_days[d.date];
-                            var saturday = d.weekend && !d.sunday;
-                            if (cell.getValue() && !saturday && !off) return '<span class="dar-day is-filed"><i class="fas fa-check"></i></span>';
-                            return (saturday || off)
-                                ? '<span class="dar-day is-weekend">&ndash;</span>'
-                                : '<span class="dar-day is-missed"><i class="fas fa-xmark"></i></span>';
+                            if (off) return '<span class="dar-day is-weekend">&ndash;</span>';
+                            if (cell.getValue()) return '<span class="dar-day is-filed"><i class="fas fa-check"></i></span>';
+                            return '<span class="dar-day is-missed"><i class="fas fa-xmark"></i></span>';
                         },
                     };
                 });
@@ -648,7 +645,7 @@
                             cssClass: 'dar-col-user',
                             formatter: function (cell) {
                                 const d = cell.getRow().getData();
-                                return `<span class="dar-score is-${esc(d.dar_band)}" title="${d.dar_count} of ${d.dar_target} DAR days counted this month. Target is 25 days. Sunday counts only if the user logged in and worked.">${Number(d.dar_pct) || 0}%</span>`;
+                                return `<span class="dar-score is-${esc(d.dar_band)}" title="${d.dar_count} of ${d.dar_target} DAR days counted this month. Target is 25 days. A day counts only when the user worked.">${Number(d.dar_pct) || 0}%</span>`;
                             },
                         },
                         {

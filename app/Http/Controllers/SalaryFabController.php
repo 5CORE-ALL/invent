@@ -584,9 +584,6 @@ class SalaryFabController extends Controller
         }
         $loggedIn = DarL30Metrics::loggedInDatesByUser([$userId], $since, $today->toDateString());
         $loggedInDays = $loggedIn[$userId] ?? [];
-        foreach ($filed as $ymd => $_) {
-            DarL30Metrics::markFiledAsLoggedIn($loggedInDays, $ymd);
-        }
 
         $counted = [];
         foreach ($filed as $ymd => $_) {

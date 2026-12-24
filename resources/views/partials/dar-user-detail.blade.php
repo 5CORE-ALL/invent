@@ -158,7 +158,7 @@
             }).join('')
             : (darMissed
                 ? '<div class="ts-dd-empty is-missed-dar">😢 Missed DAR</div>'
-                : '<div class="ts-dd-empty"><i class="ri-close-circle-line me-1"></i>' + (day.weekend ? 'Weekend' : (day.logged_in === false ? 'Not logged in' : 'No DAR filed yet')) + '</div>');
+                : '<div class="ts-dd-empty"><i class="ri-close-circle-line me-1"></i>' + (day.logged_in === false ? 'Not worked' : 'No DAR filed yet') + '</div>');
 
         var taskHtml = day.tasks.length
             ? day.tasks.map(function (t) {

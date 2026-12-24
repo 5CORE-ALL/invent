@@ -273,7 +273,7 @@ class InventChatBot
         $goal = (int) ($metrics['dar_l30_target'] ?? 0);
         $who = $target->id === $viewer->id ? 'Your' : $target->name."'s";
         $hint = $pct > 90
-            ? 'Above 90% — keep filing every weekday.'
+            ? 'Above 90% — keep filing every work day.'
             : UserDarNudge::logoutMessages()[array_rand(UserDarNudge::logoutMessages())];
 
         return $who.' DAR is '.$pct.'% ('.$count.'/'.$goal.' this month).'."\n"

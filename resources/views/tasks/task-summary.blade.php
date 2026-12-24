@@ -1577,7 +1577,7 @@
                                         <span class="summary-trend-dot none task-summary-col-history" data-ts-metric="y_done" title="Y Done history" role="button" tabindex="0" aria-label="Y Done history"></span>
                                         Y Done <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" data-col="dar" data-col-group="tasks" data-col-title="DAR" class="task-summary-th-sort" data-sort-key="dar_l30" data-sort-type="number" title="DAR — counted daily reports this month, as a % of the 25-day target. Sunday counts only if the person logged in and worked. Click the dot for each person’s DAR. Click a row dot for that person’s days this month." role="button" tabindex="0">
+                                    <th scope="col" data-col="dar" data-col-group="tasks" data-col-title="DAR" class="task-summary-th-sort" data-sort-key="dar_l30" data-sort-type="number" title="DAR — counted daily reports this month, as a % of the 25-day target. A day counts only when the person worked. Click the dot for each person’s DAR. Click a row dot for that person’s days this month." role="button" tabindex="0">
                                         <span class="summary-trend-dot none task-summary-col-history" data-ts-metric="dar_l30" data-ts-title="DAR Analytics" title="DAR by person" role="button" tabindex="0" aria-label="DAR by person"></span>
                                         DAR <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
@@ -5101,12 +5101,9 @@
                 destroyChart();
                 var mount = el('ts-darhist-chart');
                 if (!mount || typeof ApexCharts === 'undefined') return;
-                // Saturday stays off. Sunday is shown only when the person logged in and worked.
+                // Show a day only when the person worked that day.
                 var shown = points.filter(function (p) {
-                    var dow = new Date(p.date + 'T12:00:00').getDay();
-                    var loggedIn = p.logged_in === undefined || p.logged_in === null ? true : !!Number(p.logged_in) || p.logged_in === true;
-                    if (dow === 6) return false;
-                    return loggedIn;
+                    return p.logged_in === undefined || p.logged_in === null ? true : !!Number(p.logged_in) || p.logged_in === true;
                 });
                 var categories = shown.map(function (p) { return p.label || p.date || ''; });
                 var submitted = shown.map(function (p) { return Number(p.submitted) ? 1 : 0; });

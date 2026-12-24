@@ -494,7 +494,7 @@
                 const count = Number(m.dar_count) || 0;
                 const target = Number(m.dar_target) || 25;
                 const band = m.dar_band || 'low';
-                const title = 'DAR — ' + count + '/' + target + ' this month (' + pct + '%). Target is 25 days. Sunday counts only if logged in and worked.';
+                const title = 'DAR — ' + count + '/' + target + ' this month (' + pct + '%). Target is 25 days. A day counts only when the user worked.';
                 btn.title = title;
                 btn.setAttribute('aria-label', title);
                 btn.classList.remove('is-dar-high', 'is-dar-mid', 'is-dar-low');
