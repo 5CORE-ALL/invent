@@ -757,7 +757,7 @@
         var URL_OVERDUE = @json(route('salaryFab.overdueHistory'));
         var CHARTS = {
             tat: { url: URL_TAT, title: 'TAT · task accomplished time', sub: 'Rolling last 30 days average (days), one point per day', empty: 'No completed tasks in this period yet.', name: 'TAT (days)', unit: ' days', dec: 1, color: '#7c3aed' },
-            dar: { url: URL_DAR, title: 'DAR · this month', sub: 'This month DAR % (counted days ÷ non-Sunday days so far). Sundays are not counted.', empty: 'No DAR filed this month yet.', name: 'DAR %', unit: '%', dec: 0, color: '#0f766e', cap: 100, target: 90, keepTarget: true, dots: true, targetText: 'Target 90%' },
+            dar: { url: URL_DAR, title: 'DAR · this month', sub: 'This month DAR % (counted days ÷ 25). Sundays are not counted.', empty: 'No DAR filed this month yet.', name: 'DAR %', unit: '%', dec: 0, color: '#0f766e', cap: 100, target: 90, keepTarget: true, dots: true, targetText: 'Target 90%' },
             overdue: { url: URL_OVERDUE, title: 'Overdue tasks · last 30 days', sub: 'Rolling last 30 days average of your saved daily overdue count (daily count shown too)', empty: 'No overdue history saved yet.', name: 'L30 average', unit: ' tasks', dec: 1, color: '#dc2626', target: 0, targetText: 'Target 0', daily: true }
         };
         var curMetric = 'tat';

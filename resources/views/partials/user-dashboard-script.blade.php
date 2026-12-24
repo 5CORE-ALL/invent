@@ -106,7 +106,7 @@
 
             // DAR tile with a magnifier that opens the DAR vs tasks-done-that-day modal.
             function darTile(m, u) {
-                var target = parseInt(m.dar_l30_target, 10) || 0;
+                var target = parseInt(m.dar_l30_target, 10) || 25;
                 var pct = parseInt(m.dar_l30_pct, 10) || 0;
                 var count = parseInt(m.dar_l30_count, 10) || 0;
                 var btn = (u && u.id)
@@ -129,7 +129,7 @@
                 var tat = (m.tat_l30_days === null || m.tat_l30_days === undefined)
                     ? '—'
                     : (Number(m.tat_l30_days).toFixed(1) + 'd');
-                var darTarget = parseInt(m.dar_l30_target, 10) || 0;
+                var darTarget = parseInt(m.dar_l30_target, 10) || 25;
                 return renderMetricTile('Task', m.task || 0)
                     + renderMetricTile('O-Due', m.overdue || 0, 'is-overdue')
                     + renderMetricTile('Task-G', m.assignor_task || 0)

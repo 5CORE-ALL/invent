@@ -492,9 +492,9 @@
                 if (!m || !btn) return;
                 const pct = Number(m.dar_pct) || 0;
                 const count = Number(m.dar_count) || 0;
-                const target = Number(m.dar_target) || 0;
+                const target = Number(m.dar_target) || 25;
                 const band = m.dar_band || 'low';
-                const title = 'DAR — ' + count + '/' + target + ' this month (' + pct + '%). Sundays are not counted.';
+                const title = 'DAR — ' + count + '/' + target + ' this month (' + pct + '%). Target is 25 days. Sundays are not counted.';
                 btn.title = title;
                 btn.setAttribute('aria-label', title);
                 btn.classList.remove('is-dar-high', 'is-dar-mid', 'is-dar-low');

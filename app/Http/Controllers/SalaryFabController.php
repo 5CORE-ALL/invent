@@ -206,7 +206,7 @@ class SalaryFabController extends Controller
         $out = [
             'dar_pct' => 0,
             'dar_count' => 0,
-            'dar_target' => 0,
+            'dar_target' => DarL30Metrics::TARGET,
             'dar_band' => 'low',
             'overdue' => 0,
             'overdue_avg' => null,
@@ -258,7 +258,7 @@ class SalaryFabController extends Controller
             $dar = DarL30Metrics::forUserId((int) $user->id);
             $out['dar_pct'] = (int) ($dar['dar_l30_pct'] ?? 0);
             $out['dar_count'] = (int) ($dar['dar_l30_count'] ?? 0);
-            $out['dar_target'] = (int) ($dar['dar_l30_target'] ?? 0);
+            $out['dar_target'] = (int) ($dar['dar_l30_target'] ?? DarL30Metrics::TARGET);
             $out['dar_band'] = (string) ($dar['dar_l30_band'] ?? 'low');
         } catch (\Throwable $e) {
             // never break the Salary window because of a metrics problem
@@ -558,7 +558,7 @@ class SalaryFabController extends Controller
 
     /**
      * Current-month DAR % per day for the graph: on each day, counted DAR days
-     * from the 1st through that day, over the non-Sunday days so far (same rule as the DAR tile).
+     * from the 1st through that day, over the 25-day target (same rule as the DAR tile).
      */
     public function darHistory(Request $request): JsonResponse
     {
@@ -597,19 +597,15 @@ class SalaryFabController extends Controller
 
         $points = [];
         $count = 0;
-        $target = 0;
         $cursor = $from->copy();
         while ($cursor->lte($today)) {
             $ymd = $cursor->toDateString();
-            if (! DarL30Metrics::isSunday($ymd)) {
-                $target++;
-            }
             if (isset($counted[$ymd])) {
                 $count++;
             }
             $points[] = [
                 'date' => $ymd,
-                'value' => $filed === [] ? null : ($target > 0 ? (int) round(($count / $target) * 100) : 0),
+                'value' => $filed === [] ? null : DarL30Metrics::percent($count),
                 'filed' => isset($counted[$ymd]),
                 'required' => ! DarL30Metrics::isSunday($ymd) && isset($loggedInDays[$ymd]),
             ];

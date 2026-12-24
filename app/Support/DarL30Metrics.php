@@ -116,8 +116,8 @@ class DarL30Metrics
     }
 
     /**
-     * Current-month DAR for the top bar. Counted DAR days this month ÷ non-Sunday
-     * days from the 1st through today. Sundays are not counted.
+     * Current-month DAR for the top bar. Counted DAR days this month ÷ 25.
+     * Sundays are not counted.
      *
      * @return array{dar_count: int, dar_target: int, dar_pct: int, dar_band: string}
      */
@@ -127,7 +127,7 @@ class DarL30Metrics
 
         return [
             'dar_count' => (int) ($metrics['dar_l30_count'] ?? 0),
-            'dar_target' => (int) ($metrics['dar_l30_target'] ?? 0),
+            'dar_target' => (int) ($metrics['dar_l30_target'] ?? self::TARGET),
             'dar_pct' => (int) ($metrics['dar_l30_pct'] ?? 0),
             'dar_band' => (string) ($metrics['dar_l30_band'] ?? 'low'),
         ];
@@ -142,18 +142,14 @@ class DarL30Metrics
     {
         $series = self::monthSeries($submittedYmd, $end, $loggedInYmd);
         $count = 0;
-        $target = 0;
         foreach ($series as $pt) {
-            if (empty($pt['sunday'])) {
-                $target++;
-            }
             $count += (int) $pt['submitted'];
         }
-        $pct = $target > 0 ? (int) round(($count / $target) * 100) : 0;
+        $pct = self::percent($count);
 
         return [
             'dar_count' => $count,
-            'dar_target' => $target,
+            'dar_target' => self::TARGET,
             'dar_pct' => $pct,
             'dar_band' => self::band($pct),
         ];
@@ -206,7 +202,7 @@ class DarL30Metrics
     }
 
     /**
-     * Current calendar month through $end. Target is the non-Sunday days so far this month.
+     * Current calendar month through $end. Target is 25 days.
      *
      * @param  list<string>  $submittedYmd
      * @param  list<string>|null  $loggedInYmd

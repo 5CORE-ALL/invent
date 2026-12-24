@@ -43,7 +43,7 @@ class ChatRules
             'dar_l30_pct' => [
                 'label' => 'DAR % (this month)',
                 'group' => 'DAR',
-                'hint' => 'DAR days filed this month as a % of the non-Sunday days so far this month.',
+                'hint' => 'DAR days filed this month as a % of the 25-day target.',
                 'default_message' => 'Hi {first_name}, your DAR is at {value}% for this month (target {threshold}%). Please keep your reports up to date.',
             ],
             'overdue' => [

@@ -287,7 +287,7 @@ class AppServiceProvider extends ServiceProvider
             $metrics = [
                 'dar_pct' => 0,
                 'dar_count' => 0,
-                'dar_target' => 0,
+                'dar_target' => DarL30Metrics::TARGET,
                 'dar_band' => 'low',
             ];
             $user = Auth::user();
@@ -301,7 +301,7 @@ class AppServiceProvider extends ServiceProvider
             $this->userDarBadge = [
                 'topbarDarPct' => (int) ($metrics['dar_pct'] ?? 0),
                 'topbarDarCount' => (int) ($metrics['dar_count'] ?? 0),
-                'topbarDarTarget' => (int) ($metrics['dar_target'] ?? 0),
+                'topbarDarTarget' => (int) ($metrics['dar_target'] ?? DarL30Metrics::TARGET),
                 'topbarDarBand' => (string) ($metrics['dar_band'] ?? 'low'),
             ];
         }

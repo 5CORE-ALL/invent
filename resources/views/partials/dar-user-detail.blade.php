@@ -192,7 +192,7 @@
         var band = o.band === 'high' ? 'high' : (o.band === 'mid' ? 'mid' : 'low');
         document.getElementById('tsDarDetailHead').innerHTML = avatarHtml(o.name, o.avatar)
             + '<div><div class="ts-dd-name">' + esc(o.name || 'Team member') + '</div>'
-            + '<span class="ts-dd-score is-' + band + '">DAR ' + (parseInt(o.pct, 10) || 0) + '% &middot; ' + (parseInt(o.count, 10) || 0) + '/' + (parseInt(o.target, 10) || 0) + '</span></div>';
+            + '<span class="ts-dd-score is-' + band + '">DAR ' + (parseInt(o.pct, 10) || 0) + '% &middot; ' + (parseInt(o.count, 10) || 0) + '/' + (parseInt(o.target, 10) || 25) + '</span></div>';
 
         var body = document.getElementById('tsDarDetailBody');
         body.innerHTML = '<div class="text-center text-muted py-5"><i class="ri-loader-4-line me-2"></i>Loading…</div>';
