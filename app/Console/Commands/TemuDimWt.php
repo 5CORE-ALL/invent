@@ -102,8 +102,17 @@ class TemuDimWt extends Command
 
         $result = $service->updateDimWt($sku, (float) ($l ?? 0), (float) ($w ?? 0), (float) ($h ?? 0), (float) ($wt ?? 0));
         $this->line(($result['success'] ? 'SENT: ' : 'FAILED: ').$result['message']);
+        foreach ($service->lastDimWtDebug as $label => $answer) {
+            $this->line('  Temu answer to "'.$label.'": '.$answer);
+        }
         $after = (fn () => $this->temuLivePackage((string) $goodsId, (string) $skuId))->call($service);
         $this->line('Live Temu package now: '.($after === [] ? 'could not be read' : json_encode($after)));
+        if (! $result['success']) {
+            $this->line('Waiting 30s and reading again (Temu applies edits late) ...');
+            sleep(30);
+            $later = (fn () => $this->temuLivePackage((string) $goodsId, (string) $skuId))->call($service);
+            $this->line('Live Temu package after 30s: '.($later === [] ? 'could not be read' : json_encode($later)));
+        }
 
         return $result['success'] ? self::SUCCESS : self::FAILURE;
     }

@@ -3338,29 +3338,41 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
             if ($outcome['success']) {
                 // Temu answers "success" even when it drops package fields it does not read, so read the product
                 // back; a shape that changed nothing is not counted as sent.
+                $this->lastDimWtDebug[$label] = mb_substr((string) json_encode($data, JSON_UNESCAPED_SLASHES), 0, 500);
                 if (empty($outcome['review'])) {
-                    $after = $this->temuLivePackage((string) $goodsId, (string) $skuId);
-                    if ($after !== [] && isset($after['weight']) && is_numeric($after['weight'])) {
+                    // Temu applies an accepted edit asynchronously, so the product is read back a few times.
+                    $mismatch = null;
+                    for ($poll = 0; $poll < 4; $poll++) {
+                        if ($poll > 0) {
+                            sleep(3);
+                        }
+                        $after = $this->temuLivePackage((string) $goodsId, (string) $skuId);
+                        $mismatch = null;
+                        if ($after === [] || ! isset($after['weight']) || ! is_numeric($after['weight'])) {
+                            break; // cannot be read back: trust Temu's answer
+                        }
                         $liveLb = (float) $after['weight'] * self::temuUnitFactor((string) ($after['weightUnit'] ?? 1), true);
                         if (abs($liveLb - $weightLb) > max(0.15, $weightLb * 0.05)) {
-                            $errors[] = $label.': accepted but Temu still shows '.round($liveLb, 2).' lb';
+                            $mismatch = 'accepted but Temu still shows '.round($liveLb, 2).' lb';
 
                             continue;
                         }
-                        $sizeOff = false;
                         foreach ([[$length, 'length'], [$width, 'width'], [$height, 'height']] as [$want, $key]) {
                             if (isset($after[$key]) && is_numeric($after[$key])) {
                                 $liveIn = (float) $after[$key] * self::temuUnitFactor((string) ($after['volumeUnit'] ?? 1), false);
                                 if (abs($liveIn - $want) > max(0.15, $want * 0.05)) {
-                                    $sizeOff = true;
+                                    $mismatch = 'accepted but Temu still shows '.json_encode([$after['length'] ?? null, $after['width'] ?? null, $after['height'] ?? null]).' '.($after['volumeUnit'] ?? '');
                                 }
                             }
                         }
-                        if ($sizeOff) {
-                            $errors[] = $label.': accepted but Temu still shows '.json_encode([$after['length'] ?? null, $after['width'] ?? null, $after['height'] ?? null]).' '.($after['volumeUnit'] ?? '');
-
-                            continue;
+                        if ($mismatch === null) {
+                            break;
                         }
+                    }
+                    if ($mismatch !== null) {
+                        $errors[] = $label.': '.$mismatch;
+
+                        continue;
                     }
                 }
 
@@ -3372,6 +3384,9 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
 
         return ['success' => false, 'message' => $errors !== [] ? implode(' | ', array_slice($errors, 0, 4)) : 'Temu did not accept the package size and weight.'];
     }
+
+    /** @var array<string, string> Temu's answer to each Dim/Wt shape of the last updateDimWt call (diagnostics). */
+    public array $lastDimWtDebug = [];
 
     /** Factor that turns a Temu unit (integer code or text) into pounds (weight) or inches (size). */
     protected static function temuUnitFactor(string $unit, bool $weight): float
