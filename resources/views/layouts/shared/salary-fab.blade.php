@@ -757,7 +757,7 @@
         var URL_OVERDUE = @json(route('salaryFab.overdueHistory'));
         var CHARTS = {
             tat: { url: URL_TAT, title: 'TAT · task accomplished time', sub: 'Rolling last 30 days average (days), one point per day', empty: 'No completed tasks in this period yet.', name: 'TAT (days)', unit: ' days', dec: 1, color: '#7c3aed' },
-            dar: { url: URL_DAR, title: 'DAR · this month', sub: 'This month DAR % (counted days ÷ 25). Sundays are not counted.', empty: 'No DAR filed this month yet.', name: 'DAR %', unit: '%', dec: 0, color: '#0f766e', cap: 100, target: 90, keepTarget: true, dots: true, targetText: 'Target 90%' },
+            dar: { url: URL_DAR, title: 'DAR · this month', sub: 'This month DAR % (counted days ÷ 25). Sunday counts only if logged in and worked.', empty: 'No DAR filed this month yet.', name: 'DAR %', unit: '%', dec: 0, color: '#0f766e', cap: 100, target: 90, keepTarget: true, dots: true, targetText: 'Target 90%' },
             overdue: { url: URL_OVERDUE, title: 'Overdue tasks · last 30 days', sub: 'Rolling last 30 days average of your saved daily overdue count (daily count shown too)', empty: 'No overdue history saved yet.', name: 'L30 average', unit: ' tasks', dec: 1, color: '#dc2626', target: 0, targetText: 'Target 0', daily: true }
         };
         var curMetric = 'tat';
@@ -769,10 +769,10 @@
                 if (!res.ok || !res.data || res.data.success === false) { tatMessage(firstError(res.data)); return; }
                 var pts = res.data.points || [];
                 if (!pts.some(function (p) { return p.value !== null && p.value !== undefined; })) { tatMessage(cfg.empty); return; }
-                // Sunday and days with no login are off, so a missing DAR those days is not shown as missed.
+                // Saturday stays off. Sunday is shown only when the person logged in and worked.
                 if (curMetric === 'dar') {
                     pts = pts.filter(function (p) {
-                        if (new Date(p.date + 'T12:00:00').getDay() === 0) return false;
+                        if (new Date(p.date + 'T12:00:00').getDay() === 6) return false;
                         return p.required === undefined || p.required === null ? true : !!p.required;
                     });
                 }

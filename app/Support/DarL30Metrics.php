@@ -47,18 +47,33 @@ class DarL30Metrics
     }
 
     /**
-     * A day counts toward DAR only when it is not Sunday and the user was logged in.
-     * Filing a DAR is itself proof of login for that day.
+     * A day counts toward DAR when the user logged in and worked.
+     * Sunday counts only with that login and work. Filing a DAR proves login
+     * on any other day, but a Sunday filing alone does not.
      *
      * @param  array<string, true>  $loggedIn
      */
     public static function dayCounts(string $ymd, array $loggedIn): bool
     {
-        if ($ymd === '' || self::isSunday($ymd)) {
+        if ($ymd === '') {
             return false;
         }
 
         return isset($loggedIn[$ymd]);
+    }
+
+    /**
+     * Filing a DAR marks that day as logged in, except Sunday.
+     * Sunday still needs a real login and work record.
+     *
+     * @param  array<string, true>  $loggedIn
+     */
+    public static function markFiledAsLoggedIn(array &$loggedIn, string $ymd): void
+    {
+        if ($ymd === '' || self::isSunday($ymd)) {
+            return;
+        }
+        $loggedIn[$ymd] = true;
     }
 
     /**
@@ -73,7 +88,7 @@ class DarL30Metrics
         $loggedIn = $loggedInYmd === null ? null : self::dateSet($loggedInYmd);
         if ($loggedIn !== null) {
             foreach ($filed as $ymd => $_) {
-                $loggedIn[$ymd] = true;
+                self::markFiledAsLoggedIn($loggedIn, $ymd);
             }
         }
 
@@ -101,7 +116,7 @@ class DarL30Metrics
         $loggedIn = $loggedInYmd === null ? null : self::dateSet($loggedInYmd);
         if ($loggedIn !== null) {
             foreach ($filed as $ymd => $_) {
-                $loggedIn[$ymd] = true;
+                self::markFiledAsLoggedIn($loggedIn, $ymd);
             }
         }
 
@@ -117,7 +132,7 @@ class DarL30Metrics
 
     /**
      * Current-month DAR for the top bar. Counted DAR days this month ÷ 25.
-     * Sundays are not counted.
+     * Sunday counts only when the user logged in and worked that day.
      *
      * @return array{dar_count: int, dar_target: int, dar_pct: int, dar_band: string}
      */
@@ -347,7 +362,7 @@ class DarL30Metrics
 
         foreach (self::filedDatesByUser($userIds, $from, $to) as $uid => $dates) {
             foreach ($dates as $ymd => $_) {
-                $out[$uid][$ymd] = true;
+                self::markFiledAsLoggedIn($out[$uid], $ymd);
             }
         }
 
@@ -375,7 +390,9 @@ class DarL30Metrics
 
         foreach ($series as $i => $pt) {
             $submitted = ! empty($pt['submitted']);
-            $off = ! empty($pt['weekend']) || ! empty($pt['sunday']) || (array_key_exists('logged_in', $pt) && empty($pt['logged_in']));
+            $sundayOff = ! empty($pt['sunday']) && empty($pt['logged_in']);
+            $saturdayOff = ! empty($pt['weekend']) && empty($pt['sunday']);
+            $off = $saturdayOff || $sundayOff || (array_key_exists('logged_in', $pt) && empty($pt['logged_in']));
             $bh = $submitted ? $height : max(2, (int) round($height * 0.18));
             $x = $i * $barW + ($gap / 2);
             $y = $height - $bh;
@@ -435,7 +452,8 @@ class DarL30Metrics
         $isSunday = $cursor->isSunday();
         $wasLoggedIn = $loggedIn === null ? true : isset($loggedIn[$ymd]);
         $wasFiled = isset($filed[$ymd]);
-        $counted = $wasFiled && ! $isSunday && $wasLoggedIn;
+        // Sunday counts only when the user logged in and worked. Other days count when logged in.
+        $counted = $wasFiled && $wasLoggedIn;
 
         return [
             'date' => $ymd,

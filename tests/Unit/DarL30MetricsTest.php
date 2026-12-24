@@ -41,16 +41,16 @@ class DarL30MetricsTest extends TestCase
         $this->assertCount(6, $metrics['dar_l30_series']);
         $this->assertSame('2026-09-01', $metrics['dar_l30_series'][0]['date']);
         $this->assertSame('2026-09-06', $metrics['dar_l30_series'][5]['date']);
-        $this->assertSame(1, $metrics['dar_l30_count']);
+        $this->assertSame(2, $metrics['dar_l30_count']);
         $this->assertSame(25, $metrics['dar_l30_target']);
-        $this->assertSame(4, $metrics['dar_l30_pct']);
+        $this->assertSame(8, $metrics['dar_l30_pct']);
         $this->assertSame('low', $metrics['dar_l30_band']);
         $this->assertSame(1, $metrics['dar_l30_series'][4]['submitted']);
-        $this->assertSame(0, $metrics['dar_l30_series'][5]['submitted']);
+        $this->assertSame(1, $metrics['dar_l30_series'][5]['submitted']);
         $this->assertTrue($metrics['dar_l30_series'][5]['sunday']);
     }
 
-    public function test_sunday_does_not_count_and_target_is_25(): void
+    public function test_sunday_counts_when_logged_in_and_worked(): void
     {
         $end = Carbon::parse('2026-09-08'); // Tuesday
         $metrics = DarL30Metrics::forUser([
@@ -71,12 +71,33 @@ class DarL30MetricsTest extends TestCase
 
         $this->assertSame(1, $byDate['2026-09-08']['submitted']);
         $this->assertSame(1, $byDate['2026-09-07']['submitted']);
-        $this->assertSame(0, $byDate['2026-09-06']['submitted']);
+        $this->assertSame(1, $byDate['2026-09-06']['submitted']);
         $this->assertSame(1, $byDate['2026-09-04']['submitted']);
         $this->assertFalse($byDate['2026-09-05']['logged_in']);
-        $this->assertSame(3, $metrics['dar_l30_count']);
+        $this->assertSame(4, $metrics['dar_l30_count']);
         $this->assertSame(25, $metrics['dar_l30_target']);
-        $this->assertSame(12, $metrics['dar_l30_pct']);
+        $this->assertSame(16, $metrics['dar_l30_pct']);
+    }
+
+    public function test_sunday_filing_without_login_and_work_does_not_count(): void
+    {
+        $end = Carbon::parse('2026-09-08');
+        $metrics = DarL30Metrics::forUser([
+            '2026-09-08',
+            '2026-09-06', // Sunday filing, no login or work
+        ], $end, [
+            '2026-09-08',
+        ]);
+
+        $byDate = [];
+        foreach ($metrics['dar_l30_series'] as $pt) {
+            $byDate[$pt['date']] = $pt;
+        }
+
+        $this->assertSame(0, $byDate['2026-09-06']['submitted']);
+        $this->assertFalse($byDate['2026-09-06']['logged_in']);
+        $this->assertSame(1, $metrics['dar_l30_count']);
+        $this->assertSame(4, $metrics['dar_l30_pct']);
     }
 
     public function test_current_month_ignores_previous_month_and_uses_expected_days(): void
@@ -89,10 +110,10 @@ class DarL30MetricsTest extends TestCase
             '2026-12-24',
         ], $end);
 
-        // November and Sunday filings do not count. The month target stays 25.
-        $this->assertSame(2, $metrics['dar_count']);
+        // November does not count. A Sunday filing counts when the day is treated as worked.
+        $this->assertSame(3, $metrics['dar_count']);
         $this->assertSame(25, $metrics['dar_target']);
-        $this->assertSame(8, $metrics['dar_pct']);
+        $this->assertSame(12, $metrics['dar_pct']);
         $this->assertSame('low', $metrics['dar_band']);
     }
 

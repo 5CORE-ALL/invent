@@ -58,7 +58,7 @@
                             <i class="ri-line-chart-line me-2" aria-hidden="true"></i>
                             <span id="ts-darhist-user">DAR history</span>
                         </h5>
-                        <div class="darhist-meta">This month · counted DAR days vs target of 25. Sundays are not counted.</div>
+                        <div class="darhist-meta">This month · counted DAR days vs target of 25. Sunday counts only if logged in and worked.</div>
                     </div>
                     <div class="d-flex align-items-center gap-2 ms-2">
                         <span class="darhist-current" id="ts-darhist-current">—</span>
@@ -77,7 +77,7 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <small class="text-muted me-auto"><i class="ri-information-line me-1"></i> Teal bar = counted · no bar = missed · Sundays and days with no login are not shown</small>
+                <small class="text-muted me-auto"><i class="ri-information-line me-1"></i> Teal bar = counted · no bar = missed · Saturday, and Sunday without login and work, are not shown</small>
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
             </div>
         </div>

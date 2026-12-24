@@ -585,7 +585,7 @@ class SalaryFabController extends Controller
         $loggedIn = DarL30Metrics::loggedInDatesByUser([$userId], $since, $today->toDateString());
         $loggedInDays = $loggedIn[$userId] ?? [];
         foreach ($filed as $ymd => $_) {
-            $loggedInDays[$ymd] = true;
+            DarL30Metrics::markFiledAsLoggedIn($loggedInDays, $ymd);
         }
 
         $counted = [];
@@ -607,7 +607,7 @@ class SalaryFabController extends Controller
                 'date' => $ymd,
                 'value' => $filed === [] ? null : DarL30Metrics::percent($count),
                 'filed' => isset($counted[$ymd]),
-                'required' => ! DarL30Metrics::isSunday($ymd) && isset($loggedInDays[$ymd]),
+                'required' => isset($loggedInDays[$ymd]),
             ];
             $cursor->addDay();
         }

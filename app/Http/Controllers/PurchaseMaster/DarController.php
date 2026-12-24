@@ -111,7 +111,7 @@ class DarController extends Controller
             $m = $metricsByUser[(int) $u->id] ?? DarL30Metrics::forUser([], null, []);
             $offDays = [];
             foreach ($m['dar_l30_series'] as $pt) {
-                if (! empty($pt['sunday']) || empty($pt['logged_in'])) {
+                if (empty($pt['logged_in'])) {
                     $offDays[$pt['date']] = 1;
                 }
             }
@@ -292,17 +292,20 @@ class DarController extends Controller
         }
 
         // A missed DAR is a past day the person was logged in, since they joined.
-        // Sundays and days with no login are not counted.
+        // Saturday stays off. Sunday counts only when they logged in and worked.
         $joined = $user->created_at ? $user->created_at->toDateString() : '';
         $loggedIn = DarL30Metrics::loggedInDatesByUser([(int) $user->id], $from->toDateString(), $end->toDateString());
         $loggedInDays = $loggedIn[(int) $user->id] ?? [];
         foreach ($days as $date => $day) {
-            $wasLoggedIn = isset($loggedInDays[$date]) || $day['dar'] !== [];
+            $present = isset($loggedInDays[$date]);
+            $wasLoggedIn = $present || (! $day['sunday'] && $day['dar'] !== []);
             $days[$date]['logged_in'] = $wasLoggedIn;
+            $saturdayOff = $day['weekend'] && ! $day['sunday'];
+            $sundayOff = $day['sunday'] && ! $present;
             $days[$date]['dar_missed'] = $date < $today
                 && $date >= $joined
-                && ! $day['weekend']
-                && ! $day['sunday']
+                && ! $saturdayOff
+                && ! $sundayOff
                 && $wasLoggedIn
                 && $day['dar'] === [];
         }

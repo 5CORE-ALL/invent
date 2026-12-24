@@ -414,7 +414,7 @@
                                 <span><i class="dar-dot is-missed"></i> Missed</span>
                                 <span><i class="dar-dot is-weekend"></i> Weekend</span>
                                 <span><i class="dar-dot is-weekend"></i> Not logged in</span>
-                                <span class="text-muted">Score = counted DAR days this month &divide; 25. Sundays are not counted.</span>
+                                <span class="text-muted">Score = counted DAR days this month &divide; 25. Sunday counts only if the user logged in and worked.</span>
                             </div>
                             <span class="dar-count-badge">
                                 <i class="fas fa-users me-1"></i>Active users: <strong id="darSummaryCount">0</strong>
@@ -594,8 +594,9 @@
                             formatter: function (cell) {
                             var row = cell.getRow().getData() || {};
                             var off = row.off_days && row.off_days[d.date];
-                            if (cell.getValue() && !d.sunday) return '<span class="dar-day is-filed"><i class="fas fa-check"></i></span>';
-                            return (d.weekend || d.sunday || off)
+                            var saturday = d.weekend && !d.sunday;
+                            if (cell.getValue() && !saturday && !off) return '<span class="dar-day is-filed"><i class="fas fa-check"></i></span>';
+                            return (saturday || off)
                                 ? '<span class="dar-day is-weekend">&ndash;</span>'
                                 : '<span class="dar-day is-missed"><i class="fas fa-xmark"></i></span>';
                         },
@@ -647,7 +648,7 @@
                             cssClass: 'dar-col-user',
                             formatter: function (cell) {
                                 const d = cell.getRow().getData();
-                                return `<span class="dar-score is-${esc(d.dar_band)}" title="${d.dar_count} of ${d.dar_target} DAR days counted this month. Target is 25 days. Sundays are not counted.">${Number(d.dar_pct) || 0}%</span>`;
+                                return `<span class="dar-score is-${esc(d.dar_band)}" title="${d.dar_count} of ${d.dar_target} DAR days counted this month. Target is 25 days. Sunday counts only if the user logged in and worked.">${Number(d.dar_pct) || 0}%</span>`;
                             },
                         },
                         {
