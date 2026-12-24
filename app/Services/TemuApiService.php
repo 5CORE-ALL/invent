@@ -3267,14 +3267,14 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
         $live = [];
         if (! ($length > 0 && $width > 0 && $height > 0) || $weightLb <= 0) {
             $live = $this->temuLivePackage((string) $goodsId, (string) $skuId);
-            $toInch = static fn ($v, $unit) => (float) $v * (in_array((string) $unit, ['2', 'inch', 'in'], true) ? 1 : 0.393701);
+            $toInch = static fn ($v, $unit) => (float) $v * self::temuUnitFactor((string) $unit, false);
             if (! ($length > 0 && $width > 0 && $height > 0) && $live !== []) {
                 $length = $toInch($live['length'] ?? 0, $live['volumeUnit'] ?? 1);
                 $width = $toInch($live['width'] ?? 0, $live['volumeUnit'] ?? 1);
                 $height = $toInch($live['height'] ?? 0, $live['volumeUnit'] ?? 1);
             }
             if ($weightLb <= 0 && $live !== []) {
-                $weightLb = (float) ($live['weight'] ?? 0) * (in_array((string) ($live['weightUnit'] ?? 1), ['2', 'lb'], true) ? 1 : 0.00220462);
+                $weightLb = (float) ($live['weight'] ?? 0) * self::temuUnitFactor((string) ($live['weightUnit'] ?? 1), true);
             }
         }
         if (! ($length > 0 && $width > 0 && $height > 0) || $weightLb <= 0) {
@@ -3287,33 +3287,86 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
         $skuCodeField = (string) $this->temuCfg('sku_code_field', 'outSkuSn');
         $fmt = static fn (float $v, int $d = 2): string => rtrim(rtrim(number_format($v, $d, '.', ''), '0'), '.');
 
-        $variants = [
-            ['weight' => $fmt($weightLb), 'length' => $fmt($length), 'width' => $fmt($width), 'height' => $fmt($height), 'weightUnit' => 2, 'volumeUnit' => 2],
-            ['weight' => (string) max(1, (int) round($weightLb * 453.592)), 'length' => $fmt($length * 2.54), 'width' => $fmt($width * 2.54), 'height' => $fmt($height * 2.54), 'weightUnit' => 1, 'volumeUnit' => 1],
+        // Temu 1 (the original local API) reads the package fields flat on the SKU with text units ("lb" / "in");
+        // Temu 2 and 3 read them inside packageInfo with integer unit codes (2 = lb / in, 1 = g / cm).
+        // Each shop gets its own shape first and the other shapes as fallbacks; every rejection is reported.
+        $one = static fn (float $v, float $min = 0.1): string => number_format(max($min, round($v, 1)), 1, '.', '');
+        $flatText = ['weight' => $one($weightLb), 'length' => $one($length), 'width' => $one($width), 'height' => $one($height), 'weightUnit' => 'lb', 'volumeUnit' => 'in'];
+        $flatMetric = ['weight' => (string) max(1, (int) round($weightLb * 453.592)), 'length' => $one($length * 2.54), 'width' => $one($width * 2.54), 'height' => $one($height * 2.54), 'weightUnit' => 'g', 'volumeUnit' => 'cm'];
+        $pkgImperial = ['weight' => $fmt($weightLb), 'length' => $fmt($length), 'width' => $fmt($width), 'height' => $fmt($height), 'weightUnit' => 2, 'volumeUnit' => 2];
+        $pkgMetric = ['weight' => (string) max(1, (int) round($weightLb * 453.592)), 'length' => $fmt($length * 2.54), 'width' => $fmt($width * 2.54), 'height' => $fmt($height * 2.54), 'weightUnit' => 1, 'volumeUnit' => 1];
+        $identity = [$skuIdField => (int) $skuId, $skuCodeField => $sku];
+
+        $shapes = [
+            'flat lb/in' => $identity + $flatText,
+            'flat g/cm' => $identity + $flatMetric,
+            'packageInfo 2/2' => $identity + ['packageInfo' => $pkgImperial],
+            'packageInfo 1/1' => $identity + ['packageInfo' => $pkgMetric],
         ];
-        $lastError = 'Temu did not accept the package size and weight.';
-        foreach ($variants as $i => $package) {
+        if (static::class !== self::class) {
+            $shapes = array_merge(
+                array_intersect_key($shapes, array_flip(['packageInfo 2/2', 'packageInfo 1/1'])),
+                array_intersect_key($shapes, array_flip(['flat lb/in', 'flat g/cm']))
+            );
+        }
+
+        $errors = [];
+        foreach ($shapes as $label => $skuRow) {
             $body = [
                 'type' => $apiType,
                 'goodsId' => (int) $goodsId,
-                $skuListField => [[$skuIdField => (int) $skuId, $skuCodeField => $sku, 'packageInfo' => $package]],
+                $skuListField => [$skuRow],
             ];
             try {
                 $data = $this->temuPostRaw($body);
             } catch (\Throwable $e) {
-                $lastError = $e->getMessage();
+                $errors[] = $label.': '.$e->getMessage();
 
                 continue;
             }
             $outcome = $this->temuWriteOutcome($data, 'Temu package size and weight updated for '.$sku.'.');
             if ($outcome['success']) {
+                // Temu answers "success" even when it drops package fields it does not read, so read the product
+                // back; a shape that changed nothing is not counted as sent.
+                if (empty($outcome['review'])) {
+                    $after = $this->temuLivePackage((string) $goodsId, (string) $skuId);
+                    if ($after !== [] && isset($after['weight']) && is_numeric($after['weight'])) {
+                        $liveLb = (float) $after['weight'] * self::temuUnitFactor((string) ($after['weightUnit'] ?? 1), true);
+                        if (abs($liveLb - $weightLb) > max(0.15, $weightLb * 0.05)) {
+                            $errors[] = $label.': accepted but Temu still shows '.round($liveLb, 2).' lb';
+
+                            continue;
+                        }
+                    }
+                }
+
                 return ['success' => true, 'message' => $outcome['message']];
             }
-            $lastError = $outcome['message'];
-            Log::warning('Temu updateDimWt rejected', ['sku' => $sku, 'goodsId' => $goodsId, 'attempt' => $i + 1, 'error' => $lastError]);
+            $errors[] = $label.': '.$outcome['message'];
+            Log::warning('Temu updateDimWt rejected', ['sku' => $sku, 'goodsId' => $goodsId, 'shape' => $label, 'error' => $outcome['message']]);
         }
 
-        return ['success' => false, 'message' => $lastError];
+        return ['success' => false, 'message' => $errors !== [] ? implode(' | ', array_slice($errors, 0, 4)) : 'Temu did not accept the package size and weight.'];
+    }
+
+    /** Factor that turns a Temu unit (integer code or text) into pounds (weight) or inches (size). */
+    protected static function temuUnitFactor(string $unit, bool $weight): float
+    {
+        $unit = strtolower(trim($unit));
+        if ($weight) {
+            return match ($unit) {
+                '2', 'lb', 'lbs' => 1.0,
+                'kg' => 2.20462,
+                'oz' => 0.0625,
+                default => 0.00220462,
+            };
+        }
+
+        return match ($unit) {
+            '2', 'in', 'inch' => 1.0,
+            'mm' => 0.0393701,
+            default => 0.393701,
+        };
     }
 
     /**
