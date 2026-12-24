@@ -14,6 +14,7 @@ class AlibabaOrderPushService
 {
     use FindsExistingShopifyOrderByChannelRef;
     use FulfillsShopifyAfterImport;
+    use SyncsShopifyOrderAddress;
 
     public ?string $lastFailureReason = null;
 
@@ -157,17 +158,148 @@ class AlibabaOrderPushService
     /**
      * @return array{success: bool, message: string, checked: int, updated: int, skipped: int, failed: int}
      */
-    public function syncPendingAddressesToShopify(int $limit = 40): array
+    public function syncPendingAddressesToShopify(int $limit = 40, ?string $onlyOrderId = null): array
     {
-        unset($limit);
+        $limit = max(1, min(500, $limit));
+
+        $query = AlibabaOrderMetric::query()
+            ->whereNotNull('shopify_order_id')
+            ->where('shopify_order_id', '!=', '');
+        if ($onlyOrderId !== null && trim($onlyOrderId) !== '') {
+            $query->where('order_id', trim($onlyOrderId));
+        }
+        $rows = $query->orderByDesc('id')->limit($limit * 5)->get();
+
+        $unique = [];
+        foreach ($rows as $row) {
+            $ref = trim((string) $row->order_id);
+            if ($ref === '' || isset($unique[$ref])) {
+                continue;
+            }
+            $unique[$ref] = $row;
+            if (count($unique) >= $limit) {
+                break;
+            }
+        }
+
+        $checked = $updated = $skipped = $failed = 0;
+        $messages = [];
+
+        foreach ($unique as $line) {
+            $checked++;
+
+            // Refresh the stored Alibaba payload so the latest buyer/address fields are used.
+            try {
+                $this->orderDetailService->fetchAndPersistOrderDetail((string) $line->order_id);
+                $line->refresh();
+            } catch (\Throwable $e) {
+                // use cached payload
+            }
+
+            if (! $this->shopifyOrderNeedsAddress((string) $line->shopify_order_id, [
+                ['alibaba', 'customer'],
+            ])) {
+                $skipped++;
+                usleep(200000);
+
+                continue;
+            }
+
+            $result = $this->syncShippingAddressToShopify($line);
+            if (! empty($result['success']) && empty($result['skipped'])) {
+                $updated++;
+            } elseif (! empty($result['skipped'])) {
+                $skipped++;
+            } else {
+                $failed++;
+            }
+            $messages[] = $line->order_id.': '.($result['message'] ?? '');
+            usleep(350000);
+        }
+
+        return [
+            'success' => $failed === 0,
+            'checked' => $checked,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'failed' => $failed,
+            'details' => $messages,
+            'message' => "Address sync: checked {$checked}, updated {$updated}, skipped {$skipped}, failed {$failed}.",
+        ];
+    }
+
+    /**
+     * Push the Alibaba buyer name + receipt address onto an already-imported Shopify order.
+     *
+     * @return array{success: bool, skipped?: bool, message: string, shopify_order_id?: string}
+     */
+    public function syncShippingAddressToShopify(AlibabaOrderMetric $order): array
+    {
+        $shopifyOrderId = trim((string) ($order->shopify_order_id ?? ''));
+        if ($shopifyOrderId === '') {
+            return ['success' => false, 'skipped' => true, 'message' => 'Order is not linked to Shopify yet.'];
+        }
+
+        $lines = AlibabaOrderMetric::query()
+            ->where('order_id', (string) $order->order_id)
+            ->orderBy('id')
+            ->get();
+
+        $orderRoot = $this->orderDetailService->resolveOrderRoot($order);
+        if ($orderRoot === []) {
+            return ['success' => false, 'skipped' => true, 'message' => 'No Alibaba order payload stored.'];
+        }
+
+        $detail = $this->formatter->formatOrder($orderRoot, $lines, $order);
+        $orderPayload = $this->formatter->buildShopifyOrderPayload($detail, $lines, ['alibaba']);
+        $shipping = is_array($orderPayload['shipping_address'] ?? null) ? $orderPayload['shipping_address'] : [];
+        $customer = is_array($orderPayload['customer'] ?? null) ? $orderPayload['customer'] : [];
+
+        if (trim((string) ($shipping['address1'] ?? '')) === '') {
+            $name = trim((string) ($detail['shipping']['recipient'] ?? $detail['buyer']['name'] ?? ''));
+
+            return [
+                'success' => false,
+                'skipped' => true,
+                'message' => 'Alibaba returned no shipping address for this order'
+                    .($name !== '' ? " (buyer name: {$name})" : ' (and no buyer name)')
+                    .' — run: php artisan alibaba:order-address '.$order->order_id,
+            ];
+        }
+
+        $config = $this->shopifyConfig();
+        if (($config['store_url'] ?? '') === '' || ($config['token'] ?? '') === '') {
+            return ['success' => false, 'message' => 'Shopify store credentials are not configured.'];
+        }
+
+        $billing = is_array($orderPayload['billing_address'] ?? null) ? $orderPayload['billing_address'] : $shipping;
+        $shipping = $this->withShopifyCountryName($shipping);
+        $billing = $this->withShopifyCountryName($billing);
+
+        $update = [
+            'id' => (int) $shopifyOrderId,
+            'shipping_address' => $shipping,
+            'billing_address' => $billing,
+        ];
+        $email = trim((string) ($customer['email'] ?? ''));
+        if ($email !== '' && ! $this->payloadUsesPlaceholderEmail($orderPayload)) {
+            $update['email'] = $email;
+        }
+
+        if (! $this->putShopifyOrder($config, $shopifyOrderId, ['order' => $update])) {
+            return [
+                'success' => false,
+                'message' => $this->lastFailureReason ?: 'Shopify address update failed.',
+                'shopify_order_id' => $shopifyOrderId,
+            ];
+        }
+
+        $this->syncShopifyCustomerFromAddress($config, $shopifyOrderId, $shipping, $customer);
 
         return [
             'success' => true,
-            'message' => 'Alibaba address sync is not implemented yet.',
-            'checked' => 0,
-            'updated' => 0,
-            'skipped' => 0,
-            'failed' => 0,
+            'message' => 'Shopify customer + shipping address updated.',
+            'shopify_order_id' => $shopifyOrderId,
         ];
     }
 

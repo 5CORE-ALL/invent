@@ -3840,6 +3840,15 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log);
 
+        // Imported Alibaba orders that reached Shopify without buyer name / shipping address:
+        // re-read the order from Alibaba and fill the Shopify order + customer.
+        $schedule->command('alibaba:order-address --sync --limit=30')
+            ->hourly()
+            ->name('alibaba-order-address-sync')
+            ->withoutOverlapping(55)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         // /alibaba-analytics: product detail for SKU, price, and stock. ~769 products.
         $schedule->command('alibaba:sync-analytics')
             ->dailyAt('06:30')
