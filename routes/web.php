@@ -682,7 +682,12 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/channel-metric-chart-data', [ChannelMasterController::class, 'getChannelMetricChartData']);
     Route::get('/channel-metric-dot-trends', [ChannelMasterController::class, 'getChannelMetricDotTrends']);
     Route::post('/channel-archive', [ChannelMasterController::class, 'archiveChannel'])->name('channel.archive');
-    Route::get('/all-marketplace-master', [ChannelMasterController::class, 'allMarketplaceMaster'])->name('all.marketplace.master');
+    Route::get('/active-channel', [ChannelMasterController::class, 'allMarketplaceMaster'])->name('all.marketplace.master');
+    Route::get('/all-marketplace-master', function (\Illuminate\Http\Request $request) {
+        $query = $request->getQueryString();
+
+        return redirect('/active-channel'.($query ? '?'.$query : ''), 301);
+    });
     Route::get('/all-marketplace-master-c2c', [ChannelMasterController::class, 'allMarketplaceMasterC2c'])->name('all.marketplace.master.c2c');
     Route::get('/channels-master-inv-pies', [ChannelMasterController::class, 'getInventoryPies'])->name('all.marketplace.master.inv.pies');
 
