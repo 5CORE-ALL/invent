@@ -105,7 +105,12 @@
         var required = !!opts.required;
         // One parent already on the marketplace: start on "add to existing" with the list
         // visible, so the row is a real selection and Publish can turn on without an extra click.
-        var startExisting = required && existing.length > 0;
+        // Marketplaces that cannot attach by id still show the parent of this family when it is already listed: start on it.
+        var sameName = existing.some(function (p) {
+            var pn = String(p.parent || parentName || '').trim().toLowerCase();
+            return pn !== '' && pn === parentName.toLowerCase();
+        });
+        var startExisting = existing.length > 0 && (required || sameName);
         var name = 'lp-parent-' + gi;
         var options = '';
         var only = existing.length === 1;
@@ -114,7 +119,7 @@
         existing.forEach(function (p) {
             var parent = String(p.parent || parentName || '').trim();
             var match = parent !== '' && parent.toLowerCase() === parentName.toLowerCase();
-            var picked = only || match;
+            var picked = match || (only && (required || sameName));
             if (picked && !presetId) {
                 presetId = String(p.id || '').trim();
                 presetParent = parent || parentName;

@@ -53,6 +53,88 @@ final class ListingExistingParents
         if (self::isAmazon($channel)) {
             return self::amazonParentsForGroup($groupSkus);
         }
+        $rows = self::siblingParents($channel, $groupSkus, $listedMap);
+        if (self::supports($channel)) {
+            return $rows;
+        }
+
+        // Marketplaces that cannot attach by id (Doba, Reverb ...): the SKUs are published under the parent's name, so show every parent
+        // of this product family that is already listed, the one with the same name first.
+        $seen = [];
+        foreach ($rows as $r) {
+            $seen[$r['id']] = true;
+        }
+        $names = self::groupParentNames($groupSkus);
+        foreach (self::related($channel, $names) as $r) {
+            if (! isset($seen[$r['id']])) {
+                $rows[] = $r;
+            }
+        }
+
+        return $rows;
+    }
+
+    /** @return list<string> Product Master parent names of these SKUs */
+    private static function groupParentNames(array $groupSkus): array
+    {
+        $names = [];
+        try {
+            foreach (ProductMaster::query()->whereNull('deleted_at')->whereIn('sku', array_values(array_filter(array_map('trim', $groupSkus))))->pluck('parent') as $p) {
+                $p = trim((string) $p);
+                if ($p !== '' && strcasecmp($p, 'standalone') !== 0) {
+                    $names[strtolower($p)] = $p;
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        return array_values($names);
+    }
+
+    /**
+     * Parents already on the marketplace that share the group's name or its first word (CONGO 2 / CONGO 3), same name first.
+     *
+     * @param  list<string>  $names
+     * @return list<array{id: string, title: string, parent: string, skus: list<string>, sku_count: int}>
+     */
+    private static function related(string $channel, array $names): array
+    {
+        if ($names === []) {
+            return [];
+        }
+        $firsts = [];
+        foreach ($names as $n) {
+            $w = preg_split('/[^\p{L}\p{N}]+/u', strtolower($n), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            if (($w[0] ?? '') !== '' && strlen($w[0]) >= 3) {
+                $firsts[] = $w[0];
+            }
+        }
+        $lower = array_map('strtolower', $names);
+        $out = [];
+        foreach (self::search($channel, '', '', 500) as $row) {
+            $p = strtolower(trim($row['parent']));
+            if ($p === '') {
+                continue;
+            }
+            $exact = in_array($p, $lower, true);
+            $w = preg_split('/[^\p{L}\p{N}]+/u', $p, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            if ($exact || in_array($w[0] ?? '', $firsts, true)) {
+                $row['_exact'] = $exact ? 0 : 1;
+                $out[] = $row;
+            }
+        }
+        usort($out, static fn ($a, $b) => [$a['_exact'], -$a['sku_count']] <=> [$b['_exact'], -$b['sku_count']]);
+
+        return array_map(static function ($r) {
+            unset($r['_exact']);
+
+            return $r;
+        }, array_slice($out, 0, 12));
+    }
+
+    /** Parents that already hold siblings of this group (listed SKUs of the group itself). */
+    private static function siblingParents(string $channel, array $groupSkus, array $listedMap): array
+    {
         $byId = [];
         foreach ($groupSkus as $sku) {
             $sku = trim((string) $sku);
@@ -116,7 +198,8 @@ final class ListingExistingParents
     /** Fewest SKUs a live listing must hold to count as a parent. */
     private static function minSkus(string $channel): int
     {
-        return ListingChannelCounts::normalize($channel) === 'aliexpress' ? 1 : 2;
+        // Marketplaces that cannot attach by id publish under the parent's name: a one-SKU listing is still a parent worth showing.
+        return ListingChannelCounts::normalize($channel) === 'aliexpress' || ! self::supports($channel) ? 1 : 2;
     }
 
     /**
@@ -132,7 +215,7 @@ final class ListingExistingParents
             return [];
         }
 
-        $all = Cache::remember('lp_existing_parents_v2:'.$key, 300, static fn () => self::isAmazon($channel) ? self::amazonStoredParents() : self::buildAll($channel));
+        $all = Cache::remember('lp_existing_parents_v3:'.$key, 60, static fn () => self::isAmazon($channel) ? self::amazonStoredParents() : self::buildAll($channel));
 
         if (self::isAmazon($channel)) {
             $q = trim($query);
