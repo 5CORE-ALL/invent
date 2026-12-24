@@ -3294,7 +3294,6 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
         $flatText = ['weight' => $one($weightLb), 'length' => $one($length), 'width' => $one($width), 'height' => $one($height), 'weightUnit' => 'lb', 'volumeUnit' => 'in'];
         $flatMetric = ['weight' => (string) max(1, (int) round($weightLb * 453.592)), 'length' => $one($length * 2.54), 'width' => $one($width * 2.54), 'height' => $one($height * 2.54), 'weightUnit' => 'g', 'volumeUnit' => 'cm'];
         $pkgImperial = ['weight' => $fmt($weightLb), 'length' => $fmt($length), 'width' => $fmt($width), 'height' => $fmt($height), 'weightUnit' => 2, 'volumeUnit' => 2];
-        $pkgMetric = ['weight' => (string) max(1, (int) round($weightLb * 453.592)), 'length' => $fmt($length * 2.54), 'width' => $fmt($width * 2.54), 'height' => $fmt($height * 2.54), 'weightUnit' => 1, 'volumeUnit' => 1];
         $identity = [$skuIdField => (int) $skuId, $skuCodeField => $sku];
 
         // The live product detail stores the package as productExpressInfo; that is the shape tried first.
@@ -3312,12 +3311,11 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
             'flat lb/in' => $identity + $flatText,
             'flat g/cm' => $identity + $flatMetric,
             'packageInfo 2/2' => $identity + ['packageInfo' => $pkgImperial],
-            'packageInfo 1/1' => $identity + ['packageInfo' => $pkgMetric],
         ];
         if (static::class !== self::class) {
             $shapes = array_merge(
                 array_intersect_key($shapes, array_flip(['productExpressInfo'])),
-                array_intersect_key($shapes, array_flip(['packageInfo 2/2', 'packageInfo 1/1'])),
+                array_intersect_key($shapes, array_flip(['packageInfo 2/2'])),
                 array_intersect_key($shapes, array_flip(['flat lb/in', 'flat g/cm']))
             );
         }
