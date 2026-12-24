@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\ChatChannel;
 use App\Models\ChatMessage;
+use App\Models\Task;
 use App\Models\User;
 use App\Support\ChatWorkspace;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -374,6 +375,47 @@ class ChatProductionTest extends TestCase
         $this->actingAs($a)->getJson('/chat/prefs')
             ->assertOk()
             ->assertJson(['mode' => 'mentions', 'tone' => 'knock']);
+    }
+
+    public function test_done_task_chat_drops_out_of_the_yellow_count(): void
+    {
+        if (! ChatWorkspace::taskChatsReady()) {
+            $this->markTestSkipped('Task chat is not set up yet.');
+        }
+
+        [$a] = $this->dmPair();
+        $task = Task::query()->create([
+            'title' => 'Yellow count close '.uniqid(),
+            'assignor' => $a->email,
+            'assign_to' => $a->email,
+            'status' => 'Working',
+            'priority' => 'Normal',
+            'completion_date' => now()->toDateString(),
+            'workspace' => 0,
+        ]);
+        $channel = ChatWorkspace::taskChannel($task, $a);
+
+        $this->actingAs($a)->postJson('/chat/channels/'.$channel->id.'/messages', [
+            'body' => 'task chat still open '.uniqid(),
+            'client_id' => 'cid-task-yellow-'.uniqid(),
+        ])->assertOk();
+        $this->actingAs($a)->getJson('/chat/channels/'.$channel->id.'/messages')->assertOk();
+
+        ChatWorkspace::forgetUnreadCache((int) $a->id);
+        $openYellow = ChatWorkspace::yellowChatCount($a);
+        $openDots = ChatWorkspace::dotCountsByUser([(int) $a->id])[(int) $a->id];
+        $this->assertGreaterThan(0, $openYellow);
+        $this->assertSame($openYellow, (int) ($openDots['yellow'] ?? 0));
+
+        $task->status = 'Done';
+        $task->save();
+        ChatWorkspace::forgetUnreadCacheForTask((int) $task->id);
+
+        $closedYellow = ChatWorkspace::yellowChatCount($a);
+        $this->assertSame($openYellow - 1, $closedYellow);
+
+        $unread = $this->actingAs($a)->getJson('/chat/unread')->assertOk();
+        $this->assertSame($closedYellow, (int) $unread->json('chats'));
     }
 
     public function test_archived_chats_stay_readable_and_out_of_the_live_inbox(): void

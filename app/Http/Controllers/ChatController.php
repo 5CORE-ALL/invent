@@ -1124,6 +1124,7 @@ class ChatController extends Controller
         }
 
         ChatWorkspace::postSystemNotice($room, $user->name.' closed task #'.$task->id.' — marked Done.', 'task');
+        ChatWorkspace::forgetUnreadCacheForTask((int) $task->id);
         ChatAudit::record($user, 'task.closed_from_chat', 'task', (int) $task->id, (int) $room->id, []);
 
         $fresh = Task::query()->find($task->id);

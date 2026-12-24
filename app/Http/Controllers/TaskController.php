@@ -4664,6 +4664,7 @@ class TaskController extends Controller
             $task->status = 'Done';
             $this->applyTaskDoneEffects($task, $atc);
             $task->save();
+            \App\Support\ChatWorkspace::forgetUnreadCacheForTask((int) $task->id);
             $this->notifyTaskDoneSafe($task);
 
             return ['ok' => true, 'used_checklist' => true, 'archived' => $this->archiveSelfAssignedDoneTask($task)];
@@ -4675,6 +4676,7 @@ class TaskController extends Controller
         $task->status = 'Done';
         $this->applyTaskDoneEffects($task, $atc);
         $task->save();
+        \App\Support\ChatWorkspace::forgetUnreadCacheForTask((int) $task->id);
         $this->notifyTaskDoneSafe($task);
 
         return ['ok' => true, 'used_checklist' => false, 'archived' => $this->archiveSelfAssignedDoneTask($task)];
@@ -4911,6 +4913,9 @@ class TaskController extends Controller
         }
 
         $task->save();
+        if (in_array($validated['status'], ['Done', 'Archived'], true)) {
+            \App\Support\ChatWorkspace::forgetUnreadCacheForTask((int) $task->id);
+        }
 
         $archived = false;
         if ($validated['status'] === 'Done') {

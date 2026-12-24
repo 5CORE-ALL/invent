@@ -1140,6 +1140,12 @@
         return 'channel';
     }
 
+    function isClosedTaskChat(ch) {
+        if (!ch || ch.type !== 'task') return false;
+        const status = String(ch.task_status || '');
+        return status === 'Done' || status === 'Archived';
+    }
+
     function renderNav() {
         Object.keys(lists).forEach(function (k) { lists[k].innerHTML = ''; });
         const sectionOrder = { bot: 0, channel: 1, group: 2, task: 3, dm: 4 };
@@ -1193,7 +1199,7 @@
     function paintYellowCounts() {
         const counts = { bot: 0, channel: 0, group: 0, task: 0, dm: 0 };
         channels.forEach(function (ch) {
-            if (!ch.has_messages || (ch.unread || 0) > 0) return;
+            if (!ch.has_messages || (ch.unread || 0) > 0 || isClosedTaskChat(ch)) return;
             const key = bucket(ch);
             // 5 Core Bot: count the pending (still visible) messages, not just the one chat.
             counts[key] += key === 'bot' ? Math.max(1, ch.visible_count || 0) : 1;
@@ -1263,8 +1269,8 @@
     function updateTopbar() {
         const btn = document.getElementById('chatTopbarBtn');
         if (!btn) return;
-        // Yellow count = live (not archived) chats with messages and nothing unread (yellow dot).
-        const n = channels.filter(function (ch) { return ch.has_messages && !((ch.unread || 0) > 0); }).length;
+        // Yellow count = live chats with messages and nothing unread. Done/Archived task chats are closed.
+        const n = channels.filter(function (ch) { return ch.has_messages && !((ch.unread || 0) > 0) && !isClosedTaskChat(ch); }).length;
         btn.classList.toggle('has-unread', n > 0);
         btn.dataset.chatUnread = String(n);
         const red = channels.filter(function (ch) { return (ch.unread || 0) > 0; }).length;
@@ -1635,7 +1641,7 @@
         if ((ch.unread || 0) > 0) {
             return '<span class="slack-dot is-msg-unread" title="Unread messages"></span>';
         }
-        if (ch.has_messages) {
+        if (ch.has_messages && !isClosedTaskChat(ch)) {
             return '<span class="slack-dot is-msg-read" title="Has messages"></span>';
         }
         return '';
@@ -2652,6 +2658,7 @@
             ch.can_close_task = false;
             ch.task_status = data.task_status || 'Done';
             setHead(ch, Object.assign({}, ch, { can_close_task: false }));
+            renderNav();
             if (typeof tick === 'function') { try { tick(); } catch (e) {} } // pulls in the "task closed" notice
         } catch (err) {
             btn.disabled = false;

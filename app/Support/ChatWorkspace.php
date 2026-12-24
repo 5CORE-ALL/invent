@@ -968,6 +968,7 @@ class ChatWorkspace
      * Same rules as the topbar chat icon: red is a live chat with unread
      * messages, yellow is a live chat that still has visible messages and
      * nothing unread. Includes every chat type (bot, channels, groups, tasks, DMs).
+     * A task chat whose task is Done or Archived does not add to the yellow count.
      *
      * @param  list<int>  $userIds
      * @return array<int, array{red: int, yellow: int}>
@@ -1041,6 +1042,10 @@ class ChatWorkspace
             ->selectRaw('m.user_id, m.channel_id, COUNT(msg.id) as visible')
             ->get();
 
+        $closedTaskChannels = self::closedTaskChannelIds(
+            $visibleRows->pluck('channel_id')->map(fn ($id) => (int) $id)->unique()->values()->all()
+        );
+
         foreach ($visibleRows as $row) {
             $userId = (int) $row->user_id;
             $channelId = (int) $row->channel_id;
@@ -1052,10 +1057,74 @@ class ChatWorkspace
 
                 continue;
             }
+            if (isset($closedTaskChannels[$channelId])) {
+                continue;
+            }
             $out[$userId]['yellow']++;
         }
 
         return $out;
+    }
+
+    /**
+     * Task chats whose linked task is Done, Archived, deleted, or missing.
+     *
+     * @param  list<int>  $channelIds
+     * @return array<int, true>
+     */
+    private static function closedTaskChannelIds(array $channelIds): array
+    {
+        $channelIds = array_values(array_unique(array_filter(array_map('intval', $channelIds))));
+        if ($channelIds === [] || ! Schema::hasColumn('chat_channels', 'task_id') || ! Schema::hasTable('tasks')) {
+            return [];
+        }
+
+        $taskChannels = DB::table('chat_channels')
+            ->whereIn('id', $channelIds)
+            ->where('type', ChatChannel::TYPE_TASK)
+            ->whereNotNull('task_id')
+            ->pluck('task_id', 'id');
+        if ($taskChannels->isEmpty()) {
+            return [];
+        }
+
+        $openQuery = DB::table('tasks')
+            ->whereIn('id', $taskChannels->values()->all())
+            ->whereNotIn('status', ['Done', 'Archived']);
+        if (Schema::hasColumn('tasks', 'deleted_at')) {
+            $openQuery->whereNull('deleted_at');
+        }
+        $openLookup = array_flip($openQuery->pluck('id')->map(fn ($id) => (int) $id)->all());
+
+        $closed = [];
+        foreach ($taskChannels as $channelId => $taskId) {
+            if (! isset($openLookup[(int) $taskId])) {
+                $closed[(int) $channelId] = true;
+            }
+        }
+
+        return $closed;
+    }
+
+    public static function forgetUnreadCacheForTask(int $taskId): void
+    {
+        if ($taskId < 1 || ! self::taskChatsReady()) {
+            return;
+        }
+
+        $channelIds = ChatChannel::query()->where('task_id', $taskId)->pluck('id')->all();
+        if ($channelIds === []) {
+            return;
+        }
+
+        $userIds = ChatChannelMember::query()
+            ->whereIn('channel_id', $channelIds)
+            ->pluck('user_id')
+            ->unique()
+            ->all();
+        foreach ($userIds as $userId) {
+            self::forgetUnreadCache((int) $userId);
+        }
     }
 
     public static function forgetUnreadCache(int $userId): void
