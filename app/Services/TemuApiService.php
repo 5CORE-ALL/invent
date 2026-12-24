@@ -3297,7 +3297,18 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
         $pkgMetric = ['weight' => (string) max(1, (int) round($weightLb * 453.592)), 'length' => $fmt($length * 2.54), 'width' => $fmt($width * 2.54), 'height' => $fmt($height * 2.54), 'weightUnit' => 1, 'volumeUnit' => 1];
         $identity = [$skuIdField => (int) $skuId, $skuCodeField => $sku];
 
+        // The live product detail stores the package as productExpressInfo; that is the shape tried first.
+        $express = ['productExpressInfo' => [
+            'weightInfo' => ['unit' => 'lb', 'weight' => number_format(max(0.01, $weightLb), 2, '.', '')],
+            'volumeInfo' => [
+                'unit' => 'in',
+                'length' => number_format(max(0.01, $length), 2, '.', ''),
+                'width' => number_format(max(0.01, $width), 2, '.', ''),
+                'height' => number_format(max(0.01, $height), 2, '.', ''),
+            ],
+        ]];
         $shapes = [
+            'productExpressInfo' => $identity + $express,
             'flat lb/in' => $identity + $flatText,
             'flat g/cm' => $identity + $flatMetric,
             'packageInfo 2/2' => $identity + ['packageInfo' => $pkgImperial],
@@ -3305,6 +3316,7 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
         ];
         if (static::class !== self::class) {
             $shapes = array_merge(
+                array_intersect_key($shapes, array_flip(['productExpressInfo'])),
                 array_intersect_key($shapes, array_flip(['packageInfo 2/2', 'packageInfo 1/1'])),
                 array_intersect_key($shapes, array_flip(['flat lb/in', 'flat g/cm']))
             );
@@ -3334,6 +3346,20 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
                         $liveLb = (float) $after['weight'] * self::temuUnitFactor((string) ($after['weightUnit'] ?? 1), true);
                         if (abs($liveLb - $weightLb) > max(0.15, $weightLb * 0.05)) {
                             $errors[] = $label.': accepted but Temu still shows '.round($liveLb, 2).' lb';
+
+                            continue;
+                        }
+                        $sizeOff = false;
+                        foreach ([[$length, 'length'], [$width, 'width'], [$height, 'height']] as [$want, $key]) {
+                            if (isset($after[$key]) && is_numeric($after[$key])) {
+                                $liveIn = (float) $after[$key] * self::temuUnitFactor((string) ($after['volumeUnit'] ?? 1), false);
+                                if (abs($liveIn - $want) > max(0.15, $want * 0.05)) {
+                                    $sizeOff = true;
+                                }
+                            }
+                        }
+                        if ($sizeOff) {
+                            $errors[] = $label.': accepted but Temu still shows '.json_encode([$after['length'] ?? null, $after['width'] ?? null, $after['height'] ?? null]).' '.($after['volumeUnit'] ?? '');
 
                             continue;
                         }
@@ -3391,6 +3417,18 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
                 $rowId = trim((string) ($row['skuId'] ?? $row['sku_id'] ?? ''));
                 if ($rowId !== $skuId && count($list) !== 1) {
                     continue;
+                }
+                // The product detail keeps the package size as productExpressInfo {weightInfo, volumeInfo}.
+                $express = is_array($row['productExpressInfo'] ?? null) ? $row['productExpressInfo'] : [];
+                if ($express !== []) {
+                    $wi = is_array($express['weightInfo'] ?? null) ? $express['weightInfo'] : [];
+                    $vi = is_array($express['volumeInfo'] ?? null) ? $express['volumeInfo'] : [];
+
+                    return [
+                        'weight' => $wi['weight'] ?? null, 'length' => $vi['length'] ?? null,
+                        'width' => $vi['width'] ?? null, 'height' => $vi['height'] ?? null,
+                        'weightUnit' => $wi['unit'] ?? 'lb', 'volumeUnit' => $vi['unit'] ?? 'in',
+                    ];
                 }
                 $pkg = is_array($row['packageInfo'] ?? null) ? $row['packageInfo'] : $row;
 
