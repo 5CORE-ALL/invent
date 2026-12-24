@@ -624,7 +624,7 @@
         @php
             $topbarDarPct = (int) ($topbarDarPct ?? 0);
             $topbarDarCount = (int) ($topbarDarCount ?? 0);
-            $topbarDarTarget = (int) ($topbarDarTarget ?? 25);
+            $topbarDarTarget = (int) ($topbarDarTarget ?? 0);
             $topbarDarBand = (string) ($topbarDarBand ?? 'low');
             $topbarDarShowPct = auth()->check();
             $topbarDarBandClass = '';
@@ -634,7 +634,7 @@
                     : ($topbarDarBand === 'mid' ? 'is-dar-mid' : 'is-dar-low');
             }
             $topbarDarTitle = $topbarDarShowPct
-                ? 'DAR — '.$topbarDarCount.'/'.$topbarDarTarget.' last 30 days ('.$topbarDarPct.'%). Sundays and days with no login are skipped.'
+                ? 'DAR — '.$topbarDarCount.'/'.$topbarDarTarget.' this month ('.$topbarDarPct.'%). Sundays are not counted.'
                 : 'Daily Activity Report (DAR)';
         @endphp
         <button type="button" id="darTopbarOpenBtn" class="topbar-dar-btn {{ $topbarDarBandClass }}"

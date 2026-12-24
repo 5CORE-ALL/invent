@@ -321,7 +321,7 @@
         .task-summary-col-atc.is-atc-over {
             color: #dc2626 !important;
         }
-        /* DAR (days/25) — last 30 days. Text stays black.
+        /* DAR — current month, counted days / non-Sunday days so far. Text stays black.
              > 90%   → green background
              80–90%  → yellow background
              < 80%   → red background */
@@ -1577,7 +1577,7 @@
                                         <span class="summary-trend-dot none task-summary-col-history" data-ts-metric="y_done" title="Y Done history" role="button" tabindex="0" aria-label="Y Done history"></span>
                                         Y Done <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" data-col="dar" data-col-group="tasks" data-col-title="DAR" class="task-summary-th-sort" data-sort-key="dar_l30" data-sort-type="number" title="DAR — counted daily reports in the last 30 days, as a % of the 25-day target. Sundays and days with no login are skipped. Click the dot for each person’s DAR. Click a row dot for that person’s last 30 days." role="button" tabindex="0">
+                                    <th scope="col" data-col="dar" data-col-group="tasks" data-col-title="DAR" class="task-summary-th-sort" data-sort-key="dar_l30" data-sort-type="number" title="DAR — counted daily reports this month, as a % of the non-Sunday days so far. Sundays are not counted. Click the dot for each person’s DAR. Click a row dot for that person’s days this month." role="button" tabindex="0">
                                         <span class="summary-trend-dot none task-summary-col-history" data-ts-metric="dar_l30" data-ts-title="DAR Analytics" title="DAR by person" role="button" tabindex="0" aria-label="DAR by person"></span>
                                         DAR <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
@@ -2042,7 +2042,7 @@
                                         </td>
                                         @php
                                             $darCount = (int) ($row['dar_l30_count'] ?? 0);
-                                            $darTarget = (int) ($row['dar_l30_target'] ?? 25);
+                                            $darTarget = (int) ($row['dar_l30_target'] ?? 0);
                                             $darPct = (int) ($row['dar_l30_pct'] ?? 0);
                                             $darBand = (string) ($row['dar_l30_band'] ?? 'low');
                                             $darBandClass = $darBand === 'high'
@@ -2058,7 +2058,7 @@
                                                     data-dar-target="{{ $darTarget }}"
                                                     data-dar-pct="{{ $darPct }}"
                                                     data-series="{{ json_encode($row['dar_l30_series'] ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}"
-                                                    title="DAR history — last 30 days"
+                                                    title="DAR history — this month"
                                                     aria-label="DAR history for {{ e($row['team_member']) }}"></button>{{ $darPct }}%
                                             <button type="button" class="ts-dar-view-btn ms-1"
                                                     data-user-id="{{ (int) ($row['user_id'] ?? 0) }}"
@@ -2690,7 +2690,7 @@
                     } else if (metric === 'y_done') {
                         yAxisNote = 'tasks completed yesterday.';
                     } else if (metric === 'dar_l30') {
-                        yAxisNote = 'DAR % (submitted days in the last 30, out of 25).';
+                        yAxisNote = 'DAR % (submitted days this month, out of the non-Sunday days so far).';
                     }
                     subEl.textContent = 'Chart uses visible table rows (after search). Top badges match Task Manager row counts. X-axis: team member. Y-axis: ' + yAxisNote;
                 }
@@ -5033,7 +5033,7 @@
         })();
 
         // -------------------------------------------------------------------
-        // DAR L30 rolling history (dot beside the DAR % cell)
+        // DAR current-month history (dot beside the DAR % cell)
         // -------------------------------------------------------------------
         (function () {
             var chartInstance = null;
@@ -5111,15 +5111,18 @@
                 var submitted = shown.map(function (p) { return Number(p.submitted) ? 1 : 0; });
                 var rolling = [];
                 var run = 0;
+                var expected = 0;
                 points.forEach(function (p) {
+                    var sunday = new Date(p.date + 'T12:00:00').getDay() === 0;
+                    if (!sunday) expected++;
                     run += Number(p.submitted) ? 1 : 0;
-                    if (shown.indexOf(p) !== -1) rolling.push(Math.round((run / 25) * 100));
+                    if (shown.indexOf(p) !== -1) rolling.push(expected ? Math.round((run / expected) * 100) : 0);
                 });
                 chartInstance = new ApexCharts(mount, {
                     chart: { type: 'line', height: 320, toolbar: { show: false }, fontFamily: 'inherit' },
                     series: [
                         { name: 'Submitted', type: 'column', data: submitted },
-                        { name: 'Rolling % of 25', type: 'line', data: rolling }
+                        { name: 'Month %', type: 'line', data: rolling }
                     ],
                     colors: ['#0f766e', '#7c3aed'],
                     stroke: { width: [0, 3], curve: 'smooth' },
@@ -5133,7 +5136,7 @@
                     },
                     yaxis: [
                         { min: 0, max: 1, tickAmount: 1, labels: { formatter: function (v) { return Number(v) ? 'Yes' : 'No'; } }, title: { text: 'Day' } },
-                        { opposite: true, min: 0, labels: { formatter: function (v) { return v + '%'; } }, title: { text: 'Rolling /25' } }
+                        { opposite: true, min: 0, labels: { formatter: function (v) { return v + '%'; } }, title: { text: 'Month %' } }
                     ],
                     legend: { position: 'top' },
                     dataLabels: { enabled: false }
@@ -5143,7 +5146,7 @@
             function open(btn) {
                 var name = btn.getAttribute('data-user-name') || 'Team member';
                 var count = parseInt(btn.getAttribute('data-dar-count'), 10) || 0;
-                var target = parseInt(btn.getAttribute('data-dar-target'), 10) || 25;
+                var target = parseInt(btn.getAttribute('data-dar-target'), 10) || 0;
                 var pct = parseInt(btn.getAttribute('data-dar-pct'), 10) || 0;
                 var points = parseSeries(btn.getAttribute('data-series'));
                 var userEl = el('ts-darhist-user');

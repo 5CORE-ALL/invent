@@ -41,10 +41,10 @@ class ChatRules
                 'default_message' => "Hi {first_name}, you have not filed today's DAR yet. Please fill it from the top bar.",
             ],
             'dar_l30_pct' => [
-                'label' => 'DAR % (last 30 days)',
+                'label' => 'DAR % (this month)',
                 'group' => 'DAR',
-                'hint' => 'Unique daily reports in the last 30 days as a % of the 25-day target.',
-                'default_message' => 'Hi {first_name}, your DAR is at {value}% for the last 30 days (target {threshold}%). Please keep your reports up to date.',
+                'hint' => 'DAR days filed this month as a % of the non-Sunday days so far this month.',
+                'default_message' => 'Hi {first_name}, your DAR is at {value}% for this month (target {threshold}%). Please keep your reports up to date.',
             ],
             'overdue' => [
                 'label' => 'Overdue tasks',

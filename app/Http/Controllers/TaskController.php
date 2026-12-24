@@ -11443,7 +11443,7 @@ class TaskController extends Controller
                 'need_approval' => (int) ($row['need_approval'] ?? 0),
                 // Extra factors so the Performance Report covers every column of the page.
                 'dar_l30_count' => (int) ($row['dar_l30_count'] ?? 0),
-                'dar_l30_target' => (int) ($row['dar_l30_target'] ?? 25),
+                'dar_l30_target' => (int) ($row['dar_l30_target'] ?? 0),
                 'dar_l30_pct' => (int) ($row['dar_l30_pct'] ?? 0),
                 'dar_l30_band' => (string) ($row['dar_l30_band'] ?? 'low'),
                 'y_time_seconds' => (int) ($row['y_time_seconds'] ?? 0),
@@ -11466,7 +11466,7 @@ class TaskController extends Controller
                 'done' => 0, 'overdue' => 0, 'tat_l30_days' => null, 'tat_l30_count' => 0,
                 'atc_l30_h' => 0, 'etc_l30_h' => 0, 'etc_pending_h' => 0,
                 'missed_l30' => 0, 'missed_p30' => 0, 'a_task' => 0, 'a_task_h' => 0, 'need_approval' => 0,
-                'dar_l30_count' => 0, 'dar_l30_target' => 25, 'dar_l30_pct' => 0, 'dar_l30_band' => 'low',
+                'dar_l30_count' => 0, 'dar_l30_target' => 0, 'dar_l30_pct' => 0, 'dar_l30_band' => 'low',
                 'y_time_seconds' => 0, 'y_done' => 0, 'chat_red' => 0, 'chat_yellow' => 0, 'ann_unseen' => 0,
                 'clicks_per_min' => null, 'avg_keys' => 0, 'input_tracked' => false,
                 'soi_count' => 0, 'incentive_amount' => 0, 'incentive_count' => 0, 'kpis' => [],

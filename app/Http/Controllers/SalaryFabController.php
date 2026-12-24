@@ -206,7 +206,7 @@ class SalaryFabController extends Controller
         $out = [
             'dar_pct' => 0,
             'dar_count' => 0,
-            'dar_target' => DarL30Metrics::TARGET,
+            'dar_target' => 0,
             'dar_band' => 'low',
             'overdue' => 0,
             'overdue_avg' => null,
@@ -258,7 +258,7 @@ class SalaryFabController extends Controller
             $dar = DarL30Metrics::forUserId((int) $user->id);
             $out['dar_pct'] = (int) ($dar['dar_l30_pct'] ?? 0);
             $out['dar_count'] = (int) ($dar['dar_l30_count'] ?? 0);
-            $out['dar_target'] = (int) ($dar['dar_l30_target'] ?? DarL30Metrics::TARGET);
+            $out['dar_target'] = (int) ($dar['dar_l30_target'] ?? 0);
             $out['dar_band'] = (string) ($dar['dar_l30_band'] ?? 'low');
         } catch (\Throwable $e) {
             // never break the Salary window because of a metrics problem
@@ -557,16 +557,15 @@ class SalaryFabController extends Controller
     }
 
     /**
-     * Rolling DAR % per day for the graph: on each day, the days with a DAR filed in the 30 days
-     * ending that day, over the 25-day target (same rule as the DAR tile).
+     * Current-month DAR % per day for the graph: on each day, counted DAR days
+     * from the 1st through that day, over the non-Sunday days so far (same rule as the DAR tile).
      */
     public function darHistory(Request $request): JsonResponse
     {
-        $days = (int) $request->query('days', 60);
-        $days = in_array($days, [30, 60, 90], true) ? $days : 60;
-        $window = DarL30Metrics::WINDOW_DAYS;
         $today = now()->startOfDay();
-        $since = $today->copy()->subDays($days - 1 + $window - 1)->toDateString();
+        $from = $today->copy()->startOfMonth();
+        $since = $from->toDateString();
+        $days = (int) $from->diffInDays($today) + 1;
 
         $userId = (int) $request->user()->id;
         $filed = [];
@@ -574,6 +573,7 @@ class SalaryFabController extends Controller
             \App\Models\Dar::query()
                 ->where('user_id', $userId)
                 ->whereDate('report_date', '>=', $since)
+                ->whereDate('report_date', '<=', $today->toDateString())
                 ->pluck('report_date')
                 ->each(function ($d) use (&$filed) {
                     $ymd = optional($d)->format('Y-m-d');
@@ -596,21 +596,24 @@ class SalaryFabController extends Controller
         }
 
         $points = [];
-        for ($i = $days - 1; $i >= 0; $i--) {
-            $day = $today->copy()->subDays($i);
-            $count = 0;
-            for ($k = 0; $k < $window; $k++) {
-                if (isset($counted[$day->copy()->subDays($k)->toDateString()])) {
-                    $count++;
-                }
+        $count = 0;
+        $target = 0;
+        $cursor = $from->copy();
+        while ($cursor->lte($today)) {
+            $ymd = $cursor->toDateString();
+            if (! DarL30Metrics::isSunday($ymd)) {
+                $target++;
             }
-            $ymd = $day->toDateString();
+            if (isset($counted[$ymd])) {
+                $count++;
+            }
             $points[] = [
                 'date' => $ymd,
-                'value' => $filed === [] ? null : DarL30Metrics::percent($count),
+                'value' => $filed === [] ? null : ($target > 0 ? (int) round(($count / $target) * 100) : 0),
                 'filed' => isset($counted[$ymd]),
                 'required' => ! DarL30Metrics::isSunday($ymd) && isset($loggedInDays[$ymd]),
             ];
+            $cursor->addDay();
         }
 
         return response()->json(['success' => true, 'days' => $days, 'points' => $points]);
@@ -707,7 +710,7 @@ class SalaryFabController extends Controller
             SalaryProjection::where('user_id', $me->id)->first()
         );
 
-        // Performance: the logged-in user's OWN DAR % (last 30 days, same as the top bar) and overdue tasks.
+        // Performance: the logged-in user's OWN DAR % (current month) and overdue tasks.
         $mine['performance'] = $this->performance($me, $payrollRow);
 
         $data = [

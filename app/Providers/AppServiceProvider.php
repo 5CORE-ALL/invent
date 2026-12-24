@@ -275,7 +275,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Logged-in user's own DAR L30 % for the topbar button.
+     * Logged-in user's own current-month DAR % for the topbar button.
      *
      * @var array{topbarDarPct: int, topbarDarCount: int, topbarDarTarget: int, topbarDarBand: string}|null
      */
@@ -285,24 +285,24 @@ class AppServiceProvider extends ServiceProvider
     {
         if ($this->userDarBadge === null) {
             $metrics = [
-                'dar_l30_pct' => 0,
-                'dar_l30_count' => 0,
-                'dar_l30_target' => DarL30Metrics::TARGET,
-                'dar_l30_band' => 'low',
+                'dar_pct' => 0,
+                'dar_count' => 0,
+                'dar_target' => 0,
+                'dar_band' => 'low',
             ];
             $user = Auth::user();
             if ($user) {
                 try {
-                    $metrics = DarL30Metrics::forUserId((int) $user->id);
+                    $metrics = DarL30Metrics::forUserIdCurrentMonth((int) $user->id);
                 } catch (\Throwable $e) {
                     // keep zeros — never break the layout
                 }
             }
             $this->userDarBadge = [
-                'topbarDarPct' => (int) ($metrics['dar_l30_pct'] ?? 0),
-                'topbarDarCount' => (int) ($metrics['dar_l30_count'] ?? 0),
-                'topbarDarTarget' => (int) ($metrics['dar_l30_target'] ?? DarL30Metrics::TARGET),
-                'topbarDarBand' => (string) ($metrics['dar_l30_band'] ?? 'low'),
+                'topbarDarPct' => (int) ($metrics['dar_pct'] ?? 0),
+                'topbarDarCount' => (int) ($metrics['dar_count'] ?? 0),
+                'topbarDarTarget' => (int) ($metrics['dar_target'] ?? 0),
+                'topbarDarBand' => (string) ($metrics['dar_band'] ?? 'low'),
             ];
         }
 

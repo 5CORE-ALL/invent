@@ -1,6 +1,6 @@
 {{--
     Once-a-day DAR reminder when the user clicks Logout.
-    Shown only when 30-day DAR is below 90%.
+    Shown only when this month's DAR is below 90%.
 --}}
 @auth
 <style>

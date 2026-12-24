@@ -227,7 +227,7 @@ class DarFilingAndUserDetailTest extends TestCase
             ->json();
 
         $days = collect($res['days'])->keyBy('date');
-        $this->assertCount(30, $res['days']);
+        $this->assertCount(23, $res['days']);
 
         $this->assertSame(90, $days[$today]['time_spent']);
         $this->assertFalse($days[$today]['dar_missed']);

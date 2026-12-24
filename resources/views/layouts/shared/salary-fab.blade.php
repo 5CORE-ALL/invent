@@ -550,7 +550,7 @@
                 + '<div class="sal-card-sub">Not approved yet' + (m.next_month_label ? ' for ' + esc(m.next_month_label) : '') + '. Keep performing 💪</div></div>';
         }
 
-        // Performance tiles: own DAR % (last 30 days) and overdue task count.
+        // Performance tiles: own DAR % (this month) and overdue task count.
         function renderPerf(p) {
             var box = $('salPerf');
             if (!p) { box.innerHTML = ''; return; }
@@ -586,10 +586,10 @@
                 + '<div class="sal-tile-sub">' + incSub + '</div></div></button>');
             box.innerHTML =
                 '<div class="sal-tile sal-tile-rel" title="Your DAR Should Be Above 90%"><div class="sal-ring ' + band + '" style="--p:' + pct + '"><span>' + Math.round(Number(p.dar_pct) || 0) + '%</span></div>'
-                + '<div><div class="sal-tile-label">DAR · last 30 days</div>'
+                + '<div><div class="sal-tile-label">DAR · this month</div>'
                 + '<div class="sal-tile-main">' + esc(p.dar_count) + ' / ' + esc(p.dar_target) + ' days</div>'
                 + '<div class="sal-tile-sub">' + darMsg + '</div></div>'
-                + '<button type="button" class="sal-hist-dot" data-metric="dar" title="DAR history (L30)" aria-label="Open DAR history"></button></div>'
+                + '<button type="button" class="sal-hist-dot" data-metric="dar" title="DAR history (this month)" aria-label="Open DAR history"></button></div>'
                 + '<div class="sal-tile sal-tile-rel" title="There Should Be Zero Overdue Task"><div class="sal-badge-num ' + odCls + '">' + od + '</div>'
                 + '<div><div class="sal-tile-label">Overdue tasks</div>'
                 + '<div class="sal-tile-main">' + (od === 1 ? '1 task' : od + ' tasks') + '</div>'
@@ -757,7 +757,7 @@
         var URL_OVERDUE = @json(route('salaryFab.overdueHistory'));
         var CHARTS = {
             tat: { url: URL_TAT, title: 'TAT · task accomplished time', sub: 'Rolling last 30 days average (days), one point per day', empty: 'No completed tasks in this period yet.', name: 'TAT (days)', unit: ' days', dec: 1, color: '#7c3aed' },
-            dar: { url: URL_DAR, title: 'DAR · last 30 days', sub: 'Rolling last 30 days DAR % (counted days ÷ 25). Sundays and days with no login are skipped.', empty: 'No DAR filed in this period yet.', name: 'DAR %', unit: '%', dec: 0, color: '#0f766e', cap: 100, target: 90, keepTarget: true, dots: true, targetText: 'Target 90%' },
+            dar: { url: URL_DAR, title: 'DAR · this month', sub: 'This month DAR % (counted days ÷ non-Sunday days so far). Sundays are not counted.', empty: 'No DAR filed this month yet.', name: 'DAR %', unit: '%', dec: 0, color: '#0f766e', cap: 100, target: 90, keepTarget: true, dots: true, targetText: 'Target 90%' },
             overdue: { url: URL_OVERDUE, title: 'Overdue tasks · last 30 days', sub: 'Rolling last 30 days average of your saved daily overdue count (daily count shown too)', empty: 'No overdue history saved yet.', name: 'L30 average', unit: ' tasks', dec: 1, color: '#dc2626', target: 0, targetText: 'Target 0', daily: true }
         };
         var curMetric = 'tat';

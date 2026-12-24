@@ -71,13 +71,13 @@ class DarController extends Controller
     }
 
     /**
-     * DAR summary: every active user with their L30 DAR score and a day-by-day
-     * filed / missed grid for the last 30 days (latest day first).
+     * DAR summary: every active user with their current-month DAR score and a day-by-day
+     * filed / missed grid for this month (latest day first).
      */
     public function summary(Request $request)
     {
         $end = Carbon::now()->startOfDay();
-        $series = DarL30Metrics::series([], $end);
+        $series = DarL30Metrics::monthSeries([], $end);
         $dates = array_reverse(array_map(fn ($p) => [
             'date' => $p['date'],
             'label' => Carbon::parse($p['date'])->format('d'),
@@ -91,7 +91,7 @@ class DarController extends Controller
 
         $filedByUser = [];
         if (Schema::hasTable('dars')) {
-            $cutoff = $end->copy()->subDays(DarL30Metrics::WINDOW_DAYS - 1)->toDateString();
+            $cutoff = $end->copy()->startOfMonth()->toDateString();
             Dar::query()
                 ->whereDate('report_date', '>=', $cutoff)
                 ->whereIn('user_id', $users->pluck('id'))
@@ -133,7 +133,7 @@ class DarController extends Controller
     }
 
     /**
-     * One user's last-30-days detail for the DAR vs tasks modal: per day, the DAR
+     * One user's current-month detail for the DAR vs tasks modal: per day, the DAR
      * entries they filed next to the tasks they completed or missed that same day,
      * plus the attendance time spent that day.
      */
@@ -141,12 +141,13 @@ class DarController extends Controller
     {
         $user = User::findOrFail((int) $request->query('user_id', 0));
         $end = Carbon::now()->startOfDay();
-        $from = $end->copy()->subDays(DarL30Metrics::WINDOW_DAYS - 1);
+        $from = $end->copy()->startOfMonth();
         $today = $end->toDateString();
         $email = strtolower(trim((string) $user->email));
 
         $days = [];
-        for ($i = 0; $i < DarL30Metrics::WINDOW_DAYS; $i++) {
+        $span = (int) $from->diffInDays($end);
+        for ($i = 0; $i <= $span; $i++) {
             $cursor = $end->copy()->subDays($i);
             $date = $cursor->toDateString();
             $days[$date] = [
@@ -484,16 +485,13 @@ class DarController extends Controller
     }
 
     /**
-     * The logged-in user's DAR % (days filed in the last 30 ÷ 25), so the topbar can update without a reload.
+     * The logged-in user's current-month DAR %, so the topbar can update without a reload.
      *
-     * @return array{dar_l30_count: int, dar_l30_target: int, dar_l30_pct: int, dar_l30_band: string}
+     * @return array{dar_count: int, dar_target: int, dar_pct: int, dar_band: string}
      */
     private function darBadgePayload(): array
     {
-        $metrics = DarL30Metrics::forUserId((int) Auth::id());
-        unset($metrics['dar_l30_series']);
-
-        return $metrics;
+        return DarL30Metrics::forUserIdCurrentMonth((int) Auth::id());
     }
 
     private function avatarUrl(?string $avatar): ?string

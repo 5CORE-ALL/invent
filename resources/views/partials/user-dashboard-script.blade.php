@@ -106,7 +106,7 @@
 
             // DAR tile with a magnifier that opens the DAR vs tasks-done-that-day modal.
             function darTile(m, u) {
-                var target = parseInt(m.dar_l30_target, 10) || 25;
+                var target = parseInt(m.dar_l30_target, 10) || 0;
                 var pct = parseInt(m.dar_l30_pct, 10) || 0;
                 var count = parseInt(m.dar_l30_count, 10) || 0;
                 var btn = (u && u.id)
@@ -118,7 +118,7 @@
                         + ' data-dar-band="' + escapeHtml(String(m.dar_l30_band || 'low')) + '"'
                         + ' title="View DAR and tasks done, day by day" aria-label="View DAR details"><i class="ri-search-line" aria-hidden="true"></i></button>'
                     : '';
-                return '<div class="ts-udash-tile is-ring" title="DAR, last 30 days">'
+                return '<div class="ts-udash-tile is-ring" title="DAR, this month">'
                     + ringHtml(pct, m.dar_l30_band)
                     + '<div><div class="lbl">DAR</div><div class="val">' + count + ' / ' + target + '</div></div>'
                     + btn
@@ -129,7 +129,7 @@
                 var tat = (m.tat_l30_days === null || m.tat_l30_days === undefined)
                     ? '—'
                     : (Number(m.tat_l30_days).toFixed(1) + 'd');
-                var darTarget = parseInt(m.dar_l30_target, 10) || 25;
+                var darTarget = parseInt(m.dar_l30_target, 10) || 0;
                 return renderMetricTile('Task', m.task || 0)
                     + renderMetricTile('O-Due', m.overdue || 0, 'is-overdue')
                     + renderMetricTile('Task-G', m.assignor_task || 0)
