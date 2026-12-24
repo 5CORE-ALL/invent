@@ -583,7 +583,7 @@
             // day from the same /history series the trend chart draws.
             // Green = improved, red = worse, yellow = unchanged, grey = no
             // previous day. ACOS / TCOS are inverted (lower is better).
-            const SAM_DOT_PRECISION = { spend: 0, sales: 0, ssales: 0, clicks: 0, sold: 0, active: 0, cvr: 1, acos: 0, tcos: 0 };
+            const SAM_DOT_PRECISION = { spend: 0, sales: 0, ssales: 0, clicks: 0, sold: 0, active: 0, cvr: 1, acos: 0, tcos: 2 };
             function samApplyBadgeDots(payload) {
                 const metrics = (payload && payload.metrics) || {};
                 const labels  = (payload && payload.labels) || [];

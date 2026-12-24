@@ -1515,7 +1515,7 @@ class ShopifyAdsMasterController extends Controller
                 if ($series[$i] === null) {
                     continue;
                 }
-                $channels[$channel]['tcos'][$i] = (int) round((float) ($row['tcos'] ?? 0));
+                $channels[$channel]['tcos'][$i] = round((float) ($row['tcos'] ?? 0), 2);
                 break;
             }
         }
@@ -1557,7 +1557,7 @@ class ShopifyAdsMasterController extends Controller
             ? (int) round(($spend / $sales) * 100)
             : ($spend > 0 ? 100 : 0);
         $metrics['tcos'][$last] = $net > 0
-            ? (int) round(($spend / $net) * 100)
+            ? round(($spend / $net) * 100, 2)
             : ($spend > 0 ? 100 : 0);
         $metrics['ssales'][$last] = round($net, 2);
     }
@@ -2467,10 +2467,12 @@ class ShopifyAdsMasterController extends Controller
             $series['acos'][]   = $m['sales'] > 0
                 ? round(($m['spend'] / $m['sales']) * 100, 0)
                 : ($m['spend'] > 0 ? 100 : 0);
-            // TCOS = Spend / S Sales (store net sales).
+            // TCOS = Spend / S Sales (store net sales). Keep 2 decimals so a
+            // real day-over-day move still colours the chart even when the
+            // 1-decimal label looks unchanged (36.89 → 36.70 both show 36.9%).
             $ss = $ssalesByDate[$d] ?? 0;
             $series['tcos'][]   = $ss > 0
-                ? round(($m['spend'] / $ss) * 100, 0)
+                ? round(($m['spend'] / $ss) * 100, 2)
                 : ($m['spend'] > 0 ? 100 : 0);
         }
         return $series;
