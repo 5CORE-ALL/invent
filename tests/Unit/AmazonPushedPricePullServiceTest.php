@@ -34,6 +34,31 @@ class AmazonPushedPricePullServiceTest extends TestCase
         $this->assertSame(0.0, AmazonPushedPricePullService::tabulatorPrice(null, null, $value));
     }
 
+    public function test_displayed_price_keeps_a_newer_pull_over_stale_buy_box(): void
+    {
+        $value = [
+            'PRICE_PULL_SOURCE' => 'b2c_offer',
+            'PRICE_PULLED_VALUE' => 35.49,
+            'PRICE_PULLED_AT' => now()->subMinutes(5)->toDateTimeString(),
+        ];
+        $this->assertSame(
+            35.49,
+            AmazonPushedPricePullService::displayedPrice(
+                35.49,
+                ['price' => 35.99, 'fetched_at' => now()->subHours(8)->toDateTimeString()],
+                $value
+            )
+        );
+        $this->assertSame(
+            35.99,
+            AmazonPushedPricePullService::displayedPrice(
+                35.49,
+                ['price' => 35.99, 'fetched_at' => now()->toDateTimeString()],
+                $value
+            )
+        );
+    }
+
     public function test_newest_customer_observation_wins_even_when_a_push_is_pending(): void
     {
         $value = [

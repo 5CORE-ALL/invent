@@ -6,6 +6,7 @@ use App\Models\AmazonBuyboxData;
 use App\Models\AmazonDatasheet;
 use App\Models\AmazonDataView;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * An accepted update is not proof of a live offer. Only Amazon observations
@@ -130,6 +131,56 @@ class AmazonPushedPricePullService
         }
 
         return round((float) $sheetOrSite, 2);
+    }
+
+    /**
+     * Price the Amazon Analytics grid shows: Buy Box overlay, then a newer B2C pull.
+     *
+     * @param  array{price?: float, fetched_at?: string|null}|null  $sitePrice
+     * @param  array<string, mixed>  $value
+     */
+    public static function displayedPrice(?float $sheetPrice, ?array $sitePrice, array $value): float
+    {
+        $price = (float) $sheetPrice;
+        $fetched = null;
+        if (is_array($sitePrice) && (float) ($sitePrice['price'] ?? 0) > 0) {
+            $price = (float) $sitePrice['price'];
+            $fetched = isset($sitePrice['fetched_at']) ? (string) $sitePrice['fetched_at'] : null;
+        }
+
+        return self::tabulatorPrice($price, $fetched, $value);
+    }
+
+    /**
+     * Fresh Buy Box customer prices keyed by uppercase / compact SKU.
+     *
+     * @return array<string, array{price: float, fetched_at: string}>
+     */
+    public static function freshSitePriceMap(): array
+    {
+        if (! Schema::hasTable('amazon_buybox_data')) {
+            return [];
+        }
+
+        $map = [];
+        foreach (AmazonBuyboxData::applyFreshSitePrice(AmazonBuyboxData::query())
+            ->get(['sku', 'our_listing_price', 'fetched_at']) as $row) {
+            $sku = strtoupper(trim(str_replace("\xc2\xa0", ' ', (string) $row->sku)));
+            if ($sku === '') {
+                continue;
+            }
+            $price = [
+                'price' => round((float) $row->our_listing_price, 2),
+                'fetched_at' => (string) $row->fetched_at,
+            ];
+            $map[$sku] = $price;
+            $compact = AmazonDatasheet::normalizeSkuForLookup($sku);
+            if ($compact !== '') {
+                $map[$compact] = $price;
+            }
+        }
+
+        return $map;
     }
 
     /**
@@ -503,8 +554,63 @@ class AmazonPushedPricePullService
 
         $sheet->price = $price;
         $sheet->save();
+        $this->syncBuyboxCustomerPrice($gridSku, $sellerSku, $price);
 
         return true;
+    }
+
+    /**
+     * Keep the Buy Box overlay on the same customer price the pull just observed.
+     * A stale our_listing_price would otherwise put the old amount back on the grid.
+     */
+    private function syncBuyboxCustomerPrice(string $gridSku, string $sellerSku, float $price): void
+    {
+        if (! Schema::hasTable('amazon_buybox_data') || $price < 0.01) {
+            return;
+        }
+
+        $keys = [];
+        foreach ([$gridSku, $sellerSku] as $sku) {
+            $norm = strtoupper(trim(str_replace("\xc2\xa0", ' ', (string) $sku)));
+            if ($norm !== '') {
+                $keys[$norm] = true;
+            }
+            $compact = AmazonDatasheet::normalizeSkuForLookup((string) $sku);
+            if ($compact !== '') {
+                $keys[$compact] = true;
+            }
+        }
+        if ($keys === []) {
+            return;
+        }
+
+        $rows = AmazonBuyboxData::query()
+            ->where(function ($q) use ($keys) {
+                foreach (array_keys($keys) as $i => $key) {
+                    $method = $i === 0 ? 'whereRaw' : 'orWhereRaw';
+                    $q->{$method}(
+                        "UPPER(REPLACE(REPLACE(TRIM(COALESCE(sku,'')), ?, ' '), ' ', '')) = ?",
+                        ["\xc2\xa0", str_replace(' ', '', $key)]
+                    );
+                    $q->orWhereRaw(
+                        "UPPER(TRIM(REPLACE(sku, ?, ' '))) = ?",
+                        ["\xc2\xa0", $key]
+                    );
+                }
+            })
+            ->get();
+
+        foreach ($rows as $row) {
+            $ship = is_numeric($row->our_shipping) ? (float) $row->our_shipping : 0.0;
+            $row->our_listing_price = round($price, 2);
+            $row->our_landed_price = round($price + $ship, 2);
+            if ($row->is_buy_box_winner) {
+                $row->buybox_listing_price = round($price, 2);
+                $bbShip = is_numeric($row->buybox_shipping) ? (float) $row->buybox_shipping : $ship;
+                $row->buybox_landed_price = round($price + $bbShip, 2);
+            }
+            $row->save();
+        }
     }
 
     private function pause(int $delayMs): void

@@ -4391,6 +4391,11 @@ class OverallAmazonController extends Controller
         $amazonDatasheetsBySku = AmazonDatasheet::groupedByNormalizedSku();
         $amazonSitePriceBySku = $this->amazonSitePriceBySku();
         $shopifyData = ShopifySku::mapByProductSkus($skus);
+        $nrValues = AmazonDataView::whereIn('sku', $skus)->pluck('value', 'sku')->all();
+        $nrValuesCi = [];
+        foreach ($nrValues as $k => $v) {
+            $nrValuesCi[strtoupper((string) $k)] ??= $v;
+        }
 
         $lmpDetailsLookup = collect();
         try {
@@ -4424,14 +4429,18 @@ class OverallAmazonController extends Controller
                     ?? $amazonDatasheetsBySku->get($skuClean)
                     ?? $amazonDatasheetsBySku->get($sku)
             );
-            $price = $amazonSheet ? (float) ($amazonSheet->price ?? 0) : 0.0;
+            $sheetPrice = $amazonSheet ? (float) ($amazonSheet->price ?? 0) : 0.0;
             $sitePrice = $amazonSitePriceBySku[$sku]
                 ?? $amazonSitePriceBySku[strtoupper(str_replace("\xC2\xA0", ' ', trim((string) $pm->sku)))]
                 ?? $amazonSitePriceBySku[$amazonSheetKey]
                 ?? null;
-            if ($sitePrice !== null) {
-                $price = $sitePrice['price'];
-            }
+            $nrRaw = $nrValues[$pm->sku] ?? $nrValuesCi[$sku] ?? null;
+            $raw = is_array($nrRaw) ? $nrRaw : (is_string($nrRaw) ? json_decode($nrRaw, true) : null);
+            $price = AmazonPushedPricePullService::displayedPrice(
+                $sheetPrice,
+                is_array($sitePrice) ? $sitePrice : null,
+                is_array($raw) ? $raw : []
+            );
             if (! ($price > 0)) {
                 continue;
             }

@@ -774,6 +774,7 @@ class AmazonSprcDilAutoPushService
 
         $reviewsBySku = $this->loadReviewCounts($skuKeys);
         $lmpBySku = $this->loadLmpBySku($skuKeys, $sellerSkus);
+        $sitePriceBySku = AmazonPushedPricePullService::freshSitePriceMap();
         $ageDays = app(\App\Http\Controllers\ProductMaster\InvDaysController::class);
         $agePushBySku = [];
         $ageLastSaleBySku = [];
@@ -795,7 +796,12 @@ class AmazonSprcDilAutoPushService
             }
             $seen[$sku] = true;
 
-            $price = (float) $m->price;
+            $dv = $this->decodeValue(optional($views->get($sku))->value);
+            $sitePrice = $sitePriceBySku[$sku]
+                ?? $sitePriceBySku[AmazonDatasheet::normalizeSkuForLookup($sku)]
+                ?? null;
+            // Same Price the Analytics grid shows: Buy Box overlay, then a newer B2C pull.
+            $price = AmazonPushedPricePullService::displayedPrice((float) $m->price, $sitePrice, $dv);
             if ($price <= 0) {
                 continue;
             }
@@ -821,7 +827,6 @@ class AmazonSprcDilAutoPushService
             $master = $mastersBySku[$sku] ?? null;
             [$lp, $ship] = $this->lpShipFromMaster($master);
 
-            $dv = $this->decodeValue($views[$sku]->value ?? null);
             $std = (float) ($dv['STANDARD_PRICE'] ?? 0);
             $lastOffer = AmazonSpApiService::lastPushedSaleBusinessMin($dv);
             $rev = $reviewsBySku[$sku] ?? ['count' => 0, 'rating' => 0.0];

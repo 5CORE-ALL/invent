@@ -32,8 +32,32 @@ class AmazonPriceConfirmationTest extends TestCase
             $table->decimal('price');
             $table->timestamps();
         });
+        Schema::create('amazon_buybox_data', function (Blueprint $table) {
+            $table->id();
+            $table->string('sku');
+            $table->decimal('our_listing_price')->nullable();
+            $table->decimal('our_landed_price')->nullable();
+            $table->decimal('our_shipping')->nullable();
+            $table->decimal('buybox_listing_price')->nullable();
+            $table->decimal('buybox_landed_price')->nullable();
+            $table->decimal('buybox_shipping')->nullable();
+            $table->boolean('is_buy_box_winner')->nullable();
+            $table->timestamp('fetched_at')->nullable();
+            $table->timestamps();
+        });
         AmazonDatasheet::create(['sku' => 'TEST', 'price' => 44.95]);
         AmazonDataView::create(['sku' => 'TEST', 'value' => ['AMAZON_PUSHED_SALE' => 39.95]]);
+        \App\Models\AmazonBuyboxData::create([
+            'sku' => 'TEST',
+            'our_listing_price' => 44.95,
+            'our_landed_price' => 44.95,
+            'our_shipping' => 0,
+            'buybox_listing_price' => 44.95,
+            'buybox_landed_price' => 44.95,
+            'buybox_shipping' => 0,
+            'is_buy_box_winner' => true,
+            'fetched_at' => now()->subHours(8),
+        ]);
     }
 
     public function test_accepted_price_is_not_a_live_price_even_after_retry_limit(): void
@@ -67,6 +91,7 @@ class AmazonPriceConfirmationTest extends TestCase
         $this->assertSame(1, $service->pullDue(1, 0)['pulled']);
         $this->assertSame('pulled', AmazonDataView::first()->value['PRICE_PULL_STATUS']);
         $this->assertSame(39.95, (float) AmazonDatasheet::first()->price);
+        $this->assertSame(39.95, (float) \App\Models\AmazonBuyboxData::first()->our_listing_price);
     }
 
     public function test_manual_check_updates_only_the_observed_price_and_keeps_the_target(): void
