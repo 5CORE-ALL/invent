@@ -2048,6 +2048,14 @@ class Kernel extends ConsoleKernel
                 ->runInBackground()
                 ->appendOutputTo($log);
         }
+        // /pls-pricing EL30 Dil % coupon: same saved switch + slabs as the page. Enrols only PLS L30 = 0 SKUs
+        // (Shopify coupon rule). Off = take leftover SKUs off our SAVE coupons. Every 10 min, page closed.
+        $schedule->command('pls:zero-sold-coupon')
+            ->cron('7-59/10 * * * *')
+            ->name('pls-zero-sold-coupon')
+            ->withoutOverlapping(self::HF_MUTEX_EVERY_TEN)
+            ->runInBackground()
+            ->appendOutputTo($log);
         // Product page coupon box: drop it from SKUs the job above took off a SAVE5 coupon.
         $schedule->command('shopify:coupon-box-sync')
             ->cron('5-59/10 * * * *')

@@ -7512,6 +7512,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     // PLS Pricing
     Route::get('/pls-pricing', [PlsController::class, 'pricingView'])->name('pls.pricing');
     Route::get('/pls-pricing-data-json', [PlsController::class, 'pricingDataJson']);
+    Route::get('/pls-zero-sold-coupon', [\App\Http\Controllers\MarketPlace\PlsZeroSoldCouponController::class, 'show']);
+    Route::post('/pls-zero-sold-coupon', [\App\Http\Controllers\MarketPlace\PlsZeroSoldCouponController::class, 'save']);
+    Route::get('/pls-zero-sold-coupon/running', [\App\Http\Controllers\MarketPlace\PlsZeroSoldCouponController::class, 'running']);
     Route::post('/save-pls-sprice', [PlsController::class, 'savePlsSprice']);
     Route::post('/pls-kick-blue-push', [PlsController::class, 'kickBluePush'])->name('pls.kick.blue.push');
     Route::post('/pls-clear-sprice', [PlsController::class, 'clearPlsSprice']);

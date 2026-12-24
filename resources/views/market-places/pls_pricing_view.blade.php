@@ -83,6 +83,7 @@
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
     <script src="{{ asset('js/tabulator-sort-defaults.js') }}?v={{ file_exists(public_path('js/tabulator-sort-defaults.js')) ? filemtime(public_path('js/tabulator-sort-defaults.js')) : '1' }}"></script>
+    <script src="{{ asset('js/npft-coupon-column.js') }}?v={{ file_exists(public_path('js/npft-coupon-column.js')) ? filemtime(public_path('js/npft-coupon-column.js')) : '1' }}"></script>
     @include('partials.lazy-chart-js')
 @endsection
 
@@ -185,6 +186,7 @@
                     </div>
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'pls'])
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'pls'])
+                    @include('partials.pls-zero-sold-coupon', ['plsCpnPart' => 'button'])
 
                     <button id="pls-clear-sprice-btn" class="btn btn-sm btn-danger" style="display: none;">
                         <i class="fas fa-eraser"></i> Clear SPRICE
@@ -319,6 +321,7 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'pls'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'pls'])
+    @include('partials.pls-zero-sold-coupon', ['plsCpnPart' => 'modal'])
 @endsection
 
 @section('script-bottom')
@@ -333,6 +336,7 @@
     window.CH_PROMO_ADS_FN = function() { return 0; };
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'script', 'channelPromoChannel' => 'pls'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'script', 'ebaySprcDilChannel' => 'pls'])
+    @include('partials.pls-zero-sold-coupon', ['plsCpnPart' => 'script'])
     @include('partials.channel-clearance-badge', ['chClrPart' => 'script'])
     @include('partials.temu-rule-hover', ['temuRuleHoverKind' => 'pls', 'temuRuleLiveLabel' => 'Price'])
     const COLUMN_VIS_KEY = "pls_tabulator_column_visibility";
@@ -1241,6 +1245,21 @@
                     },
                     width: 60
                 },
+                window.npftCouponColumn({
+                    pct: function(r) { return parseFloat(r.coupon_pct) || 0; },
+                    price: function(r) { return parseFloat(r.price); },
+                    margin: function(r) { const m = parseFloat(r.percentage); return (isFinite(m) && m > 0) ? m : PLS_PERCENTAGE; },
+                    ads: function() { return 0; }
+                }),
+                window.npftCouponColumn({
+                    title: 'SNPFT C', field: '_snpft_c', tipLabel: 'SNPFT',
+                    tooltip: 'SNPFT% after the coupon discount, on S PRC: (S PRC × (1 − coupon%) × PLS% − Ship − LP) ÷ (S PRC × (1 − coupon%)). Only rows with a coupon running and an S PRC show a value.',
+                    pct: function(r) { return parseFloat(r.coupon_pct) || 0; },
+                    price: function(r) { return plsVisibleSprice(r); },
+                    margin: function() { return PLS_PERCENTAGE; },
+                    ads: function() { return 0; }
+                }),
+                @include('partials.pls-zero-sold-coupon', ['plsCpnPart' => 'column'])
                 ...(typeof channelPromoAnalyticsColumns === 'function' ? channelPromoAnalyticsColumns() : (typeof channelPromoPricingColumns === 'function' ? channelPromoPricingColumns() : [])),
                 {
                     title: "S PRC",
@@ -1756,6 +1775,7 @@
                 el.innerHTML = plsRenderStdPrcDiff(el, row.getData());
             } catch (e) { /* ignore */ }
         });
+        window.table = table;
         table.on('tableBuilt', function () {
             Promise.resolve(applyColumnVisibilityFromServer()).finally(function () { buildColumnDropdown(); });
         });

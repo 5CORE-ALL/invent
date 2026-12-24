@@ -317,6 +317,13 @@ class PlsController extends Controller
 
         // 7. Build Result
         $data = [];
+        $couponPcts = \App\Support\ShopifyCouponRowPcts::forAccount('pls');
+        $couponSales = [];
+        try {
+            $couponSales = app(\App\Services\ShopifyCoupons\ShopifyCouponSales::class)->classify('pls', $skus);
+        } catch (\Throwable $e) {
+            Log::warning('PLS coupon L30 lookup failed: '.$e->getMessage());
+        }
 
         foreach ($productMasters as $pm) {
             $skuNorm = ShopifySku::normalizeSkuForShopifyLookup($pm->sku);
@@ -400,6 +407,14 @@ class PlsController extends Controller
             $row['amazon_price'] = $amazonPriceBySku[$skuNorm] ?? 0;
             $row['lp'] = $lp;
             $row['ship'] = $ship;
+            $row['LP_productmaster'] = $lp;
+            $row['Ship_productmaster'] = $ship;
+            $row['coupon_pct'] = $couponPcts[strtoupper(trim((string) $pm->sku))] ?? null;
+            $row['coupon_l30'] = $couponSales[$pm->sku]['l30'] ?? null;
+            $liveCouponPct = (float) ($row['coupon_pct'] ?? 0);
+            $row['zero_sold_coupon_code'] = $liveCouponPct >= 5
+                ? ('SAVE'.str_pad((string) ((int) round($liveCouponPct)), 2, '0', STR_PAD_LEFT).'OFF')
+                : null;
             $row['inventory'] = $inventory;
             $row['pls_inventory'] = $plsInventory;  // PLS marketplace inventory
             $row['l30'] = $ovl30;  // OV L30 - Our Velocity from Shopify
