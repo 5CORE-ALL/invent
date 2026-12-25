@@ -200,7 +200,116 @@ class YesterdayViewsService
             unset($this->estimatedKeys[$channel]);
         }
 
+        $this->applyTemuSheetViews($map, $date);
+
         return $map;
+    }
+
+    /**
+     * Seller Center view sheets are the Temu listing-views source.
+     * A dated daily export for $date is a real one-day figure. Weekly exports
+     * (dates ~7 days apart) are not. A metrics L1 that is a tiny fraction of the
+     * sheet daily average is a partial delta (Temu 2 saved 2 against ~450) and
+     * must not be treated as real traffic.
+     *
+     * @param  array<string, int>  $map
+     */
+    private function applyTemuSheetViews(array &$map, string $date): void
+    {
+        foreach (self::TEMU_SHEET_TABLES as $channel => $table) {
+            $daily = $this->temuSheetDailyViews($table, $date);
+            if ($daily !== null && $daily > 0) {
+                $map[$channel] = $daily;
+                unset($this->estimatedKeys[$channel]);
+                $this->store($channel, $date, $daily, 'sheet_daily');
+                continue;
+            }
+
+            $avg = $this->temuSheetDailyAverage($table);
+            if ($avg === null || $avg <= 0) {
+                continue;
+            }
+
+            $current = (int) ($map[$channel] ?? 0);
+            $isEstimate = isset($this->estimatedKeys[$channel]);
+            if ($current <= 0 || $isEstimate || self::temuL1LooksPartial($current, $avg)) {
+                $map[$channel] = $avg;
+                $this->estimatedKeys[$channel] = true;
+            }
+        }
+    }
+
+    /** @var array<string, string> */
+    public const TEMU_SHEET_TABLES = [
+        'temu' => 'temu_view_data',
+        'temu2' => 'temu2_view_data',
+        'temu3' => 'temu3_view_data',
+    ];
+
+    /**
+     * One Pacific day's product clicks from a Temu view sheet, or null when that
+     * date is missing or the sheet is weekly rather than daily.
+     */
+    public function temuSheetDailyViews(string $table, string $date): ?int
+    {
+        if (! Schema::hasTable($table) || ! Schema::hasColumn($table, 'product_clicks') || ! Schema::hasColumn($table, 'date')) {
+            return null;
+        }
+
+        $dates = DB::table($table)
+            ->whereNotNull('date')
+            ->distinct()
+            ->orderBy('date')
+            ->pluck('date')
+            ->map(fn ($d) => $d instanceof \DateTimeInterface ? $d->format('Y-m-d') : substr((string) $d, 0, 10))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if (! self::temuSheetDatesAreDaily($dates)) {
+            return null;
+        }
+
+        $clicks = (int) DB::table($table)->whereDate('date', $date)->sum('product_clicks');
+
+        return $clicks > 0 ? $clicks : null;
+    }
+
+    public function temuSheetDailyAverage(string $table): ?int
+    {
+        if (! Schema::hasTable($table) || ! Schema::hasColumn($table, 'product_clicks')) {
+            return null;
+        }
+        $clicks = (int) DB::table($table)->sum('product_clicks');
+        $avg = (int) round($clicks / 30);
+
+        return $avg > 0 ? $avg : null;
+    }
+
+    /**
+     * @param  list<string>  $dates  distinct sheet dates, any order
+     */
+    public static function temuSheetDatesAreDaily(array $dates): bool
+    {
+        $dates = array_values(array_unique(array_filter($dates)));
+        sort($dates);
+        if (count($dates) < 3) {
+            return false;
+        }
+        $gaps = [];
+        for ($i = 1; $i < count($dates); $i++) {
+            $gaps[] = (int) Carbon::parse($dates[$i - 1])->diffInDays(Carbon::parse($dates[$i]));
+        }
+        sort($gaps);
+        $median = $gaps[(int) floor((count($gaps) - 1) / 2)] ?? 0;
+
+        return $median > 0 && $median <= 2;
+    }
+
+    public static function temuL1LooksPartial(int $l1, int $sheetDailyAvg): bool
+    {
+        return $sheetDailyAvg >= 50 && $l1 > 0 && $l1 < (int) round($sheetDailyAvg * 0.2);
     }
 
     /**
@@ -316,6 +425,14 @@ class YesterdayViewsService
             if ($est > 0 && (! isset($map['temu2']) || isset($this->estimatedKeys['temu2']))) {
                 $map['temu2'] = $est;
                 $this->estimatedKeys['temu2'] = true;
+            }
+        }
+        if (Schema::hasTable('temu3_view_data') && Schema::hasColumn('temu3_view_data', 'product_clicks')) {
+            $clicks = (int) DB::table('temu3_view_data')->sum('product_clicks');
+            $est = (int) round($clicks / 30);
+            if ($est > 0 && (! isset($map['temu3']) || isset($this->estimatedKeys['temu3']))) {
+                $map['temu3'] = $est;
+                $this->estimatedKeys['temu3'] = true;
             }
         }
 
@@ -862,6 +979,7 @@ class YesterdayViewsService
             'ebaythree', 'ebay3' => 'ebay3',
             'shopifyb2c', 'shopify' => 'shopify',
             'temutwo', 'temu2' => 'temu2',
+            'temuthree', 'temu3' => 'temu3',
             default => $k,
         };
     }

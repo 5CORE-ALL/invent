@@ -296,9 +296,29 @@ class YesterdayMarketplaceMetricsService
         }
 
         $views = $this->storedViewsForDate($channelKey, $date);
+        $temuKey = $this->key($channelKey);
+        if ($views !== null && isset(YesterdayViewsService::TEMU_SHEET_TABLES[$temuKey])) {
+            $avg = app(YesterdayViewsService::class)->temuSheetDailyAverage(YesterdayViewsService::TEMU_SHEET_TABLES[$temuKey]);
+            if ($avg !== null && YesterdayViewsService::temuL1LooksPartial($views, $avg)) {
+                $views = null;
+            }
+        }
         if ($views !== null) {
             $m['views'] = $views;
-        } elseif ($this->key($channelKey) === 'reverb') {
+        } elseif (isset(YesterdayViewsService::TEMU_SHEET_TABLES[$temuKey])) {
+            $viewsSvc = app(YesterdayViewsService::class);
+            $table = YesterdayViewsService::TEMU_SHEET_TABLES[$temuKey];
+            $daily = $viewsSvc->temuSheetDailyViews($table, $date);
+            if ($daily !== null) {
+                $m['views'] = $daily;
+            } else {
+                $avg = $viewsSvc->temuSheetDailyAverage($table);
+                if ($avg !== null) {
+                    $m['views'] = $avg;
+                    $m['views_estimate'] = true;
+                }
+            }
+        } elseif ($temuKey === 'reverb') {
             // Reverb: only the real one-day page views go into history (no averages, which
             // would mix a different unit into the series).
             $real = app(YesterdayViewsService::class)->reverbPageViewsForDate($date);
@@ -1690,7 +1710,9 @@ class YesterdayMarketplaceMetricsService
         $viewsAsOf = $m['views_as_of'] ?? null;
         // Views from an older settled day must not be divided into this day's orders.
         $viewsEstimate = (bool) ($m['views_estimate'] ?? false);
-        $cvr = ($views !== null && $views > 0 && $viewsAsOf === null && ! $viewsEstimate) ? ($qty / $views) * 100 : null;
+        // Same Y CVR the Active Channel cell shows: yesterday qty ÷ the Y Views figure,
+        // including the L30 ÷ 30 average when that is what the Y Views cell displays.
+        $cvr = ($views !== null && $views > 0 && $viewsAsOf === null) ? ($qty / $views) * 100 : null;
 
         $gpftBase = $sales > 0 ? $sales : $gpftSales;
         // Sales basis the channel's own Gprofit% divides by on /all-marketplace-master.

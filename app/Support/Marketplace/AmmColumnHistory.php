@@ -506,7 +506,9 @@ class AmmColumnHistory
             // stale, Wayfair, eBay 3) show L30 ÷ 30 in the Y Views cell. Save that same number under
             // yesterday so the graph's newest point equals the cell instead of the graph freezing on
             // the last day a real figure existed. (Reverb estimates are never saved: it has its own
-            // real page-view series.) Estimates never feed Y CVR.
+            // real page-view series.) Per-channel Y CVR uses the same views the cell shows, including
+            // that daily average, so the Temu Y CVR chart is not left with only today's live point.
+            // The all-channel Y CVR total still uses real one-day views only.
             $isEstimate = ! empty($row['views_estimate']);
             if ($isEstimate && $key === 'reverb') {
                 $views = null;
@@ -516,10 +518,10 @@ class AmmColumnHistory
                 $data['y_views'] = (float) $views;
                 $totViews += (float) $views;
                 $anyViews = true;
+                $data['y_cvr'] = round(((float) ($row['qty'] ?? 0) / (float) $views) * 100, 4);
                 if (! $isEstimate) {
                     $totRealViews += (float) $views;
                     $totViewQty += (float) ($row['qty'] ?? 0);
-                    $data['y_cvr'] = round(((float) ($row['qty'] ?? 0) / (float) $views) * 100, 4);
                 }
             }
 
