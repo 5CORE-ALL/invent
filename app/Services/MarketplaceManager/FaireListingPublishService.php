@@ -385,10 +385,17 @@ class FaireListingPublishService
 
         $productId = (string) ($res['product_id'] ?? '');
         $message = 'Published '.count($prepared).' variation(s) to Faire.';
-        if ($dropped !== [] && $productId !== '') {
-            // Send what Faire refused on its own, so the reason is shown per part.
-            $sync = $this->syncProductDetails($productId, $prepared, $primary);
-            $message .= ' '.$sync['message'];
+        if ($productId !== '') {
+            // Always send description, item specifics and weight / size once more on their own: the create call does not
+            // always keep them (and Faire then names the part it refuses).
+            try {
+                $sync = $this->syncProductDetails($productId, $prepared, $primary, false);
+                if (! $sync['success'] || $dropped !== []) {
+                    $message .= ' '.$sync['message'];
+                }
+            } catch (\Throwable $e) {
+                $message .= ' Details could not be sent: '.$e->getMessage();
+            }
         }
 
         return [
@@ -505,7 +512,7 @@ class FaireListingPublishService
      * @param  list<array{sku: string, product: ProductMaster}>  $prepared
      * @return array{success: bool, message: string}
      */
-    public function syncProductDetails(string $productId, array $prepared, ProductMaster $primary): array
+    public function syncProductDetails(string $productId, array $prepared, ProductMaster $primary, bool $verify = true): array
     {
         $notes = [];
         $ok = true;
@@ -530,12 +537,27 @@ class FaireListingPublishService
             }
         }
 
-        $info = $this->api->getProductInfo($productId);
-        $variants = (! empty($info['success']) && is_array($info['data']['variants'] ?? null)) ? $info['data']['variants'] : [];
+        // A product that was just created may not list its variants for a moment: look again a few times.
         $idBySku = [];
-        foreach ($variants as $variant) {
-            if (is_array($variant)) {
-                $idBySku[strtoupper(trim((string) ($variant['sku'] ?? '')))] = trim((string) ($variant['id'] ?? ''));
+        for ($try = 0; $try < 4; $try++) {
+            if ($try > 0) {
+                sleep(2);
+            }
+            $info = $this->api->getProductInfo($productId);
+            $variants = (! empty($info['success']) && is_array($info['data']['variants'] ?? null)) ? $info['data']['variants'] : [];
+            foreach ($variants as $variant) {
+                if (is_array($variant)) {
+                    $idBySku[strtoupper(trim((string) ($variant['sku'] ?? '')))] = trim((string) ($variant['id'] ?? ''));
+                }
+            }
+            $missing = false;
+            foreach ($prepared as $row) {
+                if (($idBySku[strtoupper(trim((string) $row['sku']))] ?? '') === '') {
+                    $missing = true;
+                }
+            }
+            if (! $missing) {
+                break;
             }
         }
         $done = 0;
@@ -566,6 +588,13 @@ class FaireListingPublishService
         if ($description === '') {
             $notes[] = 'No A+ text or description found for '.$primary->sku.', so no description was sent.';
             $ok = false;
+        }
+        if (! $verify) {
+            // Publishing: no waiting for Faire's read side; only problems are reported.
+            return [
+                'success' => $ok,
+                'message' => ($ok ? 'Description and weight/size sent.' : 'Details sent with problems.').($notes !== [] ? ' '.implode(' | ', $notes) : ''),
+            ];
         }
         if ($attributes === []) {
             $notes[] = 'No item specifics for '.$primary->sku.' on the Faire Item Data page (cid_faire_item_specifics), so none were sent.';
@@ -710,7 +739,7 @@ class FaireListingPublishService
             $created++;
         }
 
-        $sync = $this->syncProductDetails($productId, $prepared, $primary);
+        $sync = $this->syncProductDetails($productId, $prepared, $primary, false);
 
         return [
             'success' => true,
