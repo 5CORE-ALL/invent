@@ -31,6 +31,10 @@ class AttendanceLiveController extends Controller
 
         $timezone = $request->input('timezone', AttendanceTimelineService::defaultTimezone());
         $team = $request->input('team', 'all');
+        $show = (string) $request->input('show', 'online');
+        if (! in_array($show, ['online', 'all', 'off', 'break'], true)) {
+            $show = 'online';
+        }
         $viewableIds = AttendanceAccess::viewableUserIds();
         $all = $this->attendanceService->monitorableEmployees($viewableIds);
         $teams = $all->pluck('designation')->filter()->unique()->sort()->values();
@@ -41,11 +45,10 @@ class AttendanceLiveController extends Controller
         $today = now()->timezone($timezone)->toDateString();
         $summary = $this->summaryService->teamSummary($employees, $today, $today, $timezone);
 
-        // Live video is only available while someone is on duty. The wall shows those
-        // people (working or idle); break and not-clocked-in tiles stay off the grid.
         $onlineStatuses = ['working', 'idle'];
+        $statusRank = ['working' => 0, 'idle' => 0, 'break' => 1, 'absent' => 2];
 
-        $tiles = collect($summary['rows'])->map(fn (array $row) => [
+        $allTiles = collect($summary['rows'])->map(fn (array $row) => [
             'user_id' => (int) $row['user_id'],
             'name' => $row['name'],
             'email' => $row['email'],
@@ -55,14 +58,38 @@ class AttendanceLiveController extends Controller
             'poster' => $row['last_image_thumb'] ?? null,
             'start_url' => route('attendance.live.start', $row['user_id']),
             'live_url' => route('attendance.live.show', $row['user_id']),
-        ])
-            ->filter(fn (array $tile) => in_array($tile['live_status'], $onlineStatuses, true))
-            ->sortBy(fn (array $tile) => mb_strtolower($tile['name']))
+        ]);
+
+        $showCounts = [
+            'online' => $allTiles->filter(fn (array $tile) => in_array($tile['live_status'], $onlineStatuses, true))->count(),
+            'all' => $allTiles->count(),
+            'off' => $allTiles->filter(fn (array $tile) => $tile['live_status'] === 'absent')->count(),
+            'break' => $allTiles->filter(fn (array $tile) => $tile['live_status'] === 'break')->count(),
+        ];
+
+        $tiles = $allTiles
+            ->filter(function (array $tile) use ($show, $onlineStatuses) {
+                return match ($show) {
+                    'all' => true,
+                    'off' => $tile['live_status'] === 'absent',
+                    'break' => $tile['live_status'] === 'break',
+                    default => in_array($tile['live_status'], $onlineStatuses, true),
+                };
+            })
+            ->sort(fn (array $a, array $b) => [
+                $statusRank[$a['live_status']] ?? 3,
+                mb_strtolower($a['name']),
+            ] <=> [
+                $statusRank[$b['live_status']] ?? 3,
+                mb_strtolower($b['name']),
+            ])
             ->values();
 
         return view('attendance.team-video', [
             'title' => 'Team Monitor Video',
             'team' => $team,
+            'show' => $show,
+            'show_counts' => $showCounts,
             'timezone' => $timezone,
             'teams' => $teams,
             'tiles' => $tiles,

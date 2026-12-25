@@ -94,7 +94,41 @@ class AttendanceTeamVideoOnlineTest extends TestCase
         $this->assertStringNotContainsString('data-name="Break Person"', $html);
         $this->assertStringNotContainsString('data-name="Offline Person"', $html);
         $this->assertStringNotContainsString('data-name="Viewer"', $html);
-        $this->assertStringContainsString('No one is online right now.', file_get_contents(resource_path('views/attendance/team-video.blade.php')));
+        $this->assertStringContainsString('Online (2)', $html);
+        $this->assertStringContainsString('All (5)', $html);
+        $this->assertStringContainsString('Off (2)', $html);
+        $this->assertStringContainsString('Break (1)', $html);
+    }
+
+    public function test_team_video_wall_can_show_all_off_and_break(): void
+    {
+        $viewer = $this->employee('Viewer', 'viewer@5core.com', 'admin');
+        $working = $this->employee('Online Worker', 'worker@5core.com');
+        $idle = $this->employee('Idle Person', 'idle@5core.com');
+        $break = $this->employee('Break Person', 'break@5core.com');
+        $offline = $this->employee('Offline Person', 'offline@5core.com');
+
+        $this->clockIn($working, 'working');
+        $this->clockIn($idle, 'idle', 420);
+        $this->clockIn($break, 'break', 0, 'paused');
+
+        $all = $this->actingAs($viewer)->get('/attendance/team-video?show=all')->assertOk()->getContent();
+        $this->assertStringContainsString('data-name="Online Worker"', $all);
+        $this->assertStringContainsString('data-name="Idle Person"', $all);
+        $this->assertStringContainsString('data-name="Break Person"', $all);
+        $this->assertStringContainsString('data-name="Offline Person"', $all);
+        $this->assertStringContainsString('data-name="Viewer"', $all);
+
+        $off = $this->actingAs($viewer)->get('/attendance/team-video?show=off')->assertOk()->getContent();
+        $this->assertStringContainsString('data-name="Offline Person"', $off);
+        $this->assertStringContainsString('data-name="Viewer"', $off);
+        $this->assertStringNotContainsString('data-name="Online Worker"', $off);
+        $this->assertStringNotContainsString('data-name="Break Person"', $off);
+
+        $onBreak = $this->actingAs($viewer)->get('/attendance/team-video?show=break')->assertOk()->getContent();
+        $this->assertStringContainsString('data-name="Break Person"', $onBreak);
+        $this->assertStringNotContainsString('data-name="Online Worker"', $onBreak);
+        $this->assertStringNotContainsString('data-name="Offline Person"', $onBreak);
     }
 
     public function test_team_video_wall_empty_when_nobody_is_online(): void
@@ -107,6 +141,11 @@ class AttendanceTeamVideoOnlineTest extends TestCase
             ->assertOk()
             ->assertSee('No one is online right now.')
             ->assertDontSee('data-name="Offline Person"', false);
+
+        $this->actingAs($viewer)
+            ->get('/attendance/team-video?show=break')
+            ->assertOk()
+            ->assertSee('No one is on break right now.');
     }
 
     private function employee(string $name, string $email, string $role = 'member'): User

@@ -23,6 +23,7 @@
         }
         .tmv-bar-right a { text-decoration: none; display: inline-flex; align-items: center; }
         .tmv-bar-right a:hover, .tmv-bar-right button:hover { background: #1e293b; }
+        #teamForm { display: flex; align-items: center; gap: .6rem; }
         .tmv-count { font-size: .75rem; color: #94a3b8; font-variant-numeric: tabular-nums; }
         .tmv-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; }
         .tmv-grid {
@@ -163,7 +164,17 @@
     <div class="tmv-bar">
         <div>
             <div class="tmv-title">Team Monitor Video</div>
-            <div class="tmv-sub">Live screens for people who are online. Minimize a tile to let the rest fill the screen.</div>
+            <div class="tmv-sub">
+                @if(($show ?? 'online') === 'all')
+                    Live screens for the team. Minimize a tile to let the rest fill the screen.
+                @elseif(($show ?? 'online') === 'off')
+                    People who are off. Live video is available when they clock in.
+                @elseif(($show ?? 'online') === 'break')
+                    People who are on break. Live video is available when they resume.
+                @else
+                    Live screens for people who are online. Minimize a tile to let the rest fill the screen.
+                @endif
+            </div>
         </div>
         <div class="tmv-bar-right">
             <span class="tmv-count" id="tmvCount"></span>
@@ -174,6 +185,12 @@
                     @foreach($teams as $t)
                     <option value="{{ $t }}" {{ $team === $t ? 'selected' : '' }}>{{ $t }}</option>
                     @endforeach
+                </select>
+                <select name="show" onchange="this.form.submit()" aria-label="Who to show" title="Who to show">
+                    <option value="online" {{ ($show ?? 'online') === 'online' ? 'selected' : '' }}>Online ({{ (int) ($show_counts['online'] ?? 0) }})</option>
+                    <option value="all" {{ ($show ?? 'online') === 'all' ? 'selected' : '' }}>All ({{ (int) ($show_counts['all'] ?? 0) }})</option>
+                    <option value="off" {{ ($show ?? 'online') === 'off' ? 'selected' : '' }}>Off ({{ (int) ($show_counts['off'] ?? 0) }})</option>
+                    <option value="break" {{ ($show ?? 'online') === 'break' ? 'selected' : '' }}>Break ({{ (int) ($show_counts['break'] ?? 0) }})</option>
                 </select>
             </form>
             <select id="tmvGridSize" aria-label="Screens per page" title="Screens shown at once">
@@ -232,7 +249,19 @@
             @endforelse
         </div>
         <div class="tmv-empty {{ $tiles->isEmpty() ? 'is-on' : '' }}" id="tmvEmpty">
-            {{ $tiles->isEmpty() ? 'No one is online right now.' : 'All videos are minimized. Restore one from the bar below.' }}
+            @if($tiles->isEmpty())
+                @if(($show ?? 'online') === 'all')
+                    No employees in this team.
+                @elseif(($show ?? 'online') === 'off')
+                    No one is off right now.
+                @elseif(($show ?? 'online') === 'break')
+                    No one is on break right now.
+                @else
+                    No one is online right now.
+                @endif
+            @else
+                All videos are minimized. Restore one from the bar below.
+            @endif
         </div>
     </div>
     <div class="tmv-dock" id="tmvDock"></div>
