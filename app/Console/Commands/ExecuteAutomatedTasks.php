@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Task;
 use App\Services\TaskWhatsAppNotificationService;
+use App\Support\Ace\AceEngine;
 use App\Support\AutomatedTaskChecklistIds;
 use App\Support\AutomatedTaskSchedule;
 use App\Support\AutomatedTaskSundayRule;
@@ -48,6 +49,10 @@ class ExecuteAutomatedTasks extends Command
         $executed = 0;
 
         foreach ($automatedTasks as $task) {
+            if (! AceEngine::templateMayFire($task)) {
+                $this->info("⊘ Skipped (ATE rule missing or paused): {$task->title}");
+                continue;
+            }
             $shouldRun = false;
             $scheduleType = strtolower((string) ($task->schedule_type ?? ''));
 

@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Task;
 use App\Services\TaskWhatsAppNotificationService;
+use App\Support\Ace\AceEngine;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -30,6 +31,9 @@ class AutomatedTaskImmediateFirer
             return null;
         }
         if (in_array((string) ($autoTask->status ?? ''), ['Done', 'Archived'], true)) {
+            return null;
+        }
+        if (! AceEngine::templateMayFire($autoTask)) {
             return null;
         }
         if (Schema::hasColumn('automate_tasks', 'parent_task_id') && (int) ($autoTask->parent_task_id ?? 0) > 0) {

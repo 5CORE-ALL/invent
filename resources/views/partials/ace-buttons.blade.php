@@ -1044,7 +1044,7 @@
             modal('listModal').hide();
             return;
         }
-        if (act === 'del' && !confirm('Delete this Auto Task Event? Tasks it already created stay.')) return;
+        if (act === 'del' && !confirm('Delete this Auto Task Event? Tasks it already created stay. Daily templates it created will stop.')) return;
         b.disabled = true;
         var req = act === 'del' ? post(URLS.base + '/' + id, {}, 'DELETE') : post(URLS.base + '/' + id + '/' + act, {});
         req.then(function (d) {

@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Task;
 use App\Services\TaskWhatsAppNotificationService;
+use App\Support\Ace\AceEngine;
 use App\Support\AutomatedTaskChecklistIds;
 use App\Support\AutomatedTaskSchedule;
 use App\Support\AutomatedTaskSundayRule;
@@ -83,6 +84,12 @@ class GenerateDailyAutomatedTasks extends Command
             $query->orderBy('id')
                 ->chunk(100, function ($automatedTasks) use ($now, $today, $taskWhatsApp, &$generated, &$skipped) {
                     foreach ($automatedTasks as $autoTask) {
+                        if (! AceEngine::templateMayFire($autoTask)) {
+                            $skipped++;
+                            $this->line("⊘ Skipped (ATE rule missing or paused): {$autoTask->title}");
+
+                            continue;
+                        }
                         // Week off: a daily template with weekdays listed only runs on those days.
                         // Sunday is also off unless the assignee is a China user, Candy or Sruthi.
                         $assignToForDay = trim((string) ($autoTask->assign_to ?? ''));

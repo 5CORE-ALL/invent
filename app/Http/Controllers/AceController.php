@@ -681,6 +681,7 @@ class AceController extends Controller
         $ace = $this->ownRule($id);
         AutoChatEventRun::query()->where('ace_id', $ace->id)->delete();
         Cache::forget('ate:checked:'.$ace->id);
+        AceEngine::archiveRuleTemplates((int) $ace->id);
         $ace->delete();
 
         return response()->json(['ok' => true]);

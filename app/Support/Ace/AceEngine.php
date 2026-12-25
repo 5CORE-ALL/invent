@@ -54,6 +54,43 @@ class AceEngine
         return self::$ready ??= Schema::hasTable('auto_chat_events') && Schema::hasTable('auto_chat_event_runs');
     }
 
+    /**
+     * Recurring templates created by an ATE rule fire only while that rule still exists and is active.
+     * Ordinary automated tasks (no ace_id) are left alone.
+     */
+    public static function templateMayFire(object $autoTask): bool
+    {
+        if (! Schema::hasTable('automate_tasks') || ! Schema::hasColumn('automate_tasks', 'ace_id')) {
+            return true;
+        }
+        $aceId = (int) ($autoTask->ace_id ?? 0);
+        if ($aceId < 1) {
+            return true;
+        }
+        if (! self::ready()) {
+            return false;
+        }
+        $ace = AutoChatEvent::query()->find($aceId);
+
+        return $ace !== null && (bool) $ace->is_active;
+    }
+
+    /**
+     * Stop the daily / weekly / monthly templates that belong to this ATE rule.
+     * Live tasks the rule already created stay.
+     */
+    public static function archiveRuleTemplates(int $aceId): int
+    {
+        if ($aceId < 1 || ! Schema::hasTable('automate_tasks') || ! Schema::hasColumn('automate_tasks', 'ace_id')) {
+            return 0;
+        }
+
+        return DB::table('automate_tasks')
+            ->where('ace_id', $aceId)
+            ->whereNotIn('status', ['Done', 'Archived'])
+            ->update(['status' => 'Archived', 'updated_at' => now()]);
+    }
+
     // ------------------------------------------------------------------
     // Condition testing
     // ------------------------------------------------------------------

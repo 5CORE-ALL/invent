@@ -3583,7 +3583,7 @@
                 var $b = $(this);
                 var id = $b.data('id');
                 var act = $b.data('ate-act');
-                if (act === 'del' && !confirm('Delete this ATE rule? Tasks it already created stay.')) return;
+                if (act === 'del' && !confirm('Delete this ATE rule? Tasks it already created stay. Daily templates it created will stop.')) return;
                 $b.prop('disabled', true);
                 $.ajax({
                     url: '/ace/' + id + (act === 'del' ? '' : '/toggle'),
