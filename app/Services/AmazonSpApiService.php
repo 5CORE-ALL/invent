@@ -3377,6 +3377,10 @@ class AmazonSpApiService
             $title = trim((string) ($summary['itemName'] ?? $summary['item_name'] ?? ''));
             $statusList = $summary['status'] ?? [];
             $status = is_array($statusList) ? strtolower(trim((string) ($statusList[0] ?? ''))) : strtolower(trim((string) $statusList));
+            $statuses = array_values(array_filter(array_map(
+                static fn ($s) => strtoupper(trim((string) $s)),
+                is_array($statusList) ? $statusList : [$statusList]
+            ), static fn ($s) => $s !== ''));
             $qty = null;
             $fa = $body['fulfillmentAvailability'][0] ?? [];
             if (isset($fa['quantity']) && is_numeric($fa['quantity'])) {
@@ -3389,6 +3393,7 @@ class AmazonSpApiService
                 'title' => $title !== '' ? $title : null,
                 'quantity' => $qty,
                 'status' => $status !== '' ? $status : null,
+                'statuses' => $statuses,
             ];
         } catch (\Throwable $e) {
             Log::warning('Amazon SP-API listing lookup failed', [
@@ -7680,6 +7685,9 @@ class AmazonSpApiService
             'seller_sku' => (string) ($hit['seller_sku'] ?? $matched),
             'asin' => $asin,
             'status' => $hit['status'] ?? null,
+            'statuses' => $hit['statuses'] ?? [],
+            // null = Amazon gave no status list; false = the SKU exists but a buyer cannot buy it (no BUYABLE).
+            'buyable' => ! empty($hit['statuses']) ? in_array('BUYABLE', (array) $hit['statuses'], true) : null,
             'title' => $hit['title'] ?? null,
             'quantity' => $hit['quantity'] ?? null,
         ];
