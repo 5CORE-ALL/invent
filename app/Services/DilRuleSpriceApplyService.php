@@ -12,6 +12,7 @@ use App\Models\FbMarketplacePriceSoldData;
 use App\Models\MarketplacePercentage;
 use App\Models\NeweggDataView;
 use App\Models\NeweggMetric;
+use App\Models\NeweggPricing;
 use App\Models\ProductMaster;
 use App\Models\ShopifySku;
 use App\Models\Temu2DataView;
@@ -156,8 +157,10 @@ class DilRuleSpriceApplyService
     public function run(bool $dryRun = false, ?int $limit = null, ?array $onlySkus = null, ?callable $logger = null): array
     {
         $this->applyStdPrcVsDil = \App\Support\SpriceActiveRule::usesStdPrc($this->channel);
-        // Both rule switches OFF means S PRC is left as it is (every channel: the two switches are ON / OFF on their own).
-        if (\App\Support\SpriceActiveRule::forChannel($this->channel) === 'none') {
+        $rulesOff = \App\Support\SpriceActiveRule::forChannel($this->channel) === 'none';
+        // Both rule switches OFF: Dil / Std do not reprice. Newegg still applies the A Price floor and
+        // Clearance Target NROI% (the page shows those prices with the switches OFF) and then pushes.
+        if ($rulesOff && $this->channel !== 'newegg') {
             $this->log($logger, $this->channel.' S PRC rule=none (both switches OFF): nothing applied');
 
             return ['channel' => $this->channel, 'candidates' => 0, 'applied' => 0, 'skipped_unchanged' => 0, 'skipped' => 0, 'errors' => []];
@@ -167,8 +170,10 @@ class DilRuleSpriceApplyService
         $cvrAdj = $store['cvr_adj'];
         $margin = $this->takeHome();
 
-        $this->log($logger, $this->channel.' S PRC rule='.($this->applyStdPrcVsDil ? 'std' : 'dil')
-            .' Dil slabs='.count($dilRules).' margin='.$margin);
+        $this->log($logger, $rulesOff
+            ? 'newegg S PRC rule=none: A Price floor and clearance still apply, then push'
+            : $this->channel.' S PRC rule='.($this->applyStdPrcVsDil ? 'std' : 'dil')
+                .' Dil slabs='.count($dilRules).' margin='.$margin);
 
         $stats = [
             'channel' => $this->channel,
@@ -194,7 +199,9 @@ class DilRuleSpriceApplyService
                         $stats['skipped']++;
                         continue;
                     }
-                    $computed = $this->computeTarget($row, $dilRules, $cvrAdj, $margin);
+                    $computed = $rulesOff
+                        ? $this->targetWhenRulesOff($row, $margin)
+                        : $this->computeTarget($row, $dilRules, $cvrAdj, $margin);
                     if ($computed === null) {
                         $stats['skipped']++;
                         continue;
@@ -263,17 +270,24 @@ class DilRuleSpriceApplyService
         if (! in_array($this->channel, self::PUSH_CHANNELS, true)) {
             return [];
         }
-        // Both rule switches OFF: do not reprice. Still push a saved S PRC that differs from the live price.
+        // Both rule switches OFF: do not reprice from Dil / Std. Still push a saved S PRC that differs
+        // from the live price. Newegg also raises that saved price to A Price and prices clearance SKUs.
         if (\App\Support\SpriceActiveRule::forChannel($this->channel) === 'none') {
+            $margin = $this->channel === 'newegg' ? $this->takeHome() : 0.0;
+            if ($this->channel === 'newegg') {
+                $this->loadDilGroiStore();
+            }
             $out = [];
             foreach ($this->hydrateAll($onlySkus) as $row) {
-                $saved = round((float) ($row['saved_sprice'] ?? 0), 2);
-                if (! $this->shouldEnqueuePush($row, $saved, false)) {
+                $next = $this->channel === 'newegg'
+                    ? (float) (($this->targetWhenRulesOff($row, $margin)['sprice'] ?? 0))
+                    : round((float) ($row['saved_sprice'] ?? 0), 2);
+                if (! $this->shouldEnqueuePush($row, $next, false)) {
                     continue;
                 }
                 $out[] = [
                     'sku' => $row['sku'],
-                    'price' => $saved,
+                    'price' => $next,
                 ];
             }
 
@@ -315,6 +329,34 @@ class DilRuleSpriceApplyService
         $res = $this->computeTargetBeforeRule($row, $dilRules, $cvrAdj, $margin);
 
         return $res === null ? null : $this->withLmpCvrRule($res, $row);
+    }
+
+    /**
+     * Newegg with Sprc Dil and Std prc vs dil both OFF. Dil / Std stay off. The page still shows
+     * the A Price floor and the Clearance Target NROI%, so those prices are saved and pushed.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array{sprice: float, groi?: float}|null
+     */
+    public function targetWhenRulesOff(array $row, float $margin): ?array
+    {
+        if ($this->channel !== 'newegg' || ! ((float) ($row['inv'] ?? 0) > 0)) {
+            return null;
+        }
+        $saved = round((float) ($row['saved_sprice'] ?? 0), 2);
+        if (! empty($row['manual_sprice'])) {
+            return $saved > 0 ? ['sprice' => $saved] : null;
+        }
+        if ((new \App\Support\StdPrcVsDilPricer([], $this->channel))->isClearanceRow($row)) {
+            return $this->computeTargetBeforeRule($row, [], null, $margin);
+        }
+        if (! ($saved > 0)) {
+            return null;
+        }
+        $amz = round((float) ($row['amz_price'] ?? 0), 2);
+        $next = ($amz > 0 && $saved + 0.0001 < $amz) ? $amz : $saved;
+
+        return ['sprice' => round($next, 2)];
     }
 
     /** @var array<string,mixed>|null CVR up / down rule saved for this page (Temu 1 / Temu 3), loaded once. */
@@ -582,7 +624,7 @@ class DilRuleSpriceApplyService
         if ($only !== []) {
             $query->where(function ($inner) use ($only) {
                 foreach ($only as $sku) {
-                    $inner->orWhereRaw('UPPER(TRIM(sku)) = ?', [$sku]);
+                    $inner->orWhereRaw($this->skuSqlEquals('sku'), [$sku]);
                 }
             });
         }
@@ -594,8 +636,10 @@ class DilRuleSpriceApplyService
 
         $metrics = $query->get();
         $bySku = [];
+        $lookupSkus = [];
         foreach ($metrics as $metric) {
-            $sku = strtoupper(trim((string) $metric->sku));
+            $rawSku = (string) $metric->sku;
+            $sku = $this->skuKey($rawSku);
             if ($sku === '' || str_contains($sku, 'PARENT')) {
                 continue;
             }
@@ -610,27 +654,31 @@ class DilRuleSpriceApplyService
                 continue;
             }
             $bySku[$sku] = $metric;
+            $lookupSkus[$sku] = true;
+            $lookupSkus[$rawSku] = true;
         }
         $skus = array_keys($bySku);
         if ($skus === []) {
             return [];
         }
+        $lookup = array_keys($lookupSkus);
+        $inactiveNewegg = $this->inactiveNeweggSkus($lookup);
 
         $shopifyBySku = $this->keyBySku(
-            ShopifySku::query()->whereIn('sku', $skus)->get(['sku', 'inv', 'quantity'])
+            ShopifySku::query()->whereIn('sku', $lookup)->get(['sku', 'inv', 'quantity'])
         );
         $masters = $this->keyBySku(
-            ProductMaster::query()->whereIn('sku', $skus)->get(['sku', 'parent', 'Values'])
+            ProductMaster::query()->whereIn('sku', $lookup)->get(['sku', 'parent', 'Values'])
         );
         $savedBySku = [];
         $manualBySku = [];
         $pushedBySku = [];
         $lmpBySku = [];
-        foreach ($viewClass::query()->whereIn('sku', $skus)->get(['sku', 'value']) as $view) {
+        foreach ($viewClass::query()->whereIn('sku', $lookup)->get(['sku', 'value']) as $view) {
             $val = is_array($view->value)
                 ? $view->value
                 : (json_decode((string) ($view->value ?? ''), true) ?: []);
-            $key = strtoupper(trim((string) $view->sku));
+            $key = $this->skuKey((string) $view->sku);
             $sprice = $val['SPRICE'] ?? null;
             if (is_numeric($sprice) && (float) $sprice > 0) {
                 $savedBySku[$key] = round((float) $sprice, 2);
@@ -652,9 +700,9 @@ class DilRuleSpriceApplyService
 
         $amzBySku = [];
         if (! empty($cfg['amz_floor']) || ! empty($cfg['a_l30'])) {
-            $amzBySku = $this->amazonBySku($skus);
+            $amzBySku = $this->amazonBySku($lookup);
         }
-        $stdBySku = self::amazonStdBySku($skus);
+        $stdBySku = self::amazonStdBySku($lookup);
         $l30Overlay = [];
         if ($this->channel === 'temu3') {
             $l30Overlay = $this->temu3L30BySku($skus);
@@ -681,6 +729,9 @@ class DilRuleSpriceApplyService
 
         $draft = [];
         foreach ($skus as $sku) {
+            if (isset($inactiveNewegg[$sku])) {
+                continue;
+            }
             $metric = $bySku[$sku];
             $shopify = $shopifyBySku[$sku] ?? null;
             $master = $masters[$sku] ?? null;
@@ -772,7 +823,48 @@ class DilRuleSpriceApplyService
      */
     protected function keyBySku($rows)
     {
-        return $rows->keyBy(static fn ($r) => strtoupper(trim((string) $r->sku)));
+        return $rows->keyBy(fn ($r) => $this->skuKey((string) $r->sku));
+    }
+
+    /** Fold NBSP / narrow spaces so "DS 01 BR" matches a Newegg SKU stored with U+00A0. */
+    protected function skuKey(?string $sku): string
+    {
+        $sku = str_replace(["\u{00A0}", "\u{202F}", "\u{2007}"], ' ', (string) $sku);
+
+        return strtoupper(preg_replace('/\s+/', ' ', trim($sku)) ?? '');
+    }
+
+    protected function skuSqlEquals(string $column): string
+    {
+        $folded = 'REPLACE(REPLACE(REPLACE('.$column.", CONVERT(UNHEX('C2A0') USING utf8mb4), ' '), CONVERT(UNHEX('E280AF') USING utf8mb4), ' '), CONVERT(UNHEX('E2819F') USING utf8mb4), ' ')";
+
+        return 'UPPER(TRIM('.$folded.')) = ?';
+    }
+
+    /**
+     * Newegg listings marked inactive cannot take a price (CT026). Skip them so the push queue
+     * is the SKUs the page can actually send.
+     *
+     * @param  list<string>  $lookup
+     * @return array<string, true>
+     */
+    protected function inactiveNeweggSkus(array $lookup): array
+    {
+        if ($this->channel !== 'newegg' || $lookup === [] || ! Schema::hasTable('newegg_pricing')) {
+            return [];
+        }
+        $out = [];
+        foreach (NeweggPricing::query()->whereIn('seller_part_number', $lookup)->get(['seller_part_number', 'active']) as $row) {
+            if ($row->active === null || (int) $row->active === 1) {
+                continue;
+            }
+            $key = $this->skuKey((string) $row->seller_part_number);
+            if ($key !== '') {
+                $out[$key] = true;
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -786,7 +878,7 @@ class DilRuleSpriceApplyService
         }
         $out = [];
         foreach (AmazonDatasheet::query()->whereIn('sku', $skus)->get(['sku', 'price', 'units_ordered_l30']) as $row) {
-            $sku = strtoupper(trim((string) $row->sku));
+            $sku = $this->skuKey((string) $row->sku);
             if ($sku === '' || isset($out[$sku])) {
                 continue;
             }
@@ -817,7 +909,7 @@ class DilRuleSpriceApplyService
             if (! is_numeric($std) || (float) $std <= 0) {
                 continue;
             }
-            $sku = strtoupper(trim((string) $row->sku));
+            $sku = strtoupper(preg_replace('/\s+/', ' ', trim(str_replace(["\u{00A0}", "\u{202F}", "\u{2007}"], ' ', (string) $row->sku))) ?? '');
             if ($sku === '' || isset($out[$sku])) {
                 continue;
             }
@@ -1006,11 +1098,11 @@ class DilRuleSpriceApplyService
      */
     protected function saveSprice(string $sku, float $sprice, array $row, float $margin): void
     {
-        $sku = strtoupper(trim($sku));
+        $sku = $this->skuKey($sku);
         $cfg = $this->channelConfig();
         $viewClass = $cfg['view'];
         $view = $viewClass::query()
-            ->whereRaw('UPPER(TRIM(sku)) = ?', [$sku])
+            ->whereRaw($this->skuSqlEquals('sku'), [$sku])
             ->first()
             ?? new $viewClass(['sku' => $sku]);
 
@@ -1109,7 +1201,7 @@ class DilRuleSpriceApplyService
     protected function normalizeSkuList(array $skus): array
     {
         return array_values(array_unique(array_filter(array_map(
-            static fn ($s) => strtoupper(trim((string) $s)),
+            fn ($s) => $this->skuKey((string) $s),
             $skus
         ))));
     }

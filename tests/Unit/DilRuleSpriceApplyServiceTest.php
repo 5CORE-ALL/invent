@@ -233,6 +233,66 @@ class DilRuleSpriceApplyServiceTest extends TestCase
         $this->assertEqualsWithDelta(40.0, $out['groi'], 0.01);
     }
 
+    public function test_newegg_rules_off_still_raises_saved_sprice_to_amz_floor(): void
+    {
+        $out = DilRuleSpriceApplyService::for('newegg')->targetWhenRulesOff([
+            'sku' => 'CS 04 2W',
+            'inv' => 23,
+            'saved_sprice' => 18.79,
+            'amz_price' => 21.99,
+            'live' => 18.79,
+        ], 0.80);
+
+        $this->assertNotNull($out);
+        $this->assertEqualsWithDelta(21.99, $out['sprice'], 0.001);
+    }
+
+    public function test_newegg_rules_off_keeps_saved_sprice_when_it_is_already_at_or_above_amz(): void
+    {
+        $out = DilRuleSpriceApplyService::for('newegg')->targetWhenRulesOff([
+            'sku' => 'CS 04 2W',
+            'inv' => 23,
+            'saved_sprice' => 22.49,
+            'amz_price' => 21.99,
+        ], 0.80);
+
+        $this->assertNotNull($out);
+        $this->assertEqualsWithDelta(22.49, $out['sprice'], 0.001);
+    }
+
+    public function test_newegg_rules_off_still_prices_clearance_without_the_a_price_floor(): void
+    {
+        $out = DilRuleSpriceApplyService::for('newegg')->targetWhenRulesOff([
+            'sku' => 'CONGO 2 BLK',
+            'inv' => 40,
+            'lp' => 20,
+            'ship' => 3,
+            'saved_sprice' => 0,
+            'amz_price' => 50,
+            'clearance' => true,
+            'clearance_nroi' => 10,
+        ], 0.80);
+
+        $this->assertNotNull($out);
+        $this->assertEqualsWithDelta(31.25, $out['sprice'], 0.001);
+    }
+
+    public function test_newegg_rules_off_does_not_invent_a_price_when_sprice_is_blank(): void
+    {
+        $this->assertNull(DilRuleSpriceApplyService::for('newegg')->targetWhenRulesOff([
+            'sku' => 'CM 001 ADP',
+            'inv' => 10,
+            'saved_sprice' => 0,
+            'amz_price' => 10.92,
+        ], 0.80));
+        $this->assertNull(DilRuleSpriceApplyService::for('walmart')->targetWhenRulesOff([
+            'sku' => 'CM 001 ADP',
+            'inv' => 10,
+            'saved_sprice' => 18.79,
+            'amz_price' => 21.99,
+        ], 0.80));
+    }
+
     public function test_newegg_raises_to_amz_floor(): void
     {
         $out = $this->compute('newegg', [

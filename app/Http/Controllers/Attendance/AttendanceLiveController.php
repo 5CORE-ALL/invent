@@ -41,6 +41,10 @@ class AttendanceLiveController extends Controller
         $today = now()->timezone($timezone)->toDateString();
         $summary = $this->summaryService->teamSummary($employees, $today, $today, $timezone);
 
+        // Live video is only available while someone is on duty. The wall shows those
+        // people (working or idle); break and not-clocked-in tiles stay off the grid.
+        $onlineStatuses = ['working', 'idle'];
+
         $tiles = collect($summary['rows'])->map(fn (array $row) => [
             'user_id' => (int) $row['user_id'],
             'name' => $row['name'],
@@ -52,9 +56,8 @@ class AttendanceLiveController extends Controller
             'start_url' => route('attendance.live.start', $row['user_id']),
             'live_url' => route('attendance.live.show', $row['user_id']),
         ])
-            // People who are not clocked in ("absent") go to the bottom; everyone else keeps name order.
-            ->sort(fn (array $a, array $b) => [$a['live_status'] === 'absent' ? 1 : 0, mb_strtolower($a['name'])]
-                <=> [$b['live_status'] === 'absent' ? 1 : 0, mb_strtolower($b['name'])])
+            ->filter(fn (array $tile) => in_array($tile['live_status'], $onlineStatuses, true))
+            ->sortBy(fn (array $tile) => mb_strtolower($tile['name']))
             ->values();
 
         return view('attendance.team-video', [

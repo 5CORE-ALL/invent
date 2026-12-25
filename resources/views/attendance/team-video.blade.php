@@ -163,7 +163,7 @@
     <div class="tmv-bar">
         <div>
             <div class="tmv-title">Team Monitor Video</div>
-            <div class="tmv-sub">Live screens for the team. Minimize a tile to let the rest fill the screen.</div>
+            <div class="tmv-sub">Live screens for people who are online. Minimize a tile to let the rest fill the screen.</div>
         </div>
         <div class="tmv-bar-right">
             <span class="tmv-count" id="tmvCount"></span>
@@ -232,7 +232,7 @@
             @endforelse
         </div>
         <div class="tmv-empty {{ $tiles->isEmpty() ? 'is-on' : '' }}" id="tmvEmpty">
-            {{ $tiles->isEmpty() ? 'No employees in this team.' : 'All videos are minimized. Restore one from the bar below.' }}
+            {{ $tiles->isEmpty() ? 'No one is online right now.' : 'All videos are minimized. Restore one from the bar below.' }}
         </div>
     </div>
     <div class="tmv-dock" id="tmvDock"></div>
