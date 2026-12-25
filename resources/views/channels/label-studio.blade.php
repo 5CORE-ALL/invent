@@ -48,9 +48,10 @@
         .ls .tabulator .tabulator-header { background:transparent; border-bottom:1px solid var(--line); color:#64748b; }
         .ls .tabulator .tabulator-header .tabulator-col { background:transparent; border-right:0; }
         .ls .tabulator .tabulator-col-title { font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#64748b; }
-        .ls .tabulator-row { border-bottom:1px solid #f0f3fa; min-height:46px; background:transparent; cursor:pointer; transition:background .12s; }
+        .ls .tabulator-row { border-bottom:1px solid #f0f3fa; min-height:46px; background:transparent; cursor:pointer; transition:background .12s; display:flex; flex-wrap:nowrap; align-items:stretch; white-space:nowrap; }
         .ls .tabulator-row:hover { background:#f5f3ff !important; }
-        .ls .tabulator-row .tabulator-cell { border-right:0; padding:8px 10px; display:flex; align-items:center; }
+        .ls .tabulator-row .tabulator-cell { border-right:0; padding:8px 10px; display:flex; align-items:center; flex:none; min-height:46px; overflow:hidden; text-overflow:ellipsis; }
+        .ls .tabulator-row .tabulator-cell > div { min-width:0; overflow:hidden; text-overflow:ellipsis; }
         .ls .tabulator-footer { background:transparent; border-top:1px solid var(--line); }
         .ls .tabulator-page { border-radius:9px; }
         .ls .tabulator-page.active { background:#6d5efc !important; color:#fff !important; }
