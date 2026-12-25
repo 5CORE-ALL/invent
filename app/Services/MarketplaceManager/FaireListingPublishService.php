@@ -358,7 +358,7 @@ class FaireListingPublishService
             if ($part === 'measurements') {
                 foreach ($body['variants'] as $i => $variant) {
                     if (isset($variant['measurements'])) {
-                        unset($body['variants'][$i]['measurements']);
+                        unset($body['variants'][$i]['measurements'], $body['variants'][$i]['case_measurements']);
                         $had = true;
                     }
                 }
@@ -553,7 +553,8 @@ class FaireListingPublishService
                 $ok = false;
                 continue;
             }
-            $res = $this->api->updateVariant($productId, $variantId, ['measurements' => $measure]);
+            // Item weight / size (measurements) and package weight / size (case_measurements): one unit per case, so the same.
+            $res = $this->api->updateVariant($productId, $variantId, ['measurements' => $measure, 'case_measurements' => $measure]);
             if (! empty($res['success'])) {
                 $done++;
             } else {
@@ -579,7 +580,8 @@ class FaireListingPublishService
             foreach ((array) ($liveData['variants'] ?? []) as $v) {
                 if (is_array($v)) {
                     $m = is_array($v['measurements'] ?? null) ? $v['measurements'] : [];
-                    $liveVariants[] = trim((string) ($v['sku'] ?? '')).' '.json_encode($m);
+                    $c = is_array($v['case_measurements'] ?? null) ? $v['case_measurements'] : [];
+                    $liveVariants[] = trim((string) ($v['sku'] ?? '')).' item '.json_encode($m).' package '.json_encode($c);
                 }
             }
             $report .= ' | Faire now holds "'.mb_substr((string) ($liveData['name'] ?? ''), 0, 60).'": description '
@@ -911,6 +913,7 @@ class FaireListingPublishService
         $measure = $this->measurementsFor((string) $row['sku']);
         if ($measure !== null) {
             $payload['measurements'] = $measure;
+            $payload['case_measurements'] = $measure;
         }
 
         return $payload;

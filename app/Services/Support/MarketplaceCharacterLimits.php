@@ -57,7 +57,8 @@ class MarketplaceCharacterLimits
             'amazon', 'temu', 'temu2', 'temu3', 'walmart', 'shein', 'aliexpress', 'wayfair' => 2000,
             'shopify_main', 'shopify_pls', 'shopify', 'ebay', 'ebay1', 'ebay2', 'ebay3' => 500000,
             'reverb', 'bestbuy', 'doba' => 1500,
-            'macy', 'faire' => 600,
+            'faire' => 3000,
+            'macy' => 600,
             default => 1500,
         };
     }

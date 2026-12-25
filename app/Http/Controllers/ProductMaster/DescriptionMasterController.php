@@ -1461,6 +1461,18 @@ class DescriptionMasterController extends Controller
 
         $map = ProductMasterMarketplaceMaps::descriptionServiceMap();
 
+        if ($marketplace === 'faire') {
+            // Faire: the A+ content as plain text (no images), up to 3000 characters; the editor text when there is no A+.
+            try {
+                $pm = ProductMaster::query()->where('sku', $sku)->first();
+                $aplus = $pm ? \App\Support\Marketplace\ListingManagerMasterLoader::plainText((string) ($pm->shopify_aplus_content ?? '')) : '';
+                if (mb_strlen($aplus) >= 40) {
+                    $text = $aplus;
+                }
+            } catch (\Throwable) {
+            }
+        }
+
         try {
             if (! isset($map[$marketplace])) {
                 return ['success' => false, 'message' => 'Unknown marketplace'];
@@ -1512,7 +1524,7 @@ class DescriptionMasterController extends Controller
         $d800 = trim((string) ($pm->description_800 ?? ''));
         $d600 = trim((string) ($pm->description_600 ?? ''));
 
-        if (in_array($marketplace, ['amazon', 'temu', 'temu2', 'reverb', 'wayfair', 'bestbuy', 'walmart', 'shein', 'aliexpress'], true)) {
+        if (in_array($marketplace, ['amazon', 'temu', 'temu2', 'reverb', 'wayfair', 'bestbuy', 'walmart', 'shein', 'aliexpress', 'faire'], true)) {
             $text = $d1500;
         } elseif (in_array($marketplace, ['shopify_main', 'shopify_pls', 'doba'], true)) {
             $text = $d1000 !== '' ? $d1000 : $d1500;

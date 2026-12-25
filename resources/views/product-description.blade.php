@@ -395,7 +395,7 @@ document.addEventListener('DOMContentLoaded', () => {
         wayfair: 2000,
         shopify_main: 500000, shopify_pls: 500000,
         ebay: 500000, ebay2: 500000, ebay3: 500000,
-        macy: 600, faire: 600,
+        macy: 600, faire: 3000,
     };
     const LIMIT_LABELS = {
         amazon: '2000 (plain text, no HTML)',
@@ -409,11 +409,11 @@ document.addEventListener('DOMContentLoaded', () => {
         reverb: '1500',
         wayfair: '2000 (100–200 words marketing copy)',
         bestbuy: '1500',
-        macy: '600', faire: '600',
+        macy: '600', faire: '3000 (A+ text, no images)',
     };
     const LABELS = __mp.labels || {};
     const ENABLED_MP = __mp.enabled || [];
-    const TIER1500_SET = new Set(['amazon', 'temu', 'temu2', 'reverb', 'wayfair', 'bestbuy', 'walmart', 'shein', 'aliexpress']);
+    const TIER1500_SET = new Set(['amazon', 'temu', 'temu2', 'reverb', 'wayfair', 'bestbuy', 'walmart', 'shein', 'aliexpress', 'faire']);
     const TIER1000_SET = new Set(['shopify_main', 'shopify_pls', 'doba']);
     const TIER800_SET = new Set(['ebay', 'ebay2', 'ebay3']);
     const GROUPS = {
