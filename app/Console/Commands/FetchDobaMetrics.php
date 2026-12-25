@@ -86,7 +86,7 @@ class FetchDobaMetrics extends Command
                 // Seller-console IDs used to auto-build:
                 // https://seller.doba.com/ds/goods/save?goodsId=...&catId=...
                 $goodsId = $product['goodsId'] ?? $product['goods_id'] ?? $product['spuId'] ?? null;
-                $catId = $product['catId'] ?? $product['categoryId'] ?? $product['goodsCatId'] ?? $product['cat_id'] ?? null;
+                $catId = \App\Services\DobaApiService::categoryFromProduct($product)['id'];
                 $goodsId = is_scalar($goodsId) ? trim((string) $goodsId) : '';
                 $catId = is_scalar($catId) ? trim((string) $catId) : '';
 

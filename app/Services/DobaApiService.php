@@ -1583,7 +1583,7 @@ class DobaApiService
             if (empty($data)) break;
             foreach ($data as $product) {
                 $goodsId = $product['goodsId'] ?? $product['goods_id'] ?? $product['spuId'] ?? null;
-                $catId = $product['catId'] ?? $product['categoryId'] ?? $product['goodsCatId'] ?? $product['cat_id'] ?? null;
+                $catId = self::categoryFromProduct($product)['id'];
                 $goodsId = is_scalar($goodsId) ? trim((string) $goodsId) : '';
                 $catId = is_scalar($catId) ? trim((string) $catId) : '';
 
@@ -1648,7 +1648,7 @@ class DobaApiService
             if (empty($data)) break;
             foreach ($data as $product) {
                 $goodsId = $product['goodsId'] ?? $product['goods_id'] ?? $product['spuId'] ?? null;
-                $catId = $product['catId'] ?? $product['categoryId'] ?? $product['goodsCatId'] ?? $product['cat_id'] ?? null;
+                $catId = self::categoryFromProduct($product)['id'];
                 $goodsId = is_scalar($goodsId) ? trim((string) $goodsId) : '';
                 $catId = is_scalar($catId) ? trim((string) $catId) : '';
 
@@ -2139,7 +2139,146 @@ class DobaApiService
     /** The category list saved by `php artisan doba:categories` (id => name / leaf), [] until it has been downloaded. */
     public function savedCategoryTree(): array
     {
-        return $this->readCategoryTree();
+        // plus the names Doba itself printed on the products (doba:item-categories), for ids the full list lacks
+        return $this->readCategoryTree() + $this->readProductCategoryNames();
+    }
+
+    /**
+     * Reads every product from goods/detail and stores its category: doba_metrics.cat_id and, when Doba prints the
+     * category name on the product, the id => name list used by the Doba Item Data page.
+     *
+     * @return array{products: int, with_category: int, categories: int, sample_keys: list<string>, sample_category: array<string, mixed>, error: string}
+     */
+    public function syncProductCategories(?callable $progress = null): array
+    {
+        $out = ['products' => 0, 'with_category' => 0, 'categories' => 0, 'sample_keys' => [], 'sample_category' => [], 'error' => ''];
+        $names = $this->readProductCategoryNames();
+        $found = [];
+        $page = 1;
+        do {
+            $res = $this->goodsDetailRaw($page, 100);
+            $rows = $res['businessData']['data']['dsGoodsDetailResultVOS'] ?? null;
+            if (! is_array($rows)) {
+                if ($page === 1) {
+                    $out['error'] = 'Doba goods/detail failed: '.mb_substr(json_encode($res), 0, 300);
+                }
+                break;
+            }
+            foreach ($rows as $product) {
+                if (! is_array($product)) {
+                    continue;
+                }
+                $out['products']++;
+                if ($out['sample_keys'] === []) {
+                    $out['sample_keys'] = array_map('strval', array_keys($product));
+                    foreach ($product as $k => $v) {
+                        if (preg_match('/cat/i', (string) $k)) {
+                            $out['sample_category'][(string) $k] = $v;
+                        }
+                    }
+                }
+                $cat = self::categoryFromProduct($product);
+                if ($cat['id'] === '') {
+                    continue;
+                }
+                $out['with_category']++;
+                $found[$cat['id']] = true;
+                if ($cat['name'] !== '' && ! isset($names[$cat['id']])) {
+                    $names[$cat['id']] = ['name' => $cat['name'], 'leaf' => true];
+                }
+                foreach ((array) ($product['skus'] ?? []) as $sku) {
+                    $code = strtoupper(trim((string) ($sku['skuCode'] ?? '')));
+                    if ($code !== '') {
+                        DobaMetric::query()->where('sku', $code)->update(['cat_id' => $cat['id']]);
+                    }
+                }
+            }
+            if ($progress) {
+                $progress($page, $out['products'], $out['with_category']);
+            }
+            $page++;
+        } while (count($rows) === 100 && $page < 200);
+
+        $out['categories'] = count($found);
+        if ($names !== []) {
+            $this->saveProductCategoryNames($names);
+        }
+
+        return $out;
+    }
+
+    private function productCategoryNamesPath(): string
+    {
+        return storage_path('app/doba_category_names.json');
+    }
+
+    /** @return array<string, array{name: string, leaf: bool}> */
+    public function readProductCategoryNames(): array
+    {
+        $path = $this->productCategoryNamesPath();
+        $data = is_file($path) ? json_decode((string) @file_get_contents($path), true) : [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** @param  array<string, array{name: string, leaf: bool}>  $names */
+    public function saveProductCategoryNames(array $names): void
+    {
+        @file_put_contents($this->productCategoryNamesPath(), json_encode($names, JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
+     * The category Doba prints on a product (goods/detail). The field name is not documented in the app, so every key
+     * with "cat" in it is tried: a plain id, a list / path of nodes (the last one is the leaf), and a name.
+     *
+     * @param  array<string, mixed>  $product
+     * @return array{id: string, name: string}
+     */
+    public static function categoryFromProduct(array $product): array
+    {
+        $id = '';
+        $name = '';
+        foreach (['catId', 'categoryId', 'goodsCatId', 'cat_id', 'lastCategoryId', 'leafCategoryId', 'productCategoryId'] as $k) {
+            if (isset($product[$k]) && is_scalar($product[$k]) && trim((string) $product[$k]) !== '' && trim((string) $product[$k]) !== '0') {
+                $id = trim((string) $product[$k]);
+                break;
+            }
+        }
+        foreach ($product as $key => $value) {
+            if (! preg_match('/cat/i', (string) $key)) {
+                continue;
+            }
+            if (is_scalar($value)) {
+                $v = trim((string) $value);
+                if ($v === '' || $v === '0') {
+                    continue;
+                }
+                if ($id === '' && ctype_digit($v) && preg_match('/id$/i', (string) $key)) {
+                    $id = $v;
+                } elseif ($name === '' && ! ctype_digit($v) && preg_match('/name|path|title/i', (string) $key)) {
+                    $name = $v;
+                }
+            } elseif (is_array($value) && $value !== []) {
+                $nodes = array_values($value);
+                $last = end($nodes);
+                if (is_array($last)) {
+                    foreach (['categoryId', 'catId', 'id'] as $k) {
+                        if ($id === '' && isset($last[$k]) && is_scalar($last[$k]) && trim((string) $last[$k]) !== '') {
+                            $id = trim((string) $last[$k]);
+                        }
+                    }
+                    foreach (['categoryName', 'catName', 'name'] as $k) {
+                        if ($name === '' && isset($last[$k]) && is_scalar($last[$k]) && trim((string) $last[$k]) !== '') {
+                            $name = trim((string) $last[$k]);
+                        }
+                    }
+                } elseif (is_scalar($last) && $id === '' && ctype_digit(trim((string) $last))) {
+                    $id = trim((string) $last);
+                }
+            }
+        }
+
+        return ['id' => $id, 'name' => $name];
     }
 
     /** @return array<string, array{name: string, leaf: bool}> */
