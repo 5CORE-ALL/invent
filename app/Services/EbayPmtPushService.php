@@ -554,10 +554,29 @@ class EbayPmtPushService
         // 1. SKUs of the ad listings -> their parent value.
         $adMetrics = $metricClass::whereIn('item_id', $listingIds)->get(['item_id', 'sku', 'ebay_l30']);
         $adSkus = $adMetrics->pluck('sku')->map(fn ($s) => trim((string) $s))->filter()->unique()->values()->all();
-        $parentBySku = $adSkus === []
+        // OPEN BOX / USED listings are not in Product Master; they follow the base SKU's parent.
+        $lookupSkus = $adSkus;
+        foreach ($adSkus as $sku) {
+            $base = EbayChannelMetricsService::normalizeEbay2LookupSku($sku);
+            if ($base !== '' && $normSku($base) !== $normSku($sku)) {
+                $lookupSkus[] = $base;
+            }
+        }
+        $lookupSkus = array_values(array_unique($lookupSkus));
+        $parentBySku = $lookupSkus === []
             ? []
-            : ProductMaster::query()->whereIn('sku', $adSkus)->pluck('parent', 'sku')
+            : ProductMaster::query()->whereIn('sku', $lookupSkus)->pluck('parent', 'sku')
                 ->mapWithKeys(fn ($p, $s) => [$normSku($s) => trim((string) $p)])->all();
+        foreach ($adSkus as $sku) {
+            $n = $normSku($sku);
+            if (($parentBySku[$n] ?? '') !== '') {
+                continue;
+            }
+            $base = $normSku(EbayChannelMetricsService::normalizeEbay2LookupSku($sku));
+            if ($base !== '' && $base !== $n && ($parentBySku[$base] ?? '') !== '') {
+                $parentBySku[$n] = $parentBySku[$base];
+            }
+        }
 
         // 2. Every child SKU of those parents (also the ones with no ad / no listing).
         $parentValues = array_values(array_unique(array_filter($parentBySku, fn ($p) => $p !== '')));
@@ -573,6 +592,19 @@ class EbayPmtPushService
                 $familySkus[$key][$normSku($sku)] = $sku;
                 $familyKeyBySku[$normSku($sku)] = $key;
             }
+        }
+        foreach ($adSkus as $sku) {
+            $n = $normSku($sku);
+            if (isset($familyKeyBySku[$n])) {
+                continue;
+            }
+            $base = $normSku(EbayChannelMetricsService::normalizeEbay2LookupSku($sku));
+            if ($base === '' || $base === $n || ! isset($familyKeyBySku[$base])) {
+                continue;
+            }
+            $key = $familyKeyBySku[$base];
+            $familyKeyBySku[$n] = $key;
+            $familySkus[$key][$n] = $sku;
         }
 
         // 3. Family key per ad listing (a listing with no parent is its own family).

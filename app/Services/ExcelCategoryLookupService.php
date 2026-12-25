@@ -154,6 +154,26 @@ class ExcelCategoryLookupService
     }
 
     /**
+     * Category Masters is keyed by the catalog SKU. eBay 2 OPEN BOX / USED listings
+     * use that SKU plus the suffix, so fall back to the base SKU when the exact one is missing.
+     *
+     * @param  array<string, string>  $bySku
+     */
+    public static function categoryForSku(array $bySku, string $sku): string
+    {
+        $category = $bySku[self::skuKey($sku)] ?? '';
+        if ($category !== '') {
+            return $category;
+        }
+        $base = EbayChannelMetricsService::normalizeEbay2LookupSku($sku);
+        if ($base === '' || self::skuKey($base) === self::skuKey($sku)) {
+            return '';
+        }
+
+        return $bySku[self::skuKey($base)] ?? '';
+    }
+
+    /**
      * eBay 1 / eBay 2: normalized eBay item id => Category Masters category (last level), matched through the
      * account's metrics table (item id => SKU).
      *
@@ -179,7 +199,7 @@ class ExcelCategoryLookupService
                 ->chunkById(5000, function ($rows) use (&$map, $bySku) {
                     foreach ($rows as $row) {
                         $itemId = self::normalizeItemId($row->item_id);
-                        $category = $bySku[self::skuKey((string) $row->sku)] ?? '';
+                        $category = self::categoryForSku($bySku, (string) $row->sku);
                         if ($itemId === '' || $category === '' || str_starts_with($itemId, 'UNSOLD-')) {
                             continue;
                         }
