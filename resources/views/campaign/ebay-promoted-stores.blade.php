@@ -38,6 +38,36 @@
     #eps-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
     #eps-toolbar .form-select, #eps-toolbar .form-control, #eps-toolbar .btn { height: 31px; font-size: 12px; width: auto; }
     #eps-toolbar .badge { font-size: 12px; }
+    #eps-table.tabulator .tabulator-header,
+    #eps-table .tabulator-header .tabulator-col,
+    #eps-table .tabulator-header .tabulator-col .tabulator-col-content,
+    #eps-table .tabulator-header .tabulator-col.tabulator-sortable:hover,
+    #eps-table .tabulator-header .tabulator-col.tabulator-sortable.tabulator-col-sorter-element:hover {
+        background: #0d6efd !important;
+        color: #fff !important;
+    }
+    #eps-table .tabulator-header .tabulator-col-content,
+    #eps-table .tabulator-header .tabulator-col-title-holder {
+        text-align: center !important;
+    }
+    #eps-table .tabulator-header .tabulator-col-title {
+        color: #fff !important;
+        text-align: center !important;
+        font-weight: 600;
+        width: 100%;
+    }
+    #eps-table .tabulator-header .tabulator-col .tabulator-col-sorter .tabulator-arrow {
+        border-bottom-color: #fff !important;
+        border-top-color: #fff !important;
+    }
+    #eps-table .tabulator-header .tabulator-header-filter input {
+        text-align: center;
+    }
+    #eps-table .tabulator-cell,
+    #eps-table .tabulator-footer .tabulator-cell,
+    #eps-table .tabulator-calcs-holder .tabulator-cell {
+        text-align: center !important;
+    }
 </style>
 @endsection
 
@@ -57,7 +87,7 @@
         const v = cell.getValue();
         return v === null || v === undefined || v === '' ? '' : money(v);
     };
-    const text = (title, field, extra) => Object.assign({ title, field, headerFilter: 'input' }, extra || {});
+    const text = (title, field, extra) => Object.assign({ title, field, headerFilter: 'input', hozAlign: 'center', headerHozAlign: 'center' }, extra || {});
 
     const baseColumns = [
         text('Account', 'account'),
@@ -65,14 +95,15 @@
         text('Click date', 'click_date'),
         text('Campaign ID', 'campaign_id'),
         text('Campaign name', 'campaign_name', { editor: 'input', minWidth: 200, cssClass: 'bg-light' }),
-        { title: 'Clicks', field: 'clicks', hozAlign: 'right', sorter: 'number', bottomCalc: 'sum' },
-        { title: 'Avg CPC', field: 'avg_cpc', hozAlign: 'right', sorter: 'number', formatter: moneyCell },
-        { title: 'Amount', field: 'amount', hozAlign: 'right', sorter: 'number', formatter: moneyCell, bottomCalc: 'sum', bottomCalcFormatter: moneyCell },
+        { title: 'Clicks', field: 'clicks', hozAlign: 'center', headerHozAlign: 'center', sorter: 'number', bottomCalc: 'sum' },
+        { title: 'Avg CPC', field: 'avg_cpc', hozAlign: 'center', headerHozAlign: 'center', sorter: 'number', formatter: moneyCell },
+        { title: 'Amount', field: 'amount', hozAlign: 'center', headerHozAlign: 'center', sorter: 'number', formatter: moneyCell, bottomCalc: 'sum', bottomCalcFormatter: moneyCell },
     ];
 
     let rawKeys = [];
     const table = new Tabulator('#eps-table', {
         columns: baseColumns,
+        columnDefaults: { hozAlign: 'center', headerHozAlign: 'center' },
         layout: 'fitDataStretch',
         height: 'calc(100vh - 230px)',
         pagination: true,
