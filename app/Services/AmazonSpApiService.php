@@ -7806,7 +7806,8 @@ class AmazonSpApiService
                 }
                 $msg = trim((string) ($issue['message'] ?? $issue['code'] ?? ''));
                 if ($msg !== '' && ! in_array($msg, $out, true)) {
-                    $out[] = mb_substr($msg, 0, 300);
+                    $names = array_values(array_filter(array_map('strval', (array) ($issue['attributeNames'] ?? []))));
+                    $out[] = mb_substr($msg, 0, 700).($names !== [] ? ' ['.implode(', ', $names).']' : '');
                 }
                 if (count($out) >= $max) {
                     break;

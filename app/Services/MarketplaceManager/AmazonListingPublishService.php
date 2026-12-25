@@ -143,6 +143,47 @@ class AmazonListingPublishService
                 $problems[] = $issue;
             }
         }
+        // "The standard product ids (UPC ...) match ASIN B0..., but some listing data contradicts the Amazon catalog":
+        // the product already exists on Amazon, so our own copy of it can never become buyable. Drop the SKU we just
+        // created and sell on the catalog ASIN instead (offer only: price, stock, shipping).
+        $matched = '';
+        foreach ($problems as $line) {
+            if (preg_match('/matches\s+ASIN\s+(B0[A-Z0-9]{8})/i', (string) $line, $hit) === 1) {
+                $matched = strtoupper($hit[1]);
+                break;
+            }
+        }
+        if ($matched === '' && ! empty($offer['asin']) && str_contains((string) ($offer['incomplete'] ?? ''), 'already belongs to Amazon catalog')) {
+            $matched = AmazonSpApiService::normalizeAsin($offer['asin']);
+        }
+        if ($matched !== '') {
+            $live = $this->api->inspectSellerCentralListing($existingSku);
+            if (($live['buyable'] ?? null) !== true) {
+                $this->api->deleteListingsItem($existingSku);
+                sleep(2);
+                $redo = $this->api->putListingsItem(
+                    $existingSku,
+                    $productType,
+                    self::usOfferAttributes($existingSku, $details, $qty, $matched),
+                    'LISTING_OFFER_ONLY'
+                );
+                ListingManagerPublishStatus::forgetAmazonLiveCache($sku);
+                if ($redo['success'] ?? false) {
+                    $this->recordPublishedListing($existingSku, $matched, $title, $qty, $details, $productType);
+
+                    return [
+                        'success' => true,
+                        'message' => 'Published '.$sku.' as an offer on the existing Amazon catalog product ASIN '.$matched
+                            .' (its UPC already belongs to that product, so Amazon would not accept our own product data). Price, stock and shipping were sent; the title, images and specs on that page are Amazon\'s. Amazon can take a few minutes to show it as Active.'
+                            .(trim((string) ($details['amazon_parent_sku'] ?? '')) !== ''
+                                ? ' It was not linked under parent "'.trim((string) $details['amazon_parent_sku']).'" because an existing catalog product cannot be re-parented from an offer.' : ''),
+                        'goods_id' => $matched,
+                        'skus' => [$sku],
+                    ];
+                }
+                array_unshift($problems, 'Tried selling on catalog ASIN '.$matched.' but Amazon refused the offer: '.($redo['message'] ?? 'unknown reason'));
+            }
+        }
         if ($images === []) {
             array_unshift($problems, 'No image was found for '.$sku.' (Image Master has none usable), so no images were sent.');
         }
