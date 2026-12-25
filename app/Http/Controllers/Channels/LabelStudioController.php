@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class LabelStudioController extends Controller
 {
-    private const ORDERS_CACHE = 'label_studio_orders_v1';
+    private const ORDERS_CACHE = 'label_studio_orders_v2';
 
     public function index(ShippingRateAggregator $aggregator)
     {
@@ -79,6 +79,10 @@ class LabelStudioController extends Controller
             }
         }
 
+        // Shopify copies of marketplace orders: the order-claims table says which marketplace (and which marketplace
+        // order number) each Shopify order was created from, so those rows show the real marketplace.
+        $payload['rows'] = $this->attachMarketplaceOrigin($payload['rows']);
+
         // One row per real order: marketplace copy first, Shopify copy only when there is no marketplace one.
         $groups = [];
         foreach ($payload['rows'] as $row) {
@@ -98,11 +102,23 @@ class LabelStudioController extends Controller
             $rows[] = $primary;
         }
 
+        $counts = [];
+        foreach ($rows as $r) {
+            $counts[$r['channel_display']] = ($counts[$r['channel_display']] ?? 0) + 1;
+        }
+        // Every channel connected in Veeqo is listed, even with nothing waiting.
+        $channels = [];
+        foreach (array_unique(array_merge($this->veeqoChannelNames(), array_keys($counts))) as $name) {
+            $channels[] = ['name' => $name, 'count' => $counts[$name] ?? 0];
+        }
+        usort($channels, static fn ($a, $b) => $b['count'] <=> $a['count'] ?: strcasecmp($a['name'], $b['name']));
+
         return response()->json([
             'ok' => $payload['error'] === null || $rows !== [],
             'message' => $payload['error'],
             'at' => $payload['at'],
             'data' => $rows,
+            'channels' => $channels,
             'merged' => count($payload['rows']) - count($rows),
         ]);
     }
@@ -297,6 +313,100 @@ class LabelStudioController extends Controller
         return preg_replace('/\s+/', '', $n) ?? $n;
     }
 
+    /** @return list<string> every channel name connected in Veeqo */
+    private function veeqoChannelNames(): array
+    {
+        $names = Cache::get('label_studio_veeqo_channels');
+        if (is_array($names)) {
+            return $names;
+        }
+        $names = [];
+        $api = app(VeeqoApiService::class);
+        foreach (['/channels', '/stores'] as $path) {
+            $res = $api->request('GET', $path);
+            $list = is_array($res['data'] ?? null) ? $res['data'] : [];
+            foreach ($list as $ch) {
+                if (is_array($ch) && trim((string) ($ch['name'] ?? '')) !== '') {
+                    $names[] = trim((string) $ch['name']);
+                }
+            }
+            if ($names !== []) {
+                break;
+            }
+        }
+        $names = array_values(array_unique($names));
+        if ($names !== []) {
+            Cache::put('label_studio_veeqo_channels', $names, now()->addHours(2));
+        }
+
+        return $names;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function attachMarketplaceOrigin(array $rows): array
+    {
+        $ids = [];
+        foreach ($rows as $row) {
+            if ($row['channel_type'] === 'shopify') {
+                foreach ($row['remote_ids'] as $id) {
+                    $ids[$id] = true;
+                }
+            }
+        }
+        $claims = [];
+        if ($ids !== [] && Schema::hasTable('marketplace_shopify_order_claims')) {
+            try {
+                foreach (\Illuminate\Support\Facades\DB::table('marketplace_shopify_order_claims')
+                    ->whereIn('shopify_order_id', array_keys($ids))->get(['channel', 'ref', 'shopify_order_id']) as $claim) {
+                    $claims[(string) $claim->shopify_order_id][] = $claim;
+                }
+            } catch (\Throwable) {
+                $claims = [];
+            }
+        }
+        $labels = [];
+        try {
+            foreach (app(\App\Services\Support\AllMarketplaceChannelRegistry::class)->channels() as $c) {
+                $labels[strtolower((string) $c['key'])] = (string) $c['label'];
+            }
+        } catch (\Throwable) {
+            // labels fall back to the claim channel key
+        }
+        $labels += ['ebay1' => 'eBay 1', 'tiktok' => 'TikTok Shop', 'purchasingpower' => 'Purchasing Power'];
+
+        foreach ($rows as &$row) {
+            $row['marketplace'] = '';
+            $row['marketplace_ref'] = '';
+            foreach ($row['remote_ids'] as $id) {
+                if (! isset($claims[$id])) {
+                    continue;
+                }
+                $claim = $claims[$id][0];
+                $key = strtolower((string) $claim->channel);
+                $row['marketplace'] = $labels[$key] ?? ucwords(str_replace(['_', '-'], ' ', $key));
+                $row['marketplace_ref'] = (string) $claim->ref;
+                // The marketplace's own order number is the real key: it merges with a direct marketplace copy.
+                $refKey = self::orderKey((string) $claim->ref);
+                if ($refKey !== '') {
+                    $row['order_key'] = $refKey;
+                }
+                break;
+            }
+            // TikTok copies on Shopify are named #TT-{id} / #TT2-{id} even when no claim row exists.
+            if ($row['marketplace'] === '' && $row['channel_type'] === 'shopify' && preg_match('/^#?TT(2)?-/i', (string) $row['number'], $m) === 1) {
+                $row['marketplace'] = ! empty($m[1]) ? 'TikTok Shop 2' : 'TikTok Shop';
+            }
+            $row['channel_display'] = $row['marketplace'] !== '' ? $row['marketplace'] : $row['channel'];
+            $row['via'] = $row['marketplace'] !== '' ? $row['channel'] : '';
+        }
+        unset($row);
+
+        return $rows;
+    }
+
     private static function zip5(string $zip): string
     {
         return substr(preg_replace('/\D/', '', $zip) ?? '', 0, 5);
@@ -467,6 +577,10 @@ class LabelStudioController extends Controller
             'order_id' => (string) ($order['id'] ?? ''),
             'number' => (string) ($order['number'] ?? $order['id'] ?? ''),
             'order_key' => self::orderKey((string) ($order['number'] ?? '')),
+            'remote_ids' => array_values(array_unique(array_filter(array_map(
+                static fn ($v) => is_scalar($v) ? trim((string) $v) : '',
+                [$order['remote_id'] ?? null, $order['remote_order_id'] ?? null, $order['channel_order_id'] ?? null, $order['remote_order_number'] ?? null]
+            ), static fn ($v) => $v !== ''))),
             'channel' => (string) ($order['channel']['name'] ?? ''),
             'channel_type' => stripos((string) ($order['channel']['type_code'] ?? ''), 'shopify') !== false || stripos((string) ($order['channel']['name'] ?? ''), 'shopify') !== false ? 'shopify' : strtolower((string) ($order['channel']['type_code'] ?? 'other')),
             'created_at' => substr((string) ($order['created_at'] ?? ''), 0, 10),

@@ -293,7 +293,7 @@
                 initialSort: [{ column: 'created_at', dir: 'desc' }],
                 columns: [
                     { title: 'Order', field: 'number', minWidth: 150, formatter: (c) => { const r = c.getData(); const d = r.duplicates || []; return '<div><div class="ls-strong">' + esc(c.getValue()) + '</div><div class="ls-sub">' + esc(r.created_at) + '</div>' + (d.length ? '<div class="ls-sub" style="color:#6d5efc" title="Same order, merged so only one label is bought">+ ' + esc(d.map((x) => x.channel + ' ' + x.number).join(', ')) + ' (merged)</div>' : '') + '</div>'; } },
-                    { title: 'Channel', field: 'channel', minWidth: 110, formatter: (c) => '<span class="ls-pill">' + esc(c.getValue() || '-') + '</span>' },
+                    { title: 'Channel', field: 'channel_display', minWidth: 120, formatter: (c) => { const r = c.getData(); return '<div><span class="ls-pill">' + esc(c.getValue() || r.channel || '-') + '</span>' + (r.via ? '<div class="ls-sub" title="This marketplace order was pushed to Shopify and arrives in Veeqo from there">via ' + esc(r.via) + '</div>' : '') + (r.marketplace_ref ? '<div class="ls-sub">' + esc(r.marketplace_ref) + '</div>' : '') + '</div>'; } },
                     { title: 'Customer', field: 'name', minWidth: 140, formatter: (c) => '<span class="ls-strong">' + esc(c.getValue() || '-') + '</span>' },
                     { title: 'Ship to (full address)', field: 'address_full', minWidth: 290, formatter: destCell },
                     { title: 'Items', field: 'items', minWidth: 170, formatter: (c) => '<span class="ls-sub" title="' + esc(c.getValue()) + '">' + esc((c.getValue() || '-').slice(0, 46)) + '</span>' },
@@ -316,11 +316,11 @@
             const need = $('#lsNeedsSize').checked;
             const hide = $('#lsHideBought').checked;
             ordersTable.setFilter((r) => {
-                if (ch && r.channel !== ch) return false;
+                if (ch && (r.channel_display || r.channel) !== ch) return false;
                 if (need && !r.size_missing) return false;
                 if (hide && r.label_bought) return false;
                 if (q) {
-                    const hay = [r.number, r.name, r.address_full, r.zip, r.city, r.items, r.channel].join(' ').toLowerCase();
+                    const hay = [r.number, r.name, r.address_full, r.zip, r.city, r.items, r.channel, r.channel_display, r.marketplace_ref].join(' ').toLowerCase();
                     if (!hay.includes(q)) return false;
                 }
                 return true;
@@ -335,9 +335,9 @@
             orders.forEach((o) => { if (o.best) keep[o.order_id] = o.best; });
             orders = (res.data || []).map((o) => Object.assign(o, { best: keep[o.order_id] || null }));
             ordersTable.setData(orders);
-            const channels = [...new Set(orders.map((o) => o.channel).filter(Boolean))].sort();
+            const channels = res.channels || [...new Set(orders.map((o) => o.channel_display || o.channel).filter(Boolean))].map((n) => ({ name: n, count: 0 }));
             const sel = $('#lsChannel'); const cur = sel.value;
-            sel.innerHTML = '<option value="">All channels</option>' + channels.map((c) => '<option>' + esc(c) + '</option>').join('');
+            sel.innerHTML = '<option value="">All channels (' + orders.length + ')</option>' + channels.map((c) => '<option value="' + esc(c.name) + '">' + esc(c.name) + ' (' + c.count + ')</option>').join('');
             sel.value = cur;
             applyOrderFilters();
             $('#lsOrdersNote').textContent = (res.message ? res.message + ' · ' : '') + orders.length + ' orders' + (res.merged ? ' (' + res.merged + ' duplicate copies merged)' : '') + ' · updated ' + new Date(res.at || Date.now()).toLocaleTimeString();
