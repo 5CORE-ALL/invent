@@ -62,21 +62,48 @@ class LabelStudioController extends Controller
             return ['rows' => $rows, 'error' => $error, 'at' => now()->toIso8601String()];
         });
 
-        $bought = [];
+        // Labels already bought, by Veeqo order id and by the real order number (so a Shopify copy of the
+        // same marketplace order counts as bought too).
+        $boughtById = [];
+        $boughtByKey = [];
         if (Schema::hasTable('shipping_label_purchases')) {
-            $bought = ShippingLabelPurchase::query()->where('status', 'purchased')->whereNotNull('order_id')
-                ->pluck('tracking_number', 'order_id')->all();
+            foreach (ShippingLabelPurchase::query()->where('status', 'purchased')->get(['order_id', 'order_number', 'tracking_number', 'to_zip']) as $p) {
+                $mark = $p->tracking_number ?: 'yes';
+                if ($p->order_id) {
+                    $boughtById[$p->order_id] = $mark;
+                }
+                $key = self::orderKey((string) $p->order_number);
+                if ($key !== '') {
+                    $boughtByKey[$key.'|'.self::zip5((string) $p->to_zip)] = $mark;
+                }
+            }
         }
-        foreach ($payload['rows'] as &$row) {
-            $row['label_bought'] = isset($bought[$row['order_id']]) ? ($bought[$row['order_id']] ?: 'yes') : null;
+
+        // One row per real order: marketplace copy first, Shopify copy only when there is no marketplace one.
+        $groups = [];
+        foreach ($payload['rows'] as $row) {
+            $key = $row['order_key'] !== '' ? $row['order_key'].'|'.self::zip5((string) $row['zip']) : 'id:'.$row['order_id'];
+            $groups[$key][] = $row;
         }
-        unset($row);
+        $rows = [];
+        foreach ($groups as $key => $members) {
+            usort($members, static fn ($a, $b) => ((int) ($a['channel_type'] === 'shopify')) <=> ((int) ($b['channel_type'] === 'shopify')));
+            $primary = $members[0];
+            $primary['duplicates'] = array_map(static fn ($m) => ['number' => $m['number'], 'channel' => $m['channel'], 'order_id' => $m['order_id']], array_slice($members, 1));
+            $primary['label_bought'] = null;
+            foreach ($members as $m) {
+                $primary['label_bought'] ??= $boughtById[$m['order_id']] ?? null;
+            }
+            $primary['label_bought'] ??= $boughtByKey[$key] ?? null;
+            $rows[] = $primary;
+        }
 
         return response()->json([
-            'ok' => $payload['error'] === null || $payload['rows'] !== [],
+            'ok' => $payload['error'] === null || $rows !== [],
             'message' => $payload['error'],
             'at' => $payload['at'],
-            'data' => $payload['rows'],
+            'data' => $rows,
+            'merged' => count($payload['rows']) - count($rows),
         ]);
     }
 
@@ -147,9 +174,9 @@ class LabelStudioController extends Controller
             }
         }
         $orderId = (string) ($spec['order_id'] ?? '');
-        if ($orderId !== '' && ! $request->boolean('confirm_duplicate')
-            && ShippingLabelPurchase::query()->where('order_id', $orderId)->where('status', 'purchased')->exists()) {
-            return response()->json(['ok' => false, 'duplicate' => true, 'message' => 'A label was already bought for this order. Buy another one anyway?'], 409);
+        $existing = $this->existingPurchase($orderId, (string) ($spec['order_number'] ?? ''), (string) ($spec['to']['zip'] ?? ''));
+        if ($existing) {
+            return response()->json(['ok' => false, 'duplicate' => true, 'message' => 'A label was already bought for this order ('.($existing->carrier ?: '').' '.($existing->service ?: '').', tracking '.($existing->tracking_number ?: 'n/a').', '.optional($existing->created_at)->format('Y-m-d H:i').'). Buying a second one is blocked.'], 409);
         }
 
         $cheapest = $quote['rates'][0]['amount'] ?? null;
@@ -253,6 +280,50 @@ class LabelStudioController extends Controller
         }
 
         return [];
+    }
+
+    /**
+     * The real order number: "#TT2-577783990475330448" (Shopify copy) and "577783990475330448" (TikTok) are one order.
+     */
+    public static function orderKey(string $number): string
+    {
+        $n = strtoupper(trim($number));
+        $n = ltrim($n, '#');
+        // Shopify copies of marketplace orders carry a channel prefix such as TT2-, TT1-, AMZ-, EB2-.
+        if (preg_match('/^[A-Z]{1,6}\d{0,2}-(.{6,})$/', $n, $m) === 1 && preg_match('/\d/', $m[1]) === 1) {
+            $n = $m[1];
+        }
+
+        return preg_replace('/\s+/', '', $n) ?? $n;
+    }
+
+    private static function zip5(string $zip): string
+    {
+        return substr(preg_replace('/\D/', '', $zip) ?? '', 0, 5);
+    }
+
+    /** A label bought earlier for this order (by Veeqo id, or by the real order number going to the same ZIP). */
+    private function existingPurchase(string $orderId, string $orderNumber, string $zip = ''): ?ShippingLabelPurchase
+    {
+        $q = ShippingLabelPurchase::query()->where('status', 'purchased');
+        $key = self::orderKey($orderNumber);
+        $q->where(function ($w) use ($orderId, $key) {
+            if ($orderId !== '') {
+                $w->orWhere('order_id', $orderId);
+            }
+            if ($key !== '') {
+                $w->orWhere('order_number', 'like', '%'.$key.'%');
+            }
+            $w->orWhereRaw('1 = 0');
+        });
+        foreach ($q->latest('id')->limit(50)->get() as $p) {
+            if (($orderId !== '' && (string) $p->order_id === $orderId)
+                || ($key !== '' && self::orderKey((string) $p->order_number) === $key && self::zip5((string) $p->to_zip) === self::zip5($zip))) {
+                return $p;
+            }
+        }
+
+        return null;
     }
 
     /** One order, read fresh from Veeqo with its complete delivery address. */
@@ -395,7 +466,9 @@ class LabelStudioController extends Controller
         return [
             'order_id' => (string) ($order['id'] ?? ''),
             'number' => (string) ($order['number'] ?? $order['id'] ?? ''),
+            'order_key' => self::orderKey((string) ($order['number'] ?? '')),
             'channel' => (string) ($order['channel']['name'] ?? ''),
+            'channel_type' => stripos((string) ($order['channel']['type_code'] ?? ''), 'shopify') !== false || stripos((string) ($order['channel']['name'] ?? ''), 'shopify') !== false ? 'shopify' : strtolower((string) ($order['channel']['type_code'] ?? 'other')),
             'created_at' => substr((string) ($order['created_at'] ?? ''), 0, 10),
             'allocation_id' => (int) ($allocation['id'] ?? 0),
             'name' => $name,

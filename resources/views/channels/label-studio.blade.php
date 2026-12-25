@@ -292,7 +292,7 @@
                 pagination: true, paginationSize: 50, paginationSizeSelector: [25, 50, 100, 250], index: 'order_id',
                 initialSort: [{ column: 'created_at', dir: 'desc' }],
                 columns: [
-                    { title: 'Order', field: 'number', minWidth: 120, formatter: (c) => '<div><div class="ls-strong">' + esc(c.getValue()) + '</div><div class="ls-sub">' + esc(c.getData().created_at) + '</div></div>' },
+                    { title: 'Order', field: 'number', minWidth: 150, formatter: (c) => { const r = c.getData(); const d = r.duplicates || []; return '<div><div class="ls-strong">' + esc(c.getValue()) + '</div><div class="ls-sub">' + esc(r.created_at) + '</div>' + (d.length ? '<div class="ls-sub" style="color:#6d5efc" title="Same order, merged so only one label is bought">+ ' + esc(d.map((x) => x.channel + ' ' + x.number).join(', ')) + ' (merged)</div>' : '') + '</div>'; } },
                     { title: 'Channel', field: 'channel', minWidth: 110, formatter: (c) => '<span class="ls-pill">' + esc(c.getValue() || '-') + '</span>' },
                     { title: 'Customer', field: 'name', minWidth: 140, formatter: (c) => '<span class="ls-strong">' + esc(c.getValue() || '-') + '</span>' },
                     { title: 'Ship to (full address)', field: 'address_full', minWidth: 290, formatter: destCell },
@@ -337,7 +337,7 @@
             sel.innerHTML = '<option value="">All channels</option>' + channels.map((c) => '<option>' + esc(c) + '</option>').join('');
             sel.value = cur;
             applyOrderFilters();
-            $('#lsOrdersNote').textContent = (res.message ? res.message + ' · ' : '') + orders.length + ' orders · updated ' + new Date(res.at || Date.now()).toLocaleTimeString();
+            $('#lsOrdersNote').textContent = (res.message ? res.message + ' · ' : '') + orders.length + ' orders' + (res.merged ? ' (' + res.merged + ' duplicate copies merged)' : '') + ' · updated ' + new Date(res.at || Date.now()).toLocaleTimeString();
         }
         ['input', 'change'].forEach((ev) => ['#lsSearch', '#lsChannel', '#lsNeedsSize', '#lsHideBought'].forEach((s) => $(s).addEventListener(ev, applyOrderFilters)));
         $('#lsRefresh').addEventListener('click', () => loadOrders(true));
@@ -571,8 +571,8 @@
             $('#mYes').onclick = async () => {
                 const yes = $('#mYes'); yes.disabled = true; yes.textContent = 'Buying...';
                 const res = await api(window.LS.urls.purchase, { method: 'POST', body: JSON.stringify({ quote_id: last.quote_id, rate_id: rateId, confirm_duplicate: !!dup }) });
-                if (res.duplicate) { closeModal(); confirmBuy(rateId, true); return; }
                 closeModal();
+                if (res.duplicate) { toast(res.message, 'err'); const row = ordersTable.getRow(ctx.order_id); if (row) row.update({ label_bought: 'yes' }); applyOrderFilters(); closeDrawer(); loadBought(); return; }
                 if (!res.ok) { toast(res.message || 'Purchase failed', 'err'); return; }
                 toast(res.message + (res.purchase?.tracking_number ? ' · ' + res.purchase.tracking_number : ''), 'ok');
                 if (ctx.order_id) { const row = ordersTable.getRow(ctx.order_id); if (row) row.update({ label_bought: res.purchase?.tracking_number || 'yes' }); const o = orders.find((x) => x.order_id === ctx.order_id); if (o) o.label_bought = 'yes'; applyOrderFilters(); }
