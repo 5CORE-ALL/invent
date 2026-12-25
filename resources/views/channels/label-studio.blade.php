@@ -232,6 +232,7 @@
                 orders: @json(route('label.studio.orders')),
                 quote: @json(route('label.studio.quote')),
                 purchase: @json(route('label.studio.purchase')),
+                order: @json(url('/label-studio/order')),
                 purchases: @json(route('label.studio.purchases')),
             },
             canBuy: @json($canBuy),
@@ -279,7 +280,12 @@
 
         /* ---------- orders ---------- */
         let ordersTable = null, boughtTable = null, orders = [];
-        function destCell(c) { const r = c.getData(); return '<div><div class="ls-strong">' + esc(r.city) + (r.state ? ', ' + esc(r.state) : '') + '</div><div class="ls-sub">' + esc(r.zip) + (r.country && r.country !== 'US' ? ' · ' + esc(r.country) : '') + '</div></div>'; }
+        function destCell(c) {
+            const r = c.getData();
+            const street = [r.street1, r.street2].filter(Boolean).join(', ');
+            const line2 = esc(r.city) + (r.state ? ', ' + esc(r.state) : '') + ' ' + esc(r.zip) + (r.country && r.country !== 'US' ? ' · ' + esc(r.country) : '');
+            return '<div title="' + esc(r.address_full || '') + '"><div class="ls-strong">' + (street ? esc(street) : '<span class="ls-pill amber">street missing</span>') + '</div><div class="ls-sub">' + line2 + '</div></div>';
+        }
         function buildOrders() {
             ordersTable = new Tabulator('#lsOrdersTable', {
                 data: [], layout: 'fitColumns', height: '62vh', placeholder: 'No orders waiting for a label.',
@@ -289,7 +295,7 @@
                     { title: 'Order', field: 'number', minWidth: 120, formatter: (c) => '<div><div class="ls-strong">' + esc(c.getValue()) + '</div><div class="ls-sub">' + esc(c.getData().created_at) + '</div></div>' },
                     { title: 'Channel', field: 'channel', minWidth: 110, formatter: (c) => '<span class="ls-pill">' + esc(c.getValue() || '-') + '</span>' },
                     { title: 'Customer', field: 'name', minWidth: 140, formatter: (c) => '<span class="ls-strong">' + esc(c.getValue() || '-') + '</span>' },
-                    { title: 'Ship to', field: 'zip', minWidth: 130, formatter: destCell },
+                    { title: 'Ship to (full address)', field: 'address_full', minWidth: 290, formatter: destCell },
                     { title: 'Items', field: 'items', minWidth: 170, formatter: (c) => '<span class="ls-sub" title="' + esc(c.getValue()) + '">' + esc((c.getValue() || '-').slice(0, 46)) + '</span>' },
                     { title: 'Weight', field: 'weight_oz', width: 100, formatter: (c) => c.getValue() > 0 ? esc(wt(c.getValue())) : '<span class="ls-pill amber">add</span>' },
                     { title: 'Size (in)', field: 'length', width: 110, formatter: (c) => { const r = c.getData(); return r.length > 0 ? esc(r.length + 'x' + r.width + 'x' + r.height) : '<span class="ls-pill amber">add</span>'; } },
@@ -311,7 +317,7 @@
                 if (need && !r.size_missing) return false;
                 if (hide && r.label_bought) return false;
                 if (q) {
-                    const hay = [r.number, r.name, r.zip, r.city, r.items, r.channel].join(' ').toLowerCase();
+                    const hay = [r.number, r.name, r.address_full, r.zip, r.city, r.items, r.channel].join(' ').toLowerCase();
                     if (!hay.includes(q)) return false;
                 }
                 return true;
@@ -374,15 +380,49 @@
         $('#lsDClose').addEventListener('click', closeDrawer); scrim.addEventListener('click', closeDrawer);
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); closeDrawer(); } });
 
-        function openOrder(o) {
+        function setOrderCtx(o) {
             ctx = {
                 order_id: o.order_id, order_number: o.number, allocation_id: o.allocation_id, buyer_paid: o.buyer_paid, buyer_method: o.buyer_method,
-                to: { name: o.name, street1: o.street1, street2: o.street2, city: o.city, state: o.state, zip: o.zip, country: o.country, phone: o.phone, email: o.email, residential: o.residential },
-                from_zip: '', weight_oz: o.weight_oz, length: o.length, width: o.width, height: o.height,
+                to: { name: o.name, company: o.company, street1: o.street1, street2: o.street2, city: o.city, state: o.state, zip: o.zip, country: o.country, phone: o.phone, email: o.email, residential: o.residential },
+                from_zip: ctx && ctx.order_id === o.order_id ? ctx.from_zip : '', weight_oz: o.weight_oz, length: o.length, width: o.width, height: o.height,
             };
             $('#lsDTitle').textContent = 'Order ' + o.number;
-            $('#lsDSub').textContent = [o.name, o.city + (o.state ? ', ' + o.state : '') + ' ' + o.zip, o.channel].filter(Boolean).join(' · ');
+            $('#lsDSub').textContent = [o.name, o.address_full || (o.city + (o.state ? ', ' + o.state : '') + ' ' + o.zip), o.channel].filter(Boolean).join(' · ');
+        }
+        async function openOrder(o) {
+            ctx = null;
+            setOrderCtx(o);
+            openDrawer();
+            body.innerHTML = '<div class="ls-skel"></div>'.repeat(4);
+            // Read the order fresh from Veeqo so the delivery address is complete.
+            const d = await api(window.LS.urls.order + '/' + encodeURIComponent(o.order_id), { method: 'GET' });
+            if (d.ok && d.order) {
+                const full = Object.assign({}, o, d.order, { best: o.best, label_bought: o.label_bought });
+                setOrderCtx(full);
+                const row = ordersTable.getRow(o.order_id);
+                if (row) row.update({ street1: full.street1, street2: full.street2, city: full.city, state: full.state, zip: full.zip, address_full: full.address_full, name: full.name });
+            } else if (d.message) {
+                toast('Could not refresh the address from Veeqo: ' + d.message, 'err');
+            }
             startQuote(false);
+        }
+        function addressEditor() {
+            const t = ctx.to;
+            const f = (id, label, val, cls) => '<div class="ls-field ' + (cls || '') + '"><label>' + label + '</label><input class="ls-input" id="' + id + '" value="' + esc(val || '') + '"></div>';
+            return '<div class="ls-parcel" style="grid-template-columns:repeat(6,1fr)">' +
+                '<div style="grid-column:span 6;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#64748b">Ship to (from Veeqo, editable)</div>' +
+                f('aName', 'Name', t.name, 'w2') + f('aStreet1', 'Street', t.street1, 'w2') + f('aStreet2', 'Apt / Suite', t.street2, 'w2') +
+                f('aCity', 'City', t.city, 'w2') + f('aState', 'State', t.state) + f('aZip', 'ZIP', t.zip) +
+                f('aPhone', 'Phone', t.phone, 'w2') +
+                '<div class="ls-field w2"><label>Address type</label><select class="ls-select" id="aRes" style="height:34px"><option value="1" ' + (t.residential ? 'selected' : '') + '>Residential</option><option value="0" ' + (!t.residential ? 'selected' : '') + '>Business</option></select></div>' +
+                '</div>';
+        }
+        function readAddress() {
+            if (!$('#aStreet1')) return;
+            Object.assign(ctx.to, {
+                name: $('#aName').value.trim(), street1: $('#aStreet1').value.trim(), street2: $('#aStreet2').value.trim(), city: $('#aCity').value.trim(),
+                state: $('#aState').value.trim(), zip: $('#aZip').value.trim(), phone: $('#aPhone').value.trim(), residential: $('#aRes').value === '1',
+            });
         }
         function openQuick(f) {
             const g = (n) => f.elements[n].value;
@@ -411,6 +451,7 @@
                 '</div>';
         }
         function readParcel() {
+            readAddress();
             ctx.weight_oz = (parseFloat($('#pLb').value || 0) * 16) + parseFloat($('#pOz').value || 0);
             ctx.length = parseFloat($('#pL').value || 0); ctx.width = parseFloat($('#pW').value || 0); ctx.height = parseFloat($('#pH').value || 0);
             ctx.from_zip = ($('#pFrom').value || '').trim();
@@ -418,7 +459,7 @@
 
         async function startQuote(fresh) {
             openDrawer();
-            body.innerHTML = parcelEditor() + '<div id="lsRates">' + '<div class="ls-skel"></div>'.repeat(5) + '</div>';
+            body.innerHTML = addressEditor() + parcelEditor() + '<div id="lsRates">' + '<div class="ls-skel"></div>'.repeat(5) + '</div>';
             $('#pGo').addEventListener('click', () => { readParcel(); startQuote(true); });
             const payload = {
                 to: ctx.to, from: ctx.from_zip ? { zip: ctx.from_zip } : {}, weight_oz: ctx.weight_oz, length: ctx.length, width: ctx.width, height: ctx.height,
