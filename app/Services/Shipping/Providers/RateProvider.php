@@ -31,6 +31,12 @@ abstract class RateProvider
         return false;
     }
 
+    /** Why labels cannot be bought from this API yet (null = ready). Shown in the page. */
+    public function buyBlocker(): ?string
+    {
+        return null;
+    }
+
     /**
      * @param  array<string, mixed>  $spec
      * @return list<array<string, mixed>>

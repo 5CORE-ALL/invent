@@ -147,7 +147,7 @@
             </div>
             <div class="ls-chips">
                 @foreach ($providers as $p)
-                    <span class="ls-chip" title="{{ $p['configured'] ? ($p['can_buy'] ? 'Connected: quotes and buys labels' : 'Connected: quotes only') : 'Not connected: add the keys in .env' }}">
+                    <span class="ls-chip" title="{{ $p['configured'] ? ($p['can_buy'] ? 'Connected: quotes and buys labels' : 'Connected: quotes only. '.($p['buy_note'] ?? '')) : 'Not connected: add the keys in .env' }}">
                         <i class="ls-dot {{ $p['configured'] ? 'on' : 'off' }}"></i>{{ $p['label'] }}
                         <small style="opacity:.7">{{ $p['configured'] ? ($p['can_buy'] ? 'buy + quote' : 'quote') : 'off' }}</small>
                     </span>
@@ -491,7 +491,7 @@
                     '<div class="ls-rate-meta"><span>' + esc(r.carrier_name) + '</span><span>&middot; via ' + esc(r.provider_name) + '</span>' + (r.days ? '<span>&middot; ' + esc(r.days) + ' days</span>' : '') + '</div>' +
                     '<div class="ls-bar"><i style="width:' + r.pct + '%"></i></div></div>' +
                     '<div class="ls-price"><b>' + money(r.amount) + '</b>' + (r.delta > 0 ? '<span>+' + money(r.delta) + '</span>' : '<span class="z">cheapest</span>') + '</div>' +
-                    '<div>' + (r.can_buy && window.LS.canBuy ? '<button class="ls-btn buy" data-buy="' + r.id + '">Buy</button>' : '<span class="ls-quoteonly" title="Label purchase is not set up for this API yet (see the missing .env keys). Buy the same carrier through another connected app.">Quote only</span>') + '</div></div>';
+                    '<div>' + (r.can_buy && window.LS.canBuy ? '<button class="ls-btn buy" data-buy="' + r.id + '">Buy</button>' : '<span class="ls-quoteonly" title="' + esc(buyNote(r.provider)) + '">Quote only</span>') + '</div></div>';
             }).join('') || '<div class="ls-empty">Nothing matches these filters.</div>';
 
             html += healthStrip();
@@ -501,12 +501,17 @@
             const fb = $('#fBuy', box); if (fb) fb.addEventListener('change', () => { view.buyOnly = fb.checked; renderRates(); });
             $$('[data-buy]', box).forEach((b) => b.addEventListener('click', () => confirmBuy(b.dataset.buy)));
         }
+        function buyNote(key) {
+            const p = (last.providers || []).find((x) => x.key === key);
+            return (p && p.buy_note) || 'Label purchase is not set up for this API yet. Buy the same carrier through another connected app.';
+        }
         function healthStrip() {
+            const notes = (last.providers || []).filter((p) => p.configured && !p.can_buy && p.buy_note).map((p) => '<div class="ls-warn" style="margin-top:8px"><b>' + esc(p.label) + ' cannot buy yet:</b> ' + esc(p.buy_note) + '</div>').join('');
             return '<div class="ls-health">' + (last.providers || []).map((p) => {
                 const state = !p.configured ? '#94a3b8' : (p.ok ? '#10b981' : '#ef4444');
                 const label = !p.configured ? 'not connected' : (p.ok ? p.count + ' rates · ' + p.ms + 'ms' : 'failed');
                 return '<span class="ls-h" title="' + esc(p.error || '') + '"><i class="ls-dot" style="background:' + state + '"></i>' + esc(p.label) + ' <span style="opacity:.6;font-weight:600">' + esc(label) + '</span></span>';
-            }).join('') + '</div>' + (last.providers || []).filter((p) => p.configured && !p.ok).map((p) => '<div class="ls-sub" style="margin-top:6px"><b>' + esc(p.label) + ':</b> ' + esc(p.error) + '</div>').join('');
+            }).join('') + '</div>' + notes + (last.providers || []).filter((p) => p.configured && !p.ok).map((p) => '<div class="ls-sub" style="margin-top:6px"><b>' + esc(p.label) + ':</b> ' + esc(p.error) + '</div>').join('');
         }
 
         /* ---------- buy ---------- */

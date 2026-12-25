@@ -90,7 +90,68 @@ class UspsRateProvider extends RateProvider
     /** Labels need the USPS payment account (EPS) ids from the USPS Business Customer Gateway. */
     public function canBuy(): bool
     {
-        return $this->account('crid') !== '' && $this->account('mid') !== '' && $this->account('eps') !== '';
+        return $this->buyBlocker() === null;
+    }
+
+    public function buyBlocker(): ?string
+    {
+        $missing = [];
+        foreach (['crid' => 'USPS_CRID', 'mid' => 'USPS_MID', 'eps' => 'USPS_EPS_ACCOUNT'] as $key => $env) {
+            if ($this->account($key) === '') {
+                $missing[] = $env;
+            }
+        }
+
+        return $missing === [] ? null : 'Add '.implode(', ', $missing).' to .env to buy USPS labels directly (USPS Business Customer Gateway ids + payment account).';
+    }
+
+    /**
+     * Step-by-step self test used by `php artisan usps:label-check`.
+     *
+     * @return list<array{step:string, ok:bool, detail:string}>
+     */
+    public function selfTest(): array
+    {
+        $steps = [];
+        $push = function (string $step, bool $ok, string $detail) use (&$steps) {
+            $steps[] = ['step' => $step, 'ok' => $ok, 'detail' => $detail];
+
+            return $ok;
+        };
+        if (! $this->isConfigured()) {
+            $push('Consumer key / secret', false, 'USPS_CONSUMER_KEY / USPS_CONSUMER_SECRET are empty.');
+
+            return $steps;
+        }
+        $push('Consumer key / secret', true, 'present');
+        try {
+            $token = $this->token();
+            $push('OAuth token', true, 'got a token');
+        } catch (\Throwable $e) {
+            $push('OAuth token', false, $e->getMessage());
+
+            return $steps;
+        }
+        $blocker = $this->buyBlocker();
+        $push('Payment account ids in .env', $blocker === null, $blocker ?? 'USPS_CRID, USPS_MID, USPS_EPS_ACCOUNT present');
+        if ($blocker !== null) {
+            return $steps;
+        }
+        $base = rtrim((string) config('services.usps.api_base', 'https://apis.usps.com'), '/');
+        $acct = ['crid' => $this->account('crid'), 'mid' => $this->account('mid'), 'manifest' => $this->account('manifest_mid'), 'eps' => $this->account('eps')];
+        $role = static fn (string $name) => ['roleName' => $name, 'CRID' => $acct['crid'], 'MID' => $acct['mid'], 'manifestMID' => $acct['manifest'] ?: $acct['mid'], 'accountType' => 'EPS', 'accountNumber' => $acct['eps']];
+        try {
+            $auth = $this->http(40)->withToken($token)->asJson()->post($base.'/payments/v3/payment-authorization', ['roles' => [$role('PAYER'), $role('LABEL_OWNER')]]);
+            if ($auth->successful() && (string) $auth->json('paymentAuthorizationToken') !== '') {
+                $push('Payment authorization', true, 'USPS accepted the payment account');
+            } else {
+                $push('Payment authorization', false, 'HTTP '.$auth->status().' '.mb_substr((string) $auth->body(), 0, 500));
+            }
+        } catch (\Throwable $e) {
+            $push('Payment authorization', false, $e->getMessage());
+        }
+
+        return $steps;
     }
 
     private function account(string $key): string
@@ -202,7 +263,7 @@ class UspsRateProvider extends RateProvider
         return [$meta, $pdf];
     }
 
-    private function token(): string
+    public function token(): string
     {
         return $this->cachedToken('label_studio_usps_token', function () {
             $base = rtrim((string) config('services.usps.api_base', 'https://apis.usps.com'), '/');

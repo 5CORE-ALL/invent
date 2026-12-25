@@ -47,7 +47,7 @@ class ShippingRateAggregator
     public function providerStatus(): array
     {
         return array_map(static fn (RateProvider $p) => [
-            'key' => $p->key(), 'label' => $p->label(), 'configured' => $p->isConfigured(), 'can_buy' => $p->canBuy(),
+            'key' => $p->key(), 'label' => $p->label(), 'configured' => $p->isConfigured(), 'can_buy' => $p->canBuy(), 'buy_note' => $p->buyBlocker(),
         ], $this->providers());
     }
 
@@ -149,7 +149,7 @@ class ShippingRateAggregator
         $rates = [];
         $status = [];
         foreach ($this->providers() as $provider) {
-            $row = ['key' => $provider->key(), 'label' => $provider->label(), 'configured' => $provider->isConfigured(), 'can_buy' => $provider->canBuy(), 'ok' => false, 'count' => 0, 'ms' => 0, 'error' => null];
+            $row = ['key' => $provider->key(), 'label' => $provider->label(), 'configured' => $provider->isConfigured(), 'can_buy' => $provider->canBuy(), 'buy_note' => $provider->buyBlocker(), 'ok' => false, 'count' => 0, 'ms' => 0, 'error' => null];
             if (! $row['configured']) {
                 $row['error'] = 'Not connected';
                 $status[$provider->key()] = $row;
