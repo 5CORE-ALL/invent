@@ -202,8 +202,18 @@ class ShippingRateAggregator
     private function rank(array $rates): array
     {
         $rates = array_values(array_filter($rates, static fn ($r) => is_numeric($r['amount'] ?? null) && (float) $r['amount'] > 0));
-        usort($rates, static function ($a, $b) {
-            $c = $a['amount'] <=> $b['amount'];
+        // Same price: the carrier's own API (USPS first) beats a reseller app, and buyable beats quote-only.
+        $priority = ['usps' => 0, 'ups' => 1, 'fedex' => 2, 'gofo' => 3, 'veeqo' => 5, 'shipstation' => 6, 'shippo' => 7];
+        usort($rates, static function ($a, $b) use ($priority) {
+            $c = round((float) $a['amount'], 2) <=> round((float) $b['amount'], 2);
+            if ($c !== 0) {
+                return $c;
+            }
+            $c = (int) empty($a['can_buy']) <=> (int) empty($b['can_buy']);
+            if ($c !== 0) {
+                return $c;
+            }
+            $c = ($priority[$a['provider']] ?? 9) <=> ($priority[$b['provider']] ?? 9);
 
             return $c !== 0 ? $c : strcmp((string) $a['carrier'].$a['service'], (string) $b['carrier'].$b['service']);
         });

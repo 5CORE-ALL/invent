@@ -92,7 +92,11 @@ class LabelStudioController extends Controller
             'height' => 'nullable|numeric|min:0',
         ]);
         $input = $request->all();
-        $spec = $aggregator->normalize($input, $this->warehouseFor((int) ($input['allocation_id'] ?? 0)));
+        $warehouse = $this->warehouseFor((int) ($input['allocation_id'] ?? 0));
+        if (empty($warehouse['zip'])) {
+            $warehouse = $this->veeqoWarehouses()['default'] ?? [];
+        }
+        $spec = $aggregator->normalize($input, $warehouse);
         $problems = $aggregator->validate($spec);
         if ($problems !== []) {
             return response()->json(['ok' => false, 'message' => implode(' ', $problems)], 422);
@@ -251,6 +255,65 @@ class LabelStudioController extends Controller
         return [];
     }
 
+    /** One order, read fresh from Veeqo with its complete delivery address. */
+    public function order(string $id, VeeqoApiService $veeqo)
+    {
+        $res = $veeqo->getOrder($id);
+        if (empty($res['ok']) || ! is_array($res['data'] ?? null)) {
+            return response()->json(['ok' => false, 'message' => 'Veeqo: '.($res['msg'] ?? 'could not read the order')], 502);
+        }
+        $row = $this->orderRow($res['data']);
+        if ($row === null) {
+            return response()->json(['ok' => false, 'message' => 'This order has no delivery address in Veeqo.'], 404);
+        }
+
+        return response()->json(['ok' => true, 'order' => $row]);
+    }
+
+    /** @param array<string, mixed> $wh  @return array<string, string> */
+    private function normalizeWarehouse(array $wh): array
+    {
+        return array_filter([
+            'name' => (string) ($wh['name'] ?? ''), 'street1' => (string) ($wh['address_line_1'] ?? $wh['address1'] ?? $wh['street'] ?? ''),
+            'street2' => (string) ($wh['address_line_2'] ?? $wh['address2'] ?? ''), 'city' => (string) ($wh['city'] ?? ''),
+            'state' => (string) ($wh['region'] ?? $wh['state'] ?? ''), 'zip' => (string) ($wh['post_code'] ?? $wh['postcode'] ?? $wh['postal_code'] ?? $wh['zip'] ?? ''),
+            'country' => (string) ($wh['country'] ?? ''), 'phone' => (string) ($wh['phone'] ?? ''),
+        ], static fn ($v) => $v !== '');
+    }
+
+    /** @return array{by_id: array<string, array<string,string>>, default: array<string,string>} */
+    private function veeqoWarehouses(): array
+    {
+        $cached = Cache::get('label_studio_veeqo_warehouses');
+        if (is_array($cached) && ! empty($cached['by_id'])) {
+            return $cached;
+        }
+        $fresh = (function () {
+            $res = app(VeeqoApiService::class)->request('GET', '/warehouses');
+            $list = is_array($res['data'] ?? null) ? $res['data'] : [];
+            $by = [];
+            $default = [];
+            foreach ($list as $wh) {
+                if (! is_array($wh)) {
+                    continue;
+                }
+                $norm = $this->normalizeWarehouse($wh);
+                if (empty($norm['zip'])) {
+                    continue;
+                }
+                $by[(string) ($wh['id'] ?? count($by))] = $norm;
+                $default = $default ?: $norm;
+            }
+
+            return ['by_id' => $by, 'default' => $default];
+        })();
+        if (! empty($fresh['by_id'])) {
+            Cache::put('label_studio_veeqo_warehouses', $fresh, now()->addHours(6));
+        }
+
+        return $fresh;
+    }
+
     /**
      * @param  array<string, mixed>  $order
      * @return array<string, mixed>|null
@@ -314,14 +377,20 @@ class LabelStudioController extends Controller
         }
 
         $wh = is_array($allocation['warehouse'] ?? null) ? $allocation['warehouse'] : [];
-        $warehouse = array_filter([
-            'name' => (string) ($wh['name'] ?? ''), 'street1' => (string) ($wh['address_line_1'] ?? $wh['address1'] ?? ''),
-            'street2' => (string) ($wh['address_line_2'] ?? $wh['address2'] ?? ''), 'city' => (string) ($wh['city'] ?? ''),
-            'state' => (string) ($wh['region'] ?? $wh['state'] ?? ''), 'zip' => (string) ($wh['post_code'] ?? $wh['postcode'] ?? $wh['zip'] ?? ''),
-            'country' => (string) ($wh['country'] ?? ''), 'phone' => (string) ($wh['phone'] ?? ''),
-        ], static fn ($v) => $v !== '');
+        $warehouse = $this->normalizeWarehouse($wh);
+        if (empty($warehouse['zip'])) {
+            // The order only names the warehouse: read its address from Veeqo's warehouse list.
+            $all = $this->veeqoWarehouses();
+            $id = (string) ($wh['id'] ?? $order['channel']['default_warehouse']['id'] ?? '');
+            $warehouse = ($id !== '' && isset($all['by_id'][$id])) ? $all['by_id'][$id] : ($all['default'] ?? $warehouse);
+        }
 
         $name = trim(((string) ($to['first_name'] ?? '')).' '.((string) ($to['last_name'] ?? '')));
+        $cityLine = trim(((string) ($to['city'] ?? '')).((($to['state'] ?? '') !== '') ? ', '.$to['state'] : '').' '.((string) ($to['zip'] ?? '')));
+        $fullAddress = implode(', ', array_filter([
+            trim((string) ($to['address1'] ?? '')), trim((string) ($to['address2'] ?? '')), $cityLine,
+            (($to['country'] ?? 'US') !== 'US' && ($to['country'] ?? '') !== '') ? (string) $to['country'] : '',
+        ], static fn ($v) => $v !== ''));
 
         return [
             'order_id' => (string) ($order['id'] ?? ''),
@@ -330,6 +399,8 @@ class LabelStudioController extends Controller
             'created_at' => substr((string) ($order['created_at'] ?? ''), 0, 10),
             'allocation_id' => (int) ($allocation['id'] ?? 0),
             'name' => $name,
+            'company' => (string) ($to['company'] ?? ''),
+            'address_full' => $fullAddress,
             'street1' => (string) ($to['address1'] ?? ''),
             'street2' => (string) ($to['address2'] ?? ''),
             'city' => (string) ($to['city'] ?? ''),
