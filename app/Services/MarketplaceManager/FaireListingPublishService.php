@@ -562,11 +562,42 @@ class FaireListingPublishService
             }
         }
 
+        if ($description === '') {
+            $notes[] = 'No A+ text or description found for '.$primary->sku.', so no description was sent.';
+            $ok = false;
+        }
+        if ($attributes === []) {
+            $notes[] = 'No item specifics for '.$primary->sku.' on the Faire Item Data page (cid_faire_item_specifics), so none were sent.';
+        }
+
+        // Read the product back: what Faire really holds now.
+        $live = $this->api->getProductInfo($productId);
+        $liveData = (! empty($live['success']) && is_array($live['data'] ?? null)) ? $live['data'] : [];
+        $report = 'sent: description '.mb_strlen($description).' chars, '.count($attributes).' item specifics';
+        if ($liveData !== []) {
+            $liveVariants = [];
+            foreach ((array) ($liveData['variants'] ?? []) as $v) {
+                if (is_array($v)) {
+                    $m = is_array($v['measurements'] ?? null) ? $v['measurements'] : [];
+                    $liveVariants[] = trim((string) ($v['sku'] ?? '')).' '.json_encode($m);
+                }
+            }
+            $report .= ' | Faire now holds "'.mb_substr((string) ($liveData['name'] ?? ''), 0, 60).'": description '
+                .mb_strlen((string) ($liveData['description'] ?? '')).' chars, '
+                .count((array) ($liveData['product_attributes'] ?? [])).' item specifics, '
+                .'lifecycle '.($liveData['lifecycle_state'] ?? '?').'; variants: '.implode('; ', $liveVariants);
+            if ($description !== '' && mb_strlen((string) ($liveData['description'] ?? '')) < min(mb_strlen($description), 100) / 2) {
+                $notes[] = 'Faire accepted the call but did not keep the description.';
+                $ok = false;
+            }
+        }
+
         return [
             'success' => $ok,
             'message' => ($ok ? 'Description, item specifics and weight/size sent.' : 'Details sent with problems.')
                 .($done > 0 ? ' Weight/size set on '.$done.' variation(s).' : '')
-                .($notes !== [] ? ' '.implode(' | ', $notes) : ''),
+                .($notes !== [] ? ' '.implode(' | ', $notes) : '')
+                .' ['.$report.']',
         ];
     }
 
