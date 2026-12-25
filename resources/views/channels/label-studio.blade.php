@@ -488,7 +488,7 @@
                 return '<div class="ls-rate ' + (r.is_best ? 'best' : '') + '">' +
                     '<div class="ls-logo" style="background:' + c[1] + '">' + esc(c[0].slice(0, 5)) + '</div>' +
                     '<div><div class="ls-rate-svc">' + esc(r.service) + (r.is_best ? ' <span class="ls-pill green">Lowest</span>' : (r.carrier_best ? ' <span class="ls-pill">Best ' + esc(c[0]) + '</span>' : '')) + '</div>' +
-                    '<div class="ls-rate-meta"><span>' + esc(r.carrier_name) + '</span><span>&middot; via ' + esc(r.provider_name) + '</span>' + (r.days ? '<span>&middot; ' + esc(r.days) + ' days</span>' : '') + '</div>' +
+                    '<div class="ls-rate-meta"><span>' + esc(r.carrier_name) + '</span><span>&middot; via ' + esc(r.provider_name) + '</span>' + (['usps', 'ups', 'fedex', 'gofo'].includes(r.provider) ? '<span class="ls-pill green" style="padding:1px 8px">Direct</span>' : '') + (r.days ? '<span>&middot; ' + esc(r.days) + ' days</span>' : '') + '</div>' +
                     '<div class="ls-bar"><i style="width:' + r.pct + '%"></i></div></div>' +
                     '<div class="ls-price"><b>' + money(r.amount) + '</b>' + (r.delta > 0 ? '<span>+' + money(r.delta) + '</span>' : '<span class="z">cheapest</span>') + '</div>' +
                     '<div>' + (r.can_buy && window.LS.canBuy ? '<button class="ls-btn buy" data-buy="' + r.id + '">Buy</button>' : '<span class="ls-quoteonly" title="' + esc(buyNote(r.provider)) + '">Quote only</span>') + '</div></div>';
