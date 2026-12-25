@@ -332,6 +332,41 @@ class ChannelCategoryCatalog
         return ['count' => $count, 'error' => ''];
     }
 
+    /** Adds one Doba category (id + name) as a category of the page, with the flat sheet's columns, when it is not there yet. */
+    public function ensureDobaCategory(string $id, string $name): void
+    {
+        $id = trim($id);
+        $name = trim($name);
+        if ($id === '' || $name === '' || ! $this->ready()) {
+            return;
+        }
+        foreach ($this->all('doba') as $row) {
+            if (strcasecmp($row['code'], $id) === 0) {
+                return;
+            }
+        }
+        $path = $name;
+        $hash = sha1($this->norm($path));
+        if (DB::table('channel_item_categories')->where('channel', 'doba')->where('path_hash', $hash)->exists()) {
+            $path = $name.' ('.$id.')';
+            $hash = sha1($this->norm($path));
+        }
+        $baseFields = null;
+        foreach (DB::table('channel_item_categories')->where('channel', 'doba')->where('source', 'sheet')->orderBy('id')->get(['fields']) as $row) {
+            if (trim((string) ($row->fields ?? '')) !== '' && trim((string) $row->fields) !== '[]') {
+                $baseFields = $row->fields;
+                break;
+            }
+        }
+        $now = now();
+        DB::table('channel_item_categories')->updateOrInsert(
+            ['channel' => 'doba', 'path_hash' => $hash],
+            ['path' => mb_substr($path, 0, 500), 'code' => $id, 'source' => 'api', 'fields' => $baseFields,
+                'fields_at' => $baseFields !== null ? $now : null, 'created_at' => $now, 'updated_at' => $now]
+        );
+        $this->forget();
+    }
+
     /**
      * The columns of one category from the API (PM11). A category that already has columns from the sheet is kept.
      *

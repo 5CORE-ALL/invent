@@ -2419,6 +2419,72 @@ class DobaApiService
         return $out;
     }
 
+    /**
+     * Best Doba category for SKUs that are not on Doba yet (so Doba holds no category for them): the one chosen for the
+     * SKU, the one its Product Master category siblings are in, else the best title match (the categories the account
+     * already sells in first). Never the plain default. Remembered for a day.
+     *
+     * @param  list<string>  $skus
+     * @return array<string, array{id: string, name: string}> SKU (upper case) => category
+     */
+    public function suggestCategoriesForSkus(array $skus): array
+    {
+        $out = [];
+        $tree = $this->savedCategoryTree();
+        if ($tree === [] || $skus === []) {
+            return [];
+        }
+        $titles = [];
+        try {
+            if (Schema::hasTable('product_master')) {
+                $cols = array_values(array_filter(['title150', 'title100', 'title80', 'title60'], static fn ($c) => Schema::hasColumn('product_master', $c)));
+                if ($cols !== []) {
+                    foreach (DB::table('product_master')->whereIn('sku', $skus)->get(array_merge(['sku'], $cols)) as $r) {
+                        foreach ($cols as $c) {
+                            if (trim((string) ($r->{$c} ?? '')) !== '') {
+                                $titles[strtoupper(trim((string) $r->sku))] = trim((string) $r->{$c});
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (\Throwable) {
+        }
+        $inScope = $this->inScopeCategories();
+        $default = trim((string) config('services.doba.default_category_id', ''));
+        foreach ($skus as $sku) {
+            $key = strtoupper(trim($sku));
+            if ($key === '') {
+                continue;
+            }
+            $cacheKey = 'doba_cat_suggest_v1:'.md5($key);
+            $id = Cache::get($cacheKey);
+            if ($id === null) {
+                $id = $this->resolveCategoryIdForSku($key);
+                if ($id === '' || $id === $default) {
+                    $id = '';
+                    $matches = $this->searchCategories($this->productMasterCategory($key).' '.($titles[$key] ?? ''), 60);
+                    foreach ($matches as $m) {
+                        if ($m['score'] >= 4 && isset($inScope[$m['id']])) {
+                            $id = $m['id'];
+                            break;
+                        }
+                    }
+                    if ($id === '' && isset($matches[0]) && $matches[0]['score'] >= 4) {
+                        $id = $matches[0]['id'];
+                    }
+                }
+                Cache::put($cacheKey, $id, now()->addDay());
+            }
+            if ($id !== '' && isset($tree[$id])) {
+                $out[$key] = ['id' => (string) $id, 'name' => (string) ($tree[$id]['name'] ?? '')];
+            }
+        }
+
+        return $out;
+    }
+
     /** Doba category chosen with doba:set-category for this SKU, or for the Product Master category it belongs to. */
     public function mappedCategoryId(string $sku): string
     {

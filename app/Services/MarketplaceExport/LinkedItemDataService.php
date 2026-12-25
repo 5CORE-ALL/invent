@@ -205,6 +205,36 @@ class LinkedItemDataService
 
         if ($this->channel === 'doba') {
             // A SKU Doba has no category for yet (not listed) stays in the flat sheet's own category.
+            // A SKU not on Doba yet gets the Doba category that fits it (its siblings' category, else the best title match).
+            $missing = [];
+            foreach ($listing as $item) {
+                $key = $this->skuKey((string) ($item->sku ?? ''));
+                if ($key !== '' && ! isset($out[$key])) {
+                    $missing[$key] = trim((string) ($item->sku ?? ''));
+                }
+            }
+            if ($missing !== []) {
+                try {
+                    $suggested = app(\App\Services\DobaApiService::class)->suggestCategoriesForSkus(array_values($missing));
+                    foreach ($missing as $key => $rawSku) {
+                        $cat = $suggested[strtoupper($rawSku)] ?? null;
+                        if ($cat === null || $cat['name'] === '') {
+                            continue;
+                        }
+                        $hit = $this->catalog->findLoose($this->channel, $cat['id']);
+                        if ($hit === null) {
+                            $this->catalog->ensureDobaCategory($cat['id'], $cat['name']);
+                            $hit = $this->catalog->findLoose($this->channel, $cat['id']);
+                        }
+                        if ($hit !== null) {
+                            $out[$key] = $hit['path'];
+                        }
+                    }
+                } catch (\Throwable) {
+                    // the SKUs just stay in the flat sheet's category
+                }
+            }
+
             $flat = $this->catalog->find($this->channel, ExportTemplateParser::SINGLE_CATEGORY);
             if ($flat !== null) {
                 foreach ($listing as $item) {
