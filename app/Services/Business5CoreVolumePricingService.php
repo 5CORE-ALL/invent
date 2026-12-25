@@ -2,14 +2,18 @@
 
 namespace App\Services;
 
+use App\Http\Controllers\MarketPlace\Shopifyb2bController;
+use App\Models\ProductMaster;
 use App\Models\StoreListingPrice;
 use App\Support\Business5CoreVolumePricingRule;
+use App\Support\EbayVolumePricingRule;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
  * Push the saved Business 5 Core Volume Pricing onto every listed store product.
+ * Buy 2 / Buy 3 / Buy 4 come from the same Weight + Dil + Std NPFT slabs as eBay 1.
  */
 class Business5CoreVolumePricingService
 {
@@ -18,15 +22,15 @@ class Business5CoreVolumePricingService
     }
 
     /**
-     * @param  array{buy2?: mixed, buy3?: mixed, buy4?: mixed}|null  $discounts
+     * @param  array<string, mixed>|null  $rules
      * @return array{status: string, message: string, listings: int, pushed: int, skipped: int, failed: int, errors: list<string>}
      */
-    public function apply(?array $discounts = null, ?callable $log = null): array
+    public function apply(?array $rules = null, ?callable $log = null): array
     {
         $say = $log ?? static function (string $m): void {};
-        $checked = Business5CoreVolumePricingRule::validate($discounts ?? Business5CoreVolumePricingRule::load());
-        if (! $checked['ok']) {
-            return $this->result('failed', (string) $checked['error']);
+        $rules = EbayVolumePricingRule::merge($rules ?? Business5CoreVolumePricingRule::loadRules());
+        if (empty($rules['enabled'])) {
+            return $this->result('failed', 'Business 5 Core Volume Pricing rules are off.');
         }
         if (! $this->api->isConfigured()) {
             return $this->result('failed', 'Business 5 Core store API is not configured.');
@@ -42,16 +46,16 @@ class Business5CoreVolumePricingService
         $skipped = 0;
         $failed = 0;
         $errors = [];
-        $ignored = 0;
         foreach ($listings as $i => $row) {
             $sku = (string) $row['sku'];
             $price = (float) $row['price'];
-            $tiers = Business5CoreVolumePricingRule::tiers($price, $checked['discounts']);
-            if ($tiers === []) {
+            $discounts = Business5CoreVolumePricingRule::discountsForRow($row, $rules);
+            $tiers = Business5CoreVolumePricingRule::tiers($price, $discounts);
+            if (count($tiers) < 2) {
                 $skipped++;
                 continue;
             }
-            $res = $this->pushOne($row, $tiers, $checked['discounts']);
+            $res = $this->pushOne($row, $tiers, $discounts);
             if (! empty($res['success'])) {
                 $pushed++;
             } elseif (! empty($res['skipped'])) {
@@ -59,17 +63,10 @@ class Business5CoreVolumePricingService
             } else {
                 $failed++;
                 $msg = (string) ($res['message'] ?? 'Store rejected the volume pricing.');
-                if (! empty($res['ignored'])) {
-                    $ignored++;
-                }
                 if (count($errors) < 20) {
                     $errors[] = $sku.': '.$msg;
                 }
                 Log::warning('Business 5 Core volume pricing push failed', ['sku' => $sku, 'error' => $msg]);
-                if ($ignored >= 3 && $pushed === 0) {
-                    $say('Store listing API is not keeping volume pricing. Stopping.');
-                    break;
-                }
             }
             if (($i + 1) % 25 === 0) {
                 $say('Pushed '.($i + 1).' / '.count($listings));
@@ -83,17 +80,14 @@ class Business5CoreVolumePricingService
                     'at' => now()->toDateTimeString(),
                 ], 7 * 86400);
             }
-            usleep(200000);
+            usleep(120000);
         }
 
         $status = $failed > 0 && $pushed === 0 ? 'failed' : 'ok';
-        $message = 'Pushed Volume Pricing ('.Business5CoreVolumePricingRule::label($checked['discounts']).') to '.$pushed
+        $message = 'Pushed Volume Pricing ('.Business5CoreVolumePricingRule::label($rules).') to '.$pushed
             .' listing'.($pushed === 1 ? '' : 's')
             .($skipped ? ', skipped '.$skipped : '')
             .($failed ? ', failed '.$failed : '').'.';
-        if ($ignored > 0 && $pushed === 0) {
-            $message = 'The business5core.com listing API did not keep Volume Pricing. Buy 2 / Buy 3 / Buy 4 were saved in Invent, but the store still needs a volume-pricing API before checkout can use them.';
-        }
 
         return [
             'status' => $status,
@@ -107,15 +101,55 @@ class Business5CoreVolumePricingService
     }
 
     /**
-     * @return list<array{id: int, sku: string, slug: string, price: float}>
+     * @return list<array<string, mixed>>
      */
     public function listedProducts(): array
     {
+        $metrics = $this->metricsBySku();
+        $out = [];
+        $storeRows = [];
+        try {
+            if ($this->api->isConfigured()) {
+                $storeRows = $this->api->fetchAllListings();
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Business 5 Core store listings failed: '.$e->getMessage());
+        }
+
+        if ($storeRows !== []) {
+            foreach ($storeRows as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $sku = trim((string) ($row['sku'] ?? ''));
+                $id = (int) ($row['id'] ?? 0);
+                $priceRaw = $row['selling_price'] ?? $row['price'] ?? 0;
+                $price = is_array($priceRaw) ? (float) ($priceRaw['amount'] ?? 0) : (float) $priceRaw;
+                if ($sku === '' || $id < 1 || $price < 0.01) {
+                    continue;
+                }
+                $metric = $metrics[strtoupper($sku)] ?? [];
+                $out[] = [
+                    'id' => $id,
+                    'sku' => $sku,
+                    'slug' => trim((string) ($row['slug'] ?? '')),
+                    'price' => round($price, 2),
+                    'INV' => $metric['INV'] ?? ($row['qty'] ?? 0),
+                    'L30' => $metric['L30'] ?? 0,
+                    'B2B L30' => $metric['B2B L30'] ?? 0,
+                    'STANDARD_PRICE' => $metric['STANDARD_PRICE'] ?? null,
+                    'LP_productmaster' => $metric['LP_productmaster'] ?? 0,
+                    'Ship_productmaster' => $metric['Ship_productmaster'] ?? 0,
+                    'wt_act' => $metric['wt_act'] ?? (is_numeric($row['weight'] ?? null) ? (float) $row['weight'] : null),
+                ];
+            }
+
+            return $out;
+        }
+
         if (! Schema::hasTable('store_listing_prices')) {
             return [];
         }
-
-        $out = [];
         $rows = StoreListingPrice::query()
             ->whereNotNull('sku')
             ->where('sku', '!=', '')
@@ -129,11 +163,19 @@ class Business5CoreVolumePricingService
             if ($sku === '' || $price < 0.01) {
                 continue;
             }
+            $metric = $metrics[strtoupper($sku)] ?? [];
             $out[] = [
                 'id' => (int) $row->store_product_id,
                 'sku' => $sku,
                 'slug' => trim((string) $row->slug),
                 'price' => round($price, 2),
+                'INV' => $metric['INV'] ?? 0,
+                'L30' => $metric['L30'] ?? 0,
+                'B2B L30' => $metric['B2B L30'] ?? 0,
+                'STANDARD_PRICE' => $metric['STANDARD_PRICE'] ?? null,
+                'LP_productmaster' => $metric['LP_productmaster'] ?? 0,
+                'Ship_productmaster' => $metric['Ship_productmaster'] ?? 0,
+                'wt_act' => $metric['wt_act'] ?? null,
             ];
         }
 
@@ -141,7 +183,84 @@ class Business5CoreVolumePricingService
     }
 
     /**
-     * @param  array{id: int, sku: string, slug: string, price: float}  $row
+     * @return array<string, array<string, mixed>>
+     */
+    public function metricsBySku(): array
+    {
+        $out = [];
+        try {
+            foreach (app(Shopifyb2bController::class)->getViewShopifyB2bTabularData() as $row) {
+                if (! is_array($row) || ! empty($row['is_parent_summary'])) {
+                    continue;
+                }
+                $sku = trim((string) ($row['(Child) sku'] ?? $row['sku'] ?? ''));
+                if ($sku === '' || stripos($sku, 'PARENT') === 0) {
+                    continue;
+                }
+                $out[strtoupper($sku)] = [
+                    'INV' => $row['INV'] ?? 0,
+                    'L30' => $row['L30'] ?? 0,
+                    'B2B L30' => $row['B2B L30'] ?? 0,
+                    'STANDARD_PRICE' => $row['STANDARD_PRICE'] ?? null,
+                    'LP_productmaster' => $row['LP_productmaster'] ?? 0,
+                    'Ship_productmaster' => $row['Ship_productmaster'] ?? 0,
+                    'price' => $row['Price'] ?? 0,
+                    'Parent' => $row['Parent'] ?? '',
+                    'GPFT%' => $row['GPFT%'] ?? 0,
+                    'percentage' => $row['percentage'] ?? 0.95,
+                    'image_path' => $row['image_path'] ?? '',
+                    'product_url' => $row['S Link'] ?? ($row['B Link'] ?? ''),
+                    'is_parent_summary' => false,
+                    'sku' => $sku,
+                ];
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Business 5 Core volume pricing metrics failed: '.$e->getMessage());
+        }
+
+        if ($out === [] || ! Schema::hasTable('product_master')) {
+            return $this->attachWeights($out);
+        }
+
+        return $this->attachWeights($out);
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $rows
+     * @return array<string, array<string, mixed>>
+     */
+    private function attachWeights(array $rows): array
+    {
+        if ($rows === [] || ! Schema::hasTable('product_master')) {
+            return $rows;
+        }
+        $skus = array_values(array_unique(array_map(static fn (array $r): string => (string) ($r['sku'] ?? ''), $rows)));
+        foreach (array_chunk($skus, 400) as $chunk) {
+            $masters = ProductMaster::query()->whereIn('sku', $chunk)->get(['sku', 'Values']);
+            foreach ($masters as $master) {
+                $sku = strtoupper(trim((string) $master->sku));
+                if ($sku === '' || ! isset($rows[$sku])) {
+                    continue;
+                }
+                $values = is_array($master->Values)
+                    ? $master->Values
+                    : (is_string($master->Values) ? json_decode($master->Values, true) : []);
+                $values = is_array($values) ? $values : [];
+                $rows[$sku]['wt_act'] = isset($values['wt_act']) && is_numeric($values['wt_act']) ? (float) $values['wt_act'] : null;
+                if (! isset($rows[$sku]['Ship_productmaster']) || ! $rows[$sku]['Ship_productmaster']) {
+                    $rows[$sku]['Ship_productmaster'] = $values['ship'] ?? 0;
+                }
+                if (! isset($rows[$sku]['LP_productmaster']) || ! $rows[$sku]['LP_productmaster']) {
+                    $rows[$sku]['LP_productmaster'] = $values['lp'] ?? 0;
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
      * @param  list<array{qty: int, percent: float, price: string}>  $tiers
      * @param  array{buy2: float, buy3: float, buy4: float}  $discounts
      * @return array{success: bool, skipped?: bool, ignored?: bool, message?: string}
@@ -151,58 +270,41 @@ class Business5CoreVolumePricingService
         $payload = [
             'id' => $row['id'],
             'sku' => $row['sku'],
-            'volume_pricing' => $tiers,
+            'volume_pricing' => array_map(static fn (array $tier): array => [
+                'qty' => (int) $tier['qty'],
+                'price' => (string) $tier['price'],
+            ], $tiers),
             'volume_pricing_enabled' => true,
-            'buy2' => $discounts['buy2'],
-            'buy3' => $discounts['buy3'],
-            'buy4' => $discounts['buy4'],
         ];
 
-        $attempts = [
-            ['POST', '/api/volume-pricing'],
-            ['PUT', '/api/volume-pricing/'.$row['id']],
-            ['POST', '/api/listings'],
-            ['PUT', '/api/listings/'.$row['id']],
-        ];
-        $last = 'Store rejected the volume pricing.';
-        foreach ($attempts as [$method, $path]) {
-            try {
-                $this->api->send($method, $path, [], $payload);
-                if ($this->storeKeptTiers($row, $tiers)) {
-                    return ['success' => true];
-                }
-                $last = 'Store accepted the listing update but did not keep Volume Pricing.';
-
-                return ['success' => false, 'ignored' => true, 'message' => $last];
-            } catch (\Throwable $e) {
-                $last = $e->getMessage();
-                if (! str_contains($last, 'HTTP 404')
-                    && ! str_contains($last, 'HTTP 405')
-                    && ! str_contains($last, 'HTTP 501')) {
-                    return ['success' => false, 'message' => $last];
-                }
+        try {
+            $this->api->saveVolumePricing($payload);
+            if ($this->storeKeptTiers($row, $tiers)) {
+                return ['success' => true];
             }
-        }
 
-        return ['success' => false, 'message' => $last];
+            return ['success' => false, 'ignored' => true, 'message' => 'Store accepted the listing update but did not keep Volume Pricing.'];
+        } catch (\Throwable $e) {
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
     }
 
     /**
-     * @param  array{id: int, sku: string, slug: string, price: float}  $row
+     * @param  array<string, mixed>  $row
      * @param  list<array{qty: int, percent: float, price: string}>  $tiers
      */
     private function storeKeptTiers(array $row, array $tiers): bool
     {
         try {
-            $detail = $this->api->get('/api/volume-pricing', ['sku' => $row['sku']]);
-        } catch (\Throwable $e) {
-            $slug = $row['slug'];
+            $detail = $this->api->fetchVolumePricing(['sku' => $row['sku']]);
+        } catch (\Throwable) {
+            $slug = (string) ($row['slug'] ?? '');
             if ($slug === '') {
                 return false;
             }
             try {
                 $detail = $this->api->get('/api/listings/'.$slug);
-            } catch (\Throwable $ignored) {
+            } catch (\Throwable) {
                 return false;
             }
         }
@@ -228,11 +330,30 @@ class Business5CoreVolumePricingService
                 $price = $price['amount'] ?? null;
             }
             if ($qty >= 2 && is_numeric($price)) {
-                $got[$qty] = number_format((float) $price, 2, '.', '');
+                $got[$qty] = (float) $price;
             }
         }
+        if ($want === [] || $got === []) {
+            return false;
+        }
+        $unit = (float) ($tiers[0]['price'] ?? 0);
+        foreach ($want as $qty => $dollar) {
+            if (! isset($got[$qty])) {
+                return false;
+            }
+            $kept = $got[$qty];
+            if (abs($kept - (float) $dollar) < 0.02) {
+                continue;
+            }
+            // The store may keep the tier as a share of the listing price (0.97 = 3% off).
+            if ($unit > 0 && $kept > 0 && $kept <= 1 && abs(($kept * $unit) - (float) $dollar) < 0.03) {
+                continue;
+            }
 
-        return $want !== [] && $want === $got;
+            return false;
+        }
+
+        return true;
     }
 
     /**

@@ -674,7 +674,7 @@
                     </button>
 
                     <a href="{{ route('business5core.volume-pricing') }}" class="btn btn-sm btn-success"
-                       title="Buy 2 / Buy 3 / Buy 4 percent off on Business 5 Core">
+                       title="Buy 2 / Buy 3 / Buy 4 from the same Weight, Dil, and Std NPFT slabs as eBay 1">
                         <i class="fas fa-tags"></i> Volume Pricing
                     </a>
 

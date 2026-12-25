@@ -175,6 +175,27 @@ class Business5CoreB2bApiService
         return $this->send('POST', '/api/coupons', [], $payload);
     }
 
+    /**
+     * Partial listing update. Used for the product-page coupon box in short_description.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function saveListing(array $payload): array
+    {
+        return $this->send('POST', '/api/listings', [], $payload);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function fetchCoupon(int $id): array
+    {
+        $json = $this->get('/api/coupons/'.$id);
+
+        return is_array($json['data'] ?? null) ? $json['data'] : $json;
+    }
+
     public function deleteCoupon(int $id): array
     {
         return $this->send('DELETE', '/api/coupons/'.$id, [], null);

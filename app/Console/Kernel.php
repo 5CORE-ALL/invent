@@ -2056,6 +2056,13 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping(self::HF_MUTEX_EVERY_TEN)
             ->runInBackground()
             ->appendOutputTo($log);
+        // /business-5core-volume-pricing EL30 Dil % coupon: same saved switch + slabs as eBay 1.
+        $schedule->command('business5core:zero-sold-coupon')
+            ->cron('8-59/10 * * * *')
+            ->name('business5core-zero-sold-coupon')
+            ->withoutOverlapping(self::HF_MUTEX_EVERY_TEN)
+            ->runInBackground()
+            ->appendOutputTo($log);
         // Product page coupon box: drop it from SKUs the job above took off a SAVE5 coupon.
         $schedule->command('shopify:coupon-box-sync')
             ->cron('5-59/10 * * * *')
@@ -2093,6 +2100,22 @@ class Kernel extends ConsoleKernel
             ->dailyAt('21:30')
             ->timezone('Asia/Kolkata')
             ->name('ebay1-volume-pricing-auto-push-930pm-ist')
+            ->withoutOverlapping(180)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
+        $schedule->command('business5core:volume-pricing-apply --respect-switch')
+            ->dailyAt('05:30')
+            ->timezone('Asia/Kolkata')
+            ->name('business5core-volume-pricing-auto-push-530am-ist')
+            ->withoutOverlapping(180)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
+        $schedule->command('business5core:volume-pricing-apply --respect-switch')
+            ->dailyAt('21:30')
+            ->timezone('Asia/Kolkata')
+            ->name('business5core-volume-pricing-auto-push-930pm-ist')
             ->withoutOverlapping(180)
             ->runInBackground()
             ->appendOutputTo($log);

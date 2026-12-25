@@ -4627,6 +4627,11 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/business-5core-volume-pricing/data', [\App\Http\Controllers\MarketPlace\Business5CoreVolumePricingController::class, 'data'])->name('business5core.volume-pricing.data');
     Route::get('/business-5core-volume-pricing/rule', [\App\Http\Controllers\MarketPlace\Business5CoreVolumePricingController::class, 'rule'])->name('business5core.volume-pricing.rule');
     Route::post('/business-5core-volume-pricing/rule', [\App\Http\Controllers\MarketPlace\Business5CoreVolumePricingController::class, 'save'])->name('business5core.volume-pricing.rule.save');
+    Route::post('/business-5core-volume-pricing/copy-ebay', [\App\Http\Controllers\MarketPlace\Business5CoreVolumePricingController::class, 'copyEbay'])->name('business5core.volume-pricing.copy-ebay');
+    Route::get('/business-5core-zero-sold-coupon', [\App\Http\Controllers\MarketPlace\Business5CoreZeroSoldCouponController::class, 'show']);
+    Route::post('/business-5core-zero-sold-coupon', [\App\Http\Controllers\MarketPlace\Business5CoreZeroSoldCouponController::class, 'save']);
+    Route::post('/business-5core-zero-sold-coupon/copy-ebay', [\App\Http\Controllers\MarketPlace\Business5CoreZeroSoldCouponController::class, 'copyEbay']);
+    Route::get('/business-5core-zero-sold-coupon/running', [\App\Http\Controllers\MarketPlace\Business5CoreZeroSoldCouponController::class, 'running']);
     Route::get('/business-5core-volume-pricing/store', [\App\Http\Controllers\MarketPlace\Business5CoreVolumePricingController::class, 'storePrices'])->name('business5core.volume-pricing.store');
     Route::post('/business-5core-volume-pricing/sku', [\App\Http\Controllers\MarketPlace\Business5CoreVolumePricingController::class, 'saveSku'])->name('business5core.volume-pricing.sku');
     Route::get('/business-5core-volume-pricing/bundles', [\App\Http\Controllers\MarketPlace\Business5CoreVolumePricingController::class, 'bundles'])->name('business5core.volume-pricing.bundles');

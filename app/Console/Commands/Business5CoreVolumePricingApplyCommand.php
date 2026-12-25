@@ -9,19 +9,31 @@ use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
- * Push the saved Business 5 Core Volume Pricing (Buy 2 / Buy 3 / Buy 4 %) to every listed product.
- * Started from the Volume Pricing page; can also be run by hand.
+ * Push the saved Business 5 Core Volume Pricing (Weight + Dil + Std NPFT, same as eBay 1) to every listed product.
  */
 class Business5CoreVolumePricingApplyCommand extends Command
 {
-    protected $signature = 'business5core:volume-pricing-apply';
+    protected $signature = 'business5core:volume-pricing-apply
+        {--respect-switch : Run only when Auto push is On}
+        {--copy-ebay : Copy the live eBay 1 slabs before applying}';
 
-    protected $description = 'Business 5 Core: push Volume Pricing (Buy 2 / 3 / 4) to all store listings.';
+    protected $description = 'Business 5 Core: push Volume Pricing (Buy 2 / 3 / 4 from Weight + Dil + Std NPFT) to all store listings.';
 
     public function handle(Business5CoreVolumePricingService $service): int
     {
         @ini_set('max_execution_time', '0');
         @set_time_limit(0);
+
+        if ($this->option('copy-ebay')) {
+            Business5CoreVolumePricingRule::saveRules(Business5CoreVolumePricingRule::fromEbay());
+        }
+
+        $rules = Business5CoreVolumePricingRule::loadRules();
+        if ($this->option('respect-switch') && (empty($rules['enabled']) || empty($rules['auto_push']))) {
+            $this->info('Business 5 Core Volume Pricing auto push is off. Nothing pushed.');
+
+            return self::SUCCESS;
+        }
 
         $lock = Cache::lock(Business5CoreVolumePricingRule::LOCK_KEY, 6 * 3600);
         if (! $lock->get()) {
@@ -31,15 +43,14 @@ class Business5CoreVolumePricingApplyCommand extends Command
         }
 
         try {
-            $discounts = Business5CoreVolumePricingRule::load();
-            $this->info('Business 5 Core Volume Pricing: '.Business5CoreVolumePricingRule::label($discounts));
+            $this->info('Business 5 Core Volume Pricing: '.Business5CoreVolumePricingRule::label($rules));
             Cache::put(Business5CoreVolumePricingRule::RESULT_KEY, [
                 'status' => 'running',
                 'message' => 'Applying to Business 5 Core...',
                 'at' => now()->toDateTimeString(),
             ], 7 * 86400);
 
-            $result = $service->apply($discounts, fn (string $m) => $this->line($m));
+            $result = $service->apply($rules, fn (string $m) => $this->line($m));
         } catch (Throwable $e) {
             Cache::put(Business5CoreVolumePricingRule::RESULT_KEY, [
                 'status' => 'failed',

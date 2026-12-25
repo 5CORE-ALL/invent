@@ -11,7 +11,7 @@
 @section('content')
     @include('layouts.shared.page-title', [
         'page_title' => 'Business 5 Core Coupons',
-        'sub_title' => 'Create and edit website coupons. Changes are saved on business5core.com.',
+        'sub_title' => 'Create and edit website coupons. Changes are saved on business5core.com. Coupon is quantity 1 only and cannot be combined with volume pricing.',
     ])
 
     <div class="row">

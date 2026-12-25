@@ -5,14 +5,17 @@ namespace App\Http\Controllers\MarketPlace;
 use App\Http\Controllers\Controller;
 use App\Models\MarketplacePercentage;
 use App\Services\Business5CoreB2bApiService;
+use App\Services\Business5CoreVolumePricingService;
+use App\Services\Business5CoreZeroSoldCouponApplyService;
 use App\Support\Business5CoreVolumePricingRule;
+use App\Support\Business5CoreZeroSoldCoupon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
 /**
- * Business 5 Core Volume Pricing: Buy 2 / Buy 3 / Buy 4 % off on every listing.
+ * Business 5 Core Volume Pricing: Buy 2 / Buy 3 / Buy 4 from the same Weight + Dil + Std NPFT slabs as eBay 1.
  */
 class Business5CoreVolumePricingController extends Controller
 {
@@ -23,14 +26,14 @@ class Business5CoreVolumePricingController extends Controller
         ]);
     }
 
-    public function data(Shopifyb2bController $analytics): JsonResponse
+    public function data(Business5CoreVolumePricingService $service, Business5CoreZeroSoldCouponApplyService $coupons): JsonResponse
     {
+        $rules = Business5CoreVolumePricingRule::loadRules();
+        $coupon = Business5CoreZeroSoldCoupon::get();
         $rows = [];
-        foreach ($analytics->getViewShopifyB2bTabularData() as $row) {
-            if (! is_array($row)) {
-                continue;
-            }
-            $sku = trim((string) ($row['(Child) sku'] ?? $row['sku'] ?? ''));
+        foreach ($service->metricsBySku() as $row) {
+            $sku = trim((string) ($row['sku'] ?? ''));
+            $discounts = Business5CoreVolumePricingRule::discountsForRow($row, $rules);
             $rows[] = [
                 'Parent' => $row['Parent'] ?? '',
                 'sku' => $sku,
@@ -38,16 +41,25 @@ class Business5CoreVolumePricingController extends Controller
                 'INV' => $row['INV'] ?? 0,
                 'L30' => $row['L30'] ?? 0,
                 'B2B L30' => $row['B2B L30'] ?? 0,
-                'price' => $row['Price'] ?? 0,
+                'price' => $row['price'] ?? 0,
                 'lp' => $row['LP_productmaster'] ?? 0,
+                'ship' => $row['Ship_productmaster'] ?? 0,
+                'STANDARD_PRICE' => $row['STANDARD_PRICE'] ?? null,
+                'wt_act' => $row['wt_act'] ?? null,
+                'dil' => $discounts['dil'],
+                'npft' => $discounts['npft'],
+                'buy2' => $discounts['buy2'],
+                'buy3' => $discounts['buy3'],
+                'buy4' => $discounts['buy4'],
                 'GPFT%' => $row['GPFT%'] ?? 0,
                 'percentage' => $row['percentage'] ?? 0.95,
                 'image_path' => $row['image_path'] ?? '',
-                'product_url' => $row['S Link'] ?? ($row['B Link'] ?? ''),
+                'product_url' => $row['product_url'] ?? '',
+                'coupon_code' => $coupons->codeForSku($sku, (float) ($row['B2B L30'] ?? 0), (float) ($row['INV'] ?? 0), $coupon),
             ];
         }
 
-        return response()->json(['data' => $rows]);
+        return response()->json(['data' => $rows, 'rules' => $rules, 'coupon' => $coupon]);
     }
 
     public function rule(): JsonResponse
@@ -57,16 +69,15 @@ class Business5CoreVolumePricingController extends Controller
 
     public function save(Request $request): JsonResponse
     {
-        $input = $request->input('discounts', []);
-        if (! is_array($input)) {
-            return response()->json(['error' => 'Invalid data'], 422);
+        $input = $request->all();
+        if (isset($input['rules']) && is_array($input['rules'])) {
+            $input = $input['rules'] + $input;
         }
-        $checked = Business5CoreVolumePricingRule::validate($input);
-        if (! $checked['ok']) {
-            return response()->json(['error' => $checked['error']], 422);
+        if (! isset($input['weight']) && isset($input['discounts']) && is_array($input['discounts'])) {
+            return response()->json(['error' => 'Save the Weight, Dil, and Std NPFT slabs.'], 422);
         }
 
-        $saved = Business5CoreVolumePricingRule::save($checked['discounts']);
+        $saved = Business5CoreVolumePricingRule::saveRules($input);
         $applying = $request->boolean('apply') ? $this->startApply() : false;
         if ($applying) {
             Cache::put(Business5CoreVolumePricingRule::RESULT_KEY, [
@@ -77,6 +88,13 @@ class Business5CoreVolumePricingController extends Controller
         }
 
         return response()->json(['success' => true, 'applying' => $applying] + $this->state($saved));
+    }
+
+    public function copyEbay(): JsonResponse
+    {
+        $saved = Business5CoreVolumePricingRule::saveRules(Business5CoreVolumePricingRule::fromEbay());
+
+        return response()->json(['success' => true, 'message' => 'Copied eBay 1 Volume Pricing slabs.'] + $this->state($saved));
     }
 
     public function storePrices(Business5CoreB2bApiService $api): JsonResponse
@@ -136,21 +154,23 @@ class Business5CoreVolumePricingController extends Controller
     }
 
     /**
-     * @param  array<string, float>|null  $discounts
+     * @param  array<string, mixed>|null  $rules
      * @return array<string, mixed>
      */
-    private function state(?array $discounts = null): array
+    private function state(?array $rules = null): array
     {
         $last = Cache::get(Business5CoreVolumePricingRule::RESULT_KEY);
         if (is_array($last) && ($last['status'] ?? '') === 'running'
             && now()->diffInSeconds(\Illuminate\Support\Carbon::parse((string) ($last['at'] ?? 'now')), true) > 3 * 3600) {
             $last = null;
         }
+        $rules = $rules ?? Business5CoreVolumePricingRule::loadRules();
 
         return [
-            'discounts' => $discounts ?? Business5CoreVolumePricingRule::load(),
+            'rules' => $rules,
+            'discounts' => Business5CoreVolumePricingRule::load(),
             'defaults' => Business5CoreVolumePricingRule::DEFAULTS,
-            'label' => Business5CoreVolumePricingRule::label($discounts ?? Business5CoreVolumePricingRule::load()),
+            'label' => Business5CoreVolumePricingRule::label($rules),
             'last_run' => $last,
         ];
     }
