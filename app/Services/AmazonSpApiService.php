@@ -7709,17 +7709,47 @@ class AmazonSpApiService
         try {
             $token = $this->getAccessToken();
             if (! $token) {
-                return ['found' => false];
+                return ['found' => false, 'reason' => 'Could not get an Amazon access token.'];
             }
-            $response = Http::withoutVerifying()->timeout(30)
-                ->withHeaders(['x-amz-access-token' => $token, 'Accept' => 'application/json'])
-                ->get($this->endpoint.'/listings/2021-08-01/items/'.rawurlencode($sellerId).'/'.rawurlencode($sellerSku), [
-                    'marketplaceIds' => 'ATVPDKIKX0DER',
-                    'includedData' => 'summaries,attributes,identifiers',
-                ]);
-            $body = $response->json();
-            if (! $response->successful() || ! is_array($body) || ! empty($body['errors'])) {
-                return ['found' => false];
+            $fetch = function (string $sku) use ($token, $sellerId): array {
+                $last = null;
+                for ($try = 0; $try < 3; $try++) {
+                    if ($try > 0) {
+                        sleep(2 * $try);
+                    }
+                    try {
+                        $response = Http::withoutVerifying()->timeout(30)
+                            ->withHeaders(['x-amz-access-token' => $token, 'Accept' => 'application/json'])
+                            ->get($this->endpoint.'/listings/2021-08-01/items/'.rawurlencode($sellerId).'/'.rawurlencode($sku), [
+                                'marketplaceIds' => 'ATVPDKIKX0DER',
+                                'includedData' => 'summaries,attributes,identifiers',
+                            ]);
+                    } catch (\Throwable $e) {
+                        $last = ['body' => null, 'status' => 0, 'error' => $e->getMessage()];
+                        continue;
+                    }
+                    $status = $response->status();
+                    $body = $response->json();
+                    $last = ['body' => is_array($body) ? $body : null, 'status' => $status, 'error' => mb_substr((string) $response->body(), 0, 200)];
+                    if ($status === 429 || $status >= 500) {
+                        continue; // throttled / Amazon hiccup: try again
+                    }
+                    break;
+                }
+
+                return $last ?? ['body' => null, 'status' => 0, 'error' => 'no answer'];
+            };
+            $got = $fetch($sellerSku);
+            // A parent saved with another spacing / case on Amazon ("WALL SPK  PARENT", "Wall Spk Parent" ...).
+            if ((int) $got['status'] === 404 || ($got['status'] === 400 && ! is_array($got['body']['summaries'] ?? null))) {
+                $alt = $this->findAmazonSkuFormat($sellerSku, $token, 'ATVPDKIKX0DER');
+                if (is_string($alt) && trim($alt) !== '' && trim($alt) !== $sellerSku) {
+                    $got = $fetch(trim($alt));
+                }
+            }
+            $body = $got['body'];
+            if ($got['status'] < 200 || $got['status'] >= 300 || ! is_array($body) || ! empty($body['errors'])) {
+                return ['found' => false, 'reason' => 'Amazon answered HTTP '.$got['status'].': '.($got['error'] ?: 'no details')];
             }
             $summary = is_array($body['summaries'][0] ?? null) ? $body['summaries'][0] : [];
             $attrs = is_array($body['attributes'] ?? null) ? $body['attributes'] : [];
@@ -7736,7 +7766,7 @@ class AmazonSpApiService
         } catch (\Throwable $e) {
             Log::warning('Amazon parent listing lookup failed', ['sku' => $sellerSku, 'error' => $e->getMessage()]);
 
-            return ['found' => false];
+            return ['found' => false, 'reason' => $e->getMessage()];
         }
     }
 

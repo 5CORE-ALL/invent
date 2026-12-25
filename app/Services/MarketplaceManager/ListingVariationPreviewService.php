@@ -610,7 +610,9 @@ class ListingVariationPreviewService
         // Adding to a parent that already exists on Amazon: its product type and variation theme are the children's too.
         $parent = $parentSku !== '' ? $publisher->parentInfo($parentSku) : null;
         if ($parentSku !== '' && ! ($parent['found'] ?? false)) {
-            return ['success' => false, 'message' => 'Amazon has no parent listing with the SKU "'.$parentSku.'" (Seller Central > Manage All Inventory). Pick another parent or create a new one.'];
+            $why = trim((string) ($parent['reason'] ?? ''));
+
+            return ['success' => false, 'message' => 'Amazon has no parent listing with the SKU "'.$parentSku.'" (Seller Central > Manage All Inventory). Pick another parent or create a new one.'.($why !== '' ? ' ['.$why.']' : '')];
         }
         $ok = [];
         $errors = [];
