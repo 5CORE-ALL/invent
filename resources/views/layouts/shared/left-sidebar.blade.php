@@ -335,7 +335,7 @@
             </li>
 
             @php
-                $labelSpentOpen = request()->routeIs('veeqo.billing') || request()->routeIs('fourseller.orders.upload');
+                $labelSpentOpen = request()->routeIs('veeqo.billing') || request()->routeIs('fourseller.orders.upload') || request()->routeIs('label.studio');
             @endphp
             <li class="side-nav-item">
                 <a data-bs-toggle="collapse" href="#labelSpentNav" aria-expanded="{{ $labelSpentOpen ? 'true' : 'false' }}"
@@ -346,6 +346,9 @@
                 </a>
                 <div class="collapse {{ $labelSpentOpen ? 'show' : '' }}" id="labelSpentNav">
                     <ul class="side-nav-second-level">
+                        <li>
+                            <a href="{{ route('label.studio') }}" class="{{ request()->routeIs('label.studio') ? 'active' : '' }}">Label Studio (Buy Labels)</a>
+                        </li>
                         <li>
                             <a href="{{ route('veeqo.billing') }}" class="{{ request()->routeIs('veeqo.billing') ? 'active' : '' }}">Shipping Received vs Spent</a>
                         </li>

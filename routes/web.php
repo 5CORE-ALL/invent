@@ -719,6 +719,13 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/gofo-exceptions/{id}/delete', [\App\Http\Controllers\Channels\GofoExceptionController::class, 'geDestroy'])->whereNumber('id')->name('gofo.exceptions.destroy');
     Route::get('/cancelled-orders', [SalesCancelledOrderController::class, 'index'])->name('sales.cancelled.order');
     Route::get('/cancelled-orders/data', [SalesCancelledOrderController::class, 'data'])->name('sales.cancelled.order.data');
+    // Label Studio: price every shipping API side by side (cheapest first) and buy the label
+    Route::get('/label-studio', [\App\Http\Controllers\Channels\LabelStudioController::class, 'index'])->name('label.studio');
+    Route::get('/label-studio/orders', [\App\Http\Controllers\Channels\LabelStudioController::class, 'orders'])->name('label.studio.orders');
+    Route::post('/label-studio/quote', [\App\Http\Controllers\Channels\LabelStudioController::class, 'quote'])->middleware('throttle:40,1')->name('label.studio.quote');
+    Route::post('/label-studio/purchase', [\App\Http\Controllers\Channels\LabelStudioController::class, 'purchase'])->middleware('throttle:20,1')->name('label.studio.purchase');
+    Route::get('/label-studio/purchases', [\App\Http\Controllers\Channels\LabelStudioController::class, 'purchases'])->name('label.studio.purchases');
+    Route::get('/label-studio/label/{id}', [\App\Http\Controllers\Channels\LabelStudioController::class, 'label'])->whereNumber('id')->name('label.studio.label');
     Route::get('/veeqo-billing', [\App\Http\Controllers\Channels\VeeqoBillingController::class, 'index'])->name('veeqo.billing');
     Route::get('/veeqo-billing/data', [\App\Http\Controllers\Channels\VeeqoBillingController::class, 'data'])->name('veeqo.billing.data');
     Route::get('/veeqo-billing/summary', [\App\Http\Controllers\Channels\VeeqoBillingController::class, 'summary'])->name('veeqo.billing.summary');

@@ -552,6 +552,31 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Label Studio (rate shopping + label purchase)
+    |--------------------------------------------------------------------------
+    | Ship-from address used for rate quotes (falls back to the Veeqo warehouse address when blank).
+    | UPS / FedEx native rate quotes also need the carrier account number.
+    */
+    'label_studio' => [
+        'ship_from' => [
+            'name'    => env('SHIP_FROM_NAME', ''),
+            'company' => env('SHIP_FROM_COMPANY', '5 Core'),
+            'street1' => env('SHIP_FROM_STREET1', ''),
+            'street2' => env('SHIP_FROM_STREET2', ''),
+            'city'    => env('SHIP_FROM_CITY', ''),
+            'state'   => env('SHIP_FROM_STATE', ''),
+            'zip'     => env('SHIP_FROM_ZIP', ''),
+            'country' => env('SHIP_FROM_COUNTRY', 'US'),
+            'phone'   => env('SHIP_FROM_PHONE', ''),
+        ],
+        'usps_price_type'   => env('USPS_PRICE_TYPE', 'RETAIL'), // RETAIL or COMMERCIAL
+        'ups_account'       => env('UPS_ACCOUNT_NUMBER', ''),
+        'fedex_account'     => env('FEDEX_ACCOUNT_NUMBER', ''),
+        'quote_cache_minutes' => (int) env('LABEL_STUDIO_QUOTE_CACHE', 10),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Amazon SP-API
     |--------------------------------------------------------------------------
     */

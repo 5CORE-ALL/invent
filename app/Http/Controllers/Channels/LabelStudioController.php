@@ -1,0 +1,341 @@
+<?php
+
+namespace App\Http\Controllers\Channels;
+
+use App\Http\Controllers\Controller;
+use App\Models\ShippingLabelPurchase;
+use App\Services\Shipping\ShippingRateAggregator;
+use App\Services\VeeqoApiService;
+use App\Support\Marketplace\ListingManagerAmazonHydrator;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * Label Studio: orders waiting to ship, every shipping API priced side by side (cheapest first), buy the label.
+ */
+class LabelStudioController extends Controller
+{
+    private const ORDERS_CACHE = 'label_studio_orders_v1';
+
+    public function index(ShippingRateAggregator $aggregator)
+    {
+        return view('channels.label-studio', [
+            'providers' => $aggregator->providerStatus(),
+            'canBuy' => Schema::hasTable('shipping_label_purchases'),
+            'shipFromZip' => (string) config('services.label_studio.ship_from.zip', ''),
+        ]);
+    }
+
+    /** Orders waiting for a label (Veeqo is where every channel's orders land). */
+    public function orders(Request $request, VeeqoApiService $veeqo)
+    {
+        if (! $veeqo->isConfigured()) {
+            return response()->json(['ok' => false, 'message' => 'Veeqo is not connected (VEEQO_API_KEY).', 'data' => []]);
+        }
+        if ($request->boolean('refresh')) {
+            Cache::forget(self::ORDERS_CACHE);
+        }
+        $payload = Cache::remember(self::ORDERS_CACHE, now()->addMinutes(3), function () use ($veeqo) {
+            @set_time_limit(120);
+            $rows = [];
+            $error = null;
+            for ($page = 1; $page <= 6; $page++) {
+                $res = $veeqo->listOrdersPage(['status' => 'awaiting_fulfillment', 'page_size' => 100, 'page' => $page]);
+                if (! $res['ok']) {
+                    $error = $res['msg'];
+                    break;
+                }
+                foreach ($res['data'] as $order) {
+                    $row = is_array($order) ? $this->orderRow($order) : null;
+                    if ($row !== null) {
+                        $rows[] = $row;
+                    }
+                }
+                if (count($res['data']) < 100 || ($res['total_pages'] !== null && $page >= $res['total_pages'])) {
+                    break;
+                }
+            }
+
+            return ['rows' => $rows, 'error' => $error, 'at' => now()->toIso8601String()];
+        });
+
+        $bought = [];
+        if (Schema::hasTable('shipping_label_purchases')) {
+            $bought = ShippingLabelPurchase::query()->where('status', 'purchased')->whereNotNull('order_id')
+                ->pluck('tracking_number', 'order_id')->all();
+        }
+        foreach ($payload['rows'] as &$row) {
+            $row['label_bought'] = isset($bought[$row['order_id']]) ? ($bought[$row['order_id']] ?: 'yes') : null;
+        }
+        unset($row);
+
+        return response()->json([
+            'ok' => $payload['error'] === null || $payload['rows'] !== [],
+            'message' => $payload['error'],
+            'at' => $payload['at'],
+            'data' => $payload['rows'],
+        ]);
+    }
+
+    public function quote(Request $request, ShippingRateAggregator $aggregator)
+    {
+        $data = $request->validate([
+            'to' => 'required|array',
+            'to.zip' => 'required|string|max:20',
+            'weight_oz' => 'nullable|numeric|min:0',
+            'weight_lb' => 'nullable|numeric|min:0',
+            'length' => 'nullable|numeric|min:0',
+            'width' => 'nullable|numeric|min:0',
+            'height' => 'nullable|numeric|min:0',
+        ]);
+        $input = $request->all();
+        $spec = $aggregator->normalize($input, $this->warehouseFor((int) ($input['allocation_id'] ?? 0)));
+        $problems = $aggregator->validate($spec);
+        if ($problems !== []) {
+            return response()->json(['ok' => false, 'message' => implode(' ', $problems)], 422);
+        }
+        $result = $aggregator->quote($spec, $request->boolean('fresh'));
+        unset($result['spec']['from']['phone']);
+
+        return response()->json([
+            'ok' => true,
+            'quote_id' => $result['quote_id'],
+            'cached' => $result['cached'],
+            'rates' => $result['rates'],
+            'providers' => array_values($result['providers']),
+            'assumed_dims' => (bool) ($result['spec']['assumed_dims'] ?? false),
+            'from_zip' => $result['spec']['from']['zip'],
+        ]);
+    }
+
+    public function purchase(Request $request, ShippingRateAggregator $aggregator)
+    {
+        if (! Schema::hasTable('shipping_label_purchases')) {
+            return response()->json(['ok' => false, 'message' => 'Run php artisan migrate first (shipping_label_purchases table).'], 500);
+        }
+        $data = $request->validate(['quote_id' => 'required|string|max:60', 'rate_id' => 'required|string|max:30']);
+        $quote = $aggregator->quoteById($data['quote_id']);
+        if (! $quote) {
+            return response()->json(['ok' => false, 'message' => 'This quote expired. Get the rates again, then buy.'], 410);
+        }
+        $rate = null;
+        foreach ($quote['rates'] as $candidate) {
+            if (($candidate['id'] ?? '') === $data['rate_id']) {
+                $rate = $candidate;
+                break;
+            }
+        }
+        if (! $rate) {
+            return response()->json(['ok' => false, 'message' => 'That rate is no longer in the quote.'], 404);
+        }
+        $provider = $aggregator->provider((string) $rate['provider']);
+        if (! $provider || ! ($rate['can_buy'] ?? false)) {
+            return response()->json(['ok' => false, 'message' => 'This service is quote-only. Pick the same carrier from Veeqo, ShipStation or Shippo to buy it.'], 422);
+        }
+        $spec = $quote['spec'];
+        $orderId = (string) ($spec['order_id'] ?? '');
+        if ($orderId !== '' && ! $request->boolean('confirm_duplicate')
+            && ShippingLabelPurchase::query()->where('order_id', $orderId)->where('status', 'purchased')->exists()) {
+            return response()->json(['ok' => false, 'duplicate' => true, 'message' => 'A label was already bought for this order. Buy another one anyway?'], 409);
+        }
+
+        $cheapest = $quote['rates'][0]['amount'] ?? null;
+        $record = new ShippingLabelPurchase([
+            'quote_id' => $data['quote_id'], 'order_id' => $orderId ?: null, 'order_number' => ($spec['order_number'] ?? '') ?: null,
+            'allocation_id' => ($spec['allocation_id'] ?? 0) ?: null, 'provider' => $rate['provider'], 'carrier' => $rate['carrier'],
+            'service' => $rate['service'], 'amount' => $rate['amount'], 'currency' => $rate['currency'] ?? 'USD',
+            'to_name' => $spec['to']['name'] ?: null, 'to_zip' => $spec['to']['zip'], 'weight_oz' => $spec['weight_oz'],
+            'cheapest_amount' => $cheapest, 'user_id' => Auth::id(), 'status' => 'failed',
+        ]);
+
+        try {
+            $bought = $provider->purchase($spec, $rate);
+        } catch (\Throwable $e) {
+            $record->error = mb_substr($e->getMessage(), 0, 1000);
+            $record->save();
+
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        $record->tracking_number = $bought['tracking'] !== '' ? $bought['tracking'] : null;
+        $record->label_url = $bought['label_url'];
+        if ($bought['cost'] !== null) {
+            $record->amount = $bought['cost'];
+        }
+        $record->status = 'purchased';
+        $record->response = mb_substr((string) json_encode($bought['raw']), 0, 60000);
+        $record->save();
+        if (! empty($bought['label_base64'])) {
+            $pdf = base64_decode((string) $bought['label_base64'], true);
+            if ($pdf !== false && $pdf !== '') {
+                $path = 'shipping-labels/'.$record->id.'.pdf';
+                Storage::disk('local')->put($path, $pdf);
+                $record->label_path = $path;
+                $record->save();
+            }
+        }
+        Cache::forget(self::ORDERS_CACHE);
+
+        return response()->json([
+            'ok' => true,
+            'message' => 'Label bought: '.$rate['carrier_name'].' '.$rate['service'].' $'.number_format((float) $record->amount, 2),
+            'purchase' => $this->purchaseRow($record),
+        ]);
+    }
+
+    public function purchases()
+    {
+        if (! Schema::hasTable('shipping_label_purchases')) {
+            return response()->json(['data' => []]);
+        }
+        $rows = ShippingLabelPurchase::query()->latest('id')->limit(500)->get()->map(fn ($r) => $this->purchaseRow($r))->all();
+
+        return response()->json(['data' => $rows]);
+    }
+
+    public function label(int $id)
+    {
+        $row = ShippingLabelPurchase::query()->findOrFail($id);
+        if ($row->label_path && Storage::disk('local')->exists($row->label_path)) {
+            return response()->file(Storage::disk('local')->path($row->label_path), ['Content-Type' => 'application/pdf']);
+        }
+        if ($row->label_url) {
+            return redirect()->away($row->label_url);
+        }
+        abort(404, 'This purchase has no label file stored (Veeqo keeps its labels inside Veeqo).');
+    }
+
+    /** @return array<string, mixed> */
+    private function purchaseRow(ShippingLabelPurchase $r): array
+    {
+        return [
+            'id' => $r->id, 'created_at' => optional($r->created_at)->format('Y-m-d H:i'), 'order_number' => $r->order_number,
+            'provider' => $r->provider, 'carrier' => $r->carrier, 'service' => $r->service, 'amount' => $r->amount,
+            'cheapest_amount' => $r->cheapest_amount, 'tracking_number' => $r->tracking_number, 'status' => $r->status,
+            'error' => $r->error, 'to_name' => $r->to_name, 'to_zip' => $r->to_zip,
+            'has_label' => (bool) ($r->label_path || $r->label_url),
+            'label_href' => ($r->label_path || $r->label_url) ? route('label.studio.label', $r->id) : null,
+        ];
+    }
+
+    /** @return array<string, string> */
+    private function warehouseFor(int $allocationId): array
+    {
+        if ($allocationId <= 0) {
+            return [];
+        }
+        $hit = Cache::get(self::ORDERS_CACHE);
+        foreach ((array) ($hit['rows'] ?? []) as $row) {
+            if ((int) ($row['allocation_id'] ?? 0) === $allocationId) {
+                return (array) ($row['warehouse'] ?? []);
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $order
+     * @return array<string, mixed>|null
+     */
+    private function orderRow(array $order): ?array
+    {
+        $allocation = null;
+        foreach ((array) ($order['allocations'] ?? []) as $candidate) {
+            if (is_array($candidate) && empty($candidate['shipment'])) {
+                $allocation = $candidate;
+                break;
+            }
+        }
+        $allocation ??= is_array(($order['allocations'][0] ?? null)) ? $order['allocations'][0] : null;
+        $to = is_array($order['deliver_to'] ?? null) ? $order['deliver_to'] : [];
+        if ($to === []) {
+            return null;
+        }
+
+        $items = [];
+        $skus = [];
+        $weightOz = 0.0;
+        $dims = ['length' => 0.0, 'width' => 0.0, 'height' => 0.0];
+        $masterMissing = false;
+        foreach ((array) ($order['line_items'] ?? []) as $line) {
+            if (! is_array($line)) {
+                continue;
+            }
+            $sku = trim((string) ($line['sellable']['sku_code'] ?? ''));
+            $qty = max(1, (int) ($line['quantity'] ?? 1));
+            $items[] = ['sku' => $sku, 'qty' => $qty, 'title' => mb_substr((string) ($line['sellable']['product_title'] ?? $line['sellable']['title'] ?? ''), 0, 80)];
+            if ($sku === '') {
+                $masterMissing = true;
+
+                continue;
+            }
+            $skus[] = $sku.($qty > 1 ? ' x'.$qty : '');
+            try {
+                $pkg = ListingManagerAmazonHydrator::dimWtPackage($sku);
+            } catch (\Throwable) {
+                $pkg = [];
+            }
+            $oz = ((float) ($pkg['weight_lb'] ?? 0)) * 16 + (float) ($pkg['weight_oz'] ?? 0);
+            if ($oz <= 0) {
+                $masterMissing = true;
+            }
+            $weightOz += $oz * $qty;
+            foreach (['length', 'width', 'height'] as $k) {
+                $dims[$k] = max($dims[$k], (float) ($pkg[$k] ?? 0));
+            }
+        }
+        if ($weightOz <= 0 && $allocation) {
+            $w = (float) ($allocation['total_weight'] ?? 0);
+            $unit = strtolower((string) ($allocation['weight_unit'] ?? 'g'));
+            $weightOz = match (true) {
+                str_starts_with($unit, 'oz') || str_starts_with($unit, 'ounce') => $w,
+                str_starts_with($unit, 'lb') || str_starts_with($unit, 'pound') => $w * 16,
+                str_starts_with($unit, 'kg') => $w * 35.274,
+                default => $w * 0.035274,
+            };
+        }
+
+        $wh = is_array($allocation['warehouse'] ?? null) ? $allocation['warehouse'] : [];
+        $warehouse = array_filter([
+            'name' => (string) ($wh['name'] ?? ''), 'street1' => (string) ($wh['address_line_1'] ?? $wh['address1'] ?? ''),
+            'street2' => (string) ($wh['address_line_2'] ?? $wh['address2'] ?? ''), 'city' => (string) ($wh['city'] ?? ''),
+            'state' => (string) ($wh['region'] ?? $wh['state'] ?? ''), 'zip' => (string) ($wh['post_code'] ?? $wh['postcode'] ?? $wh['zip'] ?? ''),
+            'country' => (string) ($wh['country'] ?? ''), 'phone' => (string) ($wh['phone'] ?? ''),
+        ], static fn ($v) => $v !== '');
+
+        $name = trim(((string) ($to['first_name'] ?? '')).' '.((string) ($to['last_name'] ?? '')));
+
+        return [
+            'order_id' => (string) ($order['id'] ?? ''),
+            'number' => (string) ($order['number'] ?? $order['id'] ?? ''),
+            'channel' => (string) ($order['channel']['name'] ?? ''),
+            'created_at' => substr((string) ($order['created_at'] ?? ''), 0, 10),
+            'allocation_id' => (int) ($allocation['id'] ?? 0),
+            'name' => $name,
+            'street1' => (string) ($to['address1'] ?? ''),
+            'street2' => (string) ($to['address2'] ?? ''),
+            'city' => (string) ($to['city'] ?? ''),
+            'state' => (string) ($to['state'] ?? ''),
+            'zip' => (string) ($to['zip'] ?? ''),
+            'country' => (string) ($to['country'] ?? 'US') ?: 'US',
+            'phone' => (string) ($to['phone'] ?? ''),
+            'email' => (string) ($order['customer']['email'] ?? $order['email'] ?? ''),
+            'residential' => trim((string) ($to['company'] ?? '')) === '',
+            'items' => implode(', ', $skus),
+            'item_lines' => $items,
+            'weight_oz' => round($weightOz, 2),
+            'length' => round($dims['length'], 2),
+            'width' => round($dims['width'], 2),
+            'height' => round($dims['height'], 2),
+            'size_missing' => $masterMissing || $dims['length'] <= 0 || $weightOz <= 0,
+            'buyer_method' => (string) ($order['delivery_method']['name'] ?? ''),
+            'buyer_paid' => is_numeric($order['delivery_cost'] ?? null) ? round((float) $order['delivery_cost'], 2) : null,
+            'order_total' => is_numeric($order['total_price'] ?? null) ? round((float) $order['total_price'], 2) : null,
+            'warehouse' => $warehouse,
+        ];
+    }
+}

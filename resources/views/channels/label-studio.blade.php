@@ -1,0 +1,542 @@
+@extends('layouts.vertical', ['title' => 'Label Studio'])
+
+@section('css')
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
+    <style>
+        .ls { font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; --ink:#0f172a; --mut:#64748b; --line:#e8ecf4; --card:#fff; --acc:#6d5efc; --acc2:#22d3ee; --good:#10b981; --warn:#f59e0b; --bad:#ef4444; color:var(--ink); }
+        .ls * { box-sizing: border-box; }
+        .ls-hero { position:relative; overflow:hidden; border-radius:22px; padding:22px 26px; margin-bottom:16px; color:#fff;
+            background: radial-gradient(900px 300px at 100% -20%, rgba(34,211,238,.45), transparent 60%), radial-gradient(700px 300px at 0% 120%, rgba(244,114,182,.40), transparent 60%), linear-gradient(135deg,#1e1b4b 0%,#4338ca 55%,#6d5efc 100%);
+            box-shadow:0 18px 40px -18px rgba(67,56,202,.55); }
+        .ls-hero h1 { font-size:26px; font-weight:800; letter-spacing:-.02em; margin:0; }
+        .ls-hero p { margin:4px 0 0; opacity:.85; font-size:13.5px; }
+        .ls-hero-top { display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:space-between; }
+        .ls-chips { display:flex; flex-wrap:wrap; gap:7px; margin-top:14px; }
+        .ls-chip { display:inline-flex; align-items:center; gap:7px; padding:5px 11px; border-radius:999px; font-size:11.5px; font-weight:700; background:rgba(255,255,255,.13); border:1px solid rgba(255,255,255,.22); backdrop-filter: blur(6px); }
+        .ls-dot { width:8px; height:8px; border-radius:50%; background:#94a3b8; display:inline-block; }
+        .ls-dot.on { background:#34d399; box-shadow:0 0 0 3px rgba(52,211,153,.25); }
+        .ls-dot.off { background:#fb7185; }
+        .ls-btn { border:0; cursor:pointer; font-weight:700; font-size:12.5px; border-radius:12px; padding:8px 14px; display:inline-flex; align-items:center; gap:7px; transition:transform .12s, box-shadow .12s, background .12s; font-family:inherit; }
+        .ls-btn:active { transform:scale(.97); }
+        .ls-btn.glass { background:rgba(255,255,255,.16); color:#fff; border:1px solid rgba(255,255,255,.28); }
+        .ls-btn.glass:hover { background:rgba(255,255,255,.26); }
+        .ls-btn.pri { background:linear-gradient(135deg,#6d5efc,#8b5cf6); color:#fff; box-shadow:0 8px 18px -8px rgba(109,94,252,.8); }
+        .ls-btn.pri:hover { box-shadow:0 10px 22px -8px rgba(109,94,252,.95); }
+        .ls-btn.ghost { background:#f1f4fb; color:#334155; }
+        .ls-btn.ghost:hover { background:#e6ebf7; }
+        .ls-btn.buy { background:linear-gradient(135deg,#10b981,#059669); color:#fff; padding:7px 13px; }
+        .ls-btn.buy:hover { box-shadow:0 8px 16px -8px rgba(16,185,129,.9); }
+        .ls-btn[disabled] { opacity:.5; cursor:not-allowed; box-shadow:none; }
+        .ls-tabs { display:inline-flex; gap:4px; padding:5px; background:#eef1f9; border-radius:15px; margin-bottom:14px; }
+        .ls-tab { border:0; background:transparent; padding:8px 16px; border-radius:11px; font-weight:700; font-size:13px; color:#64748b; cursor:pointer; font-family:inherit; display:flex; align-items:center; gap:7px; }
+        .ls-tab.active { background:#fff; color:#4338ca; box-shadow:0 4px 12px -6px rgba(15,23,42,.25); }
+        .ls-count { background:#e0e7ff; color:#4338ca; border-radius:999px; padding:1px 8px; font-size:11px; }
+        .ls-card { background:var(--card); border:1px solid var(--line); border-radius:20px; box-shadow:0 10px 30px -20px rgba(15,23,42,.25); padding:16px; }
+        .ls-toolbar { display:flex; flex-wrap:wrap; gap:9px; align-items:center; margin-bottom:12px; }
+        .ls-input, .ls-select { height:38px; border:1px solid var(--line); background:#f8fafc; border-radius:12px; padding:0 12px; font-size:13px; font-family:inherit; color:var(--ink); outline:none; }
+        .ls-input:focus, .ls-select:focus { border-color:#a5b4fc; box-shadow:0 0 0 4px rgba(109,94,252,.12); background:#fff; }
+        .ls-search { min-width:260px; flex:1; max-width:380px; }
+        .ls-switch { display:inline-flex; gap:7px; align-items:center; font-size:12.5px; font-weight:600; color:#475569; cursor:pointer; user-select:none; }
+        .ls-spacer { flex:1; }
+        .ls-pane { display:none; } .ls-pane.active { display:block; animation: lsfade .25s ease; }
+        @keyframes lsfade { from { opacity:0; transform:translateY(6px);} to { opacity:1; transform:none; } }
+
+        /* tabulator skin */
+        .ls .tabulator { border:0; background:transparent; font-family:inherit; font-size:12.5px; }
+        .ls .tabulator .tabulator-header { background:transparent; border-bottom:1px solid var(--line); color:#64748b; }
+        .ls .tabulator .tabulator-header .tabulator-col { background:transparent; border-right:0; }
+        .ls .tabulator .tabulator-col-title { font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#64748b; }
+        .ls .tabulator-row { border-bottom:1px solid #f0f3fa; min-height:46px; background:transparent; cursor:pointer; transition:background .12s; }
+        .ls .tabulator-row:hover { background:#f5f3ff !important; }
+        .ls .tabulator-row .tabulator-cell { border-right:0; padding:8px 10px; display:flex; align-items:center; }
+        .ls .tabulator-footer { background:transparent; border-top:1px solid var(--line); }
+        .ls .tabulator-page { border-radius:9px; }
+        .ls .tabulator-page.active { background:#6d5efc !important; color:#fff !important; }
+        .ls-pill { display:inline-block; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:700; background:#eef2ff; color:#4338ca; white-space:nowrap; }
+        .ls-pill.green { background:#d1fae5; color:#047857; } .ls-pill.amber { background:#fef3c7; color:#b45309; } .ls-pill.red { background:#fee2e2; color:#b91c1c; } .ls-pill.grey { background:#f1f5f9; color:#64748b; }
+        .ls-sub { color:var(--mut); font-size:11.5px; }
+        .ls-strong { font-weight:700; }
+        .ls-best { font-weight:800; color:#047857; }
+
+        /* quick quote */
+        .ls-form { display:grid; grid-template-columns:repeat(12,1fr); gap:12px; }
+        .ls-field { display:flex; flex-direction:column; gap:5px; }
+        .ls-field label { font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:#64748b; }
+        .ls-field .ls-input { width:100%; }
+        .c2{grid-column:span 2}.c3{grid-column:span 3}.c4{grid-column:span 4}.c6{grid-column:span 6}.c12{grid-column:span 12}
+        @media (max-width: 900px) { .c2,.c3,.c4,.c6 { grid-column: span 6; } }
+
+        /* drawer */
+        .ls-scrim { position:fixed; inset:0; background:rgba(15,23,42,.45); backdrop-filter:blur(3px); opacity:0; pointer-events:none; transition:opacity .2s; z-index:1990; }
+        .ls-scrim.open { opacity:1; pointer-events:auto; }
+        .ls-drawer { position:fixed; top:0; right:0; bottom:0; width:min(760px,100vw); background:#f6f7fc; z-index:2000; transform:translateX(104%); transition:transform .28s cubic-bezier(.2,.8,.2,1); display:flex; flex-direction:column; box-shadow:-30px 0 60px -30px rgba(15,23,42,.45); }
+        .ls-drawer.open { transform:none; }
+        .ls-d-head { padding:18px 22px 14px; background:#fff; border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:flex-start; }
+        .ls-d-head h3 { margin:0; font-size:18px; font-weight:800; letter-spacing:-.01em; }
+        .ls-x { margin-left:auto; border:0; background:#f1f4fb; width:34px; height:34px; border-radius:11px; cursor:pointer; font-size:16px; color:#475569; }
+        .ls-d-body { padding:16px 22px 28px; overflow:auto; flex:1; }
+        .ls-parcel { background:#fff; border:1px solid var(--line); border-radius:16px; padding:12px; display:grid; grid-template-columns:repeat(6,1fr); gap:9px; margin-bottom:14px; }
+        .ls-parcel .ls-field.w2 { grid-column:span 2; }
+        .ls-parcel .ls-input { height:34px; }
+        .ls-hero-rate { position:relative; border-radius:20px; padding:18px 20px; color:#fff; margin-bottom:14px; background:linear-gradient(135deg,#059669 0%,#10b981 45%,#22d3ee 130%); box-shadow:0 18px 34px -18px rgba(5,150,105,.8); overflow:hidden; }
+        .ls-hero-rate:before { content:''; position:absolute; right:-40px; top:-40px; width:160px; height:160px; background:rgba(255,255,255,.16); border-radius:50%; }
+        .ls-hero-tag { font-size:10.5px; font-weight:800; letter-spacing:.09em; text-transform:uppercase; background:rgba(255,255,255,.22); padding:4px 10px; border-radius:999px; display:inline-block; }
+        .ls-hero-price { font-size:40px; font-weight:800; letter-spacing:-.03em; line-height:1.05; margin:8px 0 2px; }
+        .ls-hero-svc { font-size:15px; font-weight:700; }
+        .ls-hero-meta { font-size:12px; opacity:.92; margin-top:3px; }
+        .ls-hero-row { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; justify-content:space-between; position:relative; }
+        .ls-hero-rate .ls-btn.buy { background:#fff; color:#047857; font-size:13.5px; padding:10px 18px; box-shadow:0 10px 20px -10px rgba(0,0,0,.4); }
+        .ls-filters { display:flex; flex-wrap:wrap; gap:7px; align-items:center; margin:2px 0 10px; }
+        .ls-fchip { border:1px solid var(--line); background:#fff; border-radius:999px; padding:5px 11px; font-size:12px; font-weight:700; cursor:pointer; color:#475569; font-family:inherit; display:inline-flex; gap:6px; align-items:center; }
+        .ls-fchip.active { background:#1e1b4b; color:#fff; border-color:#1e1b4b; }
+        .ls-fchip small { opacity:.7; font-weight:600; }
+        .ls-seg { display:inline-flex; background:#eaedf7; border-radius:10px; padding:3px; margin-left:auto; }
+        .ls-seg button { border:0; background:transparent; font-size:11.5px; font-weight:700; padding:4px 10px; border-radius:8px; color:#64748b; cursor:pointer; font-family:inherit; }
+        .ls-seg button.active { background:#fff; color:#4338ca; box-shadow:0 2px 6px -2px rgba(0,0,0,.2); }
+        .ls-rate { position:relative; display:grid; grid-template-columns:44px 1fr auto auto; gap:12px; align-items:center; background:#fff; border:1px solid var(--line); border-radius:16px; padding:11px 14px; margin-bottom:8px; transition:transform .12s, box-shadow .12s, border-color .12s; }
+        .ls-rate:hover { transform:translateY(-1px); box-shadow:0 12px 24px -16px rgba(15,23,42,.35); border-color:#c7d2fe; }
+        .ls-rate.best { border-color:#6ee7b7; background:linear-gradient(0deg,#fff,#f0fdf8); }
+        .ls-logo { width:44px; height:44px; border-radius:13px; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:11px; color:#fff; letter-spacing:.02em; }
+        .ls-rate-svc { font-weight:700; font-size:13.5px; display:flex; gap:7px; align-items:center; flex-wrap:wrap; }
+        .ls-rate-meta { font-size:11.5px; color:var(--mut); margin-top:2px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+        .ls-bar { height:4px; border-radius:99px; background:#eef1f8; margin-top:7px; overflow:hidden; }
+        .ls-bar > i { display:block; height:100%; border-radius:99px; background:linear-gradient(90deg,#34d399,#6d5efc); }
+        .ls-price { text-align:right; }
+        .ls-price b { font-size:19px; font-weight:800; letter-spacing:-.02em; display:block; }
+        .ls-price span { font-size:11px; font-weight:700; color:#b45309; }
+        .ls-price span.z { color:#047857; }
+        .ls-quoteonly { font-size:11px; font-weight:700; color:#94a3b8; background:#f1f5f9; padding:6px 10px; border-radius:10px; white-space:nowrap; }
+        .ls-health { display:flex; flex-wrap:wrap; gap:6px; margin-top:14px; }
+        .ls-h { font-size:11px; font-weight:700; padding:4px 10px; border-radius:999px; background:#fff; border:1px solid var(--line); color:#475569; display:inline-flex; gap:6px; align-items:center; cursor:default; }
+        .ls-skel { height:62px; border-radius:16px; margin-bottom:8px; background:linear-gradient(90deg,#eef1f9 25%,#f8f9fd 37%,#eef1f9 63%); background-size:400% 100%; animation: lssk 1.2s ease infinite; }
+        @keyframes lssk { 0% { background-position:100% 50%; } 100% { background-position:0 50%; } }
+        .ls-empty { text-align:center; padding:34px 14px; color:#64748b; font-size:13px; }
+        .ls-warn { background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:12px; padding:8px 12px; font-size:12px; font-weight:600; margin-bottom:10px; }
+        .ls-err { background:#fef2f2; border:1px solid #fecaca; color:#991b1b; border-radius:12px; padding:10px 12px; font-size:12.5px; font-weight:600; margin-bottom:10px; }
+
+        /* modal + toast */
+        .ls-modal-wrap { position:fixed; inset:0; z-index:2100; display:none; align-items:center; justify-content:center; background:rgba(15,23,42,.55); backdrop-filter:blur(4px); }
+        .ls-modal-wrap.open { display:flex; }
+        .ls-modal { width:min(440px,92vw); background:#fff; border-radius:22px; padding:22px; box-shadow:0 30px 70px -20px rgba(0,0,0,.5); animation: lsfade .2s ease; }
+        .ls-modal h4 { margin:0 0 4px; font-weight:800; font-size:18px; }
+        .ls-modal .ls-sum { background:#f6f7fc; border-radius:14px; padding:12px 14px; margin:12px 0; font-size:13px; }
+        .ls-modal .ls-sum div { display:flex; justify-content:space-between; padding:3px 0; }
+        .ls-toasts { position:fixed; right:18px; bottom:18px; z-index:2200; display:flex; flex-direction:column; gap:8px; }
+        .ls-toast { background:#0f172a; color:#fff; padding:11px 16px; border-radius:14px; font-size:13px; font-weight:600; box-shadow:0 14px 30px -12px rgba(0,0,0,.5); max-width:380px; animation: lsfade .2s ease; }
+        .ls-toast.ok { background:#047857; } .ls-toast.err { background:#b91c1c; }
+    </style>
+@endsection
+
+@section('content')
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    @include('layouts.shared/page-title', ['page_title' => 'Label Studio', 'sub_title' => 'Label Spent'])
+
+    <div class="ls" id="ls">
+        <div class="ls-hero">
+            <div class="ls-hero-top">
+                <div>
+                    <h1>Label Studio</h1>
+                    <p>Every carrier and shipping app priced side by side. Lowest rate on top, one click to buy.</p>
+                </div>
+                <div style="display:flex; gap:8px;">
+                    <button class="ls-btn glass" id="lsRefresh">&#8635; Refresh orders</button>
+                </div>
+            </div>
+            <div class="ls-chips">
+                @foreach ($providers as $p)
+                    <span class="ls-chip" title="{{ $p['configured'] ? ($p['can_buy'] ? 'Connected: quotes and buys labels' : 'Connected: quotes only') : 'Not connected: add the keys in .env' }}">
+                        <i class="ls-dot {{ $p['configured'] ? 'on' : 'off' }}"></i>{{ $p['label'] }}
+                        <small style="opacity:.7">{{ $p['configured'] ? ($p['can_buy'] ? 'buy + quote' : 'quote') : 'off' }}</small>
+                    </span>
+                @endforeach
+            </div>
+        </div>
+
+        @unless ($canBuy)
+            <div class="ls-warn">Label purchases are not ready yet: run <code>php artisan migrate</code> on the server (creates shipping_label_purchases). Rate shopping works already.</div>
+        @endunless
+
+        <div class="ls-tabs">
+            <button class="ls-tab active" data-pane="orders">Orders to ship <span class="ls-count" id="lsOrdersCount">0</span></button>
+            <button class="ls-tab" data-pane="quick">Quick quote</button>
+            <button class="ls-tab" data-pane="bought">Purchased labels <span class="ls-count" id="lsBoughtCount">0</span></button>
+        </div>
+
+        <div class="ls-pane active" id="pane-orders">
+            <div class="ls-card">
+                <div class="ls-toolbar">
+                    <input class="ls-input ls-search" id="lsSearch" type="search" placeholder="Search order, name, ZIP, SKU...">
+                    <select class="ls-select" id="lsChannel"><option value="">All channels</option></select>
+                    <label class="ls-switch"><input type="checkbox" id="lsNeedsSize"> Missing weight / size</label>
+                    <label class="ls-switch"><input type="checkbox" id="lsHideBought" checked> Hide label bought</label>
+                    <span class="ls-spacer"></span>
+                    <span class="ls-sub" id="lsOrdersNote"></span>
+                </div>
+                <div id="lsOrdersTable"></div>
+            </div>
+        </div>
+
+        <div class="ls-pane" id="pane-quick">
+            <div class="ls-card">
+                <form id="lsQuickForm" class="ls-form" autocomplete="off">
+                    <div class="ls-field c4"><label>Recipient name</label><input class="ls-input" name="name" placeholder="Jane Doe"></div>
+                    <div class="ls-field c6"><label>Street</label><input class="ls-input" name="street1" placeholder="123 Main St"></div>
+                    <div class="ls-field c2"><label>Residential</label><select class="ls-select" name="residential"><option value="1">Yes</option><option value="0">Business</option></select></div>
+                    <div class="ls-field c4"><label>City</label><input class="ls-input" name="city"></div>
+                    <div class="ls-field c2"><label>State</label><input class="ls-input" name="state" maxlength="30" placeholder="CA"></div>
+                    <div class="ls-field c3"><label>Destination ZIP *</label><input class="ls-input" name="zip" required placeholder="90210"></div>
+                    <div class="ls-field c3"><label>Ship-from ZIP</label><input class="ls-input" name="from_zip" value="{{ $shipFromZip }}" placeholder="from .env"></div>
+                    <div class="ls-field c2"><label>Weight lb</label><input class="ls-input" name="lb" type="number" step="0.01" min="0" value="1"></div>
+                    <div class="ls-field c2"><label>Weight oz</label><input class="ls-input" name="oz" type="number" step="0.01" min="0" value="0"></div>
+                    <div class="ls-field c2"><label>Length in</label><input class="ls-input" name="length" type="number" step="0.1" min="0" value="10"></div>
+                    <div class="ls-field c2"><label>Width in</label><input class="ls-input" name="width" type="number" step="0.1" min="0" value="8"></div>
+                    <div class="ls-field c2"><label>Height in</label><input class="ls-input" name="height" type="number" step="0.1" min="0" value="4"></div>
+                    <div class="ls-field c2" style="justify-content:flex-end"><button class="ls-btn pri" type="submit" style="height:38px; justify-content:center">Compare rates</button></div>
+                </form>
+                <p class="ls-sub" style="margin:12px 0 0">Quick quotes price any parcel without an order (Veeqo rates need an order, the other APIs work without). Buy from the Orders tab so the label and tracking stay tied to the order.</p>
+            </div>
+        </div>
+
+        <div class="ls-pane" id="pane-bought">
+            <div class="ls-card">
+                <div class="ls-toolbar"><input class="ls-input ls-search" id="lsBoughtSearch" type="search" placeholder="Search order, tracking, carrier..."></div>
+                <div id="lsBoughtTable"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="ls-scrim" id="lsScrim"></div>
+    <aside class="ls-drawer" id="lsDrawer" aria-hidden="true">
+        <div class="ls-d-head">
+            <div>
+                <h3 id="lsDTitle">Rates</h3>
+                <div class="ls-sub" id="lsDSub"></div>
+            </div>
+            <button class="ls-x" id="lsDClose" aria-label="Close">&#10005;</button>
+        </div>
+        <div class="ls-d-body" id="lsDBody"></div>
+    </aside>
+
+    <div class="ls-modal-wrap" id="lsModalWrap"><div class="ls-modal" id="lsModal"></div></div>
+    <div class="ls-toasts" id="lsToasts"></div>
+@endsection
+
+@section('script')
+    <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
+    <script>
+        window.LS = {
+            urls: {
+                orders: @json(route('label.studio.orders')),
+                quote: @json(route('label.studio.quote')),
+                purchase: @json(route('label.studio.purchase')),
+                purchases: @json(route('label.studio.purchases')),
+            },
+            canBuy: @json($canBuy),
+            shipFromZip: @json($shipFromZip),
+        };
+    </script>
+    @verbatim
+    <script>
+    (function () {
+        const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+        const $ = (s, r = document) => r.querySelector(s);
+        const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const money = (n) => (n === null || n === undefined || n === '' || isNaN(n)) ? '-' : '$' + Number(n).toFixed(2);
+        const wt = (oz) => { oz = Number(oz || 0); if (oz <= 0) return '-'; const lb = Math.floor(oz / 16); const o = Math.round((oz - lb * 16) * 10) / 10; return (lb ? lb + ' lb ' : '') + (o ? o + ' oz' : '').trim(); };
+        const CARRIER = {
+            usps: ['USPS', '#334eac'], ups: ['UPS', '#7a4a1e'], fedex: ['FedEx', '#5b2d90'], dhl: ['DHL', '#d99e00'],
+            gofo: ['GOFO', '#0891b2'], ontrac: ['OnTrac', '#15803d'], amazon: ['AMZ', '#0f172a'], other: ['SHIP', '#64748b'],
+        };
+        const PROV = { veeqo: 'Veeqo', shipstation: 'ShipStation', shippo: 'Shippo', usps: 'USPS API', ups: 'UPS API', fedex: 'FedEx API', gofo: 'GOFO' };
+
+        function toast(msg, type) {
+            const el = document.createElement('div');
+            el.className = 'ls-toast ' + (type || '');
+            el.textContent = msg;
+            $('#lsToasts').appendChild(el);
+            setTimeout(() => el.remove(), type === 'err' ? 8000 : 4500);
+        }
+        async function api(url, opts = {}) {
+            const res = await fetch(url, Object.assign({ headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' }, opts));
+            let json = {};
+            try { json = await res.json(); } catch (e) { /* non-json */ }
+            if (!res.ok && !json.message) json.message = 'Request failed (HTTP ' + res.status + ')';
+            json._status = res.status;
+            return json;
+        }
+
+        /* ---------- tabs ---------- */
+        $$('.ls-tab').forEach((t) => t.addEventListener('click', () => {
+            $$('.ls-tab').forEach((x) => x.classList.toggle('active', x === t));
+            $$('.ls-pane').forEach((p) => p.classList.toggle('active', p.id === 'pane-' + t.dataset.pane));
+            if (t.dataset.pane === 'bought') { loadBought(); }
+            setTimeout(() => { ordersTable && ordersTable.redraw(); boughtTable && boughtTable.redraw(); }, 30);
+        }));
+
+        /* ---------- orders ---------- */
+        let ordersTable = null, boughtTable = null, orders = [];
+        function destCell(c) { const r = c.getData(); return '<div><div class="ls-strong">' + esc(r.city) + (r.state ? ', ' + esc(r.state) : '') + '</div><div class="ls-sub">' + esc(r.zip) + (r.country && r.country !== 'US' ? ' · ' + esc(r.country) : '') + '</div></div>'; }
+        function buildOrders() {
+            ordersTable = new Tabulator('#lsOrdersTable', {
+                data: [], layout: 'fitColumns', height: '62vh', placeholder: 'No orders waiting for a label.',
+                pagination: true, paginationSize: 50, paginationSizeSelector: [25, 50, 100, 250], index: 'order_id',
+                initialSort: [{ column: 'created_at', dir: 'desc' }],
+                columns: [
+                    { title: 'Order', field: 'number', minWidth: 120, formatter: (c) => '<div><div class="ls-strong">' + esc(c.getValue()) + '</div><div class="ls-sub">' + esc(c.getData().created_at) + '</div></div>' },
+                    { title: 'Channel', field: 'channel', minWidth: 110, formatter: (c) => '<span class="ls-pill">' + esc(c.getValue() || '-') + '</span>' },
+                    { title: 'Customer', field: 'name', minWidth: 140, formatter: (c) => '<span class="ls-strong">' + esc(c.getValue() || '-') + '</span>' },
+                    { title: 'Ship to', field: 'zip', minWidth: 130, formatter: destCell },
+                    { title: 'Items', field: 'items', minWidth: 170, formatter: (c) => '<span class="ls-sub" title="' + esc(c.getValue()) + '">' + esc((c.getValue() || '-').slice(0, 46)) + '</span>' },
+                    { title: 'Weight', field: 'weight_oz', width: 100, formatter: (c) => c.getValue() > 0 ? esc(wt(c.getValue())) : '<span class="ls-pill amber">add</span>' },
+                    { title: 'Size (in)', field: 'length', width: 110, formatter: (c) => { const r = c.getData(); return r.length > 0 ? esc(r.length + 'x' + r.width + 'x' + r.height) : '<span class="ls-pill amber">add</span>'; } },
+                    { title: 'Buyer paid', field: 'buyer_paid', width: 100, formatter: (c) => '<div><div class="ls-strong">' + money(c.getValue()) + '</div><div class="ls-sub">' + esc((c.getData().buyer_method || '').slice(0, 16)) + '</div></div>' },
+                    { title: 'Best rate', field: 'best', width: 140, formatter: (c) => { const b = c.getValue(); return b ? '<div><div class="ls-best">' + money(b.amount) + '</div><div class="ls-sub">' + esc(b.label) + '</div></div>' : '<span class="ls-sub">-</span>'; } },
+                    { title: '', field: 'label_bought', width: 130, hozAlign: 'right', headerSort: false, formatter: (c) => c.getValue() ? '<span class="ls-pill green">Label bought</span>' : '<span class="ls-btn pri" style="padding:6px 12px">Compare rates</span>' },
+                ],
+            });
+            ordersTable.on('rowClick', (e, row) => openOrder(row.getData()));
+        }
+        function applyOrderFilters() {
+            if (!ordersTable) return;
+            const q = $('#lsSearch').value.trim().toLowerCase();
+            const ch = $('#lsChannel').value;
+            const need = $('#lsNeedsSize').checked;
+            const hide = $('#lsHideBought').checked;
+            ordersTable.setFilter((r) => {
+                if (ch && r.channel !== ch) return false;
+                if (need && !r.size_missing) return false;
+                if (hide && r.label_bought) return false;
+                if (q) {
+                    const hay = [r.number, r.name, r.zip, r.city, r.items, r.channel].join(' ').toLowerCase();
+                    if (!hay.includes(q)) return false;
+                }
+                return true;
+            });
+            $('#lsOrdersCount').textContent = ordersTable.getDataCount('active');
+        }
+        async function loadOrders(refresh) {
+            $('#lsOrdersNote').textContent = 'Loading orders from Veeqo...';
+            const res = await api(window.LS.urls.orders + (refresh ? '?refresh=1' : ''), { method: 'GET' });
+            if (!res.ok) { $('#lsOrdersNote').textContent = res.message || 'Could not load orders.'; toast(res.message || 'Could not load orders', 'err'); return; }
+            const keep = {};
+            orders.forEach((o) => { if (o.best) keep[o.order_id] = o.best; });
+            orders = (res.data || []).map((o) => Object.assign(o, { best: keep[o.order_id] || null }));
+            ordersTable.setData(orders);
+            const channels = [...new Set(orders.map((o) => o.channel).filter(Boolean))].sort();
+            const sel = $('#lsChannel'); const cur = sel.value;
+            sel.innerHTML = '<option value="">All channels</option>' + channels.map((c) => '<option>' + esc(c) + '</option>').join('');
+            sel.value = cur;
+            applyOrderFilters();
+            $('#lsOrdersNote').textContent = (res.message ? res.message + ' · ' : '') + orders.length + ' orders · updated ' + new Date(res.at || Date.now()).toLocaleTimeString();
+        }
+        ['input', 'change'].forEach((ev) => ['#lsSearch', '#lsChannel', '#lsNeedsSize', '#lsHideBought'].forEach((s) => $(s).addEventListener(ev, applyOrderFilters)));
+        $('#lsRefresh').addEventListener('click', () => loadOrders(true));
+
+        /* ---------- purchased ---------- */
+        function buildBought() {
+            boughtTable = new Tabulator('#lsBoughtTable', {
+                data: [], layout: 'fitColumns', height: '62vh', placeholder: 'No labels bought here yet.', pagination: true, paginationSize: 50,
+                columns: [
+                    { title: 'When', field: 'created_at', width: 140 },
+                    { title: 'Order', field: 'order_number', minWidth: 120, formatter: (c) => '<span class="ls-strong">' + esc(c.getValue() || '-') + '</span>' },
+                    { title: 'Carrier / service', field: 'service', minWidth: 220, formatter: (c) => { const r = c.getData(); const cr = CARRIER[r.carrier] || CARRIER.other; return '<span class="ls-pill" style="background:' + cr[1] + '1a;color:' + cr[1] + '">' + esc(cr[0]) + '</span>&nbsp;' + esc(r.service || ''); } },
+                    { title: 'Via', field: 'provider', width: 110, formatter: (c) => esc(PROV[c.getValue()] || c.getValue()) },
+                    { title: 'Paid', field: 'amount', width: 90, formatter: (c) => '<span class="ls-strong">' + money(c.getValue()) + '</span>' },
+                    { title: 'Saved', field: 'cheapest_amount', width: 100, formatter: (c) => { const r = c.getData(); if (r.status !== 'purchased') return ''; const over = (r.amount || 0) - (r.cheapest_amount || 0); return over > 0.004 ? '<span class="ls-pill amber">+' + money(over) + ' vs best</span>' : '<span class="ls-pill green">cheapest</span>'; } },
+                    { title: 'Tracking', field: 'tracking_number', minWidth: 170, formatter: (c) => esc(c.getValue() || '-') },
+                    { title: 'Ship to', field: 'to_name', minWidth: 140, formatter: (c) => esc(c.getValue() || '') + ' <span class="ls-sub">' + esc(c.getData().to_zip || '') + '</span>' },
+                    { title: 'Status', field: 'status', width: 100, formatter: (c) => c.getValue() === 'purchased' ? '<span class="ls-pill green">bought</span>' : '<span class="ls-pill red" title="' + esc(c.getData().error || '') + '">failed</span>' },
+                    { title: '', field: 'label_href', width: 90, headerSort: false, formatter: (c) => c.getValue() ? '<a class="ls-btn ghost" style="padding:5px 10px" target="_blank" href="' + esc(c.getValue()) + '">Label</a>' : '' },
+                ],
+            });
+        }
+        async function loadBought() {
+            const res = await api(window.LS.urls.purchases, { method: 'GET' });
+            const rows = res.data || [];
+            boughtTable.setData(rows);
+            $('#lsBoughtCount').textContent = rows.filter((r) => r.status === 'purchased').length;
+        }
+        $('#lsBoughtSearch').addEventListener('input', (e) => {
+            const q = e.target.value.trim().toLowerCase();
+            boughtTable.setFilter((r) => !q || [r.order_number, r.tracking_number, r.carrier, r.service, r.to_name].join(' ').toLowerCase().includes(q));
+        });
+
+        /* ---------- drawer / rate shopper ---------- */
+        const drawer = $('#lsDrawer'), scrim = $('#lsScrim'), body = $('#lsDBody');
+        let ctx = null, last = null, view = { carrier: '', sort: 'price', buyOnly: false };
+
+        function openDrawer() { drawer.classList.add('open'); scrim.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); }
+        function closeDrawer() { drawer.classList.remove('open'); scrim.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true'); }
+        $('#lsDClose').addEventListener('click', closeDrawer); scrim.addEventListener('click', closeDrawer);
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); closeDrawer(); } });
+
+        function openOrder(o) {
+            ctx = {
+                order_id: o.order_id, order_number: o.number, allocation_id: o.allocation_id, buyer_paid: o.buyer_paid, buyer_method: o.buyer_method,
+                to: { name: o.name, street1: o.street1, street2: o.street2, city: o.city, state: o.state, zip: o.zip, country: o.country, phone: o.phone, email: o.email, residential: o.residential },
+                from_zip: '', weight_oz: o.weight_oz, length: o.length, width: o.width, height: o.height,
+            };
+            $('#lsDTitle').textContent = 'Order ' + o.number;
+            $('#lsDSub').textContent = [o.name, o.city + (o.state ? ', ' + o.state : '') + ' ' + o.zip, o.channel].filter(Boolean).join(' · ');
+            startQuote(false);
+        }
+        function openQuick(f) {
+            const g = (n) => f.elements[n].value;
+            const lb = parseFloat(g('lb') || 0), oz = parseFloat(g('oz') || 0);
+            ctx = {
+                order_id: '', order_number: '', allocation_id: 0, buyer_paid: null,
+                to: { name: g('name'), street1: g('street1'), street2: '', city: g('city'), state: g('state'), zip: g('zip'), country: 'US', residential: g('residential') === '1' },
+                from_zip: g('from_zip'), weight_oz: lb * 16 + oz, length: parseFloat(g('length') || 0), width: parseFloat(g('width') || 0), height: parseFloat(g('height') || 0),
+            };
+            $('#lsDTitle').textContent = 'Quick quote';
+            $('#lsDSub').textContent = (g('city') ? g('city') + ', ' : '') + g('state') + ' ' + g('zip');
+            startQuote(false);
+        }
+        $('#lsQuickForm').addEventListener('submit', (e) => { e.preventDefault(); openQuick(e.target); });
+
+        function parcelEditor() {
+            const lb = Math.floor((ctx.weight_oz || 0) / 16), oz = Math.round(((ctx.weight_oz || 0) - lb * 16) * 100) / 100;
+            return '<div class="ls-parcel">' +
+                '<div class="ls-field"><label>Weight lb</label><input class="ls-input" id="pLb" type="number" step="0.01" min="0" value="' + lb + '"></div>' +
+                '<div class="ls-field"><label>Weight oz</label><input class="ls-input" id="pOz" type="number" step="0.01" min="0" value="' + oz + '"></div>' +
+                '<div class="ls-field"><label>L in</label><input class="ls-input" id="pL" type="number" step="0.1" min="0" value="' + (ctx.length || '') + '"></div>' +
+                '<div class="ls-field"><label>W in</label><input class="ls-input" id="pW" type="number" step="0.1" min="0" value="' + (ctx.width || '') + '"></div>' +
+                '<div class="ls-field"><label>H in</label><input class="ls-input" id="pH" type="number" step="0.1" min="0" value="' + (ctx.height || '') + '"></div>' +
+                '<div class="ls-field"><label>From ZIP</label><input class="ls-input" id="pFrom" value="' + esc(ctx.from_zip || window.LS.shipFromZip || '') + '" placeholder="auto"></div>' +
+                '<div class="ls-field w2" style="grid-column:span 6;flex-direction:row;justify-content:space-between;align-items:center"><span class="ls-sub">Change the parcel and re-price: every API is asked again.</span><button class="ls-btn pri" id="pGo">Re-price</button></div>' +
+                '</div>';
+        }
+        function readParcel() {
+            ctx.weight_oz = (parseFloat($('#pLb').value || 0) * 16) + parseFloat($('#pOz').value || 0);
+            ctx.length = parseFloat($('#pL').value || 0); ctx.width = parseFloat($('#pW').value || 0); ctx.height = parseFloat($('#pH').value || 0);
+            ctx.from_zip = ($('#pFrom').value || '').trim();
+        }
+
+        async function startQuote(fresh) {
+            openDrawer();
+            body.innerHTML = parcelEditor() + '<div id="lsRates">' + '<div class="ls-skel"></div>'.repeat(5) + '</div>';
+            $('#pGo').addEventListener('click', () => { readParcel(); startQuote(true); });
+            const payload = {
+                to: ctx.to, from: ctx.from_zip ? { zip: ctx.from_zip } : {}, weight_oz: ctx.weight_oz, length: ctx.length, width: ctx.width, height: ctx.height,
+                allocation_id: ctx.allocation_id, order_id: ctx.order_id, order_number: ctx.order_number, fresh: !!fresh,
+            };
+            const res = await api(window.LS.urls.quote, { method: 'POST', body: JSON.stringify(payload) });
+            const box = $('#lsRates');
+            if (!res.ok) {
+                box.innerHTML = '<div class="ls-err">' + esc(res.message || 'Could not get rates.') + '</div>';
+                return;
+            }
+            last = res; view = { carrier: '', sort: 'price', buyOnly: false };
+            if (ctx.order_id) {
+                const best = res.rates[0];
+                const row = ordersTable.getRow(ctx.order_id);
+                if (best && row) row.update({ best: { amount: best.amount, label: best.carrier_name + ' ' + best.service } });
+                const o = orders.find((x) => x.order_id === ctx.order_id); if (o && best) o.best = { amount: best.amount, label: best.carrier_name + ' ' + best.service };
+            }
+            renderRates();
+        }
+
+        function visibleRates() {
+            let list = last.rates.slice();
+            if (view.carrier) list = list.filter((r) => r.carrier === view.carrier);
+            if (view.buyOnly) list = list.filter((r) => r.can_buy);
+            if (view.sort === 'speed') {
+                const d = (r) => { const m = String(r.days || '').match(/\d+/); return m ? parseInt(m[0], 10) : 99; };
+                list.sort((a, b) => d(a) - d(b) || a.amount - b.amount);
+            }
+            return list;
+        }
+        function renderRates() {
+            const box = $('#lsRates');
+            const rates = last.rates;
+            if (!rates.length) {
+                const errs = (last.providers || []).filter((p) => p.error && p.configured).map((p) => '<li><b>' + esc(p.label) + ':</b> ' + esc(p.error) + '</li>').join('');
+                box.innerHTML = '<div class="ls-empty">No carrier returned a price for this parcel.</div>' + (errs ? '<div class="ls-err"><ul style="margin:0;padding-left:18px">' + errs + '</ul></div>' : '') + healthStrip();
+                return;
+            }
+            const best = rates[0], max = rates[rates.length - 1];
+            const buyable = rates.find((r) => r.can_buy);
+            const carriers = {};
+            rates.forEach((r) => { (carriers[r.carrier] = carriers[r.carrier] || { n: 0, min: r.amount }).n++; });
+            const bp = ctx.buyer_paid;
+            let html = '';
+            if (last.assumed_dims) html += '<div class="ls-warn">No package size on file, so 6 x 6 x 6 in was assumed. Enter the real size above and re-price for exact rates.</div>';
+            const cr = CARRIER[best.carrier] || CARRIER.other;
+            html += '<div class="ls-hero-rate"><div class="ls-hero-row"><div>' +
+                '<span class="ls-hero-tag">Lowest of ' + rates.length + ' options</span>' +
+                '<div class="ls-hero-price">' + money(best.amount) + '</div>' +
+                '<div class="ls-hero-svc">' + esc(best.carrier_name) + ' &middot; ' + esc(best.service) + '</div>' +
+                '<div class="ls-hero-meta">via ' + esc(best.provider_name) + (best.days ? ' &middot; ' + esc(best.days) + ' days' : '') +
+                ' &middot; saves ' + money(max.amount - best.amount) + ' vs the priciest' +
+                (bp !== null && bp !== undefined ? ' &middot; buyer paid ' + money(bp) + ' (' + (bp - best.amount >= 0 ? 'margin +' : 'loss ') + money(Math.abs(bp - best.amount)) + ')' : '') +
+                '</div>' + (!best.can_buy && buyable ? '<div class="ls-hero-meta">Quote-only API. Cheapest you can buy here: ' + esc(buyable.carrier_name + ' ' + buyable.service) + ' ' + money(buyable.amount) + ' via ' + esc(buyable.provider_name) + '.</div>' : '') +
+                '</div><div>' +
+                (best.can_buy ? '<button class="ls-btn buy" data-buy="' + best.id + '">Buy cheapest label</button>' : (buyable ? '<button class="ls-btn buy" data-buy="' + buyable.id + '">Buy best buyable</button>' : '')) +
+                '</div></div></div>';
+
+            html += '<div class="ls-filters"><button class="ls-fchip ' + (!view.carrier ? 'active' : '') + '" data-carrier="">All <small>' + rates.length + '</small></button>' +
+                Object.keys(carriers).map((k) => '<button class="ls-fchip ' + (view.carrier === k ? 'active' : '') + '" data-carrier="' + k + '">' + esc((CARRIER[k] || CARRIER.other)[0]) + ' <small>' + carriers[k].n + ' &middot; from ' + money(carriers[k].min) + '</small></button>').join('') +
+                '<label class="ls-switch" style="margin-left:6px"><input type="checkbox" id="fBuy" ' + (view.buyOnly ? 'checked' : '') + '> Buyable only</label>' +
+                '<span class="ls-seg"><button data-sort="price" class="' + (view.sort === 'price' ? 'active' : '') + '">Lowest price</button><button data-sort="speed" class="' + (view.sort === 'speed' ? 'active' : '') + '">Fastest</button></span></div>';
+
+            html += visibleRates().map((r) => {
+                const c = CARRIER[r.carrier] || CARRIER.other;
+                return '<div class="ls-rate ' + (r.is_best ? 'best' : '') + '">' +
+                    '<div class="ls-logo" style="background:' + c[1] + '">' + esc(c[0].slice(0, 5)) + '</div>' +
+                    '<div><div class="ls-rate-svc">' + esc(r.service) + (r.is_best ? ' <span class="ls-pill green">Lowest</span>' : (r.carrier_best ? ' <span class="ls-pill">Best ' + esc(c[0]) + '</span>' : '')) + '</div>' +
+                    '<div class="ls-rate-meta"><span>' + esc(r.carrier_name) + '</span><span>&middot; via ' + esc(r.provider_name) + '</span>' + (r.days ? '<span>&middot; ' + esc(r.days) + ' days</span>' : '') + '</div>' +
+                    '<div class="ls-bar"><i style="width:' + r.pct + '%"></i></div></div>' +
+                    '<div class="ls-price"><b>' + money(r.amount) + '</b>' + (r.delta > 0 ? '<span>+' + money(r.delta) + '</span>' : '<span class="z">cheapest</span>') + '</div>' +
+                    '<div>' + (r.can_buy && window.LS.canBuy ? '<button class="ls-btn buy" data-buy="' + r.id + '">Buy</button>' : '<span class="ls-quoteonly" title="This API only quotes. Buy the same carrier through Veeqo, ShipStation or Shippo.">Quote only</span>') + '</div></div>';
+            }).join('') || '<div class="ls-empty">Nothing matches these filters.</div>';
+
+            html += healthStrip();
+            box.innerHTML = html;
+            $$('[data-carrier]', box).forEach((b) => b.addEventListener('click', () => { view.carrier = b.dataset.carrier; renderRates(); }));
+            $$('[data-sort]', box).forEach((b) => b.addEventListener('click', () => { view.sort = b.dataset.sort; renderRates(); }));
+            const fb = $('#fBuy', box); if (fb) fb.addEventListener('change', () => { view.buyOnly = fb.checked; renderRates(); });
+            $$('[data-buy]', box).forEach((b) => b.addEventListener('click', () => confirmBuy(b.dataset.buy)));
+        }
+        function healthStrip() {
+            return '<div class="ls-health">' + (last.providers || []).map((p) => {
+                const state = !p.configured ? '#94a3b8' : (p.ok ? '#10b981' : '#ef4444');
+                const label = !p.configured ? 'not connected' : (p.ok ? p.count + ' rates · ' + p.ms + 'ms' : 'failed');
+                return '<span class="ls-h" title="' + esc(p.error || '') + '"><i class="ls-dot" style="background:' + state + '"></i>' + esc(p.label) + ' <span style="opacity:.6;font-weight:600">' + esc(label) + '</span></span>';
+            }).join('') + '</div>' + (last.providers || []).filter((p) => p.configured && !p.ok).map((p) => '<div class="ls-sub" style="margin-top:6px"><b>' + esc(p.label) + ':</b> ' + esc(p.error) + '</div>').join('');
+        }
+
+        /* ---------- buy ---------- */
+        function closeModal() { $('#lsModalWrap').classList.remove('open'); }
+        function confirmBuy(rateId, dup) {
+            const r = last.rates.find((x) => x.id === rateId); if (!r) return;
+            const best = last.rates.find((x) => x.can_buy);
+            const over = best ? r.amount - best.amount : 0;
+            $('#lsModal').innerHTML = '<h4>' + (dup ? 'Buy another label?' : 'Buy this label?') + '</h4><div class="ls-sub">' + (ctx.order_number ? 'Order ' + esc(ctx.order_number) + ' &middot; ' : '') + esc(ctx.to.name || '') + ' &middot; ' + esc(ctx.to.zip) + '</div>' +
+                (dup ? '<div class="ls-warn" style="margin-top:10px">A label was already bought for this order.</div>' : '') +
+                '<div class="ls-sum"><div><span>Carrier</span><b>' + esc(r.carrier_name) + '</b></div><div><span>Service</span><b>' + esc(r.service) + '</b></div><div><span>Bought via</span><b>' + esc(r.provider_name) + '</b></div><div><span>Weight</span><b>' + esc(wt(ctx.weight_oz)) + '</b></div><div><span>Price</span><b style="font-size:17px">' + money(r.amount) + '</b></div></div>' +
+                (over > 0.004 ? '<div class="ls-warn">This is ' + money(over) + ' more than the cheapest buyable option (' + esc(best.carrier_name + ' ' + best.service) + ' ' + money(best.amount) + ').</div>' : '') +
+                '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px"><button class="ls-btn ghost" id="mNo">Cancel</button><button class="ls-btn buy" id="mYes" style="padding:9px 18px">Confirm &amp; buy ' + money(r.amount) + '</button></div>';
+            $('#lsModalWrap').classList.add('open');
+            $('#mNo').onclick = closeModal;
+            $('#mYes').onclick = async () => {
+                const yes = $('#mYes'); yes.disabled = true; yes.textContent = 'Buying...';
+                const res = await api(window.LS.urls.purchase, { method: 'POST', body: JSON.stringify({ quote_id: last.quote_id, rate_id: rateId, confirm_duplicate: !!dup }) });
+                if (res.duplicate) { closeModal(); confirmBuy(rateId, true); return; }
+                closeModal();
+                if (!res.ok) { toast(res.message || 'Purchase failed', 'err'); return; }
+                toast(res.message + (res.purchase?.tracking_number ? ' · ' + res.purchase.tracking_number : ''), 'ok');
+                if (ctx.order_id) { const row = ordersTable.getRow(ctx.order_id); if (row) row.update({ label_bought: res.purchase?.tracking_number || 'yes' }); const o = orders.find((x) => x.order_id === ctx.order_id); if (o) o.label_bought = 'yes'; applyOrderFilters(); }
+                if (res.purchase?.label_href) window.open(res.purchase.label_href, '_blank');
+                closeDrawer(); loadBought();
+            };
+        }
+        $('#lsModalWrap').addEventListener('click', (e) => { if (e.target.id === 'lsModalWrap') closeModal(); });
+
+        buildOrders(); buildBought(); loadOrders(false); loadBought();
+    })();
+    </script>
+    @endverbatim
+@endsection
