@@ -37,6 +37,18 @@ class ListingManagerPublishStatus
         if (in_array($key, ['amazon', 'amazonfba', 'amz', 'amzfbm'], true)) {
             $live = self::amazonLiveOnSellerCentral($sku);
             if ($live['found'] ?? false) {
+                // Seller Central has the SKU, but Active means a buyer can buy it. Without BUYABLE the offer is
+                // inactive / suppressed / out of stock, so it must not be counted as listed.
+                if (($live['buyable'] ?? null) === false) {
+                    return [
+                        'listed' => false,
+                        'not_buyable' => true,
+                        'listing_id' => (string) ($live['asin'] ?? ''),
+                        'source' => 'amazon_listings_api',
+                        'amazon_status' => implode(', ', (array) ($live['statuses'] ?? [])),
+                    ];
+                }
+
                 return [
                     'listed' => true,
                     'listing_id' => (string) ($live['asin'] ?? ''),

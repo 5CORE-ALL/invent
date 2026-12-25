@@ -477,7 +477,7 @@
                         <button type="button" class="btn btn-sm btn-success promo-open-slab" data-slab-channel="shopify_b2b" data-slab-label="Shopify B2B"><i class="fas fa-sliders-h me-1"></i>Slab-wise (Dil% &rarr; PRMT%)</button>
                     </div>
                     <p class="small text-muted mb-2">
-                        The B2B store has no coupon API, so the discount is a <strong>lower special price</strong>: customers see the new price in red
+                        This promo lowers the B2B special price. Website coupon codes are managed on <a href="{{ route('business5core.coupons') }}">Business 5 Core Coupons</a>. The discount here is a <strong>lower special price</strong>: customers see the new price in red
                         with the old price crossed out (no &ldquo;% off&rdquo; label). The % is taken from the price before the promo, so you can change
                         it any time. Promo SKUs are held as hand-set S PRC, so the Sprc Dil auto-push does not overwrite them.
                         SKUs that are out of stock, have no LP, or would sell below cost are skipped. Max 30 SKUs per click.

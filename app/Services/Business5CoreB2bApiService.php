@@ -121,6 +121,71 @@ class Business5CoreB2bApiService
      * @param  list<array{sku: string, carton_qty: int|null}>  $items
      * @return array<string, mixed>
      */
+    public function fetchVolumePricing(array $query = []): array
+    {
+        if (!empty($query['sku']) || !empty($query['id'])) {
+            $json = $this->get('/api/volume-pricing', $query);
+
+            return is_array($json['data'] ?? null) ? $json['data'] : $json;
+        }
+
+        return $this->paginate('/api/volume-pricing', $query, null, 50, 100);
+    }
+
+    public function saveVolumePricing(array $payload): array
+    {
+        if (!empty($payload['items']) && is_array($payload['items'])) {
+            return $this->send('POST', '/api/volume-pricing', [], $payload, 5, 65, 120);
+        }
+
+        if (!empty($payload['id']) && empty($payload['sku'])) {
+            return $this->send('PUT', '/api/volume-pricing/'.$payload['id'], [], $payload);
+        }
+
+        return $this->send('POST', '/api/volume-pricing', [], $payload);
+    }
+
+    public function fetchVolumeBundles(): array
+    {
+        $json = $this->get('/api/volume-pricing/bundles');
+
+        return is_array($json['data'] ?? null) ? $json['data'] : [];
+    }
+
+    public function saveVolumeBundle(array $payload): array
+    {
+        if (!empty($payload['id'])) {
+            return $this->send('PUT', '/api/volume-pricing/bundles/'.$payload['id'], [], $payload);
+        }
+
+        return $this->send('POST', '/api/volume-pricing/bundles', [], $payload);
+    }
+
+    public function fetchCoupons(array $query = []): array
+    {
+        return $this->paginate('/api/coupons', $query, null, 50, 100);
+    }
+
+    public function saveCoupon(array $payload): array
+    {
+        if (!empty($payload['id'])) {
+            return $this->send('PUT', '/api/coupons/'.$payload['id'], [], $payload);
+        }
+
+        return $this->send('POST', '/api/coupons', [], $payload);
+    }
+
+    public function deleteCoupon(int $id): array
+    {
+        return $this->send('DELETE', '/api/coupons/'.$id, [], null);
+    }
+
+    /**
+     * Copy carton quantities onto store products matched by SKU.
+     *
+     * @param  list<array{sku: string, carton_qty: int|null}>  $items
+     * @return array<string, mixed>
+     */
     public function pushCartonQuantities(array $items): array
     {
         $items = array_values($items);
@@ -302,6 +367,7 @@ class Business5CoreB2bApiService
                 'GET' => $pending->get($url, $query),
                 'POST' => $pending->post($url, $body ?? []),
                 'PATCH' => $pending->patch($url, $body ?? []),
+                'DELETE' => $pending->delete($url, $body ?? []),
                 default => $pending->put($url, $body ?? []),
             };
             if ($response->status() !== 429 || $attempt >= $maxAttempts) {

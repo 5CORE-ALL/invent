@@ -46,6 +46,46 @@ class SyncEbaySkuSales extends Command
         return $failed ? self::FAILURE : self::SUCCESS;
     }
 
+    /**
+     * item id => SKU (only item ids that belong to exactly one SKU) and the set of SKU keys we know.
+     *
+     * @return array{0: array<string, string>, 1: array<string, true>}
+     */
+    private function itemSkuMaps(int $account): array
+    {
+        $table = match ($account) {
+            2 => 'ebay_2_metrics',
+            3 => 'ebay_3_metrics',
+            default => 'ebay_metrics',
+        };
+        $items = [];
+        $known = [];
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable($table)) {
+                foreach (DB::table($table)->whereNotNull('sku')->get(['sku', 'item_id']) as $m) {
+                    $sku = trim((string) $m->sku);
+                    if ($sku === '') {
+                        continue;
+                    }
+                    $known[EbaySkuSales::key($sku)] = true;
+                    $id = trim((string) $m->item_id);
+                    if ($id !== '' && ctype_digit($id)) {
+                        $items[$id][EbaySkuSales::key($sku)] = $sku;
+                    }
+                }
+            }
+        } catch (\Throwable) {
+        }
+        $map = [];
+        foreach ($items as $id => $skus) {
+            if (count($skus) === 1) {
+                $map[(string) $id] = (string) reset($skus);
+            }
+        }
+
+        return [$map, $known];
+    }
+
     private function syncAccount(int $account, int $months): bool
     {
         if (! EbaySkuSales::ensureTable($account)) {
@@ -82,6 +122,8 @@ class SyncEbaySkuSales extends Command
         $cut90 = $now->copy()->subDays(90);
         $oldest = $now->copy()->subMonths($months);
 
+        [$itemToSku, $knownSkus] = $this->itemSkuMaps($account);
+
         /** @var array<string, array{sku: string, l30: int, l90: int, all: int}> $sales */
         $sales = [];
         $orders = 0;
@@ -114,7 +156,17 @@ class SyncEbaySkuSales extends Command
                     foreach ((array) ($order['lineItems'] ?? []) as $line) {
                         $sku = trim((string) ($line['sku'] ?? ''));
                         $qty = (int) ($line['quantity'] ?? 0);
-                        if ($sku === '' || $qty <= 0) {
+                        if ($qty <= 0) {
+                            continue;
+                        }
+                        // The order line has no custom label, or one that is no SKU of ours any more (renamed
+                        // since the sale): credit the single SKU that now owns the item id.
+                        $itemId = trim((string) ($line['legacyItemId'] ?? ''));
+                        if ($itemId !== '' && isset($itemToSku[$itemId])
+                            && ($sku === '' || ! isset($knownSkus[EbaySkuSales::key($sku)]))) {
+                            $sku = $itemToSku[$itemId];
+                        }
+                        if ($sku === '') {
                             continue;
                         }
                         $key = EbaySkuSales::key($sku);

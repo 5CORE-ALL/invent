@@ -4,10 +4,12 @@ namespace App\Http\Controllers\MarketPlace;
 
 use App\Http\Controllers\Controller;
 use App\Models\MarketplacePercentage;
+use App\Services\Business5CoreB2bApiService;
 use App\Support\Business5CoreVolumePricingRule;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use RuntimeException;
 
 /**
  * Business 5 Core Volume Pricing: Buy 2 / Buy 3 / Buy 4 % off on every listing.
@@ -75,6 +77,62 @@ class Business5CoreVolumePricingController extends Controller
         }
 
         return response()->json(['success' => true, 'applying' => $applying] + $this->state($saved));
+    }
+
+    public function storePrices(Business5CoreB2bApiService $api): JsonResponse
+    {
+        try {
+            return response()->json(['data' => $api->fetchVolumePricing()]);
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 502);
+        }
+    }
+
+    public function saveSku(Request $request, Business5CoreB2bApiService $api): JsonResponse
+    {
+        $payload = $request->validate([
+            'sku' => 'required|string',
+            'volume_pricing' => 'required|array',
+            'volume_pricing.*.qty' => 'required|integer|min:1',
+            'volume_pricing.*.price' => 'required|numeric|min:0.01',
+        ]);
+
+        try {
+            return response()->json($api->saveVolumePricing($payload + ['volume_pricing_enabled' => true]));
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 502);
+        }
+    }
+
+    public function bundles(Business5CoreB2bApiService $api): JsonResponse
+    {
+        try {
+            return response()->json(['data' => $api->fetchVolumeBundles()]);
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 502);
+        }
+    }
+
+    public function saveBundle(Request $request, Business5CoreB2bApiService $api): JsonResponse
+    {
+        $payload = $request->validate([
+            'id' => 'nullable|integer',
+            'name' => 'required|string|max:255',
+            'count_together' => 'nullable|boolean',
+            'is_active' => 'nullable|boolean',
+            'skus' => 'required|array|min:1',
+            'tiers' => 'required|array|min:1',
+            'apply' => 'nullable|boolean',
+        ]);
+        $payload['count_together'] = $request->boolean('count_together');
+        $payload['is_active'] = $request->has('is_active') ? $request->boolean('is_active') : true;
+        $payload['apply'] = $request->has('apply') ? $request->boolean('apply') : true;
+
+        try {
+            return response()->json($api->saveVolumeBundle($payload));
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 502);
+        }
     }
 
     /**

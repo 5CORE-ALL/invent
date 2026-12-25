@@ -160,7 +160,7 @@ class Business5CoreVolumePricingService
 
         $attempts = [
             ['POST', '/api/volume-pricing'],
-            ['PUT', '/api/volume-pricing'],
+            ['PUT', '/api/volume-pricing/'.$row['id']],
             ['POST', '/api/listings'],
             ['PUT', '/api/listings/'.$row['id']],
         ];
@@ -193,16 +193,20 @@ class Business5CoreVolumePricingService
      */
     private function storeKeptTiers(array $row, array $tiers): bool
     {
-        $slug = $row['slug'];
-        if ($slug === '') {
-            return false;
-        }
         try {
-            $detail = $this->api->get('/api/listings/'.$slug);
+            $detail = $this->api->get('/api/volume-pricing', ['sku' => $row['sku']]);
         } catch (\Throwable $e) {
-            return false;
+            $slug = $row['slug'];
+            if ($slug === '') {
+                return false;
+            }
+            try {
+                $detail = $this->api->get('/api/listings/'.$slug);
+            } catch (\Throwable $ignored) {
+                return false;
+            }
         }
-        $product = is_array($detail['product'] ?? null) ? $detail['product'] : $detail;
+        $product = is_array($detail['data'] ?? null) ? $detail['data'] : (is_array($detail['product'] ?? null) ? $detail['product'] : $detail);
         $kept = $product['volume_pricing'] ?? $product['volume_prices'] ?? $detail['volume_pricing'] ?? null;
         if (! is_array($kept) || $kept === []) {
             return false;

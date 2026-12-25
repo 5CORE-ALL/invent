@@ -24,6 +24,8 @@ class AmazonCheckSku extends Command
 
         $this->info('--- Amazon listing for '.$sku);
         $this->line((string) json_encode($api->parentListingInfo($sku), JSON_UNESCAPED_SLASHES));
+        $this->info('--- Seller Central state (Active = BUYABLE)');
+        $this->line((string) json_encode($api->inspectSellerCentralListing($sku), JSON_UNESCAPED_SLASHES));
         $this->info('--- Issues Amazon reports on '.$sku);
         foreach ($api->listingErrorIssues($sku, 20) as $issue) {
             $this->line('* '.$issue);

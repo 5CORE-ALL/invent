@@ -462,7 +462,7 @@ class ListingManagerController extends Controller
 
         $amazonLive = ListingManagerPublishStatus::check('Amazon', $sku);
         $listedOn = [];
-        if ($amazonLive['listed'] || trim((string) ($hydrated['asin'] ?? $listing?->asin1 ?? '')) !== '') {
+        if (empty($amazonLive['not_buyable']) && ($amazonLive['listed'] || trim((string) ($hydrated['asin'] ?? $listing?->asin1 ?? '')) !== '')) {
             $asin = (string) ($hydrated['asin'] ?? $listing?->asin1 ?? '');
             $amazonChannel = $this->amazonChannel();
             $listedOn[] = [
@@ -4018,6 +4018,24 @@ class ListingManagerController extends Controller
             if ($asin !== '' && trim((string) $d->external_listing_id) !== $asin) {
                 $d->external_listing_id = $asin;
                 $d->asin = $asin;
+                $d->save();
+            }
+
+            // Amazon has the SKU but nobody can buy it (no BUYABLE status). Give a fresh publish 20 minutes to
+            // finish processing, then stop calling it Active and say why.
+            if (($live['buyable'] ?? null) === false
+                && (! $d->listed_at || $d->listed_at->lt(now()->subMinutes(20)))) {
+                $issues = [];
+                try {
+                    $issues = app(\App\Services\AmazonSpApiService::class)->listingErrorIssues((string) $d->seller_sku, 4);
+                } catch (\Throwable) {
+                }
+                $d->status = 'failed';
+                $d->notes = trim((string) $d->notes
+                    ."\nPublish failed: Amazon has this SKU but it is not buyable (status: "
+                    .(implode(', ', (array) ($live['statuses'] ?? [])) ?: 'none')
+                    .'). Common causes: quantity 0, no price, or an open listing error.'
+                    .($issues !== [] ? ' Amazon says: '.implode(' | ', $issues) : ''));
                 $d->save();
             }
 
