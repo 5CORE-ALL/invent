@@ -25,10 +25,6 @@
         </button>
         <span class="text-muted small" id="eps-status"></span>
     </div>
-    <div class="small text-muted mb-1">
-        Source: eBay billing (GetAccount). eBay sends no campaign name — click a <strong>Campaign name</strong> cell to type it once.
-        Charged at is IST; click date is eBay's (America/Phoenix).
-    </div>
 
     <div id="eps-table"></div>
 </div>
