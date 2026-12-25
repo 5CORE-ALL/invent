@@ -730,6 +730,12 @@ class ChannelItemDataController extends Ebay1DataController
             if ($path !== '') {
                 $hit = $this->catalog()->find($this->channelKey(), $path);
                 $out[$key]['category_path'] = $hit['path'] ?? '';
+                // Doba: the flat sheet's "All products" is only a placeholder; the category Doba holds for the SKU
+                // (doba_metrics.cat_id) decides instead. A category chosen by hand is kept.
+                if ($this->channelKey() === 'doba' && $hit !== null
+                    && $this->catalog()->norm($hit['path']) === $this->catalog()->norm(\App\Services\MarketplaceExport\ExportTemplateParser::SINGLE_CATEGORY)) {
+                    $out[$key]['category_path'] = '';
+                }
             }
         }
 
