@@ -48,7 +48,7 @@
         .ls .tabulator .tabulator-header { background:transparent; border-bottom:1px solid var(--line); color:#64748b; }
         .ls .tabulator .tabulator-header .tabulator-col { background:transparent; border-right:0; }
         .ls .tabulator .tabulator-col-title { font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#64748b; }
-        .ls .tabulator-row { border-bottom:1px solid #f0f3fa; min-height:46px; background:transparent; cursor:pointer; transition:background .12s; display:flex; flex-wrap:nowrap; align-items:stretch; white-space:nowrap; }
+        .ls .tabulator-row { border-bottom:1px solid #f0f3fa; min-height:46px; background:transparent; cursor:default; transition:background .12s; display:flex; flex-wrap:nowrap; align-items:stretch; white-space:nowrap; }
         .ls .tabulator-row:hover { background:#f5f3ff !important; }
         .ls .tabulator-row .tabulator-cell { border-right:0; padding:8px 10px; display:flex; align-items:center; flex:none; min-height:46px; overflow:hidden; text-overflow:ellipsis; }
         .ls .tabulator-row .tabulator-cell > div { min-width:0; overflow:hidden; text-overflow:ellipsis; }
@@ -301,10 +301,13 @@
                     { title: 'Size (in)', field: 'length', width: 110, formatter: (c) => { const r = c.getData(); return r.length > 0 ? esc(r.length + 'x' + r.width + 'x' + r.height) : '<span class="ls-pill amber">add</span>'; } },
                     { title: 'Buyer paid', field: 'buyer_paid', width: 100, formatter: (c) => '<div><div class="ls-strong">' + money(c.getValue()) + '</div><div class="ls-sub">' + esc((c.getData().buyer_method || '').slice(0, 16)) + '</div></div>' },
                     { title: 'Best rate', field: 'best', width: 140, formatter: (c) => { const b = c.getValue(); return b ? '<div><div class="ls-best">' + money(b.amount) + '</div><div class="ls-sub">' + esc(b.label) + '</div></div>' : '<span class="ls-sub">-</span>'; } },
-                    { title: '', field: 'label_bought', width: 130, hozAlign: 'right', headerSort: false, formatter: (c) => c.getValue() ? '<span class="ls-pill green">Label bought</span>' : '<span class="ls-btn pri" style="padding:6px 12px">Compare rates</span>' },
+                    { title: '', field: 'label_bought', width: 130, hozAlign: 'right', headerSort: false, formatter: (c) => c.getValue() ? '<span class="ls-pill green">Label bought</span>' : '<button type="button" data-compare="1" class="ls-btn pri" style="padding:6px 12px">Compare rates</button>' },
                 ],
             });
-            ordersTable.on('rowClick', (e, row) => openOrder(row.getData()));
+            // Only the "Compare rates" button opens the rate window; clicking anywhere else on a row does nothing.
+            ordersTable.on('cellClick', (e, cell) => {
+                if (e.target.closest('[data-compare]')) { openOrder(cell.getRow().getData()); }
+            });
         }
         function applyOrderFilters() {
             if (!ordersTable) return;
