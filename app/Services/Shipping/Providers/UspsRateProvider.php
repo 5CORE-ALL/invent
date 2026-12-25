@@ -76,7 +76,8 @@ class UspsRateProvider extends RateProvider
             $out[] = $this->rate('usps', $name, $amount, [
                 'service_code' => $class,
                 'days' => $days,
-                'can_buy' => false,
+                'can_buy' => $this->canBuy(),
+                'ref' => ['mailClass' => $class, 'rateIndicator' => $indicator],
             ]);
         }
         if ($out === [] && $errors !== []) {
@@ -84,6 +85,121 @@ class UspsRateProvider extends RateProvider
         }
 
         return $out;
+    }
+
+    /** Labels need the USPS payment account (EPS) ids from the USPS Business Customer Gateway. */
+    public function canBuy(): bool
+    {
+        return $this->account('crid') !== '' && $this->account('mid') !== '' && $this->account('eps') !== '';
+    }
+
+    private function account(string $key): string
+    {
+        return trim((string) config('services.label_studio.usps_'.$key, ''));
+    }
+
+    public function purchase(array $spec, array $rate): array
+    {
+        $ref = (array) ($rate['ref'] ?? []);
+        if (empty($ref['mailClass'])) {
+            throw new \RuntimeException('USPS rate is missing its mail class.');
+        }
+        if (! $this->canBuy()) {
+            throw new \RuntimeException('USPS label purchase needs USPS_CRID, USPS_MID and USPS_EPS_ACCOUNT in .env.');
+        }
+        $base = rtrim((string) config('services.usps.api_base', 'https://apis.usps.com'), '/');
+        $token = $this->token();
+        $role = static fn (string $name, array $a) => [
+            'roleName' => $name, 'CRID' => $a['crid'], 'MID' => $a['mid'], 'manifestMID' => $a['manifest'] ?: $a['mid'],
+            'accountType' => 'EPS', 'accountNumber' => $a['eps'],
+        ];
+        $acct = ['crid' => $this->account('crid'), 'mid' => $this->account('mid'), 'manifest' => $this->account('manifest_mid'), 'eps' => $this->account('eps')];
+        $auth = $this->http(40)->withToken($token)->asJson()->post($base.'/payments/v3/payment-authorization', [
+            'roles' => [$role('PAYER', $acct), $role('LABEL_OWNER', $acct)],
+        ]);
+        if (! $auth->successful()) {
+            throw self::failure($auth, 'USPS payment authorization');
+        }
+        $payToken = (string) $auth->json('paymentAuthorizationToken');
+        if ($payToken === '') {
+            throw new \RuntimeException('USPS did not return a payment authorization token.');
+        }
+
+        $addr = function (array $a, bool $isFrom) use ($spec) {
+            [$first, $last] = self::splitName((string) ($a['name'] ?? ''), $isFrom ? 'Shipping' : 'Customer');
+            $zip = preg_replace('/[^0-9\-]/', '', (string) ($a['zip'] ?? ''));
+
+            return array_filter([
+                'firstName' => $first, 'lastName' => $last, 'firm' => (string) ($a['company'] ?? ''),
+                'streetAddress' => (string) ($a['street1'] ?? ''), 'secondaryAddress' => (string) ($a['street2'] ?? ''),
+                'city' => (string) ($a['city'] ?? ''), 'state' => self::stateCode((string) ($a['state'] ?? '')),
+                'ZIPCode' => substr($zip, 0, 5), 'ZIPPlus4' => strlen($zip) >= 10 ? substr($zip, 6, 4) : '',
+            ], static fn ($v) => $v !== '');
+        };
+        $body = [
+            'imageInfo' => ['imageType' => 'PDF', 'labelType' => '4X6LABEL', 'returnLabel' => false],
+            'toAddress' => $addr($spec['to'], false),
+            'fromAddress' => $addr($spec['from'], true),
+            'packageDescription' => array_filter([
+                'weightUOM' => 'lb', 'weight' => self::lb($spec), 'dimensionsUOM' => 'in',
+                'length' => (float) $spec['length'], 'width' => (float) $spec['width'], 'height' => (float) $spec['height'],
+                'mailClass' => $ref['mailClass'], 'rateIndicator' => $ref['rateIndicator'] ?? 'SP',
+                'processingCategory' => 'MACHINABLE', 'destinationEntryFacilityType' => 'NONE',
+                'mailingDate' => now()->toDateString(),
+            ], static fn ($v) => $v !== '' && $v !== null),
+        ];
+        $resp = $this->http(60)->withToken($token)->withHeaders(['X-Payment-Authorization-Token' => $payToken])
+            ->withOptions(['stream' => false])->asJson()->post($base.'/labels/v3/label', $body);
+        if (! $resp->successful()) {
+            throw self::failure($resp, 'USPS label');
+        }
+        [$meta, $pdf] = self::parseMultipart($resp->header('Content-Type'), $resp->body());
+        $tracking = (string) (self::firstValue($meta, ['trackingNumber']) ?? '');
+        if ($tracking === '' || $pdf === '') {
+            throw new \RuntimeException('USPS answered but the label or tracking number was missing.');
+        }
+
+        return [
+            'tracking' => $tracking,
+            'label_url' => null,
+            'label_base64' => base64_encode($pdf),
+            'label_ext' => 'pdf',
+            'cost' => self::money(self::firstValue($meta, ['postage', 'totalPostage'])) ?? ($rate['amount'] ?? null),
+            'raw' => $meta,
+        ];
+    }
+
+    /** multipart/mixed: a JSON metadata part and the label PDF part. @return array{0: array<string,mixed>, 1: string} */
+    private static function parseMultipart(string $contentType, string $raw): array
+    {
+        if (! preg_match('/boundary="?([^";]+)"?/i', $contentType, $m)) {
+            $json = json_decode($raw, true);
+
+            return [is_array($json) ? $json : [], ''];
+        }
+        $meta = [];
+        $pdf = '';
+        foreach (explode('--'.$m[1], $raw) as $part) {
+            $part = ltrim($part, "\r\n");
+            if ($part === '' || str_starts_with($part, '--')) {
+                continue;
+            }
+            $split = strpos($part, "\r\n\r\n");
+            if ($split === false) {
+                continue;
+            }
+            $headers = strtolower(substr($part, 0, $split));
+            $content = substr($part, $split + 4);
+            $content = preg_replace('/\r\n$/', '', $content);
+            if (str_contains($headers, 'application/json')) {
+                $json = json_decode($content, true);
+                $meta = is_array($json) ? $json : $meta;
+            } elseif (str_contains($headers, 'pdf') || str_contains($headers, 'octet-stream') || str_contains($headers, 'image')) {
+                $pdf = str_contains($headers, 'base64') ? (string) base64_decode(trim($content), true) : $content;
+            }
+        }
+
+        return [$meta, $pdf];
     }
 
     private function token(): string

@@ -472,7 +472,7 @@
                 '<div class="ls-hero-meta">via ' + esc(best.provider_name) + (best.days ? ' &middot; ' + esc(best.days) + ' days' : '') +
                 ' &middot; saves ' + money(max.amount - best.amount) + ' vs the priciest' +
                 (bp !== null && bp !== undefined ? ' &middot; buyer paid ' + money(bp) + ' (' + (bp - best.amount >= 0 ? 'margin +' : 'loss ') + money(Math.abs(bp - best.amount)) + ')' : '') +
-                '</div>' + (!best.can_buy && buyable ? '<div class="ls-hero-meta">Quote-only API. Cheapest you can buy here: ' + esc(buyable.carrier_name + ' ' + buyable.service) + ' ' + money(buyable.amount) + ' via ' + esc(buyable.provider_name) + '.</div>' : '') +
+                '</div>' + (!best.can_buy && buyable ? '<div class="ls-hero-meta">Purchase is not set up for this API yet. Cheapest you can buy now: ' + esc(buyable.carrier_name + ' ' + buyable.service) + ' ' + money(buyable.amount) + ' via ' + esc(buyable.provider_name) + '.</div>' : '') +
                 '</div><div>' +
                 (best.can_buy ? '<button class="ls-btn buy" data-buy="' + best.id + '">Buy cheapest label</button>' : (buyable ? '<button class="ls-btn buy" data-buy="' + buyable.id + '">Buy best buyable</button>' : '')) +
                 '</div></div></div>';
@@ -490,7 +490,7 @@
                     '<div class="ls-rate-meta"><span>' + esc(r.carrier_name) + '</span><span>&middot; via ' + esc(r.provider_name) + '</span>' + (r.days ? '<span>&middot; ' + esc(r.days) + ' days</span>' : '') + '</div>' +
                     '<div class="ls-bar"><i style="width:' + r.pct + '%"></i></div></div>' +
                     '<div class="ls-price"><b>' + money(r.amount) + '</b>' + (r.delta > 0 ? '<span>+' + money(r.delta) + '</span>' : '<span class="z">cheapest</span>') + '</div>' +
-                    '<div>' + (r.can_buy && window.LS.canBuy ? '<button class="ls-btn buy" data-buy="' + r.id + '">Buy</button>' : '<span class="ls-quoteonly" title="This API only quotes. Buy the same carrier through Veeqo, ShipStation or Shippo.">Quote only</span>') + '</div></div>';
+                    '<div>' + (r.can_buy && window.LS.canBuy ? '<button class="ls-btn buy" data-buy="' + r.id + '">Buy</button>' : '<span class="ls-quoteonly" title="Label purchase is not set up for this API yet (see the missing .env keys). Buy the same carrier through another connected app.">Quote only</span>') + '</div></div>';
             }).join('') || '<div class="ls-empty">Nothing matches these filters.</div>';
 
             html += healthStrip();

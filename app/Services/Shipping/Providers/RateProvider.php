@@ -44,7 +44,7 @@ abstract class RateProvider
      *
      * @param  array<string, mixed>  $spec
      * @param  array<string, mixed>  $rate
-     * @return array{tracking: string, label_url: ?string, label_base64: ?string, cost: ?float, raw: mixed}
+     * @return array{tracking: string, label_url: ?string, label_base64: ?string, label_ext?: string, cost: ?float, raw: mixed}
      */
     public function purchase(array $spec, array $rate): array
     {
@@ -147,6 +147,49 @@ abstract class RateProvider
     protected static function oz(array $spec): float
     {
         return max(0.1, round((float) ($spec['weight_oz'] ?? 0), 2));
+    }
+
+    /** Digits only phone for carriers that insist on one; the recipient's, else the ship-from phone. */
+    protected static function phone(array $spec, string $side = 'to'): string
+    {
+        foreach ([$spec[$side]['phone'] ?? '', $spec['from']['phone'] ?? '', $spec['to']['phone'] ?? ''] as $p) {
+            $digits = preg_replace('/\D/', '', (string) $p);
+            if (strlen($digits) >= 10) {
+                return substr($digits, -10);
+            }
+        }
+
+        return '';
+    }
+
+    /** @return array{0:string,1:string} first and last name */
+    protected static function splitName(string $name, string $fallback = 'Customer'): array
+    {
+        $name = trim($name) !== '' ? trim($name) : $fallback;
+        $parts = preg_split('/\s+/', $name, 2);
+
+        return [$parts[0], $parts[1] ?? '.'];
+    }
+
+    /** First tracking-like value found anywhere in a decoded response. */
+    protected static function firstValue(mixed $data, array $keys): ?string
+    {
+        if (! is_array($data)) {
+            return null;
+        }
+        foreach ($keys as $key) {
+            if (isset($data[$key]) && is_scalar($data[$key]) && (string) $data[$key] !== '') {
+                return (string) $data[$key];
+            }
+        }
+        foreach ($data as $child) {
+            $hit = self::firstValue($child, $keys);
+            if ($hit !== null) {
+                return $hit;
+            }
+        }
+
+        return null;
     }
 
     /**

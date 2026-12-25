@@ -69,11 +69,85 @@ class FedexRateProvider extends RateProvider
             $out[] = $this->rate('fedex', (string) ($row['serviceName'] ?? $row['serviceType'] ?? 'FedEx'), $amount, [
                 'service_code' => (string) ($row['serviceType'] ?? ''),
                 'days' => $date !== '' ? 'by '.substr($date, 0, 10) : null,
-                'can_buy' => false,
+                'can_buy' => true,
+                'ref' => ['serviceType' => (string) ($row['serviceType'] ?? '')],
             ]);
         }
 
         return $out;
+    }
+
+    public function canBuy(): bool
+    {
+        return true;
+    }
+
+    public function purchase(array $spec, array $rate): array
+    {
+        $service = (string) ($rate['ref']['serviceType'] ?? $rate['service_code'] ?? '');
+        if ($service === '') {
+            throw new \RuntimeException('FedEx rate is missing its service type.');
+        }
+        $base = rtrim((string) config('services.fedex.api_base', 'https://apis.fedex.com'), '/');
+        $from = $spec['from'];
+        $to = $spec['to'];
+        $party = function (array $a, string $side) use ($spec) {
+            return [
+                'contact' => array_filter([
+                    'personName' => ($a['name'] ?? '') ?: (($a['company'] ?? '') ?: 'Shipping'),
+                    'companyName' => (string) ($a['company'] ?? ''),
+                    'phoneNumber' => self::phone($spec, $side),
+                ], static fn ($v) => $v !== ''),
+                'address' => array_filter([
+                    'streetLines' => array_values(array_filter([(string) ($a['street1'] ?? ''), (string) ($a['street2'] ?? '')])),
+                    'city' => (string) ($a['city'] ?? ''),
+                    'stateOrProvinceCode' => self::stateCode((string) ($a['state'] ?? '')),
+                    'postalCode' => (string) ($a['zip'] ?? ''),
+                    'countryCode' => ($a['country'] ?? '') ?: 'US',
+                    'residential' => $side === 'to' ? (bool) ($a['residential'] ?? true) : false,
+                ], static fn ($v) => $v !== '' && $v !== []),
+            ];
+        };
+        $account = trim((string) config('services.label_studio.fedex_account'));
+        $body = [
+            'labelResponseOptions' => 'LABEL',
+            'accountNumber' => ['value' => $account],
+            'requestedShipment' => [
+                'shipDatestamp' => now()->toDateString(),
+                'pickupType' => 'USE_SCHEDULED_PICKUP',
+                'serviceType' => $service,
+                'packagingType' => 'YOUR_PACKAGING',
+                'shippingChargesPayment' => ['paymentType' => 'SENDER'],
+                'shipper' => $party($from, 'from'),
+                'recipients' => [$party($to, 'to')],
+                'labelSpecification' => ['labelFormatType' => 'COMMON2D', 'imageType' => 'PDF', 'labelStockType' => 'PAPER_4X6'],
+                'requestedPackageLineItems' => [[
+                    'weight' => ['units' => 'LB', 'value' => max(0.1, round(self::lb($spec), 2))],
+                    'dimensions' => ['length' => (int) ceil((float) $spec['length']), 'width' => (int) ceil((float) $spec['width']), 'height' => (int) ceil((float) $spec['height']), 'units' => 'IN'],
+                ]],
+            ],
+        ];
+        $resp = $this->http(60)->withToken($this->token($base))->withHeaders(['X-locale' => 'en_US'])->asJson()->post($base.'/ship/v1/shipments', $body);
+        if (! $resp->successful()) {
+            throw self::failure($resp, 'FedEx label');
+        }
+        $shipment = (array) $resp->json('output.transactionShipments.0', []);
+        $tracking = (string) ($shipment['masterTrackingNumber'] ?? self::firstValue($shipment, ['trackingNumber']) ?? '');
+        $label = (string) (self::firstValue($shipment['pieceResponses'] ?? [], ['encodedLabel']) ?? '');
+        $labelUrl = (string) (self::firstValue($shipment['pieceResponses'] ?? [], ['url']) ?? '');
+        if ($tracking === '' || ($label === '' && $labelUrl === '')) {
+            throw new \RuntimeException('FedEx answered but the label or tracking number was missing.');
+        }
+        $net = self::firstValue($shipment['completedShipmentDetail']['shipmentRating'] ?? [], ['totalNetCharge', 'totalNetFedExCharge']);
+
+        return [
+            'tracking' => $tracking,
+            'label_url' => $label === '' ? $labelUrl : null,
+            'label_base64' => $label !== '' ? $label : null,
+            'label_ext' => 'pdf',
+            'cost' => self::money($net) ?? ($rate['amount'] ?? null),
+            'raw' => ['tracking' => $tracking, 'service' => $service, 'net' => $net],
+        ];
     }
 
     private function token(string $base): string

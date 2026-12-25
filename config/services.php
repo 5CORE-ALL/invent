@@ -570,6 +570,13 @@ return [
             'phone'   => env('SHIP_FROM_PHONE', ''),
         ],
         'usps_price_type'   => env('USPS_PRICE_TYPE', 'RETAIL'), // RETAIL or COMMERCIAL
+        // USPS label purchase (Business Customer Gateway ids + EPS payment account)
+        'usps_crid'         => env('USPS_CRID', ''),
+        'usps_mid'          => env('USPS_MID', ''),
+        'usps_manifest_mid' => env('USPS_MANIFEST_MID', ''),
+        'usps_eps'          => env('USPS_EPS_ACCOUNT', ''),
+        'ups_label_format'  => env('UPS_LABEL_FORMAT', 'GIF'), // GIF or PNG
+        'gofo_label'        => env('GOFO_BUY_LABELS', true),
         'ups_account'       => env('UPS_ACCOUNT_NUMBER', ''),
         'fedex_account'     => env('FEDEX_ACCOUNT_NUMBER', ''),
         'quote_cache_minutes' => (int) env('LABEL_STUDIO_QUOTE_CACHE', 10),

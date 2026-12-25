@@ -133,9 +133,15 @@ class LabelStudioController extends Controller
         }
         $provider = $aggregator->provider((string) $rate['provider']);
         if (! $provider || ! ($rate['can_buy'] ?? false)) {
-            return response()->json(['ok' => false, 'message' => 'This service is quote-only. Pick the same carrier from Veeqo, ShipStation or Shippo to buy it.'], 422);
+            return response()->json(['ok' => false, 'message' => 'Label purchase is not set up for this API (missing .env keys). Pick the same carrier from another connected app to buy it.'], 422);
         }
         $spec = $quote['spec'];
+        if ($rate['provider'] !== 'veeqo') {
+            $missing = array_keys(array_filter(['street' => $spec['from']['street1'] ?? '', 'city' => $spec['from']['city'] ?? '', 'state' => $spec['from']['state'] ?? '', 'ZIP' => $spec['from']['zip'] ?? ''], static fn ($v) => trim((string) $v) === ''));
+            if ($missing !== []) {
+                return response()->json(['ok' => false, 'message' => 'Ship-from address is incomplete ('.implode(', ', $missing).' missing). Set SHIP_FROM_STREET1, SHIP_FROM_CITY, SHIP_FROM_STATE, SHIP_FROM_ZIP (and SHIP_FROM_NAME, SHIP_FROM_PHONE) in .env.'], 422);
+            }
+        }
         $orderId = (string) ($spec['order_id'] ?? '');
         if ($orderId !== '' && ! $request->boolean('confirm_duplicate')
             && ShippingLabelPurchase::query()->where('order_id', $orderId)->where('status', 'purchased')->exists()) {
@@ -171,7 +177,9 @@ class LabelStudioController extends Controller
         if (! empty($bought['label_base64'])) {
             $pdf = base64_decode((string) $bought['label_base64'], true);
             if ($pdf !== false && $pdf !== '') {
-                $path = 'shipping-labels/'.$record->id.'.pdf';
+                $ext = strtolower((string) ($bought['label_ext'] ?? 'pdf'));
+                $ext = in_array($ext, ['pdf', 'gif', 'png'], true) ? $ext : 'pdf';
+                $path = 'shipping-labels/'.$record->id.'.'.$ext;
                 Storage::disk('local')->put($path, $pdf);
                 $record->label_path = $path;
                 $record->save();
@@ -200,7 +208,13 @@ class LabelStudioController extends Controller
     {
         $row = ShippingLabelPurchase::query()->findOrFail($id);
         if ($row->label_path && Storage::disk('local')->exists($row->label_path)) {
-            return response()->file(Storage::disk('local')->path($row->label_path), ['Content-Type' => 'application/pdf']);
+            $type = match (strtolower(pathinfo($row->label_path, PATHINFO_EXTENSION))) {
+                'gif' => 'image/gif',
+                'png' => 'image/png',
+                default => 'application/pdf',
+            };
+
+            return response()->file(Storage::disk('local')->path($row->label_path), ['Content-Type' => $type]);
         }
         if ($row->label_url) {
             return redirect()->away($row->label_url);
