@@ -21,7 +21,7 @@
 @section('content')
     @include('layouts.shared.page-title', [
         'page_title' => 'Business 5 Core Volume Pricing',
-        'sub_title' => 'Extra discount when a buyer takes 2, 3, or 4 of the same SKU — same % on every listing',
+        'sub_title' => 'Set quantity prices SKU by SKU, or apply one bundle to several SKUs',
     ])
     <div id="vpPage">
         <div class="card shadow-sm mb-2">
@@ -68,6 +68,38 @@
             </div>
         </div>
 
+        <div class="card shadow-sm mb-2">
+            <div class="card-body py-3">
+                <div class="row g-3">
+                    <div class="col-lg-6">
+                        <h6 class="mb-2">SKU wise</h6>
+                        <div class="d-flex flex-wrap" style="gap:6px;">
+                            <input type="text" id="vp-sku-edit" class="form-control form-control-sm" placeholder="SKU" style="width:160px;">
+                            <input type="number" id="vp-sku-p1" class="form-control form-control-sm" placeholder="1 pc price" min="0.01" step="0.01" style="width:110px;">
+                            <input type="number" id="vp-sku-p2" class="form-control form-control-sm" placeholder="2 pc price" min="0.01" step="0.01" style="width:110px;">
+                            <input type="number" id="vp-sku-p3" class="form-control form-control-sm" placeholder="3 pc price" min="0.01" step="0.01" style="width:110px;">
+                            <input type="number" id="vp-sku-p4" class="form-control form-control-sm" placeholder="4 pc price" min="0.01" step="0.01" style="width:110px;">
+                            <button type="button" class="btn btn-sm btn-primary" id="vp-sku-save">Save SKU</button>
+                        </div>
+                        <div class="small text-muted mt-1">Each price is the price for one piece when the buyer takes that quantity. Click a SKU row to fill this form.</div>
+                    </div>
+                    <div class="col-lg-6">
+                        <h6 class="mb-2">Bundle</h6>
+                        <div class="d-flex flex-wrap mb-1" style="gap:6px;">
+                            <input type="text" id="vp-bundle-name" class="form-control form-control-sm" placeholder="Bundle name" style="width:160px;">
+                            <input type="number" id="vp-bundle-p2" class="form-control form-control-sm" placeholder="Buy 2 %" min="0.1" max="80" step="0.1" style="width:90px;">
+                            <input type="number" id="vp-bundle-p3" class="form-control form-control-sm" placeholder="Buy 3 %" min="0.1" max="80" step="0.1" style="width:90px;">
+                            <input type="number" id="vp-bundle-p4" class="form-control form-control-sm" placeholder="Buy 4 %" min="0.1" max="80" step="0.1" style="width:90px;">
+                            <label class="small mb-0"><input type="checkbox" id="vp-bundle-together"> Count together</label>
+                            <button type="button" class="btn btn-sm btn-success" id="vp-bundle-save">Save bundle</button>
+                        </div>
+                        <textarea id="vp-bundle-skus" class="form-control form-control-sm" rows="2" placeholder="SKUs in this bundle, one per line"></textarea>
+                        <div class="small text-muted mt-1" id="vp-bundle-status"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="card shadow-sm">
             <div class="card-body py-2">
                 <div class="d-flex flex-wrap align-items-center mb-2" id="vp-filter-bar">
@@ -88,6 +120,8 @@
     <script>
         const VP_DATA_URL = @json(url('/business-5core-volume-pricing/data'));
         const VP_RULE_URL = @json(url('/business-5core-volume-pricing/rule'));
+        const VP_SKU_URL = @json(url('/business-5core-volume-pricing/sku'));
+        const VP_BUNDLE_URL = @json(url('/business-5core-volume-pricing/bundles'));
         const VP_CSRF = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
         const VP_DEFAULTS = { buy2: 3, buy3: 6, buy4: 10 };
         let VP_TAKEHOME = {{ (float) ($b5cTakeHome ?? 0.95) }};
@@ -348,6 +382,59 @@
         vpTable.on('dataProcessed', function() {
             document.getElementById('vp-rows-badge').textContent = 'Rows: ' + vpTable.getDataCount('active');
         });
+
+        function vpFillSku(row) {
+            if (!row || vpIsParent(row)) return;
+            document.getElementById('vp-sku-edit').value = row.sku || '';
+            document.getElementById('vp-sku-p1').value = row.price || '';
+            const two = vpQty(row, 2);
+            const three = vpQty(row, 3);
+            const four = vpQty(row, 4);
+            document.getElementById('vp-sku-p2').value = two ? two.unit : '';
+            document.getElementById('vp-sku-p3').value = three ? three.unit : '';
+            document.getElementById('vp-sku-p4').value = four ? four.unit : '';
+        }
+        document.getElementById('vp-sku-save').addEventListener('click', function() {
+            const sku = document.getElementById('vp-sku-edit').value.trim();
+            const tiers = [1, 2, 3, 4].map(function(qty) {
+                return { qty: qty, price: vpNum(document.getElementById('vp-sku-p' + qty).value) };
+            }).filter(function(tier) { return tier.price > 0; });
+            fetch(VP_SKU_URL, {
+                method: 'POST',
+                headers: vpHeaders(),
+                body: JSON.stringify({ sku: sku, volume_pricing: tiers })
+            }).then(function(r) { return r.json().then(function(j) { return { ok: r.ok, j: j }; }); })
+                .then(function(res) {
+                    if (!res.ok) { vpToast('error', (res.j && res.j.message) || 'Could not save SKU pricing'); return; }
+                    vpToast('ok', 'Saved volume pricing for ' + sku);
+                })
+                .catch(function() { vpToast('error', 'Could not save SKU pricing'); });
+        });
+        document.getElementById('vp-bundle-save').addEventListener('click', function() {
+            const skus = document.getElementById('vp-bundle-skus').value.split(/\s+/).map(function(sku) { return sku.trim(); }).filter(Boolean);
+            const tiers = [2, 3, 4].map(function(qty) {
+                return { qty: qty, price_type: 'percent', value: vpNum(document.getElementById('vp-bundle-p' + qty).value) };
+            }).filter(function(tier) { return tier.value > 0; });
+            fetch(VP_BUNDLE_URL, {
+                method: 'POST',
+                headers: vpHeaders(),
+                body: JSON.stringify({
+                    name: document.getElementById('vp-bundle-name').value.trim(),
+                    skus: skus,
+                    tiers: tiers,
+                    count_together: document.getElementById('vp-bundle-together').checked,
+                    is_active: true,
+                    apply: true
+                })
+            }).then(function(r) { return r.json().then(function(j) { return { ok: r.ok, j: j }; }); })
+                .then(function(res) {
+                    if (!res.ok) { vpToast('error', (res.j && res.j.message) || 'Could not save bundle'); return; }
+                    document.getElementById('vp-bundle-status').textContent = 'Saved ' + ((res.j.data && res.j.data.name) || 'bundle');
+                    vpToast('ok', 'Bundle saved on Business 5 Core');
+                })
+                .catch(function() { vpToast('error', 'Could not save bundle'); });
+        });
+        vpTable.on('rowClick', function(e, row) { vpFillSku(row.getData()); });
 
         vpLoadRule();
         vpLoadRows();

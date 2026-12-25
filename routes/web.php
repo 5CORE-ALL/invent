@@ -4627,6 +4627,14 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/business-5core-volume-pricing/data', [\App\Http\Controllers\MarketPlace\Business5CoreVolumePricingController::class, 'data'])->name('business5core.volume-pricing.data');
     Route::get('/business-5core-volume-pricing/rule', [\App\Http\Controllers\MarketPlace\Business5CoreVolumePricingController::class, 'rule'])->name('business5core.volume-pricing.rule');
     Route::post('/business-5core-volume-pricing/rule', [\App\Http\Controllers\MarketPlace\Business5CoreVolumePricingController::class, 'save'])->name('business5core.volume-pricing.rule.save');
+    Route::get('/business-5core-volume-pricing/store', [\App\Http\Controllers\MarketPlace\Business5CoreVolumePricingController::class, 'storePrices'])->name('business5core.volume-pricing.store');
+    Route::post('/business-5core-volume-pricing/sku', [\App\Http\Controllers\MarketPlace\Business5CoreVolumePricingController::class, 'saveSku'])->name('business5core.volume-pricing.sku');
+    Route::get('/business-5core-volume-pricing/bundles', [\App\Http\Controllers\MarketPlace\Business5CoreVolumePricingController::class, 'bundles'])->name('business5core.volume-pricing.bundles');
+    Route::post('/business-5core-volume-pricing/bundles', [\App\Http\Controllers\MarketPlace\Business5CoreVolumePricingController::class, 'saveBundle'])->name('business5core.volume-pricing.bundles.save');
+    Route::get('/business-5core-coupons', [\App\Http\Controllers\MarketPlace\Business5CoreCouponController::class, 'index'])->name('business5core.coupons');
+    Route::get('/business-5core-coupons/data', [\App\Http\Controllers\MarketPlace\Business5CoreCouponController::class, 'data'])->name('business5core.coupons.data');
+    Route::post('/business-5core-coupons', [\App\Http\Controllers\MarketPlace\Business5CoreCouponController::class, 'save'])->name('business5core.coupons.save');
+    Route::delete('/business-5core-coupons/{id}', [\App\Http\Controllers\MarketPlace\Business5CoreCouponController::class, 'destroy'])->where('id', '[0-9]+')->name('business5core.coupons.destroy');
 
     // eBay 2 Sales Routes
     Route::get('/ebay2/daily-sales-data', [\App\Http\Controllers\Sales\Ebay2SalesController::class, 'getData'])->name('ebay2.daily.sales.data');

@@ -2192,6 +2192,9 @@
                                         <a href="{{ route('business5core.volume-pricing') }}">Volume Pricing</a>
                                     </li>
                                     <li>
+                                        <a href="{{ route('business5core.coupons') }}">Coupons</a>
+                                    </li>
+                                    <li>
                                         <a href="{{ route('shopify.b2b.listing.variation.verify') }}">Shopify B2B Listing Variation Verify</a>
                                     </li>
                                 </ul>
