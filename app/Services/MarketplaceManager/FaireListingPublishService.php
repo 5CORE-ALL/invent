@@ -572,8 +572,29 @@ class FaireListingPublishService
         }
 
         // Read the product back: what Faire really holds now.
-        $live = $this->api->getProductInfo($productId);
-        $liveData = (! empty($live['success']) && is_array($live['data'] ?? null)) ? $live['data'] : [];
+        // Faire's read side lags a few seconds behind a change: look again until it shows what was sent (max ~15 s).
+        $liveData = [];
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            if ($attempt > 0) {
+                sleep(3);
+            }
+            $live = $this->api->getProductInfo($productId);
+            $liveData = (! empty($live['success']) && is_array($live['data'] ?? null)) ? $live['data'] : [];
+            if ($liveData === []) {
+                continue;
+            }
+            $descOk = $description === '' || mb_strlen((string) ($liveData['description'] ?? '')) >= mb_strlen($description) * 0.9;
+            $measureOk = true;
+            foreach ((array) ($liveData['variants'] ?? []) as $v) {
+                if (is_array($v) && isset($idBySku[strtoupper(trim((string) ($v['sku'] ?? '')))]) && $this->measurementsFor((string) $v['sku']) !== null
+                    && (empty($v['measurements']['length']) || empty($v['case_measurements']['length']))) {
+                    $measureOk = false;
+                }
+            }
+            if ($descOk && $measureOk) {
+                break;
+            }
+        }
         $report = 'sent: description '.mb_strlen($description).' chars, '.count($attributes).' item specifics';
         if ($liveData !== []) {
             $liveVariants = [];
