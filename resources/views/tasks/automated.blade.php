@@ -1010,6 +1010,20 @@
             }, true);
         })();
     </script>
+    <style>
+        #automated-view-tabs {
+            align-items: center;
+        }
+        #automated-columns-slot {
+            display: flex;
+            align-items: center;
+            margin-left: 8px;
+        }
+        #automated-columns-slot .btn {
+            padding: 4px 8px;
+            line-height: 1;
+        }
+    </style>
 @endsection
 
 @section('content')
@@ -1238,6 +1252,7 @@
                             <li class="nav-item">
                                 <a class="nav-link" href="#" data-view="bot" title="Tasks the app creates by itself that are not an Automated Task and not an ATE rule"><i class="mdi mdi-robot-outline me-1"></i>Bot Task <span class="badge bg-secondary" id="bot-count-badge">0</span></a>
                             </li>
+                            <li class="nav-item" id="automated-columns-slot"></li>
                         </ul>
 
                         <div id="automated-active-pane">
@@ -1370,6 +1385,30 @@
       </div>
     </div>
 @include('partials.tabulator-column-box-auto')
+<script>
+    (function () {
+        function placeColumnsButton() {
+            var btn = document.getElementById('columnVisibilityDropdown');
+            var slot = document.getElementById('automated-columns-slot');
+            if (!btn || !slot) return false;
+            if (btn.parentNode !== slot) slot.appendChild(btn);
+            btn.style.marginLeft = '0';
+            var bar = document.querySelector('.tcb-auto-bar');
+            if (bar && !bar.querySelector('button')) bar.remove();
+            return true;
+        }
+        var tries = 0;
+        var timer = setInterval(function () {
+            tries++;
+            if (placeColumnsButton() || tries > 120) clearInterval(timer);
+        }, 250);
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', placeColumnsButton);
+        } else {
+            placeColumnsButton();
+        }
+    })();
+</script>
 @endsection
 
 @section('modal')
