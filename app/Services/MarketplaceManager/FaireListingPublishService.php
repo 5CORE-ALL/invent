@@ -398,16 +398,35 @@ class FaireListingPublishService
         ];
     }
 
-    /** Full master description (Faire allows 65,535 characters). */
+    /** Faire refuses a description of more than 3000 characters on this account. */
+    private const DESCRIPTION_MAX = 3000;
+
+    /**
+     * The A+ content as plain text (no images, no markup), at most 3000 characters, cut at a word end. Without A+ content
+     * the master description (also as text) is used.
+     */
     private function descriptionFor(ProductMaster $primary): string
     {
-        $description = \App\Support\Marketplace\VariationListingContent::preferDescription(
-            $primary,
-            trim((string) ($primary->product_description ?? $primary->description_800 ?? $primary->description_600 ?? ''))
-        );
-        $description = trim(strip_tags((string) $description));
+        $text = '';
+        try {
+            $pack = \App\Support\Marketplace\ListingManagerMasterLoader::contentPack((string) $primary->sku);
+            $text = \App\Support\Marketplace\ListingManagerMasterLoader::plainText((string) ($pack['description_aplus'] ?? ''));
+        } catch (\Throwable) {
+        }
+        if (mb_strlen($text) < 40) {
+            $text = \App\Support\Marketplace\ListingManagerMasterLoader::plainText((string) \App\Support\Marketplace\VariationListingContent::preferDescription(
+                $primary,
+                trim((string) ($primary->product_description ?? $primary->description_800 ?? $primary->description_600 ?? ''))
+            ));
+        }
+        $text = trim($text);
+        if (mb_strlen($text) <= self::DESCRIPTION_MAX) {
+            return $text;
+        }
+        $cut = mb_substr($text, 0, self::DESCRIPTION_MAX);
+        $space = max(mb_strrpos($cut, ' ') ?: 0, mb_strrpos($cut, "\n") ?: 0);
 
-        return strlen($description) > 60000 ? substr($description, 0, 59997).'...' : $description;
+        return rtrim($space > self::DESCRIPTION_MAX - 300 ? mb_substr($cut, 0, $space) : $cut);
     }
 
     /**
