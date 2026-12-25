@@ -108,7 +108,8 @@ class LabelStudioController extends Controller
         }
         // Every channel connected in Veeqo is listed, even with nothing waiting.
         $channels = [];
-        foreach (array_unique(array_merge($this->veeqoChannelNames(), array_keys($counts))) as $name) {
+        $veeqoNames = array_map(static fn ($n) => self::marketplaceName((string) $n), $this->veeqoChannelNames());
+        foreach (array_unique(array_merge($veeqoNames, array_keys($counts))) as $name) {
             $channels[] = ['name' => $name, 'count' => $counts[$name] ?? 0];
         }
         usort($channels, static fn ($a, $b) => $b['count'] <=> $a['count'] ?: strcasecmp($a['name'], $b['name']));
@@ -313,6 +314,56 @@ class LabelStudioController extends Controller
         return preg_replace('/\s+/', '', $n) ?? $n;
     }
 
+    /**
+     * The marketplace a Veeqo channel stands for. Channel names are seller accounts or short names, so they are
+     * normalised: Kaneer Kaur / Ebay 3 => eBay 3, AmarjitK / "eBay channel" => eBay 1, ProLight / Ebay 2 => eBay 2.
+     * Manual channels (Phone, Reship, a store) and anything unknown keep their own name.
+     */
+    public static function marketplaceName(string $channel, string $type = ''): string
+    {
+        $c = strtolower(trim($channel));
+        if ($c === '') {
+            return $channel;
+        }
+        $map = [
+            '/kaneer|\bebay\s*3\b|ebay3/' => 'eBay 3',
+            '/prolight|\bebay\s*2\b|ebay2/' => 'eBay 2',
+            '/amarjit|\bebay\s*1\b|ebay1|^ebay( channel)?$/' => 'eBay 1',
+            '/tik\s*-?tok.*\b2\b|tiktok2/' => 'TikTok Shop 2',
+            '/tik\s*-?tok/' => 'TikTok Shop',
+            '/temu.*\b2\b|temu2/' => 'Temu 2',
+            '/temu.*\b3\b|temu3/' => 'Temu 3',
+            '/temu/' => 'Temu 1',
+            '/amazon/' => 'Amazon',
+            '/walmart/' => 'Walmart',
+            '/wayfair/' => 'Wayfair',
+            '/faire/' => 'Faire',
+            '/newegg/' => 'Newegg',
+            '/best\s*buy/' => 'Best Buy',
+            '/macy/' => "Macy's",
+            '/reverb/' => 'Reverb',
+            '/doba/' => 'Doba',
+            '/shein/' => 'Shein',
+            '/purchasing\s*power/' => 'Purchasing Power',
+            '/ali\s*express/' => 'AliExpress',
+            '/alibaba/' => 'Alibaba',
+        ];
+        foreach ($map as $pattern => $name) {
+            if (preg_match($pattern, $c) === 1) {
+                return $name;
+            }
+        }
+        $t = strtolower($type);
+        if (str_contains($t, 'amazon')) {
+            return 'Amazon';
+        }
+        if (str_contains($t, 'ebay')) {
+            return 'eBay';
+        }
+
+        return $channel;
+    }
+
     /** @return list<string> every channel name connected in Veeqo */
     private function veeqoChannelNames(): array
     {
@@ -399,8 +450,24 @@ class LabelStudioController extends Controller
             if ($row['marketplace'] === '' && $row['channel_type'] === 'shopify' && preg_match('/^#?TT(2)?-/i', (string) $row['number'], $m) === 1) {
                 $row['marketplace'] = ! empty($m[1]) ? 'TikTok Shop 2' : 'TikTok Shop';
             }
+            // Veeqo channels are often named after the seller account ("Kaneer Kaur" = eBay 3): show the marketplace.
+            if ($row['marketplace'] === '') {
+                $named = self::marketplaceName($row['channel'], (string) ($row['channel_type'] ?? ''));
+                if ($named !== $row['channel']) {
+                    $row['marketplace'] = $named;
+                }
+            }
+            // Last resort: the order number itself (Amazon 111-1111111-1111111, eBay 11-11111-11111).
+            if ($row['marketplace'] === '' && $row['channel_type'] === 'shopify') {
+                $probe = (string) ($row['marketplace_ref'] ?: ($row['remote_ids'][3] ?? ''));
+                if (preg_match('/^\d{3}-\d{7}-\d{7}$/', $probe) === 1) {
+                    $row['marketplace'] = 'Amazon';
+                } elseif (preg_match('/^\d{2}-\d{5}-\d{5}$/', $probe) === 1) {
+                    $row['marketplace'] = 'eBay';
+                }
+            }
             $row['channel_display'] = $row['marketplace'] !== '' ? $row['marketplace'] : $row['channel'];
-            $row['via'] = $row['marketplace'] !== '' ? $row['channel'] : '';
+            $row['via'] = ($row['marketplace'] !== '' && $row['marketplace'] !== $row['channel'] && stripos($row['channel'], $row['marketplace']) === false) ? $row['channel'] : '';
         }
         unset($row);
 
