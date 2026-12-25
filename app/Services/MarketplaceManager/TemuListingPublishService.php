@@ -1300,6 +1300,116 @@ class TemuListingPublishService extends Temu2ListingPublishService
     }
 
     /**
+     * Change the package weight (lb) and size (inches) of one live SKU through bg.local.goods.update, the call that
+     * replaces the whole goods (bg.local.goods.partial.update accepts package fields and ignores them). The goods name,
+     * photos, description, service promise and every SKU are read from Temu and sent back unchanged; only the target
+     * SKU's weight / length / width / height change.
+     *
+     * @return array{success: bool, message: string}
+     */
+    public function updateLivePackage(string $goodsId, string $sku, string $skuId, float $weightLb, float $length, float $width, float $height): array
+    {
+        $existing = $this->t1ExistingSkusForUpdate($goodsId);
+        if ($existing === []) {
+            return ['success' => false, 'message' => 'The SKUs of Temu goods '.$goodsId.' could not be read.'];
+        }
+        $parent = $this->t1ParentUpdateFields($goodsId);
+        if (($parent['extra']['goodsBasic']['goodsName'] ?? '') === '') {
+            return ['success' => false, 'message' => 'The name of Temu goods '.$goodsId.' could not be read, so the goods was not touched.'];
+        }
+
+        $measureKeys = ['weight', 'weightUnit', 'length', 'width', 'height', 'volumeUnit'];
+        $target = [
+            'weight' => $this->v1Measure($weightLb, 4), 'weightUnit' => 'lb',
+            'length' => $this->v1Measure($length, 3), 'width' => $this->v1Measure($width, 3),
+            'height' => $this->v1Measure($height, 3), 'volumeUnit' => 'in',
+        ];
+
+        $build = function (bool $withPhotos, bool $withSpecs) use ($existing, $measureKeys, $target, $sku, $skuId): array {
+            $rows = [];
+            foreach ($existing as $row) {
+                $isTarget = (string) ($row['skuId'] ?? '') === $skuId
+                    || strcasecmp(trim((string) ($row['outSkuSn'] ?? '')), $sku) === 0;
+                $out = ['skuId' => (int) $row['skuId'], 'outSkuSn' => (string) ($row['outSkuSn'] ?? '')];
+                foreach ($measureKeys as $key) {
+                    if ($isTarget) {
+                        $out[$key] = $target[$key];
+                    } elseif (isset($row[$key]) && $row[$key] !== '' && $row[$key] !== null) {
+                        $out[$key] = $row[$key];
+                    } else {
+                        $out[$key] = $target[$key]; // Temu holds no package for this SKU; it needs one on every carried SKU.
+                    }
+                }
+                if ($withSpecs && ! empty($row['specIdList'])) {
+                    $out['specIdList'] = $row['specIdList'];
+                }
+                if ($withPhotos) {
+                    $own = [];
+                    foreach ((array) ($row['images'] ?? []) as $url) {
+                        $url = trim((string) $url);
+                        if ($url !== '' && $this->isTemuCdnUrl($url) && ! in_array($url, $own, true)) {
+                            $own[] = $url;
+                        }
+                    }
+                    if ($own !== []) {
+                        $out['images'] = $this->padTemuUpdateImages($own);
+                    }
+                }
+                $rows[] = $out;
+            }
+
+            return $rows;
+        };
+
+        $messages = [];
+        foreach ([[true, false], [false, false], [true, true], [false, true]] as [$photos, $specs]) {
+            $label = ($photos ? 'photos' : 'no photos').($specs ? '+specs' : '');
+            $extraSets = [$parent['extra']];
+            if ($parent['properties'] !== []) {
+                $extraSets[] = $parent['extra'] + ['goodsProperty' => ['goodsProperties' => $parent['properties']]];
+            }
+            foreach ($extraSets as $extra) {
+                for ($try = 0; $try < 3; $try++) {
+                    $data = $this->temuCallBody(array_merge([
+                        'type' => 'bg.local.goods.update',
+                        'language' => 'en',
+                        'goodsId' => (int) $goodsId,
+                        'skuList' => $build($photos, $specs),
+                    ], $extra), 60);
+                    $innerFailed = is_array($data['result'] ?? null) && array_key_exists('success', $data['result']) && empty($data['result']['success']);
+                    if (($data['success'] ?? false) && ! $innerFailed) {
+                        return ['success' => true, 'message' => 'Temu accepted the package update ('.$label.').'];
+                    }
+                    $msg = $this->apiErrorMessage($data);
+                    $messages[$label.(isset($extra['goodsProperty']) ? '+props' : '')] = $msg;
+                    // Temu locks a goods while it processes an earlier edit: wait and send again.
+                    if (str_contains($msg, '150010815') || stripos($msg, 'after the processing is complete') !== false) {
+                        sleep(6);
+
+                        continue;
+                    }
+                    break;
+                }
+                if (! preg_match('/propert|150010237|150011025/i', (string) end($messages))) {
+                    break; // attributes are only added when Temu asks for them
+                }
+            }
+            $last = strtolower((string) end($messages));
+            if (str_contains($last, 'image') || str_contains($last, '150010022') || str_contains($last, 'spec')) {
+                continue; // try the next photo / spec variant
+            }
+            break;
+        }
+
+        $parts = [];
+        foreach (array_slice($messages, 0, 4, true) as $label => $msg) {
+            $parts[] = $label.': '.$msg;
+        }
+
+        return ['success' => false, 'message' => 'bg.local.goods.update: '.implode(' | ', $parts)];
+    }
+
+    /**
      * Temu 1's seller token is authorized for the older local add API.
      * temu.local.goods.v2.add returns 3000032 on this shop.
      *

@@ -3320,6 +3320,12 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
             );
         }
 
+        // Temu 1: bg.local.goods.partial.update answers "success" but never changes the package of a live SKU.
+        // The full product update (the call the listing publisher uses to change SKUs) does.
+        if (static::class === self::class) {
+            return $this->updateDimWtByFullUpdate($sku, (string) $goodsId, (string) $skuId, $weightLb, $length, $width, $height);
+        }
+
         $errors = [];
         foreach ($shapes as $label => $skuRow) {
             $body = [
@@ -3385,6 +3391,66 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
         return ['success' => false, 'message' => $errors !== [] ? implode(' | ', array_slice($errors, 0, 4)) : 'Temu did not accept the package size and weight.'];
     }
 
+    /** True when a live package ({weight, length, width, height, weightUnit, volumeUnit}) equals the wanted lb / inches. */
+    protected function packageMatches(array $pkg, float $weightLb, float $length, float $width, float $height): bool
+    {
+        if (! isset($pkg['weight']) || ! is_numeric($pkg['weight'])) {
+            return false;
+        }
+        $lb = (float) $pkg['weight'] * self::temuUnitFactor((string) ($pkg['weightUnit'] ?? 1), true);
+        if (abs($lb - $weightLb) > max(0.15, $weightLb * 0.05)) {
+            return false;
+        }
+        foreach ([[$length, 'length'], [$width, 'width'], [$height, 'height']] as [$want, $key]) {
+            if (! isset($pkg[$key]) || ! is_numeric($pkg[$key])) {
+                return false;
+            }
+            $in = (float) $pkg[$key] * self::temuUnitFactor((string) ($pkg['volumeUnit'] ?? 1), false);
+            if (abs($in - $want) > max(0.15, $want * 0.05)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Temu 1 package update through the full product update (TemuListingPublishService::updateLivePackage),
+     * then read back from the live product and from the newest (pending review) version.
+     *
+     * @return array{success: bool, message: string}
+     */
+    protected function updateDimWtByFullUpdate(string $sku, string $goodsId, string $skuId, float $weightLb, float $length, float $width, float $height): array
+    {
+        try {
+            $res = app(\App\Services\MarketplaceManager\TemuListingPublishService::class)
+                ->updateLivePackage($goodsId, $sku, $skuId, $weightLb, $length, $width, $height);
+        } catch (\Throwable $e) {
+            return ['success' => false, 'message' => 'Temu full update failed: '.$e->getMessage()];
+        }
+        $this->lastDimWtDebug['full update'] = mb_substr((string) ($res['message'] ?? json_encode($res)), 0, 500);
+        if (empty($res['success'])) {
+            return ['success' => false, 'message' => (string) ($res['message'] ?? 'Temu rejected the package update.')];
+        }
+
+        for ($poll = 0; $poll < 4; $poll++) {
+            if ($poll > 0) {
+                sleep(3);
+            }
+            $live = $this->temuLivePackage($goodsId, $skuId);
+            if ($this->packageMatches($live, $weightLb, $length, $width, $height)) {
+                return ['success' => true, 'message' => 'Temu package size and weight updated for '.$sku.'.'];
+            }
+            $pending = $this->temuLivePackage($goodsId, $skuId, ['versionQueryType' => 2]);
+            if ($this->packageMatches($pending, $weightLb, $length, $width, $height)) {
+                return ['success' => true, 'message' => 'Temu package size and weight updated for '.$sku.' — submitted for Temu review; not live until Temu approves it.'];
+            }
+        }
+
+        return ['success' => false, 'message' => 'Temu accepted the full update but the product still shows '
+            .json_encode([$live['weight'] ?? null, $live['length'] ?? null, $live['width'] ?? null, $live['height'] ?? null]).'.'];
+    }
+
     /** @var array<string, string> Temu's answer to each Dim/Wt shape of the last updateDimWt call (diagnostics). */
     public array $lastDimWtDebug = [];
 
@@ -3413,11 +3479,11 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
      *
      * @return array<string, mixed>
      */
-    protected function temuLivePackage(string $goodsId, string $skuId): array
+    protected function temuLivePackage(string $goodsId, string $skuId, array $extraBody = []): array
     {
         foreach (['bg.local.goods.detail.query', 'temu.local.goods.detail.retrieve'] as $type) {
             try {
-                $data = $this->temuPostRaw(['type' => $type, 'goodsId' => (int) $goodsId]);
+                $data = $this->temuPostRaw(['type' => $type, 'goodsId' => (int) $goodsId] + $extraBody);
             } catch (\Throwable) {
                 continue;
             }
