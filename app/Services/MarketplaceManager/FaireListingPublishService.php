@@ -310,13 +310,7 @@ class FaireListingPublishService
             $variants[] = $this->variantPayload($row, $optionName);
         }
 
-        $description = \App\Support\Marketplace\VariationListingContent::preferDescription(
-            $primary,
-            trim((string) ($primary->product_description ?? $primary->description_800 ?? $primary->description_600 ?? ''))
-        );
-        if (strlen($description) > 1000) {
-            $description = substr($description, 0, 997).'...';
-        }
+        $description = $this->descriptionFor($primary);
         $short = trim((string) ($primary->title60 ?? ''));
         if ($short === '') {
             $short = substr($title, 0, 75);
@@ -346,31 +340,273 @@ class FaireListingPublishService
             $body['images'] = array_map(static fn (string $url) => ['url' => $url], array_slice($gallery, 0, 8));
         }
 
+        $attributes = $this->productAttributesFor((string) $primary->sku);
+        if ($attributes !== []) {
+            $body['product_attributes'] = $attributes;
+        }
+
         $res = $this->api->createProduct($body);
-        if (empty($res['success'])) {
-            if (isset($body['images'])) {
-                unset($body['images']);
-                $retryToken = (string) Str::uuid();
-                $body['idempotence_token'] = $retryToken;
-                $body['idempotency_token'] = $retryToken;
-                $res = $this->api->createProduct($body);
+        // Faire refuses the whole product when one optional part is wrong: drop the parts one by one (attributes, then
+        // measurements, then images), and note what was dropped so it can be sent again with `faire:sync-details`.
+        $dropped = [];
+        $firstError = (string) ($res['message'] ?? '');
+        foreach (['product_attributes', 'measurements', 'images'] as $part) {
+            if (! empty($res['success'])) {
+                break;
             }
+            $had = false;
+            if ($part === 'measurements') {
+                foreach ($body['variants'] as $i => $variant) {
+                    if (isset($variant['measurements'])) {
+                        unset($body['variants'][$i]['measurements']);
+                        $had = true;
+                    }
+                }
+            } elseif (isset($body[$part])) {
+                unset($body[$part]);
+                $had = true;
+            }
+            if (! $had) {
+                continue;
+            }
+            $dropped[] = $part;
+            $retryToken = (string) Str::uuid();
+            $body['idempotence_token'] = $retryToken;
+            $body['idempotency_token'] = $retryToken;
+            $res = $this->api->createProduct($body);
         }
 
         if (empty($res['success'])) {
             return [
                 'success' => false,
-                'message' => $res['message'] ?? 'Faire create product failed.',
+                'message' => $firstError !== '' ? $firstError : ($res['message'] ?? 'Faire create product failed.'),
             ];
         }
 
         $productId = (string) ($res['product_id'] ?? '');
+        $message = 'Published '.count($prepared).' variation(s) to Faire.';
+        if ($dropped !== [] && $productId !== '') {
+            // Send what Faire refused on its own, so the reason is shown per part.
+            $sync = $this->syncProductDetails($productId, $prepared, $primary);
+            $message .= ' '.$sync['message'];
+        }
 
         return [
             'success' => true,
-            'message' => 'Published '.count($prepared).' variation(s) to Faire.',
+            'message' => $message,
             'goods_id' => $productId,
         ];
+    }
+
+    /** Faire refuses a description of more than 3000 characters on this account. */
+    private const DESCRIPTION_MAX = 3000;
+
+    /**
+     * The A+ content as plain text (no images, no markup), at most 3000 characters, cut at a word end. Without A+ content
+     * the master description (also as text) is used.
+     */
+    private function descriptionFor(ProductMaster $primary): string
+    {
+        $text = '';
+        try {
+            $pack = \App\Support\Marketplace\ListingManagerMasterLoader::contentPack((string) $primary->sku);
+            $text = \App\Support\Marketplace\ListingManagerMasterLoader::plainText((string) ($pack['description_aplus'] ?? ''));
+        } catch (\Throwable) {
+        }
+        if (mb_strlen($text) < 40) {
+            $text = \App\Support\Marketplace\ListingManagerMasterLoader::plainText((string) \App\Support\Marketplace\VariationListingContent::preferDescription(
+                $primary,
+                trim((string) ($primary->product_description ?? $primary->description_800 ?? $primary->description_600 ?? ''))
+            ));
+        }
+        $text = trim($text);
+        if (mb_strlen($text) <= self::DESCRIPTION_MAX) {
+            return $text;
+        }
+        $cut = mb_substr($text, 0, self::DESCRIPTION_MAX);
+        $space = max(mb_strrpos($cut, ' ') ?: 0, mb_strrpos($cut, "\n") ?: 0);
+
+        return rtrim($space > self::DESCRIPTION_MAX - 300 ? mb_substr($cut, 0, $space) : $cut);
+    }
+
+    /**
+     * Weight and size of a SKU from Dim/Wt Master, in Faire's measurements shape (pounds / inches), or null.
+     *
+     * @return array{mass_unit: string, weight: float, distance_unit: string, length: float, width: float, height: float}|null
+     */
+    private function measurementsFor(string $sku): ?array
+    {
+        try {
+            $pkg = ListingManagerAmazonHydrator::dimWtPackage($sku);
+        } catch (\Throwable) {
+            return null;
+        }
+        $num = static fn ($v): float => is_numeric(str_replace(',', '', (string) $v)) ? (float) str_replace(',', '', (string) $v) : 0.0;
+        $lb = $num($pkg['weight_lb'] ?? 0) + $num($pkg['weight_oz'] ?? 0) / 16;
+        $l = $num($pkg['length'] ?? 0);
+        $w = $num($pkg['width'] ?? 0);
+        $h = $num($pkg['height'] ?? 0);
+        if ($lb <= 0 || $l <= 0 || $w <= 0 || $h <= 0) {
+            return null;
+        }
+
+        return [
+            'mass_unit' => 'POUNDS',
+            'weight' => round($lb, 2),
+            'distance_unit' => 'INCHES',
+            'length' => round($l, 2),
+            'width' => round($w, 2),
+            'height' => round($h, 2),
+        ];
+    }
+
+    /**
+     * Item specifics of the Faire Item Data page (cid_faire_item_specifics) as Faire product_attributes [{name, value}].
+     *
+     * @return list<array{name: string, value: string}>
+     */
+    private function productAttributesFor(string $sku): array
+    {
+        try {
+            $table = 'cid_faire_item_specifics';
+            if (! Schema::hasTable($table)) {
+                return [];
+            }
+            $row = \Illuminate\Support\Facades\DB::table($table)
+                ->whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper(trim($sku))])
+                ->first(['specifics']);
+            $specifics = $row ? json_decode((string) ($row->specifics ?? ''), true) : [];
+            if (! is_array($specifics)) {
+                return [];
+            }
+            $out = [];
+            foreach ($specifics as $name => $value) {
+                if (is_array($value)) {
+                    $value = implode(', ', array_filter(array_map('strval', $value)));
+                }
+                $name = trim((string) $name);
+                $value = trim((string) $value);
+                if ($name === '' || $value === '') {
+                    continue;
+                }
+                $out[] = ['name' => mb_substr($name, 0, 100), 'value' => mb_substr($value, 0, 500)];
+            }
+
+            return $out;
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * Sends the description, item specifics (product level) and weight / dimensions (each variant) of the masters to a
+     * product that is already on Faire.
+     *
+     * @param  list<array{sku: string, product: ProductMaster}>  $prepared
+     * @return array{success: bool, message: string}
+     */
+    public function syncProductDetails(string $productId, array $prepared, ProductMaster $primary): array
+    {
+        $notes = [];
+        $ok = true;
+
+        $body = [];
+        $description = $this->descriptionFor($primary);
+        if ($description !== '') {
+            $body['description'] = $description;
+        }
+        $attributes = $this->productAttributesFor((string) $primary->sku);
+        if ($body !== [] || $attributes !== []) {
+            $res = $this->api->updateProduct($productId, $body + ($attributes !== [] ? ['product_attributes' => $attributes] : []));
+            if (empty($res['success']) && $attributes !== []) {
+                $attrError = (string) ($res['message'] ?? '');
+                $res = $body !== [] ? $this->api->updateProduct($productId, $body) : $res;
+                $notes[] = 'Item specifics refused by Faire: '.mb_substr($attrError, 0, 250);
+                $ok = false;
+            }
+            if (empty($res['success']) && $body !== []) {
+                $notes[] = 'Description not updated: '.mb_substr((string) ($res['message'] ?? ''), 0, 250);
+                $ok = false;
+            }
+        }
+
+        $info = $this->api->getProductInfo($productId);
+        $variants = (! empty($info['success']) && is_array($info['data']['variants'] ?? null)) ? $info['data']['variants'] : [];
+        $idBySku = [];
+        foreach ($variants as $variant) {
+            if (is_array($variant)) {
+                $idBySku[strtoupper(trim((string) ($variant['sku'] ?? '')))] = trim((string) ($variant['id'] ?? ''));
+            }
+        }
+        $done = 0;
+        foreach ($prepared as $row) {
+            $sku = (string) $row['sku'];
+            $measure = $this->measurementsFor($sku);
+            if ($measure === null) {
+                $notes[] = $sku.': no weight / dimensions in Dim/Wt Master.';
+                $ok = false;
+                continue;
+            }
+            $variantId = $idBySku[strtoupper(trim($sku))] ?? '';
+            if ($variantId === '') {
+                $notes[] = $sku.': not found on the Faire product.';
+                $ok = false;
+                continue;
+            }
+            $res = $this->api->updateVariant($productId, $variantId, ['measurements' => $measure]);
+            if (! empty($res['success'])) {
+                $done++;
+            } else {
+                $notes[] = $sku.' weight/size refused: '.mb_substr((string) ($res['message'] ?? ''), 0, 250);
+                $ok = false;
+            }
+        }
+
+        return [
+            'success' => $ok,
+            'message' => ($ok ? 'Description, item specifics and weight/size sent.' : 'Details sent with problems.')
+                .($done > 0 ? ' Weight/size set on '.$done.' variation(s).' : '')
+                .($notes !== [] ? ' '.implode(' | ', $notes) : ''),
+        ];
+    }
+
+    /**
+     * Resend description, item specifics and weight / dimensions for SKUs that are already on Faire.
+     *
+     * @param  list<string>  $skus
+     * @return array{success: bool, message: string}
+     */
+    public function syncDetailsForSkus(array $skus): array
+    {
+        $skus = $this->uniqueSkus($skus);
+        if ($skus === []) {
+            return ['success' => false, 'message' => 'SKU is required.'];
+        }
+        $products = ProductMaster::query()->whereNull('deleted_at')->whereIn('sku', $skus)->get()->keyBy(fn ($r) => strtoupper(trim((string) $r->sku)));
+        $byProduct = [];
+        foreach ($skus as $sku) {
+            $pm = $products->get(strtoupper(trim($sku)));
+            if (! $pm) {
+                continue;
+            }
+            $productId = $this->faireProductIdFromSkus([$sku]);
+            if ($productId === '') {
+                continue;
+            }
+            $byProduct[$productId][] = ['sku' => $sku, 'product' => $pm];
+        }
+        if ($byProduct === []) {
+            return ['success' => false, 'message' => 'None of these SKUs has a Faire product yet.'];
+        }
+        $messages = [];
+        $ok = true;
+        foreach ($byProduct as $productId => $rows) {
+            $r = $this->syncProductDetails((string) $productId, $rows, $rows[0]['product']);
+            $ok = $ok && $r['success'];
+            $messages[] = $productId.': '.$r['message'];
+        }
+
+        return ['success' => $ok, 'message' => implode("\n", $messages)];
     }
 
     /**
@@ -420,9 +656,11 @@ class FaireListingPublishService
             $created++;
         }
 
+        $sync = $this->syncProductDetails($productId, $prepared, $primary);
+
         return [
             'success' => true,
-            'message' => 'Added '.$created.' variation(s) to the existing Faire listing.',
+            'message' => 'Added '.$created.' variation(s) to the existing Faire listing. '.$sync['message'],
             'goods_id' => $productId,
         ];
     }
@@ -638,6 +876,10 @@ class FaireListingPublishService
         }
         if ($variantImages !== []) {
             $payload['images'] = $variantImages;
+        }
+        $measure = $this->measurementsFor((string) $row['sku']);
+        if ($measure !== null) {
+            $payload['measurements'] = $measure;
         }
 
         return $payload;

@@ -223,6 +223,53 @@ class FaireApiService
     }
 
     /**
+     * PATCH /products/{id}: only the fields in $body change (description, short_description, product_attributes ...).
+     *
+     * @param  array<string, mixed>  $body
+     * @return array{success: bool, message: string}
+     */
+    public function updateProduct(string $productId, array $body): array
+    {
+        $productId = trim($productId);
+        if ($productId === '') {
+            return ['success' => false, 'message' => 'Faire product id is required.'];
+        }
+        $res = $this->request('PATCH', '/products/'.$productId, [], $body);
+        if (! empty($res['blocked_by_cloudflare'])) {
+            return ['success' => false, 'message' => 'Blocked by Cloudflare'];
+        }
+        if (empty($res['ok'])) {
+            return ['success' => false, 'message' => $this->errorFromResponse($res)];
+        }
+
+        return ['success' => true, 'message' => 'Product updated.'];
+    }
+
+    /**
+     * PATCH /products/{id}/variants/{variantId}: only the fields in $body change (measurements, gtin ...).
+     *
+     * @param  array<string, mixed>  $body
+     * @return array{success: bool, message: string}
+     */
+    public function updateVariant(string $productId, string $variantId, array $body): array
+    {
+        $productId = trim($productId);
+        $variantId = trim($variantId);
+        if ($productId === '' || $variantId === '') {
+            return ['success' => false, 'message' => 'Faire product and variant id are required.'];
+        }
+        $res = $this->request('PATCH', '/products/'.$productId.'/variants/'.$variantId, [], $body);
+        if (! empty($res['blocked_by_cloudflare'])) {
+            return ['success' => false, 'message' => 'Blocked by Cloudflare'];
+        }
+        if (empty($res['ok'])) {
+            return ['success' => false, 'message' => $this->errorFromResponse($res)];
+        }
+
+        return ['success' => true, 'message' => 'Variant updated.'];
+    }
+
+    /**
      * @return array{success: bool, types?: list<array<string, mixed>>, message?: string}
      */
     public function getTaxonomyTypes(): array
