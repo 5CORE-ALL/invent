@@ -332,6 +332,8 @@ class YesterdayViewsService
             'reverb' => ['reverb_products', 'views_l7'],
             'tiktok' => ['tiktok_products', 'views_l7'],
             'tiktok2' => ['tiktok_products_two', 'views_l7'],
+            'faire' => ['faire_products_sheets', 'views_l7'],
+            'shein' => ['shein_metrics', 'views_l7'],
         ];
 
         $map = [];
@@ -369,6 +371,8 @@ class YesterdayViewsService
             'reverb' => ['reverb_products', 'views_l1', 'views_l7'],
             'tiktok' => ['tiktok_products', 'views_l1', 'views_l7'],
             'tiktok2' => ['tiktok_products_two', 'views_l1', 'views_l7'],
+            'faire' => ['faire_products_sheets', 'views_l1', 'views_l7'],
+            'shein' => ['shein_metrics', 'views_l1', 'views_l7'],
         ];
 
         $map = [];
@@ -433,6 +437,37 @@ class YesterdayViewsService
             if ($est > 0 && (! isset($map['temu3']) || isset($this->estimatedKeys['temu3']))) {
                 $map['temu3'] = $est;
                 $this->estimatedKeys['temu3'] = true;
+            }
+        }
+        // AliExpress listing views are an L30 snapshot (no L1 column).
+        if (Schema::hasTable('aliexpress_metric') && Schema::hasColumn('aliexpress_metric', 'views')) {
+            $views = (int) DB::table('aliexpress_metric')->sum('views');
+            $est = (int) round($views / 30);
+            if ($est > 0 && (! isset($map['aliexpress']) || isset($this->estimatedKeys['aliexpress']))) {
+                $map['aliexpress'] = $est;
+                $this->estimatedKeys['aliexpress'] = true;
+            }
+        }
+        // Walmart listing-quality sheet is L30 page views when the pricing L1 pull is empty.
+        if ((! isset($map['walmart']) || isset($this->estimatedKeys['walmart']))
+            && Schema::hasTable('walmart_listing_views_data')
+            && Schema::hasColumn('walmart_listing_views_data', 'page_views')) {
+            $views = (int) DB::table('walmart_listing_views_data')->sum('page_views');
+            $est = (int) round($views / 30);
+            if ($est > 0) {
+                $map['walmart'] = $est;
+                $this->estimatedKeys['walmart'] = true;
+            }
+        }
+        // Newegg listing sheet is L30 page views (Sessions fallback), same as /newegg-pricing-view.
+        if (Schema::hasTable('newegg_listing_views')) {
+            $views = (int) (DB::table('newegg_listing_views')
+                ->selectRaw('COALESCE(SUM(CASE WHEN COALESCE(page_views, 0) > 0 THEN page_views ELSE COALESCE(sessions, 0) END), 0) as v')
+                ->value('v') ?? 0);
+            $est = (int) round($views / 30);
+            if ($est > 0 && (! isset($map['newegg']) || isset($this->estimatedKeys['newegg']))) {
+                $map['newegg'] = $est;
+                $this->estimatedKeys['newegg'] = true;
             }
         }
 

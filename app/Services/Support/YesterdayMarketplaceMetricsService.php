@@ -6,9 +6,12 @@ use App\Http\Controllers\MarketPlace\FaireController;
 use App\Http\Controllers\MarketPlace\PurchasingPowerController;
 use App\Http\Controllers\ShopifyRawDataController;
 use App\Models\AmazonOrder;
+use App\Models\BadgeDataHistory;
 use App\Models\ChannelMaster;
 use App\Models\ChannelMasterCalculatedData;
 use App\Models\ChannelYesterdayView;
+use App\Support\Badges\AllMarketplaceMasterBadgeCalculator;
+use App\Support\Marketplace\AmmColumnHistory;
 use App\Models\DobaDailyData;
 use App\Models\Ebay2Order;
 use App\Models\Ebay3DailyData;
@@ -63,6 +66,9 @@ class YesterdayMarketplaceMetricsService
 
     /** @var array<string, array<string, int>>|null */
     private ?array $viewsByDateCache = null;
+
+    /** @var array<string, array{map: array<string, int>, est: array<string, int>}> */
+    private array $liveViewsByDateCache = [];
 
     public function build(int $days = 1): array
     {
@@ -295,6 +301,7 @@ class YesterdayMarketplaceMetricsService
             return null;
         }
 
+        $m['views_estimate'] = false;
         $views = $this->storedViewsForDate($channelKey, $date);
         $temuKey = $this->key($channelKey);
         if ($views !== null && isset(YesterdayViewsService::TEMU_SHEET_TABLES[$temuKey])) {
@@ -305,20 +312,27 @@ class YesterdayMarketplaceMetricsService
         }
         if ($views !== null) {
             $m['views'] = $views;
-        } elseif (isset(YesterdayViewsService::TEMU_SHEET_TABLES[$temuKey])) {
-            $viewsSvc = app(YesterdayViewsService::class);
-            $table = YesterdayViewsService::TEMU_SHEET_TABLES[$temuKey];
-            $daily = $viewsSvc->temuSheetDailyViews($table, $date);
-            if ($daily !== null) {
-                $m['views'] = $daily;
+        } else {
+            // Same Y Views the Active Channel cell already saved for this day, including
+            // L30 ÷ 30 averages. Without this, TikTok / Wayfair / eBay 3 keep Y Views
+            // history but never get a Y CVR point.
+            $savedViews = $this->savedYViewsForDate($channelKey, $date);
+            if ($savedViews !== null) {
+                $m['views'] = $savedViews;
+                $m['views_estimate'] = true;
             } else {
-                $avg = $viewsSvc->temuSheetDailyAverage($table);
-                if ($avg !== null) {
-                    $m['views'] = $avg;
-                    $m['views_estimate'] = true;
+                $live = $this->liveViewsForDate($date);
+                $lookup = match ($temuKey) {
+                    'shopifyb2c', 'shopify' => 'shopify',
+                    default => $temuKey,
+                };
+                if (isset($live['map'][$lookup]) && (int) $live['map'][$lookup] > 0) {
+                    $m['views'] = (int) $live['map'][$lookup];
+                    $m['views_estimate'] = isset($live['est'][$lookup]);
                 }
             }
-        } elseif ($temuKey === 'reverb') {
+        }
+        if (($m['views'] ?? null) === null && $temuKey === 'reverb') {
             // Reverb: only the real one-day page views go into history (no averages, which
             // would mix a different unit into the series).
             $real = app(YesterdayViewsService::class)->reverbPageViewsForDate($date);
@@ -2281,6 +2295,41 @@ class YesterdayMarketplaceMetricsService
         }
 
         return $this->viewsByDateCache[$lookup][$ymd];
+    }
+
+    private function savedYViewsForDate(string $channelKey, string $ymd): ?int
+    {
+        if (! Schema::hasTable('badges_data_histories')) {
+            return null;
+        }
+        $page = AmmColumnHistory::PAGE_PREFIX.AllMarketplaceMasterBadgeCalculator::snapshotKey($channelKey);
+        $value = BadgeDataHistory::query()
+            ->where('page_name', $page)
+            ->where('field', 'y_views')
+            ->whereDate('snapshot_date', $ymd)
+            ->value('value');
+        if ($value === null || (float) $value <= 0) {
+            return null;
+        }
+
+        return (int) round((float) $value);
+    }
+
+    /**
+     * @return array{map: array<string, int>, est: array<string, int>}
+     */
+    private function liveViewsForDate(string $date): array
+    {
+        if (! isset($this->liveViewsByDateCache[$date])) {
+            $svc = app(YesterdayViewsService::class);
+            $map = $svc->viewsByChannel($date);
+            $this->liveViewsByDateCache[$date] = [
+                'map' => $map,
+                'est' => array_flip($svc->estimatedViewChannelKeys()),
+            ];
+        }
+
+        return $this->liveViewsByDateCache[$date];
     }
 
     /**

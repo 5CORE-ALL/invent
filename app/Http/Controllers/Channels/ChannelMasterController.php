@@ -2965,7 +2965,7 @@ class ChannelMasterController extends Controller
         }
         $key = strtolower(str_replace([' ', '-', '&', '/'], '', trim($channelKey)));
 
-        return in_array($key, ['ebaytwo', 'ebay2', 'newegg'], true);
+        return in_array($key, ['ebaytwo', 'ebay2', 'newegg', 'faire'], true);
     }
 
     /**
@@ -5714,7 +5714,7 @@ class ChannelMasterController extends Controller
             // Live Views overlay must also write ChannelMasterSummary or the
             // Views chart stays empty. Temu / Temu 2 use sheet views (no ViewsGuard).
             $historyKey = $this->allMarketplaceSnapshotKey($name);
-            if (in_array($historyKey, ['amazon', 'ebaytwo', 'aliexpress', 'shein', 'temu', 'temu2', 'temu3', 'newegg'], true)
+            if (in_array($historyKey, ['amazon', 'ebaytwo', 'aliexpress', 'shein', 'temu', 'temu2', 'temu3', 'newegg', 'faire'], true)
                 && array_key_exists('total_views', $counts)) {
                 $this->syncLiveMapMissViewsToChannelHistory($historyKey, $name, $counts);
             }
@@ -6297,22 +6297,13 @@ class ChannelMasterController extends Controller
             }
 
             $totals = FaireController::countFairePricingBadgeTotals($rows);
-            $views = 0;
-            foreach ($rows as $row) {
-                if (is_object($row)) {
-                    $row = (array) $row;
-                }
-                if (! is_array($row) || ! empty($row['is_parent'])) {
-                    continue;
-                }
-                $views += (int) ($row['ov_l30'] ?? 0);
-            }
 
             return [
                 'map' => $totals['map'],
                 'miss' => $totals['miss'],
                 'nmap' => $totals['nmap'],
-                'total_views' => $views,
+                'total_views' => (int) ($totals['total_views'] ?? 0),
+                'cvr_pct' => $totals['cvr'] ?? null,
             ];
         } catch (\Throwable $e) {
             Log::warning('Faire live map/miss/nmap fallback: ' . $e->getMessage());
