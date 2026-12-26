@@ -773,7 +773,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         widthGrow: 1,
                         hozAlign: 'center',
                         headerSort: false,
-                        headerTooltip: 'Click the pen to add a doc file or a link',
+                        headerTooltip: 'Click the pen to add or edit the doc (paste from Google Docs, tables supported)',
                         formatter: docFormatter,
                     },
                 ],
