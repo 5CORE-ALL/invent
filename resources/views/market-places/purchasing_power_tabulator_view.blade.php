@@ -451,13 +451,14 @@
                     return;
                 }
                 planned.forEach(function(p) {
+                    ppForgetClearedSprice(p.sku);
                     const m = ppSpriceMetrics(p.row.getData(), p.price);
                     const patch = (typeof chPromoSpricePatch === 'function')
                         ? chPromoSpricePatch(p.price)
                         : { SPRICE: p.price, sprice: p.price, has_custom_sprice: true };
                     p.row.update(Object.assign(patch, {
                         SGPFT: m.sgpft, SPFT: m.sgpft, SROI: m.sroi, SNROI: m.sroi, SGROI: m.sroi,
-                        sprice_manual: true, SPRICE_STATUS: 'applied'
+                        sprice_manual: true, SPRICE_STATUS: 'applied', push_status: 'applied'
                     }));
                     try { p.row.reformat(); } catch (e) { /* ignore */ }
                 });
@@ -511,6 +512,25 @@
             }
             return parseFloat(data.SPRICE) || 0;
         }
+        function ppSkuKey(sku) {
+            return String(sku || '').trim().toUpperCase();
+        }
+        /** Clear SPRICE: the saved price is gone, so S PRC stays blank even for a Clearance (C) SKU. */
+        function ppSpriceWasCleared(data) {
+            if (!data || ppIsParentRow(data)) return false;
+            const key = ppSkuKey(data['(Child) sku'] || data.sku || data.SKU);
+            if (key && window.ppSpriceClearedSkus && window.ppSpriceClearedSkus.has(key)) return true;
+            return String(data.SPRICE_STATUS || data.push_status || '').toLowerCase() === 'cleared';
+        }
+        function ppRememberClearedSprice(sku) {
+            const key = ppSkuKey(sku);
+            if (!key) return;
+            (window.ppSpriceClearedSkus || (window.ppSpriceClearedSkus = new Set())).add(key);
+        }
+        function ppForgetClearedSprice(sku) {
+            const key = ppSkuKey(sku);
+            if (key && window.ppSpriceClearedSkus) window.ppSpriceClearedSkus.delete(key);
+        }
         function ppHasAmzCap(data) {
             if (ppIsParentRow(data)) return false;
             if (typeof window.chStdIsClearance === 'function' && window.chStdIsClearance(data)) return false;
@@ -543,6 +563,8 @@
         /** The rule price of the ON switch with the A Price floor (no Std max), live. 0 while rules load. */
         function ppLiveRuleSprice(data) {
             if (!data || ppIsParentRow(data)) return 0;
+            // Cleared with Clear SPRICE: leave S PRC blank. Clearance (C) must not paint the NROI price back on.
+            if (ppSpriceWasCleared(data)) return 0;
             try {
                 // Clearance (Inv days clearance = YES): only the Clearance Target NROI% prices it, in either mode.
                 // No slab, Diff, Std or A Price floor, same as the server.
@@ -573,6 +595,7 @@
          * the same price right after. Falls back to the saved S PRC (with the A Price floor) while the rules load.
          */
         function ppDisplayedSprice(data) {
+            if (ppSpriceWasCleared(data)) return 0;
             // Set by hand with Prc Mode: the page shows the saved price, not the rule price, but never below A Price (the higher of the two).
             if (data && !ppIsParentRow(data) && data.sprice_manual && (parseFloat(data.SPRICE) || 0) > 0) return ppAmzFloor(data, parseFloat(data.SPRICE));
             const live = ppLiveRuleSprice(data);
@@ -873,6 +896,7 @@
                     return;
                 }
                 planned.forEach(function(p) {
+                    ppForgetClearedSprice(p.sku);
                     const m = ppSpriceMetrics(p.row.getData(), p.price);
                     const patch = (typeof chPromoSpricePatch === 'function')
                         ? chPromoSpricePatch(p.price)
@@ -884,7 +908,8 @@
                         SNROI: m.sroi,
                         SGROI: m.sroi,
                         sprice_manual: true, // shown exactly as saved, not replaced by the rule price
-                        SPRICE_STATUS: 'applied'
+                        SPRICE_STATUS: 'applied',
+                        push_status: 'applied'
                     }));
                     try { p.row.reformat(); } catch (e) { /* ignore */ }
                 });
@@ -958,11 +983,19 @@
             table.getRows().forEach(row => {
                 const sku = row.getData()['(Child) sku'];
                 if (!selectedSkus.has(sku)) return;
-                row.update({ SPRICE: 0, SGPFT: 0, SPFT: 0, SROI: 0 });
+                // Remember the clear before the cell repaints: clearance still has a live NROI price, and that must not come back.
+                ppRememberClearedSprice(sku);
+                row.update({
+                    SPRICE: 0, sprice: 0, SGPFT: 0, SPFT: 0, SROI: 0, SNROI: 0, SGROI: 0,
+                    sprice_manual: false, has_custom_sprice: false,
+                    SPRICE_STATUS: 'cleared', push_status: 'cleared'
+                });
+                try { row.reformat(); } catch (e) { /* ignore */ }
                 updates.push({ sku, sprice: 0 });
                 clearedCount++;
             });
             if (updates.length) saveSpriceUpdates(updates);
+            if (typeof updateSummary === 'function') { try { updateSummary(); } catch (e2) { /* ignore */ } }
             showToast(`SPRICE cleared for ${clearedCount} SKU(s)`, 'success');
         }
 
@@ -1235,7 +1268,7 @@
                     cellMouseEnter: function(e, cell) { if (typeof temuRuleTipShow === 'function') temuRuleTipShow('sprice', cell); },
                     cellMouseLeave: function() { if (typeof temuRuleTipScheduleHide === 'function') temuRuleTipScheduleHide(); },
                     sorter: tabSortBlankLast(function(d) { if (ppIsParentRow(d)) return null; const v = ppDisplayedSprice(d); return v > 0 ? v : null; }),
-                    headerTooltip: 'The ON switch fills this column. Sprc Dil: Dil slab Target SNROI (+ Diff points when Std Diff is above the threshold), no Std Prc maximum. Std prc vs dil: Std Prc − Age − Dil − B Disc − 0 Sold (PP L30 = 0) − CVR − Reviews (or the SNROI Cap price). Either way never below A Price (Amz). No LMP rule: Purchasing Power has no LMP. Clearance SKUs (C) are priced only from the Clearance Target NROI% (Sprc Dil modal, last row), with no A Price floor, and pushed like any SKU. Repaints at once on a switch or rule edit; the server saves it right after, and saves and pushes twice a day (4:35 AM / 8:35 PM IST) and every 10 min for blue triangles, page not required. Blue triangle = S PRC ≠ Price. Hover for every rule used.',
+                    headerTooltip: 'The ON switch fills this column. Sprc Dil: Dil slab Target SNROI (+ Diff points when Std Diff is above the threshold), no Std Prc maximum. Std prc vs dil: Std Prc − Age − Dil − B Disc − 0 Sold (PP L30 = 0) − CVR − Reviews (or the SNROI Cap price). Either way never below A Price (Amz). No LMP rule: Purchasing Power has no LMP. Clearance SKUs (C) are priced only from the Clearance Target NROI% (Sprc Dil modal, last row), with no A Price floor, and pushed like any SKU. Clear SPRICE blanks S PRC, including a Clearance (C) SKU, until a new price is saved. Repaints at once on a switch or rule edit; the server saves it right after, and saves and pushes twice a day (4:35 AM / 8:35 PM IST) and every 10 min for blue triangles, page not required. Blue triangle = S PRC ≠ Price. Hover for every rule used.',
                     formatter: function(cell) {
                         const d = cell.getRow().getData();
                         if (ppIsParentRow(d)) return '';

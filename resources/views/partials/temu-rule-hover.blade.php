@@ -678,6 +678,13 @@
             let price = 0;
             let n = 1;
 
+            if (String(d.SPRICE_STATUS || d.push_status || '').toLowerCase() === 'cleared'
+                || (window.ppSpriceClearedSkus && window.ppSpriceClearedSkus.has(String(d['(Child) sku'] || '').trim().toUpperCase()))) {
+                steps.push(temuRuleStep('skip', 'S PRC cleared',
+                    'Clear SPRICE removed the saved S PRC. The cell stays blank, including a Clearance (C) SKU, until a new price is saved.'));
+                return { title: 'S PRC — Cleared', sub: sku, steps: steps, notes: notes, finalNote: '' };
+            }
+
             if (typeof window.chStdIsClearance === 'function' && window.chStdIsClearance(d)) {
                 const cp = (typeof window.ebayClearancePriceForRow === 'function') ? (Number(window.ebayClearancePriceForRow(d)) || 0) : 0;
                 steps.push(temuRuleStep('info', 'Clearance',

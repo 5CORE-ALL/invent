@@ -26,6 +26,7 @@ use Throwable;
  *  SNROI Cap (same as Amazon): a Dil slab with a Target SNROI % prices S PRC from that SNROI instead of the discounts.
  *  Clearance SKUs (Inv days clearance = YES) are priced only from the Clearance Target NROI% (Sprc Dil modal, last row):
  *  (LP × (1 + NROI%) + Ship BB) ÷ take-home, saved and pushed like any SKU. No slab, Diff, Std or A Price rule applies.
+ *  Clear SPRICE (SPRICE_STATUS = cleared) leaves S PRC blank, including a clearance SKU, until a new price is saved.
  *  No Std Prc maximum. The Amz rule: S PRC never sits below the Amazon price (A Price). Same rule
  *  the page labels "Amz" and MacysAmazonPriceCap applies to the push.
  *  Ship BB is part of profit (same as the page). Purchasing Power has no ads and no LMP, so neither is used.
@@ -72,7 +73,8 @@ class PurchasingPowerSprcDilAutoPushService
         // Rules saved a moment ago (a queue worker keeps the old ones in memory) must be read again.
         StdPrcVsDilPricer::flush();
         // Both OFF: Sprc Dil / Std prc vs dil do not reprice. Clearance SKUs still use the Clearance Target NROI%
-        // (same as the page). The 10-minute push still sends the saved S PRC for other SKUs where the live price differs.
+        // (same as the page), unless Clear SPRICE left that SKU blank. The 10-minute push still sends the saved S PRC
+        // for other SKUs where the live price differs.
         $rulesOff = SpriceActiveRule::forChannel('purchasing_power') === 'none';
         if ($rulesOff) {
             $this->log($logger, $blueCatchUp
@@ -300,8 +302,9 @@ class PurchasingPowerSprcDilAutoPushService
             (string) ($row['inv'] ?? 0)
         );
         if ($computed === null) {
-            $why = ! ((float) ($row['inv'] ?? 0) > 0) ? 'INV is 0'
-                : (! ((float) ($row['standard_price'] ?? 0) > 0) ? 'Std Prc is blank (Amazon STANDARD_PRICE for this SKU or its Sku Link siblings)' : 'rule gave no price');
+            $why = $this->rowSpriceCleared($row) ? 'S PRC was cleared'
+                : (! ((float) ($row['inv'] ?? 0) > 0) ? 'INV is 0'
+                : (! ((float) ($row['standard_price'] ?? 0) > 0) ? 'Std Prc is blank (Amazon STANDARD_PRICE for this SKU or its Sku Link siblings)' : 'rule gave no price'));
 
             return $line.' → no target: '.$why;
         }
@@ -327,6 +330,10 @@ class PurchasingPowerSprcDilAutoPushService
     {
         $inv = (float) ($row['inv'] ?? 0);
         if (! ($inv > 0)) {
+            return null;
+        }
+        // Clear SPRICE: do not put a rule or clearance price back until a new S PRC is saved.
+        if ($this->rowSpriceCleared($row)) {
             return null;
         }
         // Clearance SKUs (Inv days clearance = YES): only the Clearance Target NROI% (last row of the Sprc Dil modal) prices
@@ -411,6 +418,10 @@ class PurchasingPowerSprcDilAutoPushService
      */
     public function targetWhenRulesOff(array $row, bool $blueCatchUp): ?array
     {
+        // Clear SPRICE wins over the clearance price, same as the page.
+        if ($this->rowSpriceCleared($row)) {
+            return null;
+        }
         if ($this->rowIsClearance($row)) {
             // Hand-set price with a saved S PRC stays as saved, same as the page.
             if (! empty($row['sprice_manual']) && (float) ($row['sprice'] ?? 0) >= 0.01) {
@@ -424,6 +435,14 @@ class PurchasingPowerSprcDilAutoPushService
         }
 
         return $blueCatchUp ? SpriceActiveRule::savedPushTarget($row) : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    protected function rowSpriceCleared(array $row): bool
+    {
+        return strtolower(trim((string) ($row['sprice_status'] ?? ''))) === 'cleared';
     }
 
     /**
@@ -674,6 +693,7 @@ class PurchasingPowerSprcDilAutoPushService
                 'age_days' => $ageDays->ageDays($sku, $inv, $agePushBySku, $ageLastSaleBySku),
                 'standard_price' => (float) ($r['STANDARD_PRICE'] ?? 0),
                 'sprice' => (float) ($r['SPRICE'] ?? 0),
+                'sprice_status' => $status,
                 'clearance' => $clearancePricer->isClearanceRow(['sku' => $sku]),
                 'sprice_manual' => isset($manualSkus[$key]),
                 'amz_capped' => ! empty($r['AMZ_CAPPED']),

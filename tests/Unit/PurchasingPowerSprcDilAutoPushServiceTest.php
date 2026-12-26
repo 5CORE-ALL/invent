@@ -85,8 +85,7 @@ class PurchasingPowerSprcDilAutoPushServiceTest extends TestCase
 
     public function test_rules_off_still_prices_clearance_from_the_clearance_nroi(): void
     {
-        // Page still shows the clearance price when both rule switches are OFF. The job must save and push that same price,
-        // even when the saved S PRC was cleared.
+        // Page still shows the clearance price when both rule switches are OFF and S PRC was never cleared.
         $row = $this->row(['ship' => 4, 'margin' => 0.80, 'amz' => 60, 'clearance' => true, 'clearance_nroi' => 10, 'sprice' => 0]);
 
         $blue = $this->service()->targetWhenRulesOff($row, true);
@@ -94,6 +93,20 @@ class PurchasingPowerSprcDilAutoPushServiceTest extends TestCase
 
         $this->assertSame(32.5, $blue['sprice']);
         $this->assertSame(32.5, $twiceDaily['sprice']);
+    }
+
+    public function test_cleared_sprice_stays_blank_for_a_clearance_sku(): void
+    {
+        // Clear SPRICE: saved price is gone and status is cleared. Clearance (C) must not put the NROI price back.
+        $row = $this->row([
+            'ship' => 4, 'margin' => 0.80, 'amz' => 60, 'clearance' => true, 'clearance_nroi' => 10,
+            'sprice' => 0, 'sprice_status' => 'cleared',
+        ]);
+
+        $this->assertNull($this->service()->targetWhenRulesOff($row, true));
+        $this->assertNull($this->service()->targetWhenRulesOff($row, false));
+        $this->assertNull($this->service()->computeTarget($row, $this->pricer()));
+        $this->assertNull($this->service()->computeTarget($row, null, $this->dilCtx()));
     }
 
     public function test_rules_off_non_clearance_uses_saved_sprice_only_on_blue_catch_up(): void
