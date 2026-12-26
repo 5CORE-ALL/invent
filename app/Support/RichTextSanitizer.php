@@ -21,6 +21,9 @@ final class RichTextSanitizer
     private const STYLE_PROPS = [
         'font-weight', 'font-style', 'text-decoration', 'text-align', 'color', 'background-color', 'font-size',
         'font-family', 'margin-left', 'padding-left', 'list-style-type', 'text-indent', 'line-height', 'vertical-align',
+        'border', 'border-top', 'border-right', 'border-bottom', 'border-left', 'border-color', 'border-style', 'border-width',
+        'border-collapse', 'border-spacing', 'width', 'height', 'min-width', 'max-width', 'padding', 'padding-top', 'padding-right',
+        'padding-bottom', 'padding-left', 'table-layout', 'text-transform', 'white-space',
     ];
 
     public static function clean(string $html): string
@@ -119,6 +122,8 @@ final class RichTextSanitizer
             } elseif ($tag === 'img' && in_array($name, ['alt', 'width', 'height'], true)) {
                 $keep[$name] = $value;
             } elseif (in_array($tag, ['td', 'th'], true) && in_array($name, ['colspan', 'rowspan'], true) && ctype_digit($value)) {
+                $keep[$name] = $value;
+            } elseif ($tag === 'table' && $name === 'data-bw' && in_array($value, ['0', '1', '2'], true)) {
                 $keep[$name] = $value;
             } elseif ($tag === 'font' && in_array($name, ['color', 'size', 'face'], true)) {
                 $keep[$name] = $value;

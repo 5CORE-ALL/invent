@@ -328,6 +328,13 @@ document.addEventListener('DOMContentLoaded', function () {
             ['1. List', 'Numbered list', 'insertOrderedList', ''],
             ['Link', 'Add link', 'link', ''],
             ['Tx', 'Clear formatting', 'removeFormat', ''],
+            ['▦ Table', 'Insert a table', function () { insertTable(); }, ''],
+            ['+Row', 'Add a row below', function () { tableOp('addRow'); }, ''],
+            ['+Col', 'Add a column to the right', function () { tableOp('addCol'); }, ''],
+            ['-Row', 'Delete this row', function () { tableOp('delRow'); }, ''],
+            ['-Col', 'Delete this column', function () { tableOp('delCol'); }, ''],
+            ['Border', 'Table lines: bold / thin / none', function () { tableOp('border'); }, ''],
+            ['✕ Table', 'Delete the whole table', function () { tableOp('delTable'); }, ''],
             ['↶', 'Undo', 'undo', ''],
             ['↷', 'Redo', 'redo', ''],
         ];
@@ -341,7 +348,9 @@ document.addEventListener('DOMContentLoaded', function () {
             b.addEventListener('mousedown', function (e) { e.preventDefault(); });
             b.addEventListener('click', function () {
                 editor.focus();
-                if (t[2] === 'link') {
+                if (typeof t[2] === 'function') {
+                    t[2]();
+                } else if (t[2] === 'link') {
                     const url = prompt('Link address (https://...)');
                     if (url && /^https?:\/\//i.test(url.trim())) document.execCommand('createLink', false, url.trim());
                 } else if (Array.isArray(t[2])) {
@@ -354,6 +363,88 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         box.appendChild(bar);
         box.appendChild(editor);
+
+        const BORDER_BOLD = '2px solid #000';
+        const cellStyle = 'border:' + BORDER_BOLD + ';padding:6px 8px;vertical-align:top;min-width:60px;';
+        const currentCell = function () {
+            const sel = window.getSelection();
+            let n = sel && sel.anchorNode;
+            if (n && n.nodeType === 3) n = n.parentNode;
+            const cell = n && n.closest ? n.closest('td,th') : null;
+            return cell && editor.contains(cell) ? cell : null;
+        };
+        const newCell = function (tag) {
+            const c = document.createElement(tag || 'td');
+            c.setAttribute('style', cellStyle);
+            c.innerHTML = '<br>';
+            return c;
+        };
+        const insertTable = function () {
+            const ans = prompt('Table size: rows x columns', '3x3');
+            if (!ans) return;
+            const m = String(ans).match(/^\s*(\d{1,2})\s*[x×*,\s]\s*(\d{1,2})\s*$/i);
+            if (!m || +m[1] < 1 || +m[2] < 1) { alert('Type it like 3x4 (rows x columns).'); return; }
+            let html = '<table style="border-collapse:collapse;width:100%;border:' + BORDER_BOLD + ';"><tbody>';
+            for (let r = 0; r < +m[1]; r++) {
+                html += '<tr>';
+                for (let c = 0; c < +m[2]; c++) html += '<td style="' + cellStyle + '"><br></td>';
+                html += '</tr>';
+            }
+            html += '</tbody></table><p><br></p>';
+            document.execCommand('insertHTML', false, html);
+        };
+        const tableOp = function (op) {
+            const cell = currentCell();
+            if (!cell) { msg.textContent = 'Click inside a table cell first.'; return; }
+            msg.textContent = '';
+            const tr = cell.parentNode;
+            const table = cell.closest('table');
+            const idx = Array.prototype.indexOf.call(tr.children, cell);
+            if (op === 'addRow') {
+                const nr = document.createElement('tr');
+                Array.prototype.forEach.call(tr.children, function () { nr.appendChild(newCell('td')); });
+                tr.parentNode.insertBefore(nr, tr.nextSibling);
+            } else if (op === 'addCol') {
+                Array.prototype.forEach.call(table.rows, function (r) {
+                    const c = newCell(r.children[idx] ? r.children[idx].tagName.toLowerCase() : 'td');
+                    r.insertBefore(c, r.children[idx] ? r.children[idx].nextSibling : null);
+                });
+            } else if (op === 'delRow') {
+                if (table.rows.length <= 1) table.remove(); else tr.remove();
+            } else if (op === 'delCol') {
+                if (tr.children.length <= 1) { table.remove(); return; }
+                Array.prototype.forEach.call(table.rows, function (r) { if (r.children[idx]) r.children[idx].remove(); });
+            } else if (op === 'delTable') {
+                table.remove();
+            } else if (op === 'border') {
+                const cur = table.getAttribute('data-bw') || '2';
+                const next = cur === '2' ? '1' : (cur === '1' ? '0' : '2');
+                const line = next === '0' ? 'none' : next + 'px solid #000';
+                table.setAttribute('data-bw', next);
+                table.style.border = line;
+                table.querySelectorAll('td,th').forEach(function (c) { c.style.border = line; });
+            }
+        };
+        editor.addEventListener('keydown', function (e) {
+            if (e.key !== 'Tab') return;
+            const cell = currentCell();
+            if (!cell) return;
+            e.preventDefault();
+            let next = e.shiftKey ? cell.previousElementSibling : cell.nextElementSibling;
+            if (!next) {
+                const tr = e.shiftKey ? cell.parentNode.previousElementSibling : cell.parentNode.nextElementSibling;
+                if (tr) next = e.shiftKey ? tr.lastElementChild : tr.firstElementChild;
+                else if (!e.shiftKey) { tableOp('addRow'); next = cell.parentNode.nextElementSibling && cell.parentNode.nextElementSibling.firstElementChild; }
+            }
+            if (next) {
+                const rg = document.createRange();
+                rg.selectNodeContents(next);
+                rg.collapse(true);
+                const sel = window.getSelection();
+                sel.removeAllRanges();
+                sel.addRange(rg);
+            }
+        });
 
         editor.addEventListener('paste', function (e) {
             const cd = e.clipboardData;
