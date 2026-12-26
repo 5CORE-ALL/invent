@@ -20,7 +20,7 @@ class FetchEbay2Metrics extends Command
      *
      * @var string
      */
-    protected $signature = 'app:fetch-ebay-two-metrics {--fresh : Truncate ebay_2_metrics after the live report downloads, then re-pull every listing}';
+    protected $signature = 'app:fetch-ebay-two-metrics {--fresh : Re-pull every listing after the live report downloads, without emptying ebay_2_metrics}';
 
     /**
      * The console command description.
@@ -101,22 +101,21 @@ class FetchEbay2Metrics extends Command
         $this->deleteTask($taskId);
 
         if ($fresh) {
-            // Truncate only after the live report came back with rows: a failed / empty download must never
-            // leave ebay_2_metrics (and the whole /ebay2-tabulator-view table) empty.
+            // Keep the current rows until each listing is updated. Truncating first made
+            // /ebay2-tabulator-view show Price $0.00 for listed SKUs while the re-insert ran.
             if (empty($listingData)) {
                 $this->freshFailure = 'eBay returned no listings. ebay_2_metrics was left untouched.';
                 $this->error('❌ '.$this->freshFailure);
                 return 1;
             }
-            EbayMetricsRefresh::write('ebay2', 'running', 'Truncating ebay_2_metrics and re-pulling listings…');
-            Ebay2Metric::truncate();
-            $this->info('🧹 ebay_2_metrics truncated');
+            EbayMetricsRefresh::write('ebay2', 'running', 'Updating ebay_2_metrics from live listings…');
         }
 
         // Save price + SKU mapping
         // We'll map itemId => [sku, sku, ...]
         $itemIdToSku = [];
         $activeSkus = []; // Track all active SKUs from current fetch
+        $freshKeep = [];
 
         foreach ($listingData as $row) {
             $itemId = $row['item_id'] ?? null;
@@ -129,6 +128,7 @@ class FetchEbay2Metrics extends Command
 
             // Track active SKUs
             $activeSkus[] = $sku;
+            $freshKeep[$itemId.'|'.$sku] = true;
 
             // keep mapping of itemId to array of SKUs
             if (! isset($itemIdToSku[$itemId])) {
@@ -166,6 +166,27 @@ class FetchEbay2Metrics extends Command
         // Do not delete SKUs missing from this fetch. ActiveInventoryReport omits
         // OOS / ended variation children, and deleting them drops the link map so
         // inventory sync can never restock those listings.
+        // --fresh still drops rows that are gone from the live report, but only after
+        // the current listings have been written, so Price never blanks mid-refresh.
+        if ($fresh && $freshKeep !== []) {
+            $removed = 0;
+            Ebay2Metric::query()->select(['id', 'item_id', 'sku'])->orderBy('id')->chunkById(500, function ($rows) use ($freshKeep, &$removed) {
+                $ids = [];
+                foreach ($rows as $metric) {
+                    $key = trim((string) $metric->item_id).'|'.trim((string) $metric->sku);
+                    if (! isset($freshKeep[$key])) {
+                        $ids[] = $metric->id;
+                    }
+                }
+                if ($ids !== []) {
+                    $removed += Ebay2Metric::whereIn('id', $ids)->delete();
+                }
+            });
+            if ($removed > 0) {
+                $this->info("🗑️  Cleaned up {$removed} stale eBay 2 metric rows");
+            }
+            DB::connection()->disconnect();
+        }
 
         // Fetch and update titles for all items
         $this->updateTitles($token, $itemIdToSku);

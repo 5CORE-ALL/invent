@@ -17,7 +17,7 @@ use ZipArchive;
 
 class FetchEbay3Metrics extends Command
 {
-    protected $signature = 'app:fetch-ebay-three-metrics {--fresh : Truncate ebay_3_metrics after the live report downloads, then re-pull every listing}';
+    protected $signature = 'app:fetch-ebay-three-metrics {--fresh : Re-pull every listing after the live report downloads, without emptying ebay_3_metrics}';
     protected $description = 'Fetch eBay price, L30, L60 and views for all SKUs (variations)';
 
     /** @var array<string, float>|null */
@@ -85,16 +85,14 @@ class FetchEbay3Metrics extends Command
         $this->deleteTask($taskId);
 
         if ($fresh) {
-            // Truncate only after the live report came back with rows: a failed / empty download must never
-            // leave ebay_3_metrics (and the whole eBay 3 tabulator table) empty.
+            // Keep the current rows until each listing is updated. Truncating first made
+            // /ebay3-tabulator-view show Price $0.00 for listed SKUs while the re-insert ran.
             if (empty($listingData)) {
                 $this->freshFailure = 'eBay returned no listings. ebay_3_metrics was left untouched.';
                 $this->error('❌ '.$this->freshFailure);
                 return 1;
             }
-            EbayMetricsRefresh::write('ebay3', 'running', 'Truncating ebay_3_metrics and re-pulling listings…');
-            Ebay3Metric::truncate();
-            $this->info('🧹 ebay_3_metrics truncated');
+            EbayMetricsRefresh::write('ebay3', 'running', 'Updating ebay_3_metrics from live listings…');
         }
 
         // Save price + SKU mapping

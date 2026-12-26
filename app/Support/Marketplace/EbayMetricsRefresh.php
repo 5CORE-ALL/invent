@@ -10,9 +10,10 @@ use Illuminate\Support\Facades\Log;
  * /ebay3-tabulator-view.
  *
  * After S PRC pushes finish, the page asks for the channel's fetch command with `--fresh`: the command downloads
- * the live eBay inventory report first, and only when that returned rows does it truncate the metrics table and
- * re-insert every listing with its new price. The command runs in a background process (the report takes
- * minutes); this class holds the shared status that the page polls.
+ * the live eBay inventory report first, and only when that returned rows does it update every listing with its
+ * new price. Existing metric rows stay in place during that update so the Price column does not drop to $0.00.
+ * The command runs in a background process (the report takes minutes); this class holds the shared status that
+ * the page polls.
  */
 class EbayMetricsRefresh
 {

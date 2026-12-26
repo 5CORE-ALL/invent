@@ -19,7 +19,7 @@ class FetchEbayReports extends Command
      *
      * @var string
      */
-    protected $signature = 'app:fetch-ebay-reports {--fresh : Truncate ebay_metrics after the live report downloads, then re-pull every listing}';
+    protected $signature = 'app:fetch-ebay-reports {--fresh : Re-pull every listing after the live report downloads, without emptying ebay_metrics}';
 
     /**
      * The console command description.
@@ -85,16 +85,14 @@ class FetchEbayReports extends Command
         $this->deleteTask($taskId);
 
         if ($fresh) {
-            // Truncate only after the live report came back with rows: a failed / empty download must never
-            // leave ebay_metrics (and the whole eBay 1 tabulator table) empty.
+            // Keep the current rows until each listing is updated. Truncating first made
+            // /ebay-tabulator-view show Price $0.00 for listed SKUs while the re-insert ran.
             if (empty($listingData)) {
                 $this->freshFailure = 'eBay returned no listings. ebay_metrics was left untouched.';
                 $this->error('❌ '.$this->freshFailure);
                 return 1;
             }
-            EbayMetricsRefresh::write('ebay1', 'running', 'Truncating ebay_metrics and re-pulling listings…');
-            EbayMetric::truncate();
-            $this->info('🧹 ebay_metrics truncated');
+            EbayMetricsRefresh::write('ebay1', 'running', 'Updating ebay_metrics from live listings…');
         }
 
         $this->info("📊 Total raw listings fetched: " . count($listingData));
