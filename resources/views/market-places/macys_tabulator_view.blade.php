@@ -137,7 +137,7 @@
                             @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'macys-price-lt80-lmp-badge', 'pltChannelKey' => 'macys', 'pltPriceField' => 'MC Price'])
                             <span class="badge fs-6 p-2" id="macys-blue-triangle-badge"
                                 style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
-                                title="Blue triangle: S PRC ≠ MC Price. Click to show only those rows. Click again to clear.">
+                                title="Blue triangle: S PRC ≠ MC Price (INV &gt; 0, including NR). Click to show only those rows. Click again to clear.">
                                 <i class="fas fa-exclamation-triangle"></i> 0</span>
                             <x-analytics-push-price />
                         </x-analytics-card>
@@ -595,6 +595,33 @@
         return sprice > 0 && price > 0 && Math.round(sprice * 100) !== Math.round(price * 100);
     }
     window.macysHasBlueTriangle = macysHasBlueTriangle;
+    /**
+     * Badge counts every INV>0 SKU with S PRC ≠ MC Price, including NR.
+     * Default Status=REQ (and Sold / INV=0) would hide those rows, so the click looked empty.
+     */
+    function macysRevealBlueTriangleRows() {
+        const rows = (typeof table !== 'undefined' && table && typeof table.getData === 'function')
+            ? (table.getData() || [])
+            : [];
+        const blues = rows.filter(function(r) { return macysHasBlueTriangle(r); });
+        if (!blues.length) return;
+        const nrl = $('#nrl-filter').val();
+        if (nrl && nrl !== 'all') {
+            const hiddenByStatus = blues.some(function(r) {
+                return String((r && r.nr_req) || 'REQ') !== nrl;
+            });
+            if (hiddenByStatus) $('#nrl-filter').val('all');
+        }
+        if ($('#inventory-filter').val() === 'zero') {
+            $('#inventory-filter').val('more');
+        }
+        const sold = $('#sold-filter').val();
+        if (sold === 'sold' && blues.some(function(r) { return !(parseFloat(r['MC L30']) > 0); })) {
+            $('#sold-filter').val('all');
+        } else if (sold === 'zero' && blues.some(function(r) { return parseFloat(r['MC L30']) > 0; })) {
+            $('#sold-filter').val('all');
+        }
+    }
     // Names the shared rule hover card uses (partials/temu-rule-hover, kind 'macys').
     const macysShownSprice = macysDisplayedSprice;
     function macysAmzPrice(data) { return macysAmazonPriceForRow(data); }
@@ -3332,6 +3359,7 @@
                 priceGtLmpFilterActive = false;
                 priceLt80LmpFilterActive = false;
                 amzCapFilterActive = false;
+                macysRevealBlueTriangleRows();
             }
             applyFilters();
         });
