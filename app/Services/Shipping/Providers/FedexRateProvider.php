@@ -30,12 +30,14 @@ class FedexRateProvider extends RateProvider
         $body = [
             'accountNumber' => ['value' => trim((string) config('services.label_studio.fedex_account'))],
             'requestedShipment' => [
-                'shipper' => ['address' => ['postalCode' => (string) $from['zip'], 'countryCode' => ($from['country'] ?: 'US'), 'stateOrProvinceCode' => self::stateCode((string) $from['state'])]],
+                'shipper' => ['address' => array_filter(['postalCode' => (string) $from['zip'], 'countryCode' => ($from['country'] ?: 'US'), 'stateOrProvinceCode' => self::stateCode((string) $from['state'])], static fn ($v) => $v !== '')],
                 'recipient' => ['address' => array_filter([
                     'postalCode' => (string) $to['zip'], 'countryCode' => ($to['country'] ?: 'US'),
                     'stateOrProvinceCode' => self::stateCode((string) $to['state']), 'residential' => (bool) ($to['residential'] ?? true),
                 ], static fn ($v) => $v !== '')],
                 'pickupType' => 'USE_SCHEDULED_PICKUP',
+                'packagingType' => 'YOUR_PACKAGING',
+                'preferredCurrency' => 'USD',
                 'rateRequestType' => ['ACCOUNT', 'LIST'],
                 'requestedPackageLineItems' => [[
                     'weight' => ['units' => 'LB', 'value' => max(0.1, round(self::lb($spec), 2))],
@@ -148,6 +150,54 @@ class FedexRateProvider extends RateProvider
             'cost' => self::money($net) ?? ($rate['amount'] ?? null),
             'raw' => ['tracking' => $tracking, 'service' => $service, 'net' => $net],
         ];
+    }
+
+    /**
+     * Step by step check used by `php artisan fedex:check` (buys nothing).
+     *
+     * @return list<array{ok: bool, step: string, detail: string}>
+     */
+    public function selfTest(): array
+    {
+        $steps = [];
+        $account = trim((string) config('services.label_studio.fedex_account'));
+        $base = rtrim((string) config('services.fedex.api_base', 'https://apis.fedex.com'), '/');
+        $steps[] = ['ok' => trim((string) config('services.fedex.client_id')) !== '' && trim((string) config('services.fedex.client_secret')) !== '', 'step' => 'API key / secret', 'detail' => 'FEDEX_CLIENT_ID and FEDEX_CLIENT_SECRET '.(trim((string) config('services.fedex.client_id')) !== '' ? 'present' : 'missing')];
+        $steps[] = ['ok' => $account !== '', 'step' => 'Account number', 'detail' => $account !== '' ? 'FEDEX_ACCOUNT_NUMBER present ('.substr($account, 0, 2).'*****'.substr($account, -2).')' : 'FEDEX_ACCOUNT_NUMBER missing in .env'];
+        $steps[] = ['ok' => ! str_contains($base, 'sandbox'), 'step' => 'API address', 'detail' => $base.(str_contains($base, 'sandbox') ? ' is the SANDBOX (test prices, no real labels). Set FEDEX_API_BASE=https://apis.fedex.com' : ' (live)')];
+        if (! $steps[0]['ok']) {
+            return $steps;
+        }
+        try {
+            $this->token($base);
+            $steps[] = ['ok' => true, 'step' => 'OAuth token', 'detail' => 'FedEx accepted the key and secret'];
+        } catch (\Throwable $e) {
+            $steps[] = ['ok' => false, 'step' => 'OAuth token', 'detail' => $e->getMessage()];
+
+            return $steps;
+        }
+        if ($account === '') {
+            return $steps;
+        }
+        $from = (array) config('services.label_studio.ship_from', []);
+        $spec = [
+            'from' => ['zip' => ($from['zip'] ?? '') ?: '44101', 'state' => ($from['state'] ?? '') ?: 'OH', 'country' => 'US'],
+            'to' => ['zip' => '90210', 'state' => 'CA', 'country' => 'US', 'residential' => true],
+            'weight_oz' => 16, 'length' => 10, 'width' => 8, 'height' => 4,
+        ];
+        try {
+            $rates = $this->quote($spec);
+            if ($rates === []) {
+                $steps[] = ['ok' => false, 'step' => 'Test rate', 'detail' => 'FedEx answered with no prices. The account may not be linked to this API project.'];
+            } else {
+                usort($rates, static fn ($a, $b) => $a['amount'] <=> $b['amount']);
+                $steps[] = ['ok' => true, 'step' => 'Test rate', 'detail' => count($rates).' services, cheapest '.$rates[0]['service'].' $'.number_format((float) $rates[0]['amount'], 2).' (1 lb, '.$spec['from']['zip'].' to 90210)'];
+            }
+        } catch (\Throwable $e) {
+            $steps[] = ['ok' => false, 'step' => 'Test rate', 'detail' => $e->getMessage()];
+        }
+
+        return $steps;
     }
 
     private function token(string $base): string
