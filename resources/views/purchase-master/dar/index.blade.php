@@ -91,7 +91,9 @@
         .dar-day.is-filed   { background: #d1fae5; color: #047857; }
         .dar-day.is-missed  { background: #fee2e2; color: #dc2626; }
         .dar-day.is-weekend { background: #f1f5f9; color: #cbd5e1; }
-        .dar-summary-legend { display: flex; align-items: center; gap: 16px; font-size: 12px; font-weight: 600; color: #3b4466; flex-wrap: wrap; }
+        .dar-summary-toolbar { flex-wrap: nowrap; }
+        .dar-summary-legend { display: flex; align-items: center; gap: 16px; font-size: 12px; font-weight: 600; color: #3b4466; flex-wrap: nowrap; white-space: nowrap; }
+        .dar-summary-toolbar #columnVisibilityDropdown { flex: 0 0 auto; }
         .dar-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
         .dar-dot.is-filed { background: #34d399; }
         .dar-dot.is-missed { background: #f87171; }
@@ -408,13 +410,12 @@
                     <div class="tab-content">
                     {{-- DAR Summary: all active users with their L30 DAR score + 30-day filed/missed grid --}}
                     <div class="tab-pane fade show active" id="darSummaryPane" role="tabpanel" aria-labelledby="dar-summary-tab-btn">
-                        <div class="d-flex justify-content-between align-items-center gap-2 mb-2 flex-wrap">
+                        <div class="d-flex justify-content-between align-items-center gap-2 mb-2 dar-summary-toolbar" data-tcb-toolbar>
                             <div class="dar-summary-legend">
                                 <span><i class="dar-dot is-filed"></i> Filed</span>
                                 <span><i class="dar-dot is-missed"></i> Missed</span>
                                 <span><i class="dar-dot is-weekend"></i> Weekend</span>
                                 <span><i class="dar-dot is-weekend"></i> Not logged in</span>
-                                <span class="text-muted">Score = counted DAR days in last 30 &divide; 25. Sundays and days with no login are skipped.</span>
                             </div>
                             <span class="dar-count-badge">
                                 <i class="fas fa-users me-1"></i>Active users: <strong id="darSummaryCount">0</strong>
