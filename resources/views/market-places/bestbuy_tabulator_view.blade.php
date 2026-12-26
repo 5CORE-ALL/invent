@@ -734,6 +734,35 @@
     }
     function bestbuyShownSprice(data) { return bestbuyDisplayedSprice(data); }
     function bestbuyAmzPrice(data) { return bestbuyAmazonPrice(data); }
+    /**
+     * Same as /macys-pricing: the S PRC the cell shows. Rule / saved price first; if that is blank and the
+     * row was applied, pushed, or hand-set, use the live BB Price so SGPFT / SGROI are not computed from $0.
+     */
+    function bestbuySpriceForMetrics(rowData) {
+        if (!rowData || isBestbuyParentRow(rowData)) return 0;
+        const v = bestbuyDisplayedSprice(rowData);
+        if (v > 0) return v;
+        const live = parseFloat(rowData['BB Price']) || 0;
+        const status = rowData.SPRICE_STATUS;
+        if (live > 0 && (rowData.has_custom_sprice || status === 'applied' || status === 'pushed')) return live;
+        return 0;
+    }
+    window.bestbuySpriceForMetrics = bestbuySpriceForMetrics;
+    /** SGPFT / SGROI from the S PRC the cell shows. Blank S PRC stays blank — a $0 price is not a −ROI. */
+    function bestbuySMetrics(rowData) {
+        if (!rowData || isBestbuyParentRow(rowData)) return { sgpft: null, sroi: null };
+        const p = bestbuySpriceForMetrics(rowData);
+        if (!(p > 0)) return { sgpft: null, sroi: null };
+        const lp = parseFloat(rowData.LP_productmaster) || 0;
+        const ship = parseFloat(rowData.Ship_productmaster) || 0;
+        const margin = parseFloat(rowData.percentage) || 0.80;
+        const gross = p * margin - ship - lp;
+        return {
+            sgpft: (gross / p) * 100,
+            sroi: lp > 0 ? (gross / lp) * 100 : null
+        };
+    }
+    window.bestbuySMetrics = bestbuySMetrics;
     /** The Diff rule setting saved in the Sprc Dil modal (default: above 20% adds +10). */
     function bestbuyDiffCfgNow() {
         const c = (typeof window.ebayDiffAdjCfg === 'function') ? window.ebayDiffAdjCfg() : null;
@@ -2678,7 +2707,7 @@
                     hozAlign: "center",
                     headerTooltip: "Not editable. The ON switch fills this column: Sprc Dil (Dil slab Target SNROI with Diff, Ship BB in the price, LMP cap by Dil band, no Std Prc maximum) or Std prc vs dil. Both end with the Amz rule: never below A Price. Hover for every rule used. Std prc vs dil: Std Prc − Age − Dil − B Disc − Pricing − ROI − 0 Sold (BB L30 = 0). CVR Disc is off (Best Buy has no session CVR). No Std Prc maximum, capped at LMP, never below A Price (Amz). A Dil slab with a Target SNROI % prices S PRC from that SNROI. Clearance SKUs (red C) are priced only from the Clearance Target NROI% (Sprc Dil modal, last row): no slab, Diff, LMP, Std or A Price rule. Saved and pushed by the server twice a day (4:40 AM / 8:40 PM IST) and every 10 min for blue triangles, page not required. Blue triangle = S PRC ≠ BB Price. Red text = S PRC at or above LMP.",
                     editable: false,
-                    sorter: tabSortBlankLast(function(d) { if (isBestbuyParentRow(d)) return null; const v = bestbuyDisplayedSprice(d); return v > 0 ? v : null; }),
+                    sorter: tabSortBlankLast(function(d) { if (isBestbuyParentRow(d)) return null; const v = bestbuySpriceForMetrics(d); return v > 0 ? v : null; }),
                     cellMouseEnter: function(e, cell) { if (typeof temuRuleTipShow === 'function') temuRuleTipShow('sprice', cell); },
                     cellMouseLeave: function() { if (typeof temuRuleTipScheduleHide === 'function') temuRuleTipScheduleHide(); },
                     formatter: function(cell) {
@@ -2686,7 +2715,7 @@
                         if (isBestbuyParentRow(rowData)) return '';
                         // Clearance SKU: price from the Clearance Target NROI% followed by the red C (blue triangle when it differs from BB Price). No cap marks.
                         if (typeof window.chStdIsClearance === 'function' && window.chStdIsClearance(rowData)) {
-                            const cv = bestbuyDisplayedSprice(rowData);
+                            const cv = bestbuySpriceForMetrics(rowData);
                             const cMark = (window.chClr && chClr.markHtml) ? chClr.markHtml(rowData) : '';
                             if (!(cv > 0)) return cMark;
                             const cLive = parseFloat(rowData['BB Price']) || 0;
@@ -2699,6 +2728,9 @@
                         const hasCustom = rowData.has_custom_sprice;
                         const status = rowData.SPRICE_STATUS;
                         const live = parseFloat(rowData['BB Price']) || 0;
+                        if (!(value > 0) && live > 0 && (hasCustom || status === 'applied' || status === 'pushed')) {
+                            value = live;
+                        }
                         const lmp = bestbuyRowLmp(rowData);
 
                         let bgColor = '';
@@ -2746,11 +2778,16 @@
                     title: "SGROI%",
                     field: "SROI",
                     hozAlign: "center",
-                    sorter: "number",
+                    sorter: function(a, b, aRow, bRow) {
+                        return (bestbuySMetrics(aRow.getData()).sroi ?? -1e9) - (bestbuySMetrics(bRow.getData()).sroi ?? -1e9);
+                    },
                     formatter: function(cell) {
-                        const value = cell.getValue();
+                        const rowData = cell.getRow().getData();
+                        if (isBestbuyParentRow(rowData)) return '';
+                        const value = bestbuySMetrics(rowData).sroi;
                         if (value === null || value === undefined) return '';
                         const percent = parseFloat(value);
+                        if (!isFinite(percent)) return '';
                         const _st = (window.MetricPctColors && MetricPctColors.styleForField((typeof cell !== 'undefined' && cell.getField) ? cell.getField() : 'NROI', percent)) || '';
                             return _st ? `<span style="${_st}">${percent.toFixed(0)}%</span>` : `${percent.toFixed(0)}%`;
                     },
@@ -2760,11 +2797,16 @@
                     title: "SGPFT%",
                     field: "SGPFT",
                     hozAlign: "center",
-                    sorter: "number",
+                    sorter: function(a, b, aRow, bRow) {
+                        return (bestbuySMetrics(aRow.getData()).sgpft ?? -1e9) - (bestbuySMetrics(bRow.getData()).sgpft ?? -1e9);
+                    },
                     formatter: function(cell) {
-                        const value = cell.getValue();
+                        const rowData = cell.getRow().getData();
+                        if (isBestbuyParentRow(rowData)) return '';
+                        const value = bestbuySMetrics(rowData).sgpft;
                         if (value === null || value === undefined) return '';
                         const percent = parseFloat(value);
+                        if (!isFinite(percent)) return '';
                         const _st = (window.MetricPctColors && MetricPctColors.styleForField((typeof cell !== 'undefined' && cell.getField) ? cell.getField() : 'GPFT%', percent)) || '';
                         return _st ? `<span style="${_st}">${percent.toFixed(0)}%</span>` : `${percent.toFixed(0)}%`;
                     },
@@ -2774,11 +2816,16 @@
                     title: "SNPFT%",
                     field: "SPFT",
                     hozAlign: "center",
-                    sorter: "number",
+                    sorter: function(a, b, aRow, bRow) {
+                        return (bestbuySMetrics(aRow.getData()).sgpft ?? -1e9) - (bestbuySMetrics(bRow.getData()).sgpft ?? -1e9);
+                    },
                     formatter: function(cell) {
-                        const value = cell.getValue();
+                        const rowData = cell.getRow().getData();
+                        if (isBestbuyParentRow(rowData)) return '';
+                        const value = bestbuySMetrics(rowData).sgpft;
                         if (value === null || value === undefined) return '';
                         const percent = parseFloat(value);
+                        if (!isFinite(percent)) return '';
                         const _st = (window.MetricPctColors && MetricPctColors.styleForField((typeof cell !== 'undefined' && cell.getField) ? cell.getField() : 'GPFT%', percent)) || '';
                         return _st ? `<span style="${_st}">${percent.toFixed(0)}%</span>` : `${percent.toFixed(0)}%`;
                     },
@@ -2875,7 +2922,7 @@
                 
                 const sgpft = newSprice > 0 ? Math.round(((newSprice * percentage - ship - lp) / newSprice) * 100 * 100) / 100 : 0;
                 const spft = sgpft;
-                const sroi = lp > 0 ? Math.round(((newSprice * percentage - lp - ship) / lp) * 100 * 100) / 100 : 0;
+                const sroi = (newSprice > 0 && lp > 0) ? Math.round(((newSprice * percentage - lp - ship) / lp) * 100 * 100) / 100 : 0;
                 
                 row.update({
                     SGPFT: sgpft,
@@ -3546,8 +3593,8 @@
                     const field = col.getField();
                     let value = row[field];
                     if (field === 'SPRICE' || field === 'sprice') {
-                        const shown = (typeof bestbuyDisplayedSprice === 'function')
-                            ? bestbuyDisplayedSprice(row)
+                        const shown = (typeof bestbuySpriceForMetrics === 'function')
+                            ? bestbuySpriceForMetrics(row)
                             : (parseFloat(value) || 0);
                         value = shown > 0 ? Math.round(shown * 100) / 100 : '';
                     } else if (value === null || value === undefined) {

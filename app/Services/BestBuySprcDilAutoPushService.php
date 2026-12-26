@@ -721,7 +721,7 @@ class BestBuySprcDilAutoPushService
         $lp = (float) $computed['lp'];
         $ship = (float) $computed['ship'];
         $sgpft = $sprice > 0 ? round((($sprice * $margin - $lp - $ship) / $sprice) * 100, 2) : 0.0;
-        $sroi = $lp > 0 ? round((($sprice * $margin - $lp - $ship) / $lp) * 100, 2) : 0.0;
+        $sroi = ($sprice > 0 && $lp > 0) ? round((($sprice * $margin - $lp - $ship) / $lp) * 100, 2) : 0.0;
         $now = now()->toDateTimeString();
 
         unset($existing['SPRICE_CLEARED']);

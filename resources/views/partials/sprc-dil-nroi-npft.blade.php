@@ -56,6 +56,11 @@
                 const shown = Number(chPromoPageDisplayedSprice(d)) || 0;
                 if (shown > 0) return shown;
             }
+            // Best Buy: applied / pushed rows with a blank saved S PRC show the live BB Price, same as Macy's.
+            if (typeof bestbuySpriceForMetrics === 'function') {
+                const shown = Number(bestbuySpriceForMetrics(d)) || 0;
+                if (shown > 0) return shown;
+            }
             if (typeof ebay3DisplayedSprice === 'function') {
                 const shown = Number(ebay3DisplayedSprice(d)) || 0;
                 if (shown > 0) return shown;

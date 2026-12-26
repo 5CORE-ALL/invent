@@ -3451,7 +3451,7 @@
             const lp = ebayDgLp(d);
             const ship = ebayDgShip(d);
             const sgpft = sprice > 0 ? Math.round(((sprice * margin - ship - lp) / sprice) * 10000) / 100 : 0;
-            const sroi = lp > 0 ? Math.round(((sprice * margin - lp - ship) / lp) * 10000) / 100 : 0;
+            const sroi = (sprice > 0 && lp > 0) ? Math.round(((sprice * margin - lp - ship) / lp) * 10000) / 100 : 0;
             const patch = {
                 SGPFT: sgpft, SPFT: sgpft, SROI: sroi, SNROI: sroi, SGROI: sroi,
                 sgpft: sgpft, sroi: sroi, spft: sgpft, snroi: sroi, sgroi: sroi,

@@ -466,20 +466,29 @@ class BestBuyPricingController extends Controller
                 );
             }
 
-            // Calculate SGPFT based on SPRICE
-            $sprice = $row['SPRICE'] ?? 0;
-            $sgpft = round(
-                $sprice > 0 ? (($sprice * $percentage - $ship - $lp) / $sprice) * 100 : 0,
-                2
-            );
-            $row['SGPFT'] = $sgpft;
-            $row['SPFT'] = $sgpft; // No ads, so SPFT = SGPFT
-
-            // SROI: ((SPRICE * percentage - lp - ship) / lp) * 100
-            $row['SROI'] = round(
-                $lp > 0 ? (($sprice * $percentage - $lp - $ship) / $lp) * 100 : 0,
-                2
-            );
+            // Calculate SGPFT / SROI from the S PRC the page shows (same as Macy's):
+            // saved / rule price, or the live BB Price when the row was applied or pushed.
+            $sprice = (float) ($row['SPRICE'] ?? 0);
+            if (! ($sprice > 0)) {
+                $status = (string) ($row['SPRICE_STATUS'] ?? '');
+                $live = (float) ($row['BB Price'] ?? 0);
+                if ($live > 0 && (! empty($row['has_custom_sprice']) || $status === 'applied' || $status === 'pushed')) {
+                    $sprice = $live;
+                }
+            }
+            if ($sprice > 0) {
+                $sgpft = round((($sprice * $percentage - $ship - $lp) / $sprice) * 100, 2);
+                $row['SGPFT'] = $sgpft;
+                $row['SPFT'] = $sgpft; // No ads, so SPFT = SGPFT
+                $row['SROI'] = round(
+                    $lp > 0 ? (($sprice * $percentage - $lp - $ship) / $lp) * 100 : 0,
+                    2
+                );
+            } else {
+                $row['SGPFT'] = null;
+                $row['SPFT'] = null;
+                $row['SROI'] = null;
+            }
 
             // Image
             $row["image_path"] = $shopify->image_src ?? ($values["image_path"] ?? ($pm->image_path ?? null));
@@ -1280,11 +1289,10 @@ class BestBuyPricingController extends Controller
                 // SPFT = SGPFT (no ads for Best Buy)
                 $spft = $sgpft;
 
-                // SROI
-                $sroi = round(
-                    $lp > 0 ? (($sprice * $percentage - $lp - $ship) / $lp) * 100 : 0,
-                    2
-                );
+                // SROI — only when S PRC is a real price
+                $sroi = ($sprice > 0 && $lp > 0)
+                    ? round((($sprice * $percentage - $lp - $ship) / $lp) * 100, 2)
+                    : 0;
 
                 if ($dataViewRecord) {
                     // Get existing value array and update it
