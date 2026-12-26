@@ -206,6 +206,20 @@ class ListingPublishCommonController extends Controller
             ], 422);
         }
 
+        // Long publishes (Temu etc.) run in the background; the page polls publishStatus() for the answer.
+        if ($request->boolean('async') && ! $request->boolean('_inline')
+            && \App\Services\MarketplaceManager\MarketplaceManagerRegistry::isSupported($channel)) {
+            $token = (string) \Illuminate\Support\Str::uuid();
+            $input = $request->except(['async', '_token']);
+            $input['channel'] = $channel;
+            \App\Jobs\RunListingPublishJob::put($token, ['status' => 'queued', 'channel' => $channel, 'user_id' => \Illuminate\Support\Facades\Auth::id(), 'queued_at' => now()->toIso8601String()]);
+            \App\Jobs\RunListingPublishJob::dispatch($token, $channel, $input, \Illuminate\Support\Facades\Auth::id());
+
+            return response()->json(['success' => true, 'queued' => true, 'token' => $token, 'message' => 'Publishing in the background.'], 202);
+        }
+        // The browser or proxy giving up must not stop a publish half way (the marketplace may already have the listing).
+        @ignore_user_abort(true);
+
         $mode = strtolower(trim((string) $request->input('mode', 'variation'))) === 'single'
             ? 'single'
             : 'variation';
@@ -270,6 +284,30 @@ class ListingPublishCommonController extends Controller
         $this->rememberBackstage($result, $channel, $skus, $itemSpecifics);
 
         return response()->json($result, ($result['success'] ?? false) ? 200 : 422);
+    }
+
+    /** Answer of a background publish started with async=1. */
+    public function publishStatus(Request $request)
+    {
+        $token = trim((string) $request->query('token', ''));
+        if (! preg_match('/^[0-9a-f-]{36}$/i', $token)) {
+            return response()->json(['success' => false, 'status' => 'unknown', 'message' => 'Unknown publish.'], 404);
+        }
+        $state = \App\Jobs\RunListingPublishJob::state($token);
+        if ($state === null) {
+            return response()->json(['success' => false, 'status' => 'unknown', 'message' => 'This publish is no longer tracked. Check the marketplace before publishing again.'], 404);
+        }
+        $owner = $state['user_id'] ?? null;
+        if ($owner !== null && (int) $owner !== (int) \Illuminate\Support\Facades\Auth::id()) {
+            return response()->json(['success' => false, 'status' => 'unknown', 'message' => 'Not your publish.'], 403);
+        }
+
+        return response()->json([
+            'success' => true,
+            'status' => $state['status'] ?? 'queued',
+            'http' => $state['http'] ?? null,
+            'result' => $state['result'] ?? null,
+        ]);
     }
 
     /**

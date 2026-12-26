@@ -1778,7 +1778,7 @@
                 return 'Publish to Temu 3 failed.';
             }
 
-            function publishGroup(skus, parent, category) {
+            function publishGroupRequest(skus, parent, category) {
                 category = category || {};
                 return $.ajax({
                     url: "{{ url('/listing_temu3/save-status') }}",
@@ -1789,6 +1789,7 @@
                         skus: skus,
                         confirmed: 1,
                         publish: 1,
+                        async: 1,
                         channel: 'temu3',
                         mode: selectedPublishMode(),
                         parent: parent || '',
@@ -1797,8 +1798,58 @@
                         category_uuid: category.category_uuid || ''
                     }),
                     headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' },
-                    timeout: 180000
+                    timeout: 60000
                 });
+            }
+
+            // Publishing runs as a background job (it takes minutes and used to outlive the proxy timeout, which showed
+            // "Publish failed" even when the listing was created). Start it, then poll for the answer.
+            function publishGroup(skus, parent, category) {
+                const d = $.Deferred();
+                publishGroupRequest(skus, parent, category).done(function (res) {
+                    if (!(res && res.queued && res.token)) {
+                        d.resolve(res);
+                        return;
+                    }
+                    const started = Date.now();
+                    let blips = 0;
+                    (function poll() {
+                        $.ajax({
+                            url: "{{ url('/listing-common/publish-status') }}",
+                            data: { token: res.token },
+                            dataType: 'json',
+                            headers: { 'Accept': 'application/json' },
+                            timeout: 30000
+                        }).done(function (s) {
+                            blips = 0;
+                            if (s.status === 'done') {
+                                if (s.result && s.result.success) {
+                                    d.resolve(s.result);
+                                } else {
+                                    d.reject({ status: s.http || 422, responseJSON: s.result || { message: 'Publish failed.' } });
+                                }
+                                return;
+                            }
+                            if (Date.now() - started > 25 * 60 * 1000) {
+                                d.reject({ status: 504, responseJSON: { message: 'Still publishing after 25 minutes. Check the marketplace before publishing again.' } });
+                                return;
+                            }
+                            const waited = Math.round((Date.now() - started) / 1000);
+                            $('[id$="-publish-progress"]').each(function () {
+                                const base = String($(this).text()).replace(/ \u2014 .*$/, '');
+                                $(this).text(base + ' \u2014 ' + (s.status === 'queued' ? 'waiting for the background worker' : 'working') + ' (' + waited + 's)');
+                            });
+                            setTimeout(poll, 3000);
+                        }).fail(function (xhr) {
+                            if (xhr.status === 404 || xhr.status === 403 || ++blips > 5) {
+                                d.reject(xhr.status === 404 && xhr.responseJSON ? xhr : { status: xhr.status, responseJSON: { message: 'Lost track of the publish (' + (xhr.status || 'no connection') + '). Check the marketplace before publishing again.' } });
+                                return;
+                            }
+                            setTimeout(poll, 4000);
+                        });
+                    })();
+                }).fail(function (xhr) { d.reject(xhr); });
+                return d.promise();
             }
 
             $(document).on('click', '.copy-sku-btn', function (e) {
