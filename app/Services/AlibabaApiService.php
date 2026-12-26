@@ -458,7 +458,7 @@ class AlibabaApiService extends AliExpressApiService
 
         foreach ($productIds as $index => $productId) {
             $group = $byProduct[$productId];
-            if (\Illuminate\Support\Facades\Cache::has(self::NO_STOCK_PREFIX.$productId)) {
+            if (self::isNoStockProduct((string) $productId)) {
                 foreach ($group as $item) {
                     $unsupported[] = $item['sku_code'];
                 }
@@ -549,18 +549,14 @@ class AlibabaApiService extends AliExpressApiService
                 // The same answer for a listing that has SKU variations: Alibaba found the product but refuses every
                 // stock write ("Inventory is invalid."), e.g. made-to-order or sourcing products. Retrying it on every
                 // push only shows 16 permanent "failures", so treat it as not writable too, but re-check sooner.
-                $noStockDays = ($built['list'] === [] && $built['product_level'] !== null && ($resolved['nodes'] ?? []) === []) ? 7 : 2;
+                $noStockDays = ($built['list'] === [] && $built['product_level'] !== null && ($resolved['nodes'] ?? []) === []) ? 30 : 2;
                 if ($failure === null) {
                     $updated += count($built['sent']);
                     foreach ($built['sent'] as $sentSku) {
                         $writtenSkus[strtoupper((string) $sentSku)] = true;
                     }
                 } elseif ($holdsNoStock) {
-                    try {
-                        \Illuminate\Support\Facades\Cache::put(self::NO_STOCK_PREFIX.$productId, 1, now()->addDays($noStockDays));
-                    } catch (\Throwable) {
-                        // Cache is optional.
-                    }
+                    self::markNoStockProduct((string) $productId, $noStockDays);
                     foreach ($built['sent'] as $skuCode) {
                         $unsupported[] = (string) $skuCode;
                     }
@@ -643,6 +639,74 @@ class AlibabaApiService extends AliExpressApiService
     public const NO_STOCK_PREFIX = 'alibaba.inventory.no_stock.';
 
     /**
+     * The "keeps no stock" flags live in a file, not the cache: `php artisan optimize:clear` (run on every deploy)
+     * wiped them, so every product had to be rejected again and the Inv SKU Mismatch tab refilled with SKUs
+     * that can never be updated.
+     */
+    private static function noStockFile(): string
+    {
+        return storage_path('app/alibaba_no_stock.json');
+    }
+
+    /** @return array<string, int> product id => unix time the flag runs out */
+    private static function noStockFlags(): array
+    {
+        try {
+            $raw = is_file(self::noStockFile()) ? file_get_contents(self::noStockFile()) : '';
+            $data = $raw ? json_decode($raw, true) : [];
+
+            return is_array($data) ? $data : [];
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    public static function isNoStockProduct(string $productId): bool
+    {
+        if ($productId === '') {
+            return false;
+        }
+        $until = (int) (self::noStockFlags()[$productId] ?? 0);
+        if ($until > time()) {
+            return true;
+        }
+
+        // Flags written before the file existed.
+        return \Illuminate\Support\Facades\Cache::has(self::NO_STOCK_PREFIX.$productId);
+    }
+
+    public static function markNoStockProduct(string $productId, int $days): void
+    {
+        if ($productId === '') {
+            return;
+        }
+        try {
+            $flags = array_filter(self::noStockFlags(), static fn ($until): bool => (int) $until > time());
+            $flags[$productId] = time() + max(1, $days) * 86400;
+            @file_put_contents(self::noStockFile(), json_encode($flags), LOCK_EX);
+        } catch (\Throwable) {
+            // Best effort.
+        }
+        try {
+            \Illuminate\Support\Facades\Cache::put(self::NO_STOCK_PREFIX.$productId, 1, now()->addDays(max(1, $days)));
+        } catch (\Throwable) {
+            // Cache is optional.
+        }
+    }
+
+    public static function forgetNoStockProduct(string $productId): void
+    {
+        try {
+            $flags = self::noStockFlags();
+            unset($flags[$productId]);
+            @file_put_contents(self::noStockFile(), json_encode($flags), LOCK_EX);
+        } catch (\Throwable) {
+            // Best effort.
+        }
+        \Illuminate\Support\Facades\Cache::forget(self::NO_STOCK_PREFIX.$productId);
+    }
+
+    /**
      * SKUs whose Alibaba listing keeps no stock (a "sourcing" / customization listing: no SKU variations, no
      * inventory record, Alibaba answers "Inventory is invalid." to every stock write). Nothing can be pushed to
      * them, so they are not a quantity mismatch to chase.
@@ -674,7 +738,7 @@ class AlibabaApiService extends AliExpressApiService
                 // Flagged only when every product the SKU is linked to keeps no stock.
                 $all = true;
                 foreach ($ids as $id) {
-                    if (! \Illuminate\Support\Facades\Cache::has(self::NO_STOCK_PREFIX.$id)) {
+                    if (! self::isNoStockProduct((string) $id)) {
                         $all = false;
                         break;
                     }
