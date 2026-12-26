@@ -87,6 +87,15 @@ final class MarketplaceMismatchInventoryPass
             }
         }
 
+        // Alibaba listings that keep no stock (sourcing / customization) refuse every write: do not spend the
+        // 40-SKU batch (and Alibaba's per-second call budget) on them.
+        if ($channel === 'alibaba' && $mismatch !== []) {
+            $noStock = array_flip(array_map('strtoupper', \App\Services\AlibabaApiService::skusHoldingNoStock($mismatch)));
+            if ($noStock !== []) {
+                $mismatch = array_values(array_filter($mismatch, static fn ($sku): bool => ! isset($noStock[strtoupper(trim((string) $sku))])));
+            }
+        }
+
         if ($mismatch === []) {
             return array_merge($empty, ['message' => 'Mismatch pass: no qty-mismatch SKUs remaining.']);
         }

@@ -618,7 +618,7 @@ class AlibabaSyncController extends Controller
         $flaggedNoStock = static function (?string $pid): bool {
             try {
                 return $pid !== null && $pid !== ''
-                    && \Illuminate\Support\Facades\Cache::has(AlibabaApiService::NO_STOCK_PREFIX.$pid);
+                    && AlibabaApiService::isNoStockProduct($pid);
             } catch (\Throwable) {
                 return false;
             }

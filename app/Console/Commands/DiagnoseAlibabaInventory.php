@@ -70,7 +70,7 @@ class DiagnoseAlibabaInventory extends Command
         foreach ($mismatch as $mSku) {
             $mMetric = Schema::hasTable('alibaba_metrics') ? AlibabaMetric::query()->where('sku', $mSku)->whereNotNull('product_id')->first() : null;
             $pid = $mMetric ? (string) $mMetric->product_id : '';
-            if ($pid !== '' && Cache::has(AlibabaApiService::NO_STOCK_PREFIX.$pid)) {
+            if ($pid !== '' && AlibabaApiService::isNoStockProduct($pid)) {
                 $flagged[$pid][] = $mSku;
             }
         }
@@ -78,7 +78,7 @@ class DiagnoseAlibabaInventory extends Command
             .($flagged !== [] ? '  e.g. '.implode(', ', array_slice(array_merge(...array_values($flagged)), 0, 6)) : ''));
         if ($this->option('reset-no-stock')) {
             foreach (array_keys($flagged) as $pid) {
-                Cache::forget(AlibabaApiService::NO_STOCK_PREFIX.$pid);
+                AlibabaApiService::forgetNoStockProduct($pid);
             }
             $this->info('  flags cleared for '.count($flagged).' product(s). Run the mismatch sync again.');
         }
