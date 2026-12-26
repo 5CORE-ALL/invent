@@ -83,7 +83,7 @@ class ListingSheetCatalogController extends Controller
     }
 
     /**
-     * Doc column: upload / replace (file) or clear (remove=1) the document of one SKU.
+     * Doc column: save the text of one SKU's doc (pasted or typed in the editor), or clear it (remove=1).
      */
     public function saveDoc(Request $request, string $channel): JsonResponse
     {
@@ -91,53 +91,40 @@ class ListingSheetCatalogController extends Controller
         $request->validate([
             'sku' => 'required|string',
             'remove' => 'nullable|boolean',
-            'link' => 'nullable|url:http,https|max:2000',
-            'file' => 'nullable|file|max:20480|mimes:pdf,doc,docx,xls,xlsx,csv,txt,png,jpg,jpeg,webp,zip',
+            'content' => 'nullable|string|max:3000000',
         ]);
 
         $service = app(SheetListingCatalogService::class);
         $sku = trim((string) $request->input('sku'));
 
-        // A link (Drive, Dropbox, any web page) instead of a file. An empty link clears it.
-        if ($request->exists('link') && ! $request->hasFile('file') && ! $request->boolean('remove')) {
-            try {
-                $link = trim((string) $request->input('link', ''));
-                $savedLink = $service->saveDocLink($slug, $sku, $link !== '' ? $link : null);
-            } catch (\Throwable $e) {
-                return response()->json(['error' => $e->getMessage()], 500);
-            }
-
-            return response()->json(['status' => 'success', 'doc_link' => $savedLink]);
-        }
-
         try {
-            if ($request->boolean('remove')) {
-                $saved = $service->saveDoc($slug, $sku, null, null);
-            } else {
-                $file = $request->file('file');
-                if (! $file) {
-                    return response()->json(['error' => 'Choose a file.'], 422);
-                }
-                $original = $file->getClientOriginalName();
-                $safe = preg_replace('/[^A-Za-z0-9._-]+/', '_', $original) ?: 'document';
-                $path = $file->storeAs('listing-docs/'.$slug, \Illuminate\Support\Str::random(8).'_'.$safe, 'public');
-                $saved = $service->saveDoc($slug, $sku, $path, $original);
+            $html = null;
+            if (! $request->boolean('remove')) {
+                $clean = \App\Support\RichTextSanitizer::clean((string) $request->input('content', ''));
+                $html = \App\Support\RichTextSanitizer::isEmpty($clean) ? null : $clean;
             }
+            $service->saveDocContent($slug, $sku, $html);
         } catch (\Throwable $e) {
             return response()->json(['error' => $e->getMessage()], 500);
         }
 
-        if (! empty($saved['old_path']) && $saved['old_path'] !== $saved['doc_path']) {
-            \Illuminate\Support\Facades\Storage::disk('public')->delete($saved['old_path']);
-        }
-
-        return response()->json([
-            'status' => 'success',
-            'doc_name' => $saved['doc_name'],
-            'doc_url' => $saved['doc_path'] ? '/storage/'.ltrim($saved['doc_path'], '/') : null,
-        ]);
+        return response()->json(['status' => 'success', 'has_doc' => $html !== null]);
     }
 
+    /** The saved doc text of one SKU (opened in the Doc editor). */
+    public function showDoc(Request $request, string $channel): JsonResponse
+    {
+        $slug = $this->requireSlug($channel);
+        $request->validate(['sku' => 'required|string']);
+
+        try {
+            $html = app(SheetListingCatalogService::class)->docContent($slug, trim((string) $request->query('sku')));
+        } catch (\Throwable $e) {
+            return response()->json(['error' => $e->getMessage()], 500);
+        }
+
+        return response()->json(['status' => 'success', 'content' => $html ?? '']);
+    }
     public function getNrReqCount(): array
     {
         return ChannelListingRegistry::nrReqCountArray('depop');

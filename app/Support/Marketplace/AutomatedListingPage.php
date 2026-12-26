@@ -228,6 +228,7 @@ class AutomatedListingPage
             $item->doc_url = $docPath !== '' ? '/storage/'.ltrim($docPath, '/') : null;
             $docLink = trim((string) ($status['doc_link'] ?? ''));
             $item->doc_link = $docLink !== '' ? $docLink : null;
+            $item->doc_has_text = trim((string) ($status['doc_html'] ?? '')) !== '';
 
             $nrRaw = ListingCountsEngine::lookupNrValue($nrValues, $childSku);
             $nrArray = is_array($nrRaw) ? $nrRaw : (json_decode((string) $nrRaw, true) ?: []);

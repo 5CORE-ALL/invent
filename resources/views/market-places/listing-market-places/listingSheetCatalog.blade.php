@@ -236,155 +236,193 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const PEN_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
     const FILE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
-
     const LINK_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
-    let docPop = null;
-    function closeDocPop() { if (docPop) { docPop.remove(); docPop = null; } }
-    // Capture phase: Tabulator and the pen buttons stop clicks from bubbling, so a plain listener never saw them.
-    document.addEventListener('mousedown', function (e) { if (docPop && !docPop.contains(e.target)) closeDocPop(); }, true);
-    document.addEventListener('click', function (e) { if (docPop && !docPop.contains(e.target)) closeDocPop(); }, true);
-    window.addEventListener('scroll', function (e) { if (docPop && !docPop.contains(e.target)) closeDocPop(); }, true);
-    window.addEventListener('resize', closeDocPop);
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDocPop(); });
+    const DOC_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h8M8 9h2"/></svg>';
 
-    function docRequest(form) {
-        return fetch(docUrl, {
-            method: 'POST',
+    // ---- Doc editor: one rich-text editor per SKU. Paste or type the whole content of the Google Doc and save. ----
+    let docEd = null;
+    function closeDocEditor() { if (docEd) { docEd.remove(); docEd = null; } }
+
+    function docRequest(method, params) {
+        const opts = {
+            method: method,
             headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
             credentials: 'same-origin',
-            body: form,
-        }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }, function () { return { ok: r.ok, data: {} }; }); });
+        };
+        let url = docUrl;
+        if (method === 'GET') {
+            url += '?' + new URLSearchParams(params).toString();
+        } else {
+            const body = new FormData();
+            Object.keys(params).forEach(function (k) { body.append(k, params[k]); });
+            opts.body = body;
+        }
+        return fetch(url, opts).then(function (r) {
+            return r.json().then(function (d) { return { ok: r.ok, data: d }; }, function () { return { ok: r.ok, data: {} }; });
+        });
     }
     function docError(res, fallback) {
         const errs = res.data && res.data.errors ? Object.values(res.data.errors).join(' ') : '';
         return errs || (res.data && (res.data.error || res.data.message)) || fallback;
     }
 
-    // Pen menu of the Doc column: upload a file, paste a link, or remove either.
-    function openDocPop(anchor, row) {
-        closeDocPop();
-        const data = row.getData() || {};
-        const pop = document.createElement('div');
-        pop.style.cssText = 'position:fixed;z-index:99999;width:300px;background:#fff;border:1px solid #ced4da;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:12px;font-size:13px;';
-        const rect = anchor.getBoundingClientRect();
-        pop.style.top = Math.min(rect.bottom + 6, window.innerHeight - 220) + 'px';
-        pop.style.left = Math.max(8, Math.min(rect.left - 240, window.innerWidth - 316)) + 'px';
-        pop.addEventListener('click', function (e) { e.stopPropagation(); });
+    // Tidy pasted html (Google Docs / Word / web): drop scripts, classes, ids and handlers; unwrap Docs' "bold" wrapper.
+    function cleanPastedHtml(html) {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        doc.querySelectorAll('script,style,meta,link,iframe,object,embed,form,input,button,svg,title,head > *').forEach(function (n) { n.remove(); });
+        doc.querySelectorAll('b,strong').forEach(function (n) {
+            if (/font-weight\s*:\s*(normal|400)/i.test(n.getAttribute('style') || '')) {
+                while (n.firstChild) n.parentNode.insertBefore(n.firstChild, n);
+                n.remove();
+            }
+        });
+        doc.body.querySelectorAll('*').forEach(function (n) {
+            Array.prototype.slice.call(n.attributes).forEach(function (a) {
+                const name = a.name.toLowerCase();
+                if (name.indexOf('on') === 0 || name === 'class' || name === 'id' || name.indexOf('data-') === 0 || name.indexOf('aria-') === 0 || name === 'dir' || name === 'role') n.removeAttribute(a.name);
+            });
+        });
+        return doc.body.innerHTML;
+    }
 
-        const title = document.createElement('div');
-        title.style.cssText = 'font-weight:600;margin-bottom:8px;';
-        title.textContent = 'Doc for ' + String(data.sku || '');
-        title.style.cssText += 'display:flex;justify-content:space-between;align-items:center;';
+    function openDocEditor(row) {
+        closeDocEditor();
+        const data = row.getData() || {};
+        const sku = String(data.sku || '');
+
+        const overlay = document.createElement('div');
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;';
+        const box = document.createElement('div');
+        box.style.cssText = 'background:#fff;border-radius:10px;width:min(900px,100%);height:min(720px,100%);display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.3);font-size:14px;';
+        overlay.appendChild(box);
+
+        const head = document.createElement('div');
+        head.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #dee2e6;';
+        head.innerHTML = '<div style="font-weight:600;"></div>';
+        head.firstChild.textContent = 'Doc for ' + sku;
         const x = document.createElement('button');
         x.type = 'button';
         x.setAttribute('aria-label', 'Close');
-        x.style.cssText = 'border:0;background:transparent;font-size:18px;line-height:1;color:#6c757d;cursor:pointer;padding:0 2px;';
+        x.style.cssText = 'border:0;background:transparent;font-size:24px;line-height:1;color:#6c757d;cursor:pointer;';
         x.innerHTML = '&times;';
-        x.addEventListener('click', closeDocPop);
-        title.appendChild(x);
-        pop.appendChild(title);
+        x.addEventListener('click', closeDocEditor);
+        head.appendChild(x);
+        box.appendChild(head);
 
-        const status = document.createElement('div');
-        status.style.cssText = 'color:#b02a37;margin-top:6px;min-height:0;';
-        const busy = function (on) { pop.style.opacity = on ? '.6' : ''; pop.style.pointerEvents = on ? 'none' : ''; };
-        const finish = function (res, patch) {
-            busy(false);
-            if (!res.ok) { status.textContent = docError(res, 'Could not save.'); return; }
-            row.update(patch(res.data));
-            row.reformat();
-            closeDocPop();
-        };
+        const bar = document.createElement('div');
+        bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;padding:8px 12px;border-bottom:1px solid #dee2e6;background:#f8f9fa;';
+        const editor = document.createElement('div');
+        editor.contentEditable = 'true';
+        editor.spellcheck = true;
+        editor.style.cssText = 'flex:1;overflow:auto;padding:16px 20px;outline:none;line-height:1.55;';
+        editor.setAttribute('data-placeholder', 'Paste or type the doc content here…');
 
-        // File
-        const fileBtn = document.createElement('button');
-        fileBtn.type = 'button';
-        fileBtn.className = 'btn btn-sm btn-outline-secondary';
-        fileBtn.style.cssText = 'width:100%;margin-bottom:10px;';
-        fileBtn.textContent = data.doc_url ? 'Replace file' : 'Upload file';
-        const input = document.createElement('input');
-        input.type = 'file';
-        input.hidden = true;
-        input.accept = '.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.webp,.zip';
-        fileBtn.addEventListener('click', function () { input.click(); });
-        input.addEventListener('change', function () {
-            const file = input.files && input.files[0];
-            if (!file) return;
-            const body = new FormData();
-            body.append('sku', String(data.sku || ''));
-            body.append('file', file);
-            busy(true);
-            docRequest(body).then(function (res) {
-                finish(res, function (d) { return { doc_url: d.doc_url, doc_name: d.doc_name }; });
-            }, function () { busy(false); status.textContent = 'Could not upload the doc.'; });
-        });
-        pop.appendChild(fileBtn);
-        pop.appendChild(input);
-        if (data.doc_url) {
-            const rm = document.createElement('button');
-            rm.type = 'button';
-            rm.className = 'btn btn-sm btn-link text-danger p-0';
-            rm.style.cssText = 'margin:-4px 0 10px;display:block;';
-            rm.textContent = 'Remove file (' + String(data.doc_name || 'file') + ')';
-            rm.addEventListener('click', function () {
-                const body = new FormData();
-                body.append('sku', String(data.sku || ''));
-                body.append('remove', '1');
-                busy(true);
-                docRequest(body).then(function (res) {
-                    finish(res, function () { return { doc_url: null, doc_name: null }; });
-                }, function () { busy(false); status.textContent = 'Could not remove the file.'; });
+        const tools = [
+            ['B', 'Bold', 'bold', 'font-weight:700;'],
+            ['I', 'Italic', 'italic', 'font-style:italic;'],
+            ['U', 'Underline', 'underline', 'text-decoration:underline;'],
+            ['H1', 'Heading', ['formatBlock', 'H2'], ''],
+            ['H2', 'Sub heading', ['formatBlock', 'H3'], ''],
+            ['¶', 'Normal text', ['formatBlock', 'P'], ''],
+            ['• List', 'Bullet list', 'insertUnorderedList', ''],
+            ['1. List', 'Numbered list', 'insertOrderedList', ''],
+            ['Link', 'Add link', 'link', ''],
+            ['Tx', 'Clear formatting', 'removeFormat', ''],
+            ['↶', 'Undo', 'undo', ''],
+            ['↷', 'Redo', 'redo', ''],
+        ];
+        tools.forEach(function (t) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn btn-sm btn-outline-secondary';
+            b.style.cssText = 'padding:2px 9px;' + t[3];
+            b.textContent = t[0];
+            b.title = t[1];
+            b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+            b.addEventListener('click', function () {
+                editor.focus();
+                if (t[2] === 'link') {
+                    const url = prompt('Link address (https://...)');
+                    if (url && /^https?:\/\//i.test(url.trim())) document.execCommand('createLink', false, url.trim());
+                } else if (Array.isArray(t[2])) {
+                    document.execCommand(t[2][0], false, t[2][1]);
+                } else {
+                    document.execCommand(t[2], false, null);
+                }
             });
-            pop.appendChild(rm);
-        }
+            bar.appendChild(b);
+        });
+        box.appendChild(bar);
+        box.appendChild(editor);
 
-        // Link
-        const label = document.createElement('div');
-        label.style.cssText = 'color:#6c757d;margin-bottom:4px;';
-        label.textContent = 'or paste a link';
-        pop.appendChild(label);
-        const linkInput = document.createElement('input');
-        linkInput.type = 'url';
-        linkInput.className = 'form-control form-control-sm';
-        linkInput.placeholder = 'https://drive.google.com/...';
-        linkInput.value = data.doc_link || '';
-        pop.appendChild(linkInput);
-        const row2 = document.createElement('div');
-        row2.style.cssText = 'display:flex;gap:6px;margin-top:8px;';
-        const saveLink = function (value) {
-            const body = new FormData();
-            body.append('sku', String(data.sku || ''));
-            body.append('link', value);
-            busy(true);
-            docRequest(body).then(function (res) {
-                finish(res, function (d) { return { doc_link: d.doc_link || null }; });
-            }, function () { busy(false); status.textContent = 'Could not save the link.'; });
-        };
+        editor.addEventListener('paste', function (e) {
+            const cd = e.clipboardData;
+            if (!cd) return;
+            const html = cd.getData('text/html');
+            e.preventDefault();
+            if (html) {
+                document.execCommand('insertHTML', false, cleanPastedHtml(html));
+            } else {
+                document.execCommand('insertText', false, cd.getData('text/plain'));
+            }
+        });
+
+        const foot = document.createElement('div');
+        foot.style.cssText = 'display:flex;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid #dee2e6;';
+        const msg = document.createElement('div');
+        msg.style.cssText = 'flex:1;color:#b02a37;font-size:13px;';
+        const clear = document.createElement('button');
+        clear.type = 'button';
+        clear.className = 'btn btn-sm btn-outline-danger';
+        clear.textContent = 'Delete doc';
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'btn btn-sm btn-outline-secondary';
+        cancel.textContent = 'Cancel';
+        cancel.addEventListener('click', closeDocEditor);
         const save = document.createElement('button');
         save.type = 'button';
         save.className = 'btn btn-sm btn-primary';
-        save.style.flex = '1';
-        save.textContent = 'Save link';
-        save.addEventListener('click', function () {
-            const v = linkInput.value.trim();
-            if (v === '') { status.textContent = 'Paste a link first.'; return; }
-            if (!/^https?:\/\//i.test(v)) { status.textContent = 'The link must start with http:// or https://'; return; }
-            saveLink(v);
-        });
-        row2.appendChild(save);
-        if (data.doc_link) {
-            const clear = document.createElement('button');
-            clear.type = 'button';
-            clear.className = 'btn btn-sm btn-outline-danger';
-            clear.textContent = 'Remove link';
-            clear.addEventListener('click', function () { saveLink(''); });
-            row2.appendChild(clear);
-        }
-        pop.appendChild(row2);
-        linkInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save.click(); } });
-        pop.appendChild(status);
+        save.textContent = 'Save';
+        foot.appendChild(msg);
+        foot.appendChild(clear);
+        foot.appendChild(cancel);
+        foot.appendChild(save);
+        box.appendChild(foot);
 
-        document.body.appendChild(pop);
-        linkInput.focus({ preventScroll: true });
+        const busy = function (on) { box.style.opacity = on ? '.6' : ''; box.style.pointerEvents = on ? 'none' : ''; };
+        const persist = function (params, hasDoc) {
+            busy(true);
+            msg.textContent = '';
+            params.sku = sku;
+            docRequest('POST', params).then(function (res) {
+                busy(false);
+                if (!res.ok) { msg.textContent = docError(res, 'Could not save.'); return; }
+                row.update({ doc_has_text: !!res.data.has_doc });
+                row.reformat();
+                closeDocEditor();
+            }, function () { busy(false); msg.textContent = 'Could not save the doc.'; });
+        };
+        save.addEventListener('click', function () { persist({ content: editor.innerHTML }); });
+        clear.addEventListener('click', function () {
+            if (confirm('Delete the doc text of ' + sku + '?')) persist({ remove: '1' });
+        });
+        overlay.addEventListener('mousedown', function (e) { if (e.target === overlay) msg.textContent = 'Use Save or Cancel to close the editor.'; });
+        overlay.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDocEditor(); });
+
+        document.body.appendChild(overlay);
+        docEd = overlay;
+
+        busy(true);
+        editor.innerHTML = '<span style="color:#6c757d;">Loading…</span>';
+        editor.contentEditable = 'false';
+        docRequest('GET', { sku: sku }).then(function (res) {
+            busy(false);
+            editor.contentEditable = 'true';
+            if (!res.ok) { editor.innerHTML = ''; msg.textContent = docError(res, 'Could not load the doc.'); return; }
+            editor.innerHTML = res.data.content || '';
+            editor.focus();
+        }, function () { busy(false); editor.contentEditable = 'true'; editor.innerHTML = ''; msg.textContent = 'Could not load the doc.'; });
     }
 
     function docFormatter(cell) {
@@ -399,19 +437,20 @@ document.addEventListener('DOMContentLoaded', function () {
             a.target = '_blank';
             a.rel = 'noopener';
             a.title = title;
-            a.style.cssText = 'color:#0a58ca;display:inline-flex;';
+            a.style.cssText = 'color:#6c757d;display:inline-flex;';
             a.innerHTML = icon;
             a.addEventListener('click', function (e) { e.stopPropagation(); });
             wrap.appendChild(a);
         };
-        if (data.doc_url) open(data.doc_url, FILE_SVG, data.doc_name || 'Open doc');
+        // Older uploads / links stay reachable, but new content goes into the editor.
+        if (data.doc_url) open(data.doc_url, FILE_SVG, data.doc_name || 'Open old file');
         if (data.doc_link) open(data.doc_link, LINK_SVG, data.doc_link);
         const pen = document.createElement('button');
         pen.type = 'button';
-        pen.title = (data.doc_url || data.doc_link) ? 'Replace or remove doc / link' : 'Add doc or link';
-        pen.style.cssText = 'border:0;background:transparent;color:#495057;padding:2px;display:inline-flex;cursor:pointer;';
-        pen.innerHTML = PEN_SVG;
-        pen.addEventListener('click', function (e) { e.stopPropagation(); openDocPop(pen, row); });
+        pen.title = data.doc_has_text ? 'Open / edit doc' : 'Add doc';
+        pen.style.cssText = 'border:0;background:transparent;padding:2px;display:inline-flex;cursor:pointer;color:' + (data.doc_has_text ? '#198754' : '#495057') + ';';
+        pen.innerHTML = data.doc_has_text ? DOC_SVG : PEN_SVG;
+        pen.addEventListener('click', function (e) { e.stopPropagation(); openDocEditor(row); });
         wrap.appendChild(pen);
         return wrap;
     }

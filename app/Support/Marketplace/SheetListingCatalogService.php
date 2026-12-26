@@ -223,6 +223,57 @@ class SheetListingCatalogService
     }
 
     /**
+     * The status row of a SKU on a sheet listing page, with its canonical SKU.
+     *
+     * @return array{0: class-string<Model>, 1: string, 2: ?Model}
+     */
+    private function statusRowFor(string $channel, string $sku): array
+    {
+        $slug = ListingChannelCounts::normalize($channel);
+        $cfg = SheetListingCatalog::get($slug);
+        if ($cfg === null) {
+            throw new \InvalidArgumentException('Unknown sheet listing channel: '.$channel);
+        }
+        $statusClass = $cfg['status'];
+        if (! Schema::hasTable((new $statusClass)->getTable())) {
+            throw new \RuntimeException('Listing table is not ready. Run migrations.');
+        }
+
+        $sku = trim($sku);
+        $exact = ProductMaster::query()->whereNull('deleted_at')->where('sku', $sku)->value('sku');
+        $canonical = is_string($exact) && trim($exact) !== ''
+            ? trim($exact)
+            : ($this->canonicalMasterSku($sku, $this->productMasterLookup()) ?? $sku);
+        $status = $statusClass::query()->where('sku', $canonical)->first()
+            ?: $statusClass::query()->where('sku', $sku)->first();
+
+        return [$statusClass, $canonical, $status];
+    }
+
+    /** The Doc text (html) of one SKU, or null. */
+    public function docContent(string $channel, string $sku): ?string
+    {
+        [, , $status] = $this->statusRowFor($channel, $sku);
+        $value = $status && is_array($status->value) ? $status->value : [];
+        $html = trim((string) ($value['doc_html'] ?? ''));
+
+        return $html !== '' ? $html : null;
+    }
+
+    /** Store (or clear, when $html is null) the Doc text of one SKU. */
+    public function saveDocContent(string $channel, string $sku, ?string $html): void
+    {
+        [$statusClass, $canonical, $status] = $this->statusRowFor($channel, $sku);
+        $value = $status && is_array($status->value) ? $status->value : [];
+        if ($html === null) {
+            unset($value['doc_html']);
+        } else {
+            $value['doc_html'] = $html;
+        }
+        $statusClass::updateOrCreate(['sku' => $canonical], ['value' => $value]);
+    }
+
+    /**
      * Attach (or clear, when $link is null) a web link as the Doc of one SKU on a sheet listing page.
      * The link lives next to the uploaded file (doc_path), so a SKU can have both.
      */
