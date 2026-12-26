@@ -39,6 +39,9 @@ class ChannelCategoryCatalog
         if (isset($this->memo[$channel])) {
             return $this->memo[$channel];
         }
+        if ($channel === 'topdawg') {
+            $this->seedTopDawgCategories();
+        }
         $out = [];
         foreach (DB::table('channel_item_categories')->where('channel', $channel)->orderBy('path')->get(['id', 'path', 'code', 'source', 'fields']) as $row) {
             $out[] = [
@@ -197,6 +200,46 @@ class ChannelCategoryCatalog
         $this->forget();
 
         return ['categories' => $count, 'columns' => $columns];
+    }
+
+    /**
+     * TopDawg has no category API and its template sheet is not a category list, so a page with no sheet had nothing
+     * to pick in Change Category. The categories the app publishes TopDawg listings under become the categories of the
+     * page, once, with the columns of the uploaded TopDawg sheet when there is one. Existing rows are kept.
+     */
+    private function seedTopDawgCategories(): void
+    {
+        static $done = false;
+        if ($done) {
+            return;
+        }
+        $done = true;
+        try {
+            if (DB::table('channel_item_categories')->where('channel', 'topdawg')->where('source', 'api')->exists()) {
+                return;
+            }
+            $baseFields = null;
+            foreach (DB::table('channel_item_categories')->where('channel', 'topdawg')->where('source', 'sheet')->orderBy('id')->get(['fields']) as $row) {
+                if (trim((string) ($row->fields ?? '')) !== '' && trim((string) $row->fields) !== '[]') {
+                    $baseFields = $row->fields;
+                    break;
+                }
+            }
+            $now = now();
+            foreach (\App\Services\MarketplaceManager\TopDawgListingPublishService::categoryCatalog() as $cat) {
+                $hash = sha1($this->norm($cat['path']));
+                if (DB::table('channel_item_categories')->where('channel', 'topdawg')->where('path_hash', $hash)->exists()) {
+                    continue;
+                }
+                DB::table('channel_item_categories')->insert([
+                    'channel' => 'topdawg', 'path' => $cat['path'], 'path_hash' => $hash, 'code' => $cat['id'], 'source' => 'api',
+                    'fields' => $baseFields, 'fields_at' => $baseFields !== null ? $now : null,
+                    'created_at' => $now, 'updated_at' => $now,
+                ]);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('TopDawg categories could not be added to Item Data', ['error' => $e->getMessage()]);
+        }
     }
 
     /**
