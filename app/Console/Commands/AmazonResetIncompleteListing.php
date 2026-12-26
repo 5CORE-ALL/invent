@@ -37,6 +37,9 @@ class AmazonResetIncompleteListing extends Command
             return self::SUCCESS;
         }
 
+        \App\Support\Marketplace\AmazonIncompleteSkus::mark($sku);
+        $this->info('Marked '.$sku.' as incomplete: the Amazon listing page no longer counts it as Listed.');
+
         $removed = 0;
         if (Schema::hasTable('amazon_listings_raw')) {
             $removed = AmazonListingRaw::query()->whereRaw('LOWER(TRIM(seller_sku)) = ?', [mb_strtolower($sku)])->delete();

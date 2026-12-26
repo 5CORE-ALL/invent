@@ -268,7 +268,7 @@ class AmazonListingCounts
                 ->get(['sku', 'value'])
                 ->each(function (AmazonListingStatus $row) use (&$map) {
                     $sku = trim((string) $row->sku);
-                    if ($sku === '' || ! AmazonListingStatusHelper::isLinked($row)) {
+                    if ($sku === '' || ! AmazonListingStatusHelper::isLinked($row) || AmazonIncompleteSkus::has($sku)) {
                         return;
                     }
                     $asin = AmazonListingStatusHelper::resolveAsin($row);
@@ -287,7 +287,7 @@ class AmazonListingCounts
                 ->each(function (AmazonDatasheet $row) use (&$map) {
                     $sku = trim((string) ($row->sku ?? ''));
                     $asin = strtoupper(trim((string) ($row->asin ?? '')));
-                    if ($sku === '' || ! preg_match('/^[A-Z0-9]{10}$/', $asin)) {
+                    if ($sku === '' || ! preg_match('/^[A-Z0-9]{10}$/', $asin) || AmazonIncompleteSkus::has($sku)) {
                         return;
                     }
                     self::indexListing($map, $sku, $asin);

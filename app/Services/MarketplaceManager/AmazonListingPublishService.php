@@ -168,6 +168,7 @@ class AmazonListingPublishService
                 );
                 ListingManagerPublishStatus::forgetAmazonLiveCache($sku);
                 if ($redo['success'] ?? false) {
+                    \App\Support\Marketplace\AmazonIncompleteSkus::forget($existingSku);
                     $this->recordPublishedListing($existingSku, $matched, $title, $qty, $details, $productType);
 
                     return [
@@ -190,6 +191,8 @@ class AmazonListingPublishService
         // An incomplete SKU (no images / title / offer) exists on Amazon but nobody can buy it. It must not be recorded as
         // a listing, and Listing Manager must not show it as Active: report it as not published so it can be fixed and retried.
         if ($problems !== [] || $fail !== []) {
+            \App\Support\Marketplace\AmazonIncompleteSkus::mark($existingSku);
+
             return [
                 'success' => false,
                 'message' => 'Amazon created SKU '.$existingSku.($asin !== '' ? ' (ASIN '.$asin.')' : '')
@@ -201,6 +204,7 @@ class AmazonListingPublishService
                 'skus' => [$sku],
             ];
         }
+        \App\Support\Marketplace\AmazonIncompleteSkus::forget($existingSku);
         $this->recordPublishedListing($existingSku, $asin, $title, $qty, $details, $productType);
 
         return [
