@@ -3571,6 +3571,120 @@
             saveColumnVisibilityToServer();
         });
 
+        function bestbuyExportRound(value) {
+            const n = Number(value);
+            return isFinite(n) ? Math.round(n * 100) / 100 : '';
+        }
+
+        function bestbuyExportText(value) {
+            if (value === null || value === undefined) return '';
+            if (Array.isArray(value)) return value.filter(Boolean).join('; ');
+            if (typeof value === 'object') return '';
+            return String(value).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+        }
+
+        function bestbuyExportDiscount(row, field) {
+            try {
+                if (field === 'age_discount' && typeof chStdAgeDisc === 'function') return bestbuyExportRound(chStdAgeDisc(row));
+                if (field === 'dil_discount' && typeof chStdDilDisc === 'function') return bestbuyExportRound(chStdDilDisc(row));
+                if (field === 'lmp_discount' && typeof chStdLmpDiscRaw === 'function' && typeof chStdLmpRulesLive === 'function') {
+                    return bestbuyExportRound(chStdScaleDisc(chStdRowStd(row), chStdLmpDiscRaw(row, chStdLmpRulesLive())));
+                }
+                if (field === 'moq_m_discount' && typeof chStdMoqMDiscRaw === 'function' && typeof chStdMoqMRulesLive === 'function') {
+                    return bestbuyExportRound(chStdScaleDisc(chStdRowStd(row), chStdMoqMDiscRaw(row, chStdMoqMRulesLive())));
+                }
+                if (field === 'buss_discount' && typeof chStdBussDiscPct === 'function') return bestbuyExportRound(chStdBussDiscPct(row) || 0);
+                if (field === 'pricing_discount' && typeof chStdPricingDiscPct === 'function') return bestbuyExportRound(chStdPricingDiscPct(row) || 0);
+                if (field === 'roi_discount' && typeof chStdRoiDiscPct === 'function') return bestbuyExportRound(chStdRoiDiscPct(row) || 0);
+                if (field === 'zero_sold_discount' && typeof chStdZeroSoldDiscPct === 'function') return bestbuyExportRound(chStdZeroSoldDiscPct(row) || 0);
+                if (field === 'cvr_discount' && typeof chStdCvrDiscPct === 'function') {
+                    return bestbuyExportRound(chStdScaleDisc(chStdRowStd(row), chStdCvrDiscPct(row)));
+                }
+                if (field === 'review_discount' && typeof chStdRevDiscPct === 'function') return bestbuyExportRound(chStdRevDiscPct(row));
+                if (field === 'sum_discount' && typeof chStdSumDisc === 'function') return bestbuyExportRound(chStdSumDisc(row, undefined, true));
+                if (field === 'sum_discount_amt' && typeof chStdSumDiscAmt === 'function') return bestbuyExportRound(chStdSumDiscAmt(row));
+            } catch (e) { /* rule helpers not ready */ }
+            return '';
+        }
+
+        /** Same number or label the Best Buy pricing cell shows. Raw row fields miss calculated columns and linked SKU lists. */
+        function bestbuyExportValue(row, field) {
+            const parent = isBestbuyParentRow(row);
+            if (field === 'linked_lmp_skus') {
+                return Array.isArray(row.linked_lmp_skus) ? row.linked_lmp_skus.filter(Boolean).join('; ') : '';
+            }
+            if (field === 'linked_lmp_sku_add' || field === 'links_column') {
+                if (field === 'linked_lmp_sku_add') return '';
+                return [row['S Link'], row['B Link']].filter(Boolean).join(' | ');
+            }
+            if (field === 'BB Dil%') {
+                const inv = parseFloat(row.INV) || 0;
+                const ov = parseFloat(row['L30']) || 0;
+                return inv > 0 ? Math.round((ov / inv) * 100) : 0;
+            }
+            if (field === 'lmp_price') {
+                const lmp = bestbuyRowLmp(row);
+                return lmp > 0 ? bestbuyExportRound(lmp) : '';
+            }
+            if (field === 'nr_req') {
+                const nr = String(row.nr_req || '').trim();
+                return nr === '' ? 'REQ' : nr;
+            }
+            if (field === 'std_prc_diff') {
+                const pct = bestbuyStdPrcDiffPct(row);
+                return pct === null ? '' : bestbuyExportRound(pct);
+            }
+            if (field === 'Missing') {
+                const price = parseFloat(row['BB Price']) || 0;
+                const inv = parseFloat(row.INV) || 0;
+                const nrReq = row.nr_req || 'REQ';
+                if (nrReq === 'NR' || inv === 0 || price !== 0) return '';
+                return 'M';
+            }
+            if (field === 'Mapping') {
+                const ourInv = parseFloat(row.INV) || 0;
+                const bbInv = parseFloat(row['BB INV']) || 0;
+                const price = parseFloat(row['BB Price']) || 0;
+                const nrReq = row.nr_req || 'REQ';
+                if (nrReq === 'NR' || ourInv === 0 || price === 0) return '';
+                if (!isBestbuyInvMappingMismatch(ourInv, bbInv)) return 'MP';
+                const diff = ourInv - bbInv;
+                return 'N MP (' + (diff > 0 ? '+' : '') + diff + ')';
+            }
+            if (field === 'zs_discount') {
+                if (!window.MZS || typeof window.MZS.cellHtml !== 'function') return '';
+                const sku = String(row.sku || row['(Child) sku'] || '');
+                return bestbuyExportText(window.MZS.cellHtml(row, parent || /PARENT/i.test(sku)));
+            }
+            if (['age_discount', 'dil_discount', 'lmp_discount', 'moq_m_discount', 'buss_discount', 'pricing_discount', 'roi_discount', 'zero_sold_discount', 'cvr_discount', 'review_discount', 'sum_discount', 'sum_discount_amt'].indexOf(field) !== -1) {
+                return bestbuyExportDiscount(row, field);
+            }
+            if (field === 'SPRC_DIL') {
+                if (parent) return '';
+                const shown = bestbuyDilRawSprice(row);
+                return shown > 0 ? bestbuyExportRound(shown) : '';
+            }
+            if (field === 'SPRICE' || field === 'sprice') {
+                const shown = bestbuySpriceForMetrics(row);
+                return shown > 0 ? bestbuyExportRound(shown) : '';
+            }
+            if (field === 'SROI' || field === 'SNROI' || field === 'SGPFT' || field === 'SPFT') {
+                if (parent) return '';
+                const metrics = bestbuySMetrics(row);
+                const value = (field === 'SGPFT' || field === 'SPFT') ? metrics.sgpft : metrics.sroi;
+                return (value === null || value === undefined || !isFinite(value)) ? '' : bestbuyExportRound(value);
+            }
+            let value = row[field];
+            if (value === null || value === undefined) return '';
+            if (typeof value === 'number') return bestbuyExportRound(value);
+            return bestbuyExportText(value);
+        }
+
+        function bestbuyCsvCell(value) {
+            const text = value === null || value === undefined ? '' : String(value);
+            return '"' + text.replace(/"/g, '""') + '"';
+        }
+
         // Export CSV button
         $('#export-btn').on('click', function() {
             const exportData = [];
@@ -3590,35 +3704,15 @@
             data.forEach(row => {
                 const rowData = [];
                 visibleColumns.forEach(col => {
-                    const field = col.getField();
-                    let value = row[field];
-                    if (field === 'SPRICE' || field === 'sprice') {
-                        const shown = (typeof bestbuySpriceForMetrics === 'function')
-                            ? bestbuySpriceForMetrics(row)
-                            : (parseFloat(value) || 0);
-                        value = shown > 0 ? Math.round(shown * 100) / 100 : '';
-                    } else if (value === null || value === undefined) {
-                        value = '';
-                    } else if (typeof value === 'number') {
-                        value = parseFloat(value.toFixed(2));
-                    } else if (typeof value === 'string') {
-                        // Remove HTML tags
-                        value = value.replace(/<[^>]*>/g, '').trim();
-                    }
-                    rowData.push(value);
+                    rowData.push(bestbuyExportValue(row, col.getField()));
                 });
                 exportData.push(rowData);
             });
             
-            // Create CSV
+            // Quote every cell. Linked SKU lists and other text can contain commas, which used to shift later columns.
             let csv = '';
             exportData.forEach(row => {
-                csv += row.map(cell => {
-                    if (typeof cell === 'string' && (cell.includes(',') || cell.includes('"') || cell.includes('\n'))) {
-                        return '"' + cell.replace(/"/g, '""') + '"';
-                    }
-                    return cell;
-                }).join(',') + '\n';
+                csv += row.map(bestbuyCsvCell).join(',') + '\n';
             });
             
             // Download
