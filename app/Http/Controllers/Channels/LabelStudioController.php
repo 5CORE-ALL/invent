@@ -35,33 +35,26 @@ class LabelStudioController extends Controller
         if (! $veeqo->isConfigured()) {
             return response()->json(['ok' => false, 'message' => 'Veeqo is not connected (VEEQO_API_KEY).', 'data' => []]);
         }
-        if ($request->boolean('refresh')) {
-            Cache::forget(self::ORDERS_CACHE);
-        }
-        $payload = Cache::remember(self::ORDERS_CACHE, now()->addMinutes(3), function () use ($veeqo) {
-            @set_time_limit(120);
-            $rows = [];
-            $error = null;
-            for ($page = 1; $page <= 6; $page++) {
-                $res = $veeqo->listOrdersPage(['status' => 'awaiting_fulfillment', 'page_size' => 100, 'page' => $page]);
-                if (! $res['ok']) {
-                    $error = $res['msg'];
-                    break;
-                }
-                foreach ($res['data'] as $order) {
-                    $row = is_array($order) ? $this->orderRow($order) : null;
-                    if ($row !== null) {
-                        $rows[] = $row;
+        $refresh = $request->boolean('refresh');
+        $stale = false;
+        $payload = $refresh ? null : Cache::get(self::ORDERS_CACHE);
+        if (! is_array($payload)) {
+            $old = $refresh ? null : Cache::get(self::ORDERS_CACHE.'_stale');
+            if (is_array($old)) {
+                // Show the last list at once and rebuild it after this response is sent.
+                $payload = $old;
+                $stale = true;
+                app()->terminating(function () {
+                    try {
+                        $this->refreshOrders(false);
+                    } catch (\Throwable $e) {
+                        report($e);
                     }
-                }
-                if (count($res['data']) < 100 || ($res['total_pages'] !== null && $page >= $res['total_pages'])) {
-                    break;
-                }
+                });
+            } else {
+                $payload = $this->refreshOrders(true);
             }
-
-            return ['rows' => $rows, 'error' => $error, 'at' => now()->toIso8601String()];
-        });
-
+        }
         // Labels already bought, by Veeqo order id and by the real order number (so a Shopify copy of the
         // same marketplace order counts as bought too).
         $boughtById = [];
@@ -108,7 +101,7 @@ class LabelStudioController extends Controller
         }
         // Every channel connected in Veeqo is listed, even with nothing waiting.
         $channels = [];
-        $veeqoNames = array_map(static fn ($n) => self::marketplaceName((string) $n), $this->veeqoChannelNames());
+        $veeqoNames = array_map(static fn ($n) => self::marketplaceName((string) $n), (array) ($payload['channel_names'] ?? []));
         foreach (array_unique(array_merge($veeqoNames, array_keys($counts))) as $name) {
             $channels[] = ['name' => $name, 'count' => $counts[$name] ?? 0];
         }
@@ -118,10 +111,89 @@ class LabelStudioController extends Controller
             'ok' => $payload['error'] === null || $rows !== [],
             'message' => $payload['error'],
             'at' => $payload['at'],
+            'stale' => $stale,
             'data' => $rows,
             'channels' => $channels,
             'merged' => count($payload['rows']) - count($rows),
         ]);
+    }
+
+    /**
+     * Read every order waiting for a label from Veeqo (page 1 first, the rest at the same time) and cache it.
+     *
+     * @return array{rows: list<array<string, mixed>>, error: ?string, at: string, channel_names: list<string>}
+     */
+    private function refreshOrders(bool $wait): array
+    {
+        $lock = null;
+        try {
+            $lock = Cache::lock('label_studio_orders_refresh', 120);
+            if (! $lock->get()) {
+                $lock = null;
+                if (! $wait) {
+                    return ['rows' => [], 'error' => null, 'at' => now()->toIso8601String(), 'channel_names' => []];
+                }
+            }
+        } catch (\Throwable) {
+            $lock = null;
+        }
+
+        try {
+            @set_time_limit(120);
+            $veeqo = app(VeeqoApiService::class);
+            $query = ['status' => 'awaiting_fulfillment', 'page_size' => 100];
+            $rows = [];
+            $error = null;
+            $add = function (array $orders) use (&$rows): void {
+                foreach ($orders as $order) {
+                    $row = is_array($order) ? $this->orderRow($order) : null;
+                    if ($row !== null) {
+                        $rows[] = $row;
+                    }
+                }
+            };
+
+            $first = $veeqo->listOrdersPage($query + ['page' => 1]);
+            if (! $first['ok']) {
+                $error = $first['msg'];
+            } else {
+                $add($first['data']);
+                if (count($first['data']) >= 100) {
+                    $last = $first['total_pages'] !== null ? min(8, (int) $first['total_pages']) : 6;
+                    if ($last >= 2) {
+                        foreach ($veeqo->listOrdersPagesParallel($query, range(2, $last)) as $page => $orders) {
+                            if ($orders === null) {
+                                $error = 'Veeqo page '.$page.' did not answer; press Refresh orders to retry.';
+
+                                continue;
+                            }
+                            $add($orders);
+                        }
+                    }
+                }
+            }
+
+            $payload = [
+                'rows' => $rows,
+                'error' => $error,
+                'at' => now()->toIso8601String(),
+                'channel_names' => $rows === [] && $error !== null ? [] : $this->veeqoChannelNames(),
+            ];
+            if ($rows !== [] || $error === null) {
+                Cache::put(self::ORDERS_CACHE, $payload, now()->addMinutes(3));
+                Cache::put(self::ORDERS_CACHE.'_stale', $payload, now()->addDay());
+            }
+
+            return $payload;
+        } finally {
+            if ($lock) {
+                try {
+                    $lock->release();
+                } catch (\Throwable) {
+                    // lock expires by itself
+                }
+            }
+        }
     }
 
     public function quote(Request $request, ShippingRateAggregator $aggregator)
@@ -145,6 +217,28 @@ class LabelStudioController extends Controller
         if ($problems !== []) {
             return response()->json(['ok' => false, 'message' => implode(' ', $problems)], 422);
         }
+        $providerKey = trim((string) $request->input('provider', ''));
+        $sessionId = trim((string) $request->input('session', ''));
+        if ($providerKey !== '' && preg_match('/^[A-Za-z0-9_-]{8,60}$/', $sessionId) === 1) {
+            // Progressive mode: the page asks each provider separately and in parallel.
+            try {
+                $part = $aggregator->quoteProvider($spec, $sessionId, $providerKey, $request->boolean('fresh'));
+            } catch (\InvalidArgumentException $e) {
+                return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+            }
+
+            return response()->json([
+                'ok' => true,
+                'quote_id' => $part['quote_id'],
+                'cached' => false,
+                'done' => $part['done'],
+                'rates' => $part['rates'],
+                'providers' => $part['providers'],
+                'assumed_dims' => (bool) ($part['spec']['assumed_dims'] ?? false),
+                'from_zip' => $part['spec']['from']['zip'],
+            ]);
+        }
+
         $result = $aggregator->quote($spec, $request->boolean('fresh'));
         unset($result['spec']['from']['phone']);
 
@@ -289,7 +383,7 @@ class LabelStudioController extends Controller
         if ($allocationId <= 0) {
             return [];
         }
-        $hit = Cache::get(self::ORDERS_CACHE);
+        $hit = Cache::get(self::ORDERS_CACHE) ?: Cache::get(self::ORDERS_CACHE.'_stale');
         foreach ((array) ($hit['rows'] ?? []) as $row) {
             if ((int) ($row['allocation_id'] ?? 0) === $allocationId) {
                 return (array) ($row['warehouse'] ?? []);

@@ -115,6 +115,44 @@ class VeeqoApiService
     }
 
     /**
+     * Several order pages at the same time (the slow part of loading many orders is waiting on Veeqo, so do it in parallel).
+     *
+     * @param  list<int>  $pages
+     * @return array<int, list<array<string, mixed>>|null> page => orders, null when that page failed
+     */
+    public function listOrdersPagesParallel(array $query, array $pages): array
+    {
+        if (! $this->isConfigured() || $pages === []) {
+            return [];
+        }
+        $out = [];
+        try {
+            $responses = Http::pool(function ($pool) use ($query, $pages) {
+                $calls = [];
+                foreach ($pages as $page) {
+                    $calls[] = $pool->as('p'.$page)
+                        ->withoutVerifying()
+                        ->timeout($this->timeout)
+                        ->acceptJson()
+                        ->withHeaders(['x-api-key' => $this->apiKey])
+                        ->get($this->baseUrl.'/orders', $query + ['page' => $page]);
+                }
+
+                return $calls;
+            });
+        } catch (\Throwable) {
+            return [];
+        }
+        foreach ($pages as $page) {
+            $r = $responses['p'.$page] ?? null;
+            $json = ($r instanceof \Illuminate\Http\Client\Response && $r->successful()) ? $r->json() : null;
+            $out[$page] = is_array($json) && array_is_list($json) ? $json : null;
+        }
+
+        return $out;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function getOrder(int|string $orderId): array

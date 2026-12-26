@@ -185,6 +185,78 @@ class ShippingRateAggregator
         return $result;
     }
 
+    /**
+     * One provider's prices, merged into a running quote. The page asks every provider at the same time and shows
+     * each answer as it arrives instead of waiting for the slowest one.
+     *
+     * @param  array<string, mixed>  $spec
+     * @return array{quote_id:string, rates:list<array<string,mixed>>, providers:list<array<string,mixed>>, spec:array<string,mixed>, done:int}
+     */
+    public function quoteProvider(array $spec, string $quoteId, string $providerKey, bool $fresh = false): array
+    {
+        $provider = $this->provider($providerKey);
+        if (! $provider) {
+            throw new \InvalidArgumentException('Unknown shipping provider.');
+        }
+        $minutes = max(1, (int) config('services.label_studio.quote_cache_minutes', 10));
+        $specKey = md5(json_encode([$spec['from'], $spec['to'], $spec['weight_oz'], $spec['length'], $spec['width'], $spec['height'], $spec['allocation_id']]));
+        $cacheKey = 'label_studio_pq_'.$specKey.'_'.$providerKey;
+
+        $entry = $fresh ? null : Cache::get($cacheKey);
+        if (! is_array($entry)) {
+            @set_time_limit(120);
+            $row = ['key' => $provider->key(), 'label' => $provider->label(), 'configured' => $provider->isConfigured(), 'can_buy' => $provider->canBuy(), 'buy_note' => $provider->buyBlocker(), 'ok' => false, 'count' => 0, 'ms' => 0, 'error' => null];
+            $got = [];
+            if (! $row['configured']) {
+                $row['error'] = 'Not connected';
+            } else {
+                $started = microtime(true);
+                try {
+                    $got = $provider->quote($spec);
+                    $row['ok'] = true;
+                    $row['count'] = count($got);
+                } catch (\Throwable $e) {
+                    $row['error'] = mb_substr($e->getMessage(), 0, 240);
+                }
+                $row['ms'] = (int) round((microtime(true) - $started) * 1000);
+            }
+            $entry = ['row' => $row, 'rates' => $got];
+            if ($row['ok']) {
+                Cache::put($cacheKey, $entry, now()->addMinutes($minutes));
+            }
+        }
+
+        $key = 'label_studio_quote_id_'.$quoteId;
+        $merge = function () use ($key, $quoteId, $spec, $providerKey, $entry): array {
+            $session = Cache::get($key);
+            if (! is_array($session) || ! isset($session['raw'])) {
+                $session = ['quote_id' => $quoteId, 'spec' => $spec, 'raw' => [], 'status' => [], 'cached' => false];
+            }
+            $session['raw'][$providerKey] = $entry['rates'];
+            $session['status'][$providerKey] = $entry['row'];
+            $all = [];
+            foreach ($session['raw'] as $list) {
+                foreach ($list as $rate) {
+                    $all[] = $rate;
+                }
+            }
+            $session['rates'] = $this->rank($all);
+            $session['providers'] = array_values($session['status']);
+            $session['done'] = count($session['status']);
+            Cache::put($key, $session, now()->addMinutes(45));
+
+            return $session;
+        };
+
+        try {
+            $session = Cache::lock('label_studio_quote_lock_'.$quoteId, 10)->block(8, $merge);
+        } catch (\Throwable) {
+            $session = $merge();
+        }
+
+        return $session;
+    }
+
     /** @return array<string, mixed>|null */
     public function quoteById(string $quoteId): ?array
     {
@@ -238,7 +310,7 @@ class ShippingRateAggregator
         $max = (float) end($rates)['amount'];
         $carrierBest = [];
         foreach ($rates as $i => &$rate) {
-            $rate['id'] = substr(md5($rate['provider'].'|'.$rate['carrier'].'|'.$rate['service_code'].'|'.$rate['service'].'|'.$i), 0, 14);
+            $rate['id'] = substr(md5($rate['provider'].'|'.$rate['carrier'].'|'.$rate['service_code'].'|'.$rate['service']), 0, 14);
             $rate['rank'] = $i + 1;
             $rate['is_best'] = $i === 0;
             $rate['delta'] = round((float) $rate['amount'] - $min, 2);
