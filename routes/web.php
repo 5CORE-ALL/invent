@@ -4943,7 +4943,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     // CJ Dropshipping Sales Data
     Route::get('/cjdropshipping/daily-sales-data', [CjDropshippingSalesController::class, 'getData'])->name('cjdropshipping.daily.sales.data');
     Route::get('/cjdropshipping/daily-sales', [CjDropshippingSalesController::class, 'index'])->name('cjdropshipping.daily.sales');
-    Route::post('/cjdropshipping/daily-sales/sync', [CjDropshippingSalesController::class, 'sync'])->name('cjdropshipping.daily.sales.sync');
+    Route::post('/cjdropshipping/daily-sales/upload', [CjDropshippingSalesController::class, 'upload'])->name('cjdropshipping.daily.sales.upload');
     Route::get('/cjdropshipping-column-visibility', [CjDropshippingSalesController::class, 'getColumnVisibility']);
     Route::post('/cjdropshipping-column-visibility', [CjDropshippingSalesController::class, 'saveColumnVisibility']);
 

@@ -178,11 +178,11 @@
                 <h4>CJ Dropshipping Sales Data (L30)</h4>
                 <p class="text-muted small mb-2">
                     @if(!($ordersReady ?? false))
-                        The <code>cj_orders</code> table is missing. Run <code>php artisan migrate --force</code>.
+                        The <code>cj_supplier_orders</code> table is missing. Run <code>php artisan migrate --force</code>.
                     @elseif(!empty($syncedAt))
-                        CJ Dropshipping orders only. Other marketplaces are excluded. Last synced {{ \Illuminate\Support\Carbon::parse($syncedAt)->diffForHumans() }}.
+                        Real CJ Dropshipping self-shipping sales. Last uploaded {{ \Illuminate\Support\Carbon::parse($syncedAt)->diffForHumans() }}.
                     @else
-                        CJ orders have not been synced yet. Use Sync orders to pull the newest CJ sales.
+                        Upload the CJ self-shipping orders export (自发货-商家自运订单) to load the real sales.
                     @endif
                 </p>
                 @if(session('success'))
@@ -208,11 +208,12 @@
                     <button type="button" class="btn btn-sm btn-success" id="export-btn">
                         <i class="fa fa-file-excel"></i> Export
                     </button>
-                    @if(($apiConfigured ?? false) && ($ordersReady ?? false))
-                        <form method="post" action="{{ route('cjdropshipping.daily.sales.sync') }}" class="d-inline">
+                    @if($ordersReady ?? false)
+                        <form method="post" action="{{ route('cjdropshipping.daily.sales.upload') }}" enctype="multipart/form-data" class="d-inline-flex align-items-center gap-2">
                             @csrf
+                            <input type="file" name="cj_file" accept=".xlsx,.xls,.csv" class="form-control form-control-sm" style="max-width: 240px;" required>
                             <button type="submit" class="btn btn-sm btn-outline-success">
-                                <i class="fa fa-sync"></i> Sync orders
+                                <i class="fa fa-upload"></i> Upload sales
                             </button>
                         </form>
                     @endif
@@ -368,7 +369,7 @@
                     frozen: true
                 },
                 {
-                    title: "CJ Order",
+                    title: "CJ SKU",
                     field: "asin",
                     width: 120,
                     frozen: true
