@@ -1129,11 +1129,14 @@ class AlibabaSyncController extends Controller
             'skipped' => (int) ($result['skipped'] ?? 0),
             'rate_limited' => $rateLimited,
             'retry_after_ms' => $rateLimited ? 3000 : 0,
+            // When a SKU failed or was skipped, say why (Alibaba's own answer) instead of a generic "batch synced".
             'message' => $rateLimited
                 ? (string) ($result['message'] ?? 'Alibaba asked us to slow down. Retrying this SKU.')
-                : ($done
-                    ? 'Mismatch inventory sync finished.'
-                    : 'Batch synced — call again with offset='.$nextOffset.' to continue.'),
+                : (((int) ($result['failed'] ?? 0) > 0 || ((int) ($result['skipped'] ?? 0) > 0 && (int) ($result['updated'] ?? 0) === 0)) && $serviceMessage !== ''
+                    ? $serviceMessage
+                    : ($done
+                        ? 'Mismatch inventory sync finished.'
+                        : 'Batch synced — call again with offset='.$nextOffset.' to continue.')),
         ]);
     }
 

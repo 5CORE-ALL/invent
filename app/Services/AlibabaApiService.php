@@ -545,10 +545,11 @@ class AlibabaApiService extends AliExpressApiService
                 // "keeps no stock" listing: flagging it hid the SKU from every later push for a week.
                 $holdsNoStock = $failure !== null
                     && ($resolved['product_found'] ?? true) !== false
-                    && $built['list'] === []
-                    && $built['product_level'] !== null
-                    && ($resolved['nodes'] ?? []) === []
                     && stripos($failure, 'inventory is invalid') !== false;
+                // The same answer for a listing that has SKU variations: Alibaba found the product but refuses every
+                // stock write ("Inventory is invalid."), e.g. made-to-order or sourcing products. Retrying it on every
+                // push only shows 16 permanent "failures", so treat it as not writable too, but re-check sooner.
+                $noStockDays = ($built['list'] === [] && $built['product_level'] !== null && ($resolved['nodes'] ?? []) === []) ? 7 : 2;
                 if ($failure === null) {
                     $updated += count($built['sent']);
                     foreach ($built['sent'] as $sentSku) {
@@ -556,7 +557,7 @@ class AlibabaApiService extends AliExpressApiService
                     }
                 } elseif ($holdsNoStock) {
                     try {
-                        \Illuminate\Support\Facades\Cache::put(self::NO_STOCK_PREFIX.$productId, 1, now()->addDays(7));
+                        \Illuminate\Support\Facades\Cache::put(self::NO_STOCK_PREFIX.$productId, 1, now()->addDays($noStockDays));
                     } catch (\Throwable) {
                         // Cache is optional.
                     }

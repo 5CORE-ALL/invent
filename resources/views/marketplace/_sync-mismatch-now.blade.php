@@ -23,6 +23,7 @@ document.getElementById('btn-sync-mismatch-now')?.addEventListener('click', func
     var ready = false;
     var totals = { updated: 0, failed: 0, skipped: 0, pending: 0 };
     var problems = [];
+    var noStockSkipped = 0;
 
     function paint(waiting) {
         var text = 'Starting…';
@@ -42,8 +43,11 @@ document.getElementById('btn-sync-mismatch-now')?.addEventListener('click', func
         if (totals.pending) {
             text += '\nWaiting for marketplace review: ' + totals.pending;
         }
+        if (noStockSkipped) {
+            text += '\n\n' + noStockSkipped + ' listing(s) skipped: their Alibaba product keeps no stock (made-to-order), so there is nothing to push.';
+        }
         if (problems.length) {
-            text += '\n\n' + problems.slice(0, 12).join('\n')
+            text += '\n\nFailed:\n' + problems.slice(0, 12).join('\n')
                 + (problems.length > 12 ? '\n… and ' + (problems.length - 12) + ' more' : '');
         }
         return text;
@@ -121,6 +125,10 @@ document.getElementById('btn-sync-mismatch-now')?.addEventListener('click', func
             totals.pending += data.pending_review || 0;
             // A SKU that was only skipped (nothing updated or failed) says why, so it is not a silent "Skipped: N".
             var onlySkipped = (data.skipped || 0) > 0 && !(data.updated || 0) && !(data.failed || 0);
+            if (onlySkipped && /keeps no stock/i.test(data.message || '')) {
+                noStockSkipped += data.skipped || 0;
+                onlySkipped = false;
+            }
             if (((data.failed || 0) > 0 || (data.pending_review || 0) > 0 || onlySkipped) && data.message
                 && problems.indexOf(data.message) === -1) {
                 problems.push(data.message);

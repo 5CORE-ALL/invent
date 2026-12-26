@@ -48,7 +48,7 @@
         .ls .tabulator .tabulator-header { background:transparent; border-bottom:1px solid var(--line); color:#64748b; }
         .ls .tabulator .tabulator-header .tabulator-col { background:transparent; border-right:0; }
         .ls .tabulator .tabulator-col-title { font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#64748b; }
-        .ls .tabulator-row { border-bottom:1px solid #f0f3fa; min-height:46px; background:transparent; cursor:pointer; transition:background .12s; display:flex; flex-wrap:nowrap; align-items:stretch; white-space:nowrap; }
+        .ls .tabulator-row { border-bottom:1px solid #f0f3fa; min-height:46px; background:transparent; cursor:default; transition:background .12s; display:flex; flex-wrap:nowrap; align-items:stretch; white-space:nowrap; }
         .ls .tabulator-row:hover { background:#f5f3ff !important; }
         .ls .tabulator-row .tabulator-cell { border-right:0; padding:8px 10px; display:flex; align-items:center; flex:none; min-height:46px; overflow:hidden; text-overflow:ellipsis; }
         .ls .tabulator-row .tabulator-cell > div { min-width:0; overflow:hidden; text-overflow:ellipsis; }
@@ -236,6 +236,7 @@
                 purchases: @json(route('label.studio.purchases')),
             },
             canBuy: @json($canBuy),
+            providers: @json($providers),
             shipFromZip: @json($shipFromZip),
         };
     </script>
@@ -292,8 +293,8 @@
                 pagination: true, paginationSize: 50, paginationSizeSelector: [25, 50, 100, 250], index: 'order_id',
                 initialSort: [{ column: 'created_at', dir: 'desc' }],
                 columns: [
-                    { title: 'Order', field: 'number', minWidth: 120, formatter: (c) => '<div><div class="ls-strong">' + esc(c.getValue()) + '</div><div class="ls-sub">' + esc(c.getData().created_at) + '</div></div>' },
-                    { title: 'Channel', field: 'channel', minWidth: 110, formatter: (c) => '<span class="ls-pill">' + esc(c.getValue() || '-') + '</span>' },
+                    { title: 'Order', field: 'number', minWidth: 150, formatter: (c) => { const r = c.getData(); const d = r.duplicates || []; return '<div><div class="ls-strong">' + esc(c.getValue()) + '</div><div class="ls-sub">' + esc(r.created_at) + '</div>' + (d.length ? '<div class="ls-sub" style="color:#6d5efc" title="Same order, merged so only one label is bought">+ ' + esc(d.map((x) => x.channel + ' ' + x.number).join(', ')) + ' (merged)</div>' : '') + '</div>'; } },
+                    { title: 'Channel', field: 'channel_display', minWidth: 120, formatter: (c) => { const r = c.getData(); return '<div><span class="ls-pill">' + esc(c.getValue() || r.channel || '-') + '</span>' + (r.via ? '<div class="ls-sub" title="This marketplace order was pushed to Shopify and arrives in Veeqo from there">via ' + esc(r.via) + '</div>' : '') + (r.marketplace_ref ? '<div class="ls-sub">' + esc(r.marketplace_ref) + '</div>' : '') + '</div>'; } },
                     { title: 'Customer', field: 'name', minWidth: 140, formatter: (c) => '<span class="ls-strong">' + esc(c.getValue() || '-') + '</span>' },
                     { title: 'Ship to (full address)', field: 'address_full', minWidth: 290, formatter: destCell },
                     { title: 'Items', field: 'items', minWidth: 170, formatter: (c) => '<span class="ls-sub" title="' + esc(c.getValue()) + '">' + esc((c.getValue() || '-').slice(0, 46)) + '</span>' },
@@ -301,10 +302,13 @@
                     { title: 'Size (in)', field: 'length', width: 110, formatter: (c) => { const r = c.getData(); return r.length > 0 ? esc(r.length + 'x' + r.width + 'x' + r.height) : '<span class="ls-pill amber">add</span>'; } },
                     { title: 'Buyer paid', field: 'buyer_paid', width: 100, formatter: (c) => '<div><div class="ls-strong">' + money(c.getValue()) + '</div><div class="ls-sub">' + esc((c.getData().buyer_method || '').slice(0, 16)) + '</div></div>' },
                     { title: 'Best rate', field: 'best', width: 140, formatter: (c) => { const b = c.getValue(); return b ? '<div><div class="ls-best">' + money(b.amount) + '</div><div class="ls-sub">' + esc(b.label) + '</div></div>' : '<span class="ls-sub">-</span>'; } },
-                    { title: '', field: 'label_bought', width: 130, hozAlign: 'right', headerSort: false, formatter: (c) => c.getValue() ? '<span class="ls-pill green">Label bought</span>' : '<span class="ls-btn pri" style="padding:6px 12px">Compare rates</span>' },
+                    { title: '', field: 'label_bought', width: 130, hozAlign: 'right', headerSort: false, formatter: (c) => c.getValue() ? '<span class="ls-pill green">Label bought</span>' : '<button type="button" data-compare="1" class="ls-btn pri" style="padding:6px 12px">Compare rates</button>' },
                 ],
             });
-            ordersTable.on('rowClick', (e, row) => openOrder(row.getData()));
+            // Only the "Compare rates" button opens the rate window; clicking anywhere else on a row does nothing.
+            ordersTable.on('cellClick', (e, cell) => {
+                if (e.target.closest('[data-compare]')) { openOrder(cell.getRow().getData()); }
+            });
         }
         function applyOrderFilters() {
             if (!ordersTable) return;
@@ -313,11 +317,11 @@
             const need = $('#lsNeedsSize').checked;
             const hide = $('#lsHideBought').checked;
             ordersTable.setFilter((r) => {
-                if (ch && r.channel !== ch) return false;
+                if (ch && (r.channel_display || r.channel) !== ch) return false;
                 if (need && !r.size_missing) return false;
                 if (hide && r.label_bought) return false;
                 if (q) {
-                    const hay = [r.number, r.name, r.address_full, r.zip, r.city, r.items, r.channel].join(' ').toLowerCase();
+                    const hay = [r.number, r.name, r.address_full, r.zip, r.city, r.items, r.channel, r.channel_display, r.marketplace_ref].join(' ').toLowerCase();
                     if (!hay.includes(q)) return false;
                 }
                 return true;
@@ -332,12 +336,13 @@
             orders.forEach((o) => { if (o.best) keep[o.order_id] = o.best; });
             orders = (res.data || []).map((o) => Object.assign(o, { best: keep[o.order_id] || null }));
             ordersTable.setData(orders);
-            const channels = [...new Set(orders.map((o) => o.channel).filter(Boolean))].sort();
+            const channels = res.channels || [...new Set(orders.map((o) => o.channel_display || o.channel).filter(Boolean))].map((n) => ({ name: n, count: 0 }));
             const sel = $('#lsChannel'); const cur = sel.value;
-            sel.innerHTML = '<option value="">All channels</option>' + channels.map((c) => '<option>' + esc(c) + '</option>').join('');
+            sel.innerHTML = '<option value="">All channels (' + orders.length + ')</option>' + channels.map((c) => '<option value="' + esc(c.name) + '">' + esc(c.name) + ' (' + c.count + ')</option>').join('');
             sel.value = cur;
             applyOrderFilters();
-            $('#lsOrdersNote').textContent = (res.message ? res.message + ' · ' : '') + orders.length + ' orders · updated ' + new Date(res.at || Date.now()).toLocaleTimeString();
+            if (res.stale) setTimeout(() => loadOrders(false), 8000); // the list is rebuilt in the background; pick up the new one
+            $('#lsOrdersNote').textContent = (res.stale ? 'Showing the last list, updating... · ' : '') + (res.message ? res.message + ' · ' : '') + orders.length + ' orders' + (res.merged ? ' (' + res.merged + ' duplicate copies merged)' : '') + ' · updated ' + new Date(res.at || Date.now()).toLocaleTimeString();
         }
         ['input', 'change'].forEach((ev) => ['#lsSearch', '#lsChannel', '#lsNeedsSize', '#lsHideBought'].forEach((s) => $(s).addEventListener(ev, applyOrderFilters)));
         $('#lsRefresh').addEventListener('click', () => loadOrders(true));
@@ -373,7 +378,7 @@
 
         /* ---------- drawer / rate shopper ---------- */
         const drawer = $('#lsDrawer'), scrim = $('#lsScrim'), body = $('#lsDBody');
-        let ctx = null, last = null, view = { carrier: '', sort: 'price', buyOnly: false };
+        let quoteRun = 0, pending = [], ctx = null, last = null, view = { carrier: '', sort: 'price', buyOnly: false };
 
         function openDrawer() { drawer.classList.add('open'); scrim.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); }
         function closeDrawer() { drawer.classList.remove('open'); scrim.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true'); }
@@ -465,22 +470,37 @@
                 to: ctx.to, from: ctx.from_zip ? { zip: ctx.from_zip } : {}, weight_oz: ctx.weight_oz, length: ctx.length, width: ctx.width, height: ctx.height,
                 allocation_id: ctx.allocation_id, order_id: ctx.order_id, order_number: ctx.order_number, fresh: !!fresh,
             };
-            const res = await api(window.LS.urls.quote, { method: 'POST', body: JSON.stringify(payload) });
-            const box = $('#lsRates');
-            if (!res.ok) {
-                box.innerHTML = '<div class="ls-err">' + esc(res.message || 'Could not get rates.') + '</div>';
+            // Ask every connected API at the same time and show each answer as soon as it arrives.
+            const run = ++quoteRun;
+            const sid = 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+            const active = (window.LS.providers || []).filter((p) => p.configured);
+            pending = active.map((p) => p.label);
+            let seen = -1, firstError = '';
+            last = null; view = { carrier: '', sort: 'price', buyOnly: false };
+            await Promise.all(active.map(async (p) => {
+                const res = await api(window.LS.urls.quote, { method: 'POST', body: JSON.stringify(Object.assign({}, payload, { provider: p.key, session: sid })) });
+                if (run !== quoteRun) return;
+                pending = pending.filter((l) => l !== p.label);
+                if (!res.ok) { firstError = firstError || res.message || 'Could not get rates.'; if (last) renderRates(); return; }
+                if ((res.done || 0) < seen) { if (last) renderRates(); return; }
+                seen = res.done || 0;
+                last = res;
+                if (ctx.order_id && res.rates[0]) {
+                    const best = res.rates[0];
+                    const row = ordersTable.getRow(ctx.order_id);
+                    if (row) row.update({ best: { amount: best.amount, label: best.carrier_name + ' ' + best.service } });
+                    const o = orders.find((x) => x.order_id === ctx.order_id); if (o) o.best = { amount: best.amount, label: best.carrier_name + ' ' + best.service };
+                }
+                renderRates();
+            }));
+            if (run !== quoteRun) return;
+            pending = [];
+            if (!last) {
+                $('#lsRates').innerHTML = '<div class="ls-err">' + esc(firstError || 'No shipping API is connected.') + '</div>';
                 return;
-            }
-            last = res; view = { carrier: '', sort: 'price', buyOnly: false };
-            if (ctx.order_id) {
-                const best = res.rates[0];
-                const row = ordersTable.getRow(ctx.order_id);
-                if (best && row) row.update({ best: { amount: best.amount, label: best.carrier_name + ' ' + best.service } });
-                const o = orders.find((x) => x.order_id === ctx.order_id); if (o && best) o.best = { amount: best.amount, label: best.carrier_name + ' ' + best.service };
             }
             renderRates();
         }
-
         function visibleRates() {
             let list = last.rates.slice();
             if (view.carrier) list = list.filter((r) => r.carrier === view.carrier);
@@ -494,6 +514,7 @@
         function renderRates() {
             const box = $('#lsRates');
             const rates = last.rates;
+            if (!rates.length && pending.length) { box.innerHTML = '<div class="ls-sub" style="margin-bottom:8px">Checking ' + esc(pending.join(', ')) + '...</div>' + '<div class="ls-skel"></div>'.repeat(4) + healthStrip(); return; }
             if (!rates.length) {
                 const errs = (last.providers || []).filter((p) => p.error && p.configured).map((p) => '<li><b>' + esc(p.label) + ':</b> ' + esc(p.error) + '</li>').join('');
                 box.innerHTML = '<div class="ls-empty">No carrier returned a price for this parcel.</div>' + (errs ? '<div class="ls-err"><ul style="margin:0;padding-left:18px">' + errs + '</ul></div>' : '') + healthStrip();
@@ -504,11 +525,11 @@
             const carriers = {};
             rates.forEach((r) => { (carriers[r.carrier] = carriers[r.carrier] || { n: 0, min: r.amount }).n++; });
             const bp = ctx.buyer_paid;
-            let html = '';
+            let html = pending.length ? '<div class="ls-warn">Still checking ' + esc(pending.join(', ')) + '. Prices so far are shown; Buy unlocks when every API has answered, so you never buy a label that is not the cheapest.</div>' : '';
             if (last.assumed_dims) html += '<div class="ls-warn">No package size on file, so 6 x 6 x 6 in was assumed. Enter the real size above and re-price for exact rates.</div>';
             const cr = CARRIER[best.carrier] || CARRIER.other;
             html += '<div class="ls-hero-rate"><div class="ls-hero-row"><div>' +
-                '<span class="ls-hero-tag">Lowest of ' + rates.length + ' options</span>' +
+                '<span class="ls-hero-tag">' + (pending.length ? 'Lowest so far of ' : 'Lowest of ') + rates.length + ' options</span>' +
                 '<div class="ls-hero-price">' + money(best.amount) + '</div>' +
                 '<div class="ls-hero-svc">' + esc(best.carrier_name) + ' &middot; ' + esc(best.service) + '</div>' +
                 '<div class="ls-hero-meta">via ' + esc(best.provider_name) + (best.days ? ' &middot; ' + esc(best.days) + ' days' : '') +
@@ -547,17 +568,20 @@
             return (p && p.buy_note) || 'Label purchase is not set up for this API yet. Buy the same carrier through another connected app.';
         }
         function healthStrip() {
-            const notes = (last.providers || []).filter((p) => p.configured && !p.can_buy && p.buy_note).map((p) => '<div class="ls-warn" style="margin-top:8px"><b>' + esc(p.label) + ' cannot buy yet:</b> ' + esc(p.buy_note) + '</div>').join('');
-            return '<div class="ls-health">' + (last.providers || []).map((p) => {
+            const lp = (last && last.providers) || [];
+            const notes = lp.filter((p) => p.configured && !p.can_buy && p.buy_note).map((p) => '<div class="ls-warn" style="margin-top:8px"><b>' + esc(p.label) + ' cannot buy yet:</b> ' + esc(p.buy_note) + '</div>').join('');
+            const waiting = pending.map((l) => '<span class="ls-h"><i class="ls-dot" style="background:#f59e0b"></i>' + esc(l) + ' <span style="opacity:.6;font-weight:600">checking...</span></span>').join('');
+            return '<div class="ls-health">' + waiting + lp.map((p) => {
                 const state = !p.configured ? '#94a3b8' : (p.ok ? '#10b981' : '#ef4444');
                 const label = !p.configured ? 'not connected' : (p.ok ? p.count + ' rates · ' + p.ms + 'ms' : 'failed');
                 return '<span class="ls-h" title="' + esc(p.error || '') + '"><i class="ls-dot" style="background:' + state + '"></i>' + esc(p.label) + ' <span style="opacity:.6;font-weight:600">' + esc(label) + '</span></span>';
-            }).join('') + '</div>' + notes + (last.providers || []).filter((p) => p.configured && !p.ok).map((p) => '<div class="ls-sub" style="margin-top:6px"><b>' + esc(p.label) + ':</b> ' + esc(p.error) + '</div>').join('');
+            }).join('') + '</div>' + notes + lp.filter((p) => p.configured && !p.ok).map((p) => '<div class="ls-sub" style="margin-top:6px"><b>' + esc(p.label) + ':</b> ' + esc(p.error) + '</div>').join('');
         }
 
         /* ---------- buy ---------- */
         function closeModal() { $('#lsModalWrap').classList.remove('open'); }
         function confirmBuy(rateId, dup) {
+            if (pending.length) { toast('Still checking ' + pending.join(', ') + '. Wait a moment so you buy the cheapest.', 'err'); return; }
             const r = last.rates.find((x) => x.id === rateId); if (!r) return;
             const best = last.rates.find((x) => x.can_buy);
             const over = best ? r.amount - best.amount : 0;
@@ -571,8 +595,8 @@
             $('#mYes').onclick = async () => {
                 const yes = $('#mYes'); yes.disabled = true; yes.textContent = 'Buying...';
                 const res = await api(window.LS.urls.purchase, { method: 'POST', body: JSON.stringify({ quote_id: last.quote_id, rate_id: rateId, confirm_duplicate: !!dup }) });
-                if (res.duplicate) { closeModal(); confirmBuy(rateId, true); return; }
                 closeModal();
+                if (res.duplicate) { toast(res.message, 'err'); const row = ordersTable.getRow(ctx.order_id); if (row) row.update({ label_bought: 'yes' }); applyOrderFilters(); closeDrawer(); loadBought(); return; }
                 if (!res.ok) { toast(res.message || 'Purchase failed', 'err'); return; }
                 toast(res.message + (res.purchase?.tracking_number ? ' · ' + res.purchase.tracking_number : ''), 'ok');
                 if (ctx.order_id) { const row = ordersTable.getRow(ctx.order_id); if (row) row.update({ label_bought: res.purchase?.tracking_number || 'yes' }); const o = orders.find((x) => x.order_id === ctx.order_id); if (o) o.label_bought = 'yes'; applyOrderFilters(); }

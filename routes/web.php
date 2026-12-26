@@ -723,7 +723,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/label-studio', [\App\Http\Controllers\Channels\LabelStudioController::class, 'index'])->name('label.studio');
     Route::get('/label-studio/orders', [\App\Http\Controllers\Channels\LabelStudioController::class, 'orders'])->name('label.studio.orders');
     Route::get('/label-studio/order/{id}', [\App\Http\Controllers\Channels\LabelStudioController::class, 'order'])->whereNumber('id')->name('label.studio.order');
-    Route::post('/label-studio/quote', [\App\Http\Controllers\Channels\LabelStudioController::class, 'quote'])->middleware('throttle:40,1')->name('label.studio.quote');
+    Route::post('/label-studio/quote', [\App\Http\Controllers\Channels\LabelStudioController::class, 'quote'])->middleware('throttle:300,1')->name('label.studio.quote');
     Route::post('/label-studio/purchase', [\App\Http\Controllers\Channels\LabelStudioController::class, 'purchase'])->middleware('throttle:20,1')->name('label.studio.purchase');
     Route::get('/label-studio/purchases', [\App\Http\Controllers\Channels\LabelStudioController::class, 'purchases'])->name('label.studio.purchases');
     Route::get('/label-studio/label/{id}', [\App\Http\Controllers\Channels\LabelStudioController::class, 'label'])->whereNumber('id')->name('label.studio.label');
