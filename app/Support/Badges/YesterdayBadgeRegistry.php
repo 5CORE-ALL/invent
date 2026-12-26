@@ -6,6 +6,7 @@ use App\Http\Controllers\MarketPlace\SheinController;
 use App\Http\Controllers\Sales\AlibabaSalesController;
 use App\Http\Controllers\Sales\AmazonSalesController;
 use App\Http\Controllers\Sales\BestBuySalesController;
+use App\Http\Controllers\Sales\CjDropshippingSalesController;
 use App\Http\Controllers\Sales\DobaSalesController;
 use App\Http\Controllers\Sales\Ebay2SalesController;
 use App\Http\Controllers\Sales\Ebay3SalesController;
@@ -54,6 +55,7 @@ class YesterdayBadgeRegistry
             'ebay2_daily_sales' => $server('eBay 2', Ebay2SalesController::class, 'index'),
             'ebay3_daily_sales' => $server('eBay 3', Ebay3SalesController::class, 'index'),
             'doba_daily_sales' => $server('Doba', DobaSalesController::class, 'index'),
+            'cjdropshipping_daily_sales' => $server('CJ Dropshipping', CjDropshippingSalesController::class, 'index'),
             'newegg_daily_sales' => $server('Newegg', NeweggSalesController::class, 'index'),
             'macys_daily_sales' => $server("Macy's", MacysSalesController::class, 'index'),
             'bestbuy_daily_sales' => $server('Best Buy', BestBuySalesController::class, 'index'),

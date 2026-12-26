@@ -328,6 +328,7 @@ use App\Http\Controllers\RoutingController;
 use App\Http\Controllers\Sales\AmazonSalesController;
 use App\Http\Controllers\Sales\AmazonSalesDataTestController;
 use App\Http\Controllers\Sales\BestBuySalesController;
+use App\Http\Controllers\Sales\CjDropshippingSalesController;
 use App\Http\Controllers\Sales\DobaSalesController;
 use App\Http\Controllers\Sales\AlibabaSalesController;
 use App\Http\Controllers\Sales\EbaySalesController;
@@ -4938,6 +4939,13 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/doba/daily-sales', [DobaSalesController::class, 'index'])->name('doba.daily.sales');
     Route::get('/doba-column-visibility', [DobaSalesController::class, 'getColumnVisibility']);
     Route::post('/doba-column-visibility', [DobaSalesController::class, 'saveColumnVisibility']);
+
+    // CJ Dropshipping Sales Data
+    Route::get('/cjdropshipping/daily-sales-data', [CjDropshippingSalesController::class, 'getData'])->name('cjdropshipping.daily.sales.data');
+    Route::get('/cjdropshipping/daily-sales', [CjDropshippingSalesController::class, 'index'])->name('cjdropshipping.daily.sales');
+    Route::post('/cjdropshipping/daily-sales/sync', [CjDropshippingSalesController::class, 'sync'])->name('cjdropshipping.daily.sales.sync');
+    Route::get('/cjdropshipping-column-visibility', [CjDropshippingSalesController::class, 'getColumnVisibility']);
+    Route::post('/cjdropshipping-column-visibility', [CjDropshippingSalesController::class, 'saveColumnVisibility']);
 
     // Mercari Sales Routes (With Ship - buyer_shipping_fee = 0 or null)
     Route::post('/mercari/upload-daily-data', [MercariController::class, 'uploadDailyDataChunk'])->name('mercari.upload.daily.data');

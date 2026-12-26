@@ -3121,6 +3121,7 @@
                 <div class="collapse" id="sidebarCjDropshipping">
                     <ul class="side-nav-third-level">
                         <li><a href="{{ route('cjdropshipping.item.data') }}">CJ Dropshipping Data</a></li>
+                        <li><a href="{{ route('cjdropshipping.daily.sales') }}">CJ Dropshipping Sales Data</a></li>
                         <li><a href="{{ route('cjdropshipping.analytics') }}">CJ Dropshipping Analytics</a></li>
                     </ul>
                 </div>
@@ -3811,6 +3812,9 @@
                         </li>
                         <li>
                             <a href="{{ url('doba/daily-sales') }}">Doba Sales Data</a>
+                        </li>
+                        <li>
+                            <a href="{{ route('cjdropshipping.daily.sales') }}">CJ Dropshipping Sales Data</a>
                         </li>
 
                         <li><a href="{{ url('temu-tabulator') }}">Temu Sales Data</a></li>
