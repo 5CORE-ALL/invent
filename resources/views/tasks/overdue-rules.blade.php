@@ -100,16 +100,13 @@
 
     <div class="card">
         <div class="card-body">
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-                <p class="text-muted small mb-0 me-auto" style="max-width: 720px;">
-                    Tag executives and set how many days each one is allowed. On Task Manager, that executive's overdue date uses this rule's color once those days have passed.
-                </p>
-                @if($canEdit && $tableReady)
+            @if($canEdit && $tableReady)
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
                     <button type="button" class="btn btn-primary" id="tor-add-btn" title="Create a rule">
                         <i class="mdi mdi-plus"></i> Rule
                     </button>
-                @endif
-            </div>
+                </div>
+            @endif
 
             @if(!$tableReady)
                 <div class="alert alert-warning mb-0">Overdue rules are not installed yet. Run the database migration, then reload this page.</div>
