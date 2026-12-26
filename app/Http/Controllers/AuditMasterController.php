@@ -1077,6 +1077,56 @@ class AuditMasterController extends Controller
         ]);
     }
 
+    private const CC_CHECKLIST_MAX_SCREENSHOTS = 3;
+
+    /** Add the screenshots column on first use so a plain git pull is enough to deploy. */
+    private function ensureCcChecklistScreenshotSchema(): void
+    {
+        if (! Schema::hasTable('cc_message_checklists')) {
+            return;
+        }
+        if (! Schema::hasColumn('cc_message_checklists', 'screenshots')) {
+            Schema::table('cc_message_checklists', function (Blueprint $table) {
+                $table->json('screenshots')->nullable();
+            });
+        }
+    }
+
+    /** Save pasted / dropped checklist screenshots (data URLs) and return their paths. */
+    private function saveCcChecklistScreenshots(array $dataUrls): array
+    {
+        $paths = [];
+        foreach (array_slice($dataUrls, 0, self::CC_CHECKLIST_MAX_SCREENSHOTS) as $url) {
+            if (! is_string($url) || ! preg_match('#^data:image/(png|jpe?g|webp);base64,(.+)$#s', $url, $m)) {
+                continue;
+            }
+            $bytes = base64_decode($m[2], true);
+            if ($bytes === false || $bytes === '' || strlen($bytes) > 4 * 1024 * 1024) {
+                continue;
+            }
+            $info = @getimagesizefromstring($bytes);
+            if (! $info || ! in_array($info[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG, IMAGETYPE_WEBP], true)) {
+                continue;
+            }
+            $ext = [IMAGETYPE_PNG => 'png', IMAGETYPE_JPEG => 'jpg', IMAGETYPE_WEBP => 'webp'][$info[2]];
+            $path = 'cc-checklist/' . now()->format('Ym') . '/' . bin2hex(random_bytes(20)) . '.' . $ext;
+            Storage::disk('local')->put($path, $bytes);
+            $paths[] = $path;
+        }
+
+        return $paths;
+    }
+
+    /** Public URLs for screenshots attached to one checklist submission. */
+    private function ccChecklistScreenshotUrls(CcMessageChecklist $row): array
+    {
+        $shots = is_array($row->screenshots) ? $row->screenshots : [];
+
+        return collect($shots)->keys()->map(
+            fn ($i) => route('customer.care.cc.messages.returns.checklist.screenshot', ['id' => $row->id, 'n' => $i])
+        )->values()->all();
+    }
+
     /**
      * Persist a single submission of the per-channel "CC Message & Returns"
      * checklist. Returns the freshly stored row so the front-end can update
@@ -1084,6 +1134,8 @@ class AuditMasterController extends Controller
      */
     public function storeCcChecklist(Request $request)
     {
+        $this->ensureCcChecklistScreenshotSchema();
+
         $validated = $request->validate([
             'channel_id'                   => 'required|integer|exists:channel_master,id',
             'messages_resolved'            => 'sometimes|boolean',
@@ -1091,6 +1143,8 @@ class AuditMasterController extends Controller
             'unresolved_messages_followup' => 'sometimes|boolean',
             'activity_documented'          => 'sometimes|boolean',
             'notes'                        => 'nullable|string|max:2000',
+            'screenshots'                  => 'nullable|array|max:' . self::CC_CHECKLIST_MAX_SCREENSHOTS,
+            'screenshots.*'                => 'nullable|string',
         ]);
 
         $channel = ChannelMaster::query()->findOrFail((int) $validated['channel_id']);
@@ -1105,6 +1159,8 @@ class AuditMasterController extends Controller
             $userName = $name;
         }
 
+        $screenshots = $this->saveCcChecklistScreenshots((array) ($validated['screenshots'] ?? []));
+
         $row = CcMessageChecklist::create([
             'channel_id'                   => $channel->id,
             'channel'                      => $channel->channel,
@@ -1115,6 +1171,7 @@ class AuditMasterController extends Controller
             'unresolved_messages_followup' => (bool) ($validated['unresolved_messages_followup'] ?? false),
             'activity_documented'          => (bool) ($validated['activity_documented']          ?? false),
             'notes'                        => $validated['notes'] ?? null,
+            'screenshots'                  => $screenshots ?: null,
             'submitted_at'                 => now(),
         ]);
 
@@ -1129,8 +1186,23 @@ class AuditMasterController extends Controller
                 'returns_resolved'              => (bool) $row->returns_resolved,
                 'unresolved_messages_followup'  => (bool) $row->unresolved_messages_followup,
                 'activity_documented'           => (bool) $row->activity_documented,
+                'screenshots'                   => $this->ccChecklistScreenshotUrls($row),
             ],
         ]);
+    }
+
+    /** Show one screenshot attached to a CC Messages checklist submission. */
+    public function showCcChecklistScreenshot(int $id, int $n)
+    {
+        $this->ensureCcChecklistScreenshotSchema();
+
+        $row = Schema::hasTable('cc_message_checklists') ? CcMessageChecklist::query()->find($id) : null;
+        $path = $row ? ((is_array($row->screenshots) ? $row->screenshots : [])[$n] ?? null) : null;
+        if (! $path || ! str_starts_with($path, 'cc-checklist/') || str_contains($path, '..') || ! Storage::disk('local')->exists($path)) {
+            abort(404);
+        }
+
+        return response()->file(Storage::disk('local')->path($path), ['Cache-Control' => 'private, max-age=86400']);
     }
 
     /**
@@ -1140,6 +1212,8 @@ class AuditMasterController extends Controller
      */
     public function getCcChecklistHistory(Request $request)
     {
+        $this->ensureCcChecklistScreenshotSchema();
+
         $validated = $request->validate([
             'channel_id' => 'required|integer|exists:channel_master,id',
             'limit'      => 'nullable|integer|min:1|max:200',
@@ -1160,6 +1234,7 @@ class AuditMasterController extends Controller
                 'unresolved_messages_followup'  => (bool) $r->unresolved_messages_followup,
                 'activity_documented'           => (bool) $r->activity_documented,
                 'notes'                         => $r->notes,
+                'screenshots'                   => $this->ccChecklistScreenshotUrls($r),
             ])
             ->all();
 

@@ -1340,6 +1340,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         ->name('customer.care.cc.messages.returns.checklist.store');
     Route::get('/customer-care/cc-messages-returns/checklist/history', [AuditMasterController::class, 'getCcChecklistHistory'])
         ->name('customer.care.cc.messages.returns.checklist.history');
+    Route::get('/customer-care/cc-messages-returns/checklist/{id}/screenshot/{n}', [AuditMasterController::class, 'showCcChecklistScreenshot'])
+        ->whereNumber('id')->whereNumber('n')->name('customer.care.cc.messages.returns.checklist.screenshot');
     // Returns checklist — second Status + History column pair (after R link)
     // backed by a separate cc_returns_checklists table.
     Route::post('/customer-care/cc-messages-returns/returns-checklist', [AuditMasterController::class, 'storeCcReturnsChecklist'])

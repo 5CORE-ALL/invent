@@ -236,6 +236,23 @@
             margin: 0;
             cursor: pointer;
         }
+        #ccmrChecklistModal .ccmr-chk-snap-drop {
+            border: 2px dashed #93c5fd;
+            border-radius: 8px;
+            background: #f8fbff;
+            padding: 10px 12px;
+            text-align: center;
+            font-size: 12.5px;
+            color: #1e3a8a;
+            outline: none;
+        }
+        #ccmrChecklistModal .ccmr-chk-snap-drop:focus,
+        #ccmrChecklistModal .ccmr-chk-snap-drop.is-over {
+            border-color: #2563eb;
+            background: #eff6ff;
+        }
+        #ccmrChecklistModal .ccmr-chk-snap-drop kbd { font-size: 11px; padding: 1px 5px; }
+        #ccmrChecklistModal .ccmr-snap-list { margin-top: 8px; }
 
         /* ---- History modal table ---- */
         #ccmrHistoryModal .ccmr-history-table {
@@ -696,7 +713,7 @@
          agent confirms before submission. Submit POSTs to the checklist
          store endpoint and refreshes the row's "History" cell in place. --}}
     <div class="modal fade" id="ccmrChecklistModal" tabindex="-1" aria-labelledby="ccmrChecklistLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header py-2">
                     <h6 class="modal-title fw-semibold mb-0" id="ccmrChecklistLabel">
@@ -724,6 +741,19 @@
                     <label class="form-label small mt-2 mb-1" for="ccmr-chk-notes">Notes (optional)</label>
                     <textarea id="ccmr-chk-notes" class="form-control form-control-sm" rows="2"
                               placeholder="Anything worth recording for this submission…"></textarea>
+                    <div id="ccmr-chk-snap-wrap" class="mt-2">
+                        <label class="form-label small mb-1">
+                            <i class="fa-solid fa-camera me-1 text-primary"></i>
+                            Screenshot <span class="text-muted fw-normal">(optional, up to 3)</span>
+                        </label>
+                        <div class="ccmr-chk-snap-drop" id="ccmr-chk-snap-drop" tabindex="0">
+                            Take a snip (<kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> or <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>4</kbd>), then press <kbd>Ctrl</kbd>+<kbd>V</kbd> / <kbd>Cmd</kbd>+<kbd>V</kbd> here.
+                            You can also drop an image or
+                            <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="ccmr-chk-snap-browse">browse</button>.
+                            <input type="file" id="ccmr-chk-snap-file" accept="image/*" multiple class="d-none">
+                        </div>
+                        <div class="ccmr-snap-list" id="ccmr-chk-snap-list"></div>
+                    </div>
                     <div class="small text-danger mt-2 d-none" id="ccmr-chk-error"></div>
                 </div>
                 <div class="modal-footer py-2">
@@ -763,6 +793,7 @@
                                     <th class="text-center" data-th-idx="1" title="Unresolved Messages on Follow Up">2</th>
                                     <th class="text-center" data-th-idx="2" title="Activity documented">3</th>
                                     <th>Notes</th>
+                                    <th id="ccmrHistorySnapTh">Screenshot</th>
                                 </tr>
                             </thead>
                             <tbody id="ccmrHistoryBody"></tbody>
@@ -1201,6 +1232,13 @@
             const checklistErrorEl    = document.getElementById('ccmr-chk-error');
             const checklistSubmitBtn  = document.getElementById('ccmr-chk-submit');
             const checklistProgressEl = document.getElementById('ccmr-chk-progress');
+            const checklistSnapWrapEl = document.getElementById('ccmr-chk-snap-wrap');
+            const checklistSnapDropEl = document.getElementById('ccmr-chk-snap-drop');
+            const checklistSnapListEl = document.getElementById('ccmr-chk-snap-list');
+            const checklistSnapFileEl = document.getElementById('ccmr-chk-snap-file');
+            const checklistSnapBrowseEl = document.getElementById('ccmr-chk-snap-browse');
+            const CHK_SNAP_MAX = 3;
+            const checklistSnaps = [];
             const checklistInputs     = checklistFields.map(f =>
                 document.querySelector('#ccmrChecklistModal input[data-field="' + f + '"]'));
             let checklistCtx = null;
@@ -1245,6 +1283,50 @@
                 });
             }
 
+            function renderChecklistSnaps() {
+                if (!checklistSnapListEl) return;
+                checklistSnapListEl.innerHTML = '';
+                checklistSnaps.forEach((src, i) => {
+                    const box = document.createElement('div');
+                    box.className = 'ccmr-snap';
+                    const img = document.createElement('img');
+                    img.src = src;
+                    img.title = 'Click to enlarge';
+                    img.addEventListener('click', () => showImageFull(src));
+                    const rm = document.createElement('button');
+                    rm.type = 'button';
+                    rm.title = 'Remove';
+                    rm.textContent = '×';
+                    rm.addEventListener('click', () => { checklistSnaps.splice(i, 1); renderChecklistSnaps(); });
+                    box.appendChild(img);
+                    box.appendChild(rm);
+                    checklistSnapListEl.appendChild(box);
+                });
+            }
+
+            function addChecklistSnapFiles(files) {
+                const imgs = Array.from(files || []).filter(f => f && /^image\//.test(f.type));
+                if (!imgs.length) return;
+                const room = CHK_SNAP_MAX - checklistSnaps.length;
+                if (room <= 0) {
+                    if (checklistErrorEl) {
+                        checklistErrorEl.textContent = 'You can attach up to ' + CHK_SNAP_MAX + ' screenshots.';
+                        checklistErrorEl.classList.remove('d-none');
+                    }
+                    return;
+                }
+                imgs.slice(0, room).reduce((p, f) => p.then(() => shrinkImage(f).then(d => {
+                    checklistSnaps.push(d);
+                    renderChecklistSnaps();
+                })), Promise.resolve())
+                    .catch(() => {
+                        if (checklistErrorEl) {
+                            checklistErrorEl.textContent = 'Could not read that image.';
+                            checklistErrorEl.classList.remove('d-none');
+                        }
+                    });
+            }
+
             function openChecklistModal(channelId, channelName, kind) {
                 if (!checklistModalEl || typeof bootstrap === 'undefined') return;
                 const k = CHECKLIST_KINDS[kind] ? kind : 'messages';
@@ -1261,6 +1343,11 @@
                     if (inp) inp.checked = false;
                 });
                 if (checklistNotesEl) checklistNotesEl.value = '';
+                checklistSnaps.length = 0;
+                renderChecklistSnaps();
+                if (checklistSnapWrapEl) {
+                    checklistSnapWrapEl.classList.toggle('d-none', k !== 'messages');
+                }
                 if (checklistErrorEl) {
                     checklistErrorEl.textContent = '';
                     checklistErrorEl.classList.add('d-none');
@@ -1279,6 +1366,9 @@
                 });
                 const notes = checklistNotesEl ? (checklistNotesEl.value || '').trim() : '';
                 if (notes) payload.notes = notes;
+                if (k === 'messages' && checklistSnaps.length) {
+                    payload.screenshots = checklistSnaps.slice();
+                }
 
                 checklistInFlight = true;
                 if (checklistSubmitBtn) checklistSubmitBtn.disabled = true;
@@ -1314,12 +1404,47 @@
             }
             if (checklistSubmitBtn) checklistSubmitBtn.addEventListener('click', submitChecklist);
 
+            if (checklistSnapDropEl) {
+                if (checklistSnapBrowseEl && checklistSnapFileEl) {
+                    checklistSnapBrowseEl.addEventListener('click', () => checklistSnapFileEl.click());
+                    checklistSnapFileEl.addEventListener('change', () => {
+                        addChecklistSnapFiles(checklistSnapFileEl.files);
+                        checklistSnapFileEl.value = '';
+                    });
+                }
+                ['dragenter', 'dragover'].forEach(ev => checklistSnapDropEl.addEventListener(ev, e => {
+                    e.preventDefault();
+                    checklistSnapDropEl.classList.add('is-over');
+                }));
+                ['dragleave', 'drop'].forEach(ev => checklistSnapDropEl.addEventListener(ev, e => {
+                    e.preventDefault();
+                    checklistSnapDropEl.classList.remove('is-over');
+                }));
+                checklistSnapDropEl.addEventListener('drop', e => addChecklistSnapFiles(e.dataTransfer && e.dataTransfer.files));
+            }
+            document.addEventListener('paste', function (e) {
+                if (!checklistModalEl || !checklistModalEl.classList.contains('show')) return;
+                if (!checklistCtx || checklistCtx.kind !== 'messages') return;
+                const items = (e.clipboardData && e.clipboardData.items) || [];
+                const files = [];
+                for (let i = 0; i < items.length; i++) {
+                    if (items[i].kind === 'file' && /^image\//.test(items[i].type)) {
+                        const f = items[i].getAsFile();
+                        if (f) files.push(f);
+                    }
+                }
+                if (!files.length) return;
+                e.preventDefault();
+                addChecklistSnapFiles(files);
+            });
+
             // ---- History modal wiring ----
             const historyModalEl   = document.getElementById('ccmrHistoryModal');
             const historyChannelEl = document.getElementById('ccmrHistoryChannel');
             const historyBodyEl    = document.getElementById('ccmrHistoryBody');
             const historyEmptyEl   = document.getElementById('ccmrHistoryEmpty');
             const historyKindEl    = document.getElementById('ccmrHistoryKind');
+            const historySnapThEl  = document.getElementById('ccmrHistorySnapTh');
 
             function fmtDateTime(iso) {
                 if (!iso) return '—';
@@ -1373,8 +1498,11 @@
                 if (historyKindEl)    historyKindEl.textContent = cfg.historyLabel;
                 if (historyChannelEl) historyChannelEl.textContent = channelName || '';
                 applyHistoryHeaderTooltips(k);
+                const showSnaps = k === 'messages';
+                if (historySnapThEl) historySnapThEl.classList.toggle('d-none', !showSnaps);
+                const historyColspan = showSnaps ? 7 : 6;
                 if (historyBodyEl)    historyBodyEl.innerHTML =
-                    '<tr><td colspan="6" class="text-center text-muted py-3">Loading…</td></tr>';
+                    '<tr><td colspan="' + historyColspan + '" class="text-center text-muted py-3">Loading…</td></tr>';
                 if (historyEmptyEl)   historyEmptyEl.classList.add('d-none');
                 bootstrap.Modal.getOrCreateInstance(historyModalEl).show();
 
@@ -1392,21 +1520,35 @@
                             ? '<span class="ccmr-check-pill is-yes">✓</span>'
                             : '<span class="ccmr-check-pill is-no">✕</span>';
                         if (historyBodyEl) {
-                            historyBodyEl.innerHTML = rows.map(r => (
-                                '<tr>' +
-                                    '<td>' + escHtml(fmtDateTime(r.submitted_at)) + '</td>' +
-                                    '<td>' + escHtml(r.user_name || '—') + '</td>' +
-                                    '<td class="text-center">' + pill(r.messages_resolved) + '</td>' +
-                                    '<td class="text-center">' + pill(r.unresolved_messages_followup) + '</td>' +
-                                    '<td class="text-center">' + pill(r.activity_documented) + '</td>' +
-                                    '<td>' + escHtml(r.notes || '') + '</td>' +
-                                '</tr>'
-                            )).join('');
+                            historyBodyEl.innerHTML = rows.map(r => {
+                                const snaps = Array.isArray(r.screenshots) ? r.screenshots : [];
+                                const snapHtml = showSnaps
+                                    ? ('<td>' + (snaps.length
+                                        ? '<div class="ccmr-hist-snaps">' + snaps.map(u =>
+                                            '<img src="' + escHtml(u) + '" data-full="' + escHtml(u) + '" alt="Screenshot" title="Click to enlarge">'
+                                          ).join('') + '</div>'
+                                        : '<span class="text-muted">—</span>') + '</td>')
+                                    : '';
+                                return (
+                                    '<tr>' +
+                                        '<td>' + escHtml(fmtDateTime(r.submitted_at)) + '</td>' +
+                                        '<td>' + escHtml(r.user_name || '—') + '</td>' +
+                                        '<td class="text-center">' + pill(r.messages_resolved) + '</td>' +
+                                        '<td class="text-center">' + pill(r.unresolved_messages_followup) + '</td>' +
+                                        '<td class="text-center">' + pill(r.activity_documented) + '</td>' +
+                                        '<td>' + escHtml(r.notes || '') + '</td>' +
+                                        snapHtml +
+                                    '</tr>'
+                                );
+                            }).join('');
+                            historyBodyEl.querySelectorAll('.ccmr-hist-snaps img').forEach(img => {
+                                img.addEventListener('click', () => showImageFull(img.getAttribute('data-full') || img.src));
+                            });
                         }
                     })
                     .catch(() => {
                         if (historyBodyEl) historyBodyEl.innerHTML =
-                            '<tr><td colspan="6" class="text-center text-danger py-3">Could not load history.</td></tr>';
+                            '<tr><td colspan="' + historyColspan + '" class="text-center text-danger py-3">Could not load history.</td></tr>';
                     });
             }
 

@@ -23,6 +23,7 @@ class CcMessageChecklist extends Model
         'unresolved_messages_followup',
         'activity_documented',
         'notes',
+        'screenshots',
         'submitted_at',
     ];
 
@@ -31,6 +32,7 @@ class CcMessageChecklist extends Model
         'returns_resolved'             => 'boolean',
         'unresolved_messages_followup' => 'boolean',
         'activity_documented'          => 'boolean',
+        'screenshots'                  => 'array',
         'submitted_at'                 => 'datetime',
     ];
 }
