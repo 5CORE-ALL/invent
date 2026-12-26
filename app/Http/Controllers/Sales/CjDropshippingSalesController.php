@@ -7,7 +7,6 @@ use App\Models\CjSupplierOrder;
 use App\Models\MarketplacePercentage;
 use App\Models\ProductMaster;
 use App\Services\CjDropshippingApiService;
-use App\Services\CjSupplierOrderImportService;
 use App\Services\CjSupplierOrderSyncService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -214,19 +213,6 @@ class CjDropshippingSalesController extends Controller
     {
         @set_time_limit(0);
         $result = $sync->sync(90);
-
-        return redirect()
-            ->route('cjdropshipping.daily.sales')
-            ->with($result['success'] ? 'success' : 'error', $result['message']);
-    }
-
-    public function upload(Request $request, CjSupplierOrderImportService $import): RedirectResponse
-    {
-        $request->validate([
-            'cj_file' => 'required|file|max:51200',
-        ]);
-
-        $result = $import->importFile($request->file('cj_file'));
 
         return redirect()
             ->route('cjdropshipping.daily.sales')
