@@ -240,6 +240,12 @@
         #video-ads-master-table .tabulator-cell[tabulator-field="audience"],
         #video-ads-master-table .tabulator-cell[tabulator-field="hook_name"],
         #video-ads-master-table .tabulator-cell[tabulator-field="creators"] { cursor: default; }
+        #video-ads-master-table .tabulator-cell[tabulator-field="t_creators"],
+        #video-ads-master-table .tabulator-cell[tabulator-field="_tiktok_thumb"] { cursor: default; }
+        .vam-tt-cell { display: flex; align-items: center; justify-content: center; gap: 6px; }
+        .vam-tt-upload { border: 1px solid #cbd5e1; background: #fff; color: #475569; border-radius: 6px; width: 26px; height: 26px; line-height: 1; padding: 0; cursor: pointer; flex: 0 0 auto; }
+        .vam-tt-upload:hover { background: #f1f5f9; color: #0f172a; }
+        .vam-tt-upload[disabled] { opacity: .6; cursor: wait; }
         #video-ads-master-table .tabulator-cell.tabulator-editing { background: #fff8d6 !important; }
 
         /* CHECK column — checkbox + who/when meta + history button. */
@@ -739,6 +745,17 @@
                                 <input type="url" id="vam_link" class="form-control" placeholder="https://…">
                                 <div class="form-text" id="vam_link_note">A link icon will be shown in the table when a URL is set.</div>
                             </div>
+
+                            <div class="col-12">
+                                <label class="form-label fw-semibold"><i class="fab fa-tiktok me-1"></i>Upload TikTok video</label>
+                                <input type="file" id="vam_tiktok_video" class="form-control" accept="video/mp4,video/webm,video/quicktime,video/ogg,.mp4,.webm,.mov,.m4v,.mkv,.ogv,.ogg">
+                                <div class="form-text" id="vam_tiktok_video_note">The TikTok video of this row. Its picture shows in the TikTok Thumb column. Leave this empty to keep using the TikTok link below.</div>
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label fw-semibold"><i class="fab fa-tiktok me-1"></i>TikTok link</label>
+                                <input type="url" id="vam_tiktok_link" class="form-control" placeholder="https://…">
+                            </div>
                         </div>
                     </form>
                 </div>
@@ -816,6 +833,7 @@
         </div>
     </div>
 
+    <input type="file" id="vamTiktokPick" accept="video/mp4,video/webm,video/quicktime,video/ogg,.mp4,.webm,.mov,.m4v,.mkv,.ogv,.ogg" style="display: none;">
     <div id="vamCreatorMenu" class="vam-creator-menu" hidden>
         <div id="vamCreatorMenuOptions"></div>
         <button type="button" id="vamCreatorMenuAdd" class="vam-creator-menu-add">
@@ -998,6 +1016,7 @@
             let redoNoteRow        = null;   // Tabulator row awaiting a redo note
             let redoNoteSaved      = false;  // true once Save was clicked (so hide doesn't revert)
             let creatorMenuRow     = null;
+            let creatorMenuKind    = '';     // '' = Creator column, 't' = T Creator column
             let editingId          = null;   // id of the row currently in the form (null = add mode)
             let editingHookId      = null;   // id of hook option being edited in Add Hook modal
             let pickTagsContext    = null;   // { row, field: 'audience'|'hook_name' }
@@ -1127,8 +1146,10 @@
             const audienceFormatter = tagFormatter('audience');
             const hookFormatter     = tagFormatter('hook');
 
-            function assignedCreators(data) {
-                return (Array.isArray(data && data.creators) ? data.creators : [])
+            // kind 't' = the T Creator column (creators of the TikTok video).
+            function assignedCreators(data, kind) {
+                const list = kind === 't' ? (data && data.t_creators) : (data && data.creators);
+                return (Array.isArray(list) ? list : [])
                     .filter(c => Number(c && c.user_id) > 0);
             }
 
@@ -1152,8 +1173,11 @@
                 return `<span class="vam-creator-entry"><span class="vam-creator-name">${name}</span>${date}</span>`;
             }
 
-            function creatorFormatter(cell) {
-                const creators = assignedCreators(cell.getRow().getData());
+            const creatorFormatter  = (cell) => creatorCellHtml(cell, '');
+            const tCreatorFormatter = (cell) => creatorCellHtml(cell, 't');
+
+            function creatorCellHtml(cell, kind) {
+                const creators = assignedCreators(cell.getRow().getData(), kind);
                 if (!creators.length) {
                     return `<button type="button" class="vam-creator-toggle"><span class="vam-creator-toggle-label is-empty">Select</span><i class="fas fa-chevron-down"></i></button>`;
                 }
@@ -1168,11 +1192,12 @@
                 document.getElementById('vamCreatorMenuNew').hidden = true;
                 document.getElementById('vamCreatorMenuSearch').value = '';
                 creatorMenuRow = null;
+                creatorMenuKind = '';
             }
 
             function renderCreatorMenuOptions() {
                 const wrap = document.getElementById('vamCreatorMenuOptions');
-                const assigned = assignedCreators(creatorMenuRow && creatorMenuRow.getData());
+                const assigned = assignedCreators(creatorMenuRow && creatorMenuRow.getData(), creatorMenuKind);
                 const byId = new Map(assigned.map(c => [Number(c.user_id), c]));
                 wrap.innerHTML = (creatorOptions || []).map(o => {
                     const current = byId.get(Number(o.id));
@@ -1195,8 +1220,9 @@
                     : '<div class="text-muted small px-1 py-2">No more users.</div>';
             }
 
-            function openCreatorMenu(row, toggleEl) {
+            function openCreatorMenu(row, toggleEl, kind) {
                 creatorMenuRow = row;
+                creatorMenuKind = kind || '';
                 const menu = document.getElementById('vamCreatorMenu');
                 document.getElementById('vamCreatorMenuNew').hidden = true;
                 document.getElementById('vamCreatorMenuSearch').value = '';
@@ -1220,22 +1246,23 @@
             function addCreatorName(row, userId) {
                 const id = Number(userId);
                 if (!id || !row) return;
-                const taken = new Set(assignedCreators(row.getData()).map(c => Number(c.user_id)));
+                const kind = creatorMenuKind;
+                const taken = new Set(assignedCreators(row.getData(), kind).map(c => Number(c.user_id)));
                 if (taken.has(id)) {
                     closeCreatorMenu();
                     return;
                 }
-                const userIds = assignedCreators(row.getData()).map(c => Number(c.user_id));
+                const userIds = assignedCreators(row.getData(), kind).map(c => Number(c.user_id));
                 userIds.push(id);
-                saveCreators(row, userIds);
+                saveCreators(row, userIds, kind);
                 closeCreatorMenu();
             }
 
-            function saveCreators(row, userIds) {
+            function saveCreators(row, userIds, kind) {
                 const data = row.getData();
                 if (!data.id) return;
 
-                fetch(`/video-ads-master/${data.id}/creators`, {
+                fetch(`/video-ads-master/${data.id}/${kind === 't' ? 'tiktok-creators' : 'creators'}`, {
                     method: 'PUT',
                     headers: {
                         'Content-Type': 'application/json',
@@ -1250,7 +1277,7 @@
                         showToast((j && j.message) || 'Failed to save creator', 'error');
                         return;
                     }
-                    row.update({ creators: j.creators || [] });
+                    row.update(kind === 't' ? { t_creators: j.creators || [] } : { creators: j.creators || [] });
                     (j.creators || []).forEach(c => mergeCreatorOption({ id: c.user_id, name: c.name }));
                 })
                 .catch(e => { console.error(e); showToast('Network error while saving creator', 'error'); });
@@ -1524,9 +1551,22 @@
             };
 
             function thumbFormatter(cell) {
-                const url = playableLink(cell.getRow().getData().link);
+                return thumbHtml(cell.getRow().getData(), 'link');
+            }
+
+            // TIKTOK THUMB: the picture of the row's TikTok video, plus a button to upload one straight from the cell.
+            function tiktokThumbFormatter(cell) {
+                const data = cell.getRow().getData();
+                const upload = data && data.id
+                    ? '<button type="button" class="vam-tt-upload" title="Upload TikTok video"><i class="fas fa-upload"></i></button>'
+                    : '';
+                return `<div class="vam-tt-cell">${thumbHtml(data, 'tiktok_link')}${upload}</div>`;
+            }
+
+            function thumbHtml(rowData, field) {
+                const url = playableLink(rowData && rowData[field]);
                 if (!url) return '<span class="vam-dash">—</span>';
-                const kind = thumbKind(url, cell.getRow().getData());
+                const kind = thumbKind(url, rowData);
                 if (!kind) return '<span class="vam-dash">—</span>';
                 const href = kind.href || url;
                 if (kind.type === 'folder') {
@@ -2562,6 +2602,8 @@
                 document.getElementById('vam_hook').value         = '';
                 document.getElementById('vam_link').value         = '';
                 document.getElementById('vam_video').value        = '';
+                document.getElementById('vam_tiktok_link').value  = '';
+                document.getElementById('vam_tiktok_video').value = '';
                 const videoNote = document.getElementById('vam_video_note');
                 if (videoNote) videoNote.textContent = 'Upload the video here. After you save, its picture shows in the Thumb column like the other rows. Leave this empty to keep using the link below.';
                 rebuildAudienceSelect([]);
@@ -2589,6 +2631,11 @@
                 rebuildHookSelect(parseTags(data.hook_name));
                 document.getElementById('vam_hook').value        = data.hook        || '';
                 document.getElementById('vam_link').value        = data.link        || '';
+                document.getElementById('vam_tiktok_link').value = data.tiktok_link || '';
+                if (String(data.tiktok_link || '').indexOf('/video-ads-master/file/') !== -1) {
+                    const ttNote = document.getElementById('vam_tiktok_video_note');
+                    if (ttNote) ttNote.textContent = 'This row already has an uploaded TikTok video. Choose a new file only if you want to replace it.';
+                }
                 setFormLinkLocked(!canEditLink(data));
                 if (String(data.link || '').indexOf('/video-ads-master/file/') !== -1) {
                     const videoNote = document.getElementById('vam_video_note');
@@ -2613,6 +2660,7 @@
                     hook_name:   getFormHookValue(),
                     hook:        v('vam_hook'),
                     link:        v('vam_link'),
+                    tiktok_link: v('vam_tiktok_link'),
                 };
             }
 
@@ -2650,6 +2698,59 @@
                 return chain.then(function () { return uploadId; });
             }
 
+            // Upload a TikTok video straight from the TIKTOK THUMB cell: pieces first, then the row is updated.
+            let tiktokPickRow = null;
+            function pickTiktokVideo(row, btn) {
+                tiktokPickRow = row;
+                const input = document.getElementById('vamTiktokPick');
+                input.value = '';
+                input.click();
+            }
+
+            function uploadTiktokVideoForRow(row, file) {
+                const data = row.getData();
+                if (!data.id || !file) return;
+                if (file.size > 200 * 1024 * 1024) {
+                    showToast('Video must be 200 MB or smaller.', 'warning');
+                    return;
+                }
+                const cellEl = (row.getCell('_tiktok_thumb') || {}).getElement ? row.getCell('_tiktok_thumb').getElement() : null;
+                const progress = {
+                    set innerHTML(html) { if (cellEl) cellEl.innerHTML = '<span class="vam-dash">' + html + '</span>'; },
+                    get innerHTML() { return ''; },
+                };
+                sendVideoChunks(file, progress)
+                    .then(function (uploadId) {
+                        return fetch(`/video-ads-master/${data.id}`, {
+                            method: 'PUT',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': csrfToken,
+                            },
+                            body: JSON.stringify({ tiktok_video_upload: uploadId }),
+                        }).then(r => r.json().catch(() => ({})).then(j => ({ ok: r.ok, j })));
+                    })
+                    .then(function (res) {
+                        if (!res.ok || !res.j.success) {
+                            showToast((res.j && res.j.message) || 'Failed to save the TikTok video', 'error');
+                            const cell = row.getCell('_tiktok_thumb');
+                            if (cell) cell.reformat();
+                            return;
+                        }
+                        row.update(normalizeRowTags(res.j.row));
+                        const cell = row.getCell('_tiktok_thumb');
+                        if (cell) cell.reformat();
+                        showToast('TikTok video uploaded', 'success');
+                    })
+                    .catch(function (e) {
+                        console.error(e);
+                        showToast(e && e.message && e.message !== 'Failed to fetch' ? e.message : 'Network error while uploading', 'error');
+                        const cell = row.getCell('_tiktok_thumb');
+                        if (cell) cell.reformat();
+                    });
+            }
+
             function saveFormRow() {
                 const payload = collectFormPayload();
                 if (!payload.target_type) {
@@ -2661,19 +2762,27 @@
                 const isEdit = !!editingId;
                 const url    = isEdit ? `/video-ads-master/${editingId}` : '/video-ads-master';
                 const videoFile = document.getElementById('vam_video').files[0] || null;
-                if (videoFile && videoFile.size > 200 * 1024 * 1024) {
+                const tiktokFile = document.getElementById('vam_tiktok_video').files[0] || null;
+                if ((videoFile && videoFile.size > 200 * 1024 * 1024) || (tiktokFile && tiktokFile.size > 200 * 1024 * 1024)) {
                     showToast('Video must be 200 MB or smaller.', 'warning');
                     return;
                 }
                 const saveBtn = document.getElementById('vamRowSaveBtn');
                 const saveIdle = saveBtn.innerHTML;
                 saveBtn.disabled = true;
-                saveBtn.innerHTML = videoFile
+                saveBtn.innerHTML = (videoFile || tiktokFile)
                     ? '<i class="fas fa-spinner fa-spin me-1"></i>Uploading…'
                     : '<i class="fas fa-spinner fa-spin me-1"></i>Saving…';
 
                 const request = (videoFile ? sendVideoChunks(videoFile, saveBtn) : Promise.resolve(null))
                 .then(function (uploadId) {
+                    return (tiktokFile ? sendVideoChunks(tiktokFile, saveBtn) : Promise.resolve(null))
+                        .then(function (tiktokUploadId) { return [uploadId, tiktokUploadId]; });
+                })
+                .then(function (ids) {
+                    const uploadId = ids[0];
+                    const tiktokUploadId = ids[1];
+                    if (tiktokUploadId) payload.tiktok_video_upload = tiktokUploadId;
                     const send = (u, method, body) => fetch(u, {
                         method,
                         headers: {
@@ -2752,6 +2861,10 @@
                 checkHistoryModal   = new bootstrap.Modal(document.getElementById('vamCheckHistoryModal'));
                 checklistModal      = new bootstrap.Modal(document.getElementById('vamChecklistModal'));
                 document.getElementById('vamChecklistSave').addEventListener('click', saveChecklist);
+                document.getElementById('vamTiktokPick').addEventListener('change', (e) => {
+                    const file = e.target.files && e.target.files[0];
+                    if (file && tiktokPickRow) uploadTiktokVideoForRow(tiktokPickRow, file);
+                });
                 document.getElementById('vamChecklistModal').addEventListener('hidden.bs.modal', restoreRowFormAfterChecklist);
                 document.getElementById('vam_link_note').addEventListener('click', (e) => {
                     if (e.target.closest('#vamFormOpenChecklist')) openChecklistFromForm();
@@ -2976,6 +3089,7 @@
                 row.audience  = parseTags(row.audience);
                 row.hook_name = parseTags(row.hook_name);
                 row.creators  = Array.isArray(row.creators) ? row.creators : [];
+                row.t_creators = Array.isArray(row.t_creators) ? row.t_creators : [];
                 return row;
             }
 
@@ -3111,6 +3225,31 @@
                                 if (!toggle) return;
                                 e.stopPropagation();
                                 openCreatorMenu(cell.getRow(), toggle);
+                            },
+                        },
+                        {
+                            title: 'TIKTOK THUMB', field: '_tiktok_thumb', hozAlign: 'center',
+                            headerSort: false,
+                            width: 156,
+                            minWidth: 140,
+                            formatter: tiktokThumbFormatter,
+                            cellClick: (e, cell) => {
+                                const btn = e.target.closest('.vam-tt-upload');
+                                if (!btn) return;
+                                e.stopPropagation();
+                                pickTiktokVideo(cell.getRow(), btn);
+                            },
+                        },
+                        {
+                            title: 'T Creator', field: 't_creators',
+                            formatter: tCreatorFormatter,
+                            headerSort: false,
+                            editable: false,
+                            cellClick: (e, cell) => {
+                                const toggle = e.target.closest('.vam-creator-toggle');
+                                if (!toggle) return;
+                                e.stopPropagation();
+                                openCreatorMenu(cell.getRow(), toggle, 't');
                             },
                         },
                         {
@@ -3421,6 +3560,11 @@
                     ['link',              r => r.link],
                     // Same layout as the grid: creator name with its date on the line below.
                     ['creators',          r => (r.creators || [])
+                        .filter(c => c && c.name)
+                        .map(c => c.created_at ? `${c.name}\n${c.created_at}` : c.name)
+                        .join('\n')],
+                    ['tiktok_link',       r => r.tiktok_link],
+                    ['t_creators',        r => (r.t_creators || [])
                         .filter(c => c && c.name)
                         .map(c => c.created_at ? `${c.name}\n${c.created_at}` : c.name)
                         .join('\n')],

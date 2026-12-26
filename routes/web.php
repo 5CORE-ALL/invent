@@ -5232,6 +5232,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::put('/video-ads-master/{id}/redo-check',       [\App\Http\Controllers\VideoAdsMasterController::class, 'toggleRedo'])->whereNumber('id')->name('video.ads.master.redo.check');
     Route::put('/video-ads-master/{id}/redone-check',     [\App\Http\Controllers\VideoAdsMasterController::class, 'toggleRedone'])->whereNumber('id')->name('video.ads.master.redone.check');
     Route::put('/video-ads-master/{id}/creators',        [\App\Http\Controllers\VideoAdsMasterController::class, 'syncCreators'])->whereNumber('id')->name('video.ads.master.creators');
+    Route::put('/video-ads-master/{id}/tiktok-creators', [\App\Http\Controllers\VideoAdsMasterController::class, 'syncTiktokCreators'])->whereNumber('id')->name('video.ads.master.tiktok.creators');
     Route::get('/video-ads-master/{id}/check-history',    [\App\Http\Controllers\VideoAdsMasterController::class, 'checkHistory'])->whereNumber('id')->name('video.ads.master.check.history');
     Route::post('/video-ads-master/hook-options',         [\App\Http\Controllers\VideoAdsMasterController::class, 'storeHookOption'])->name('video.ads.master.hook.options.store');
     Route::put('/video-ads-master/hook-options/{id}',    [\App\Http\Controllers\VideoAdsMasterController::class, 'updateHookOption'])->whereNumber('id')->name('video.ads.master.hook.options.update');

@@ -20,6 +20,7 @@ class VideoAdsMaster extends Model
         'hook_name',
         'hook',
         'link',
+        'tiktok_link',
         'is_checked',
         'checked_by',
         'checked_at',

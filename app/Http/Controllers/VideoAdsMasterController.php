@@ -9,6 +9,7 @@ use App\Models\VideoAdsHookOption;
 use App\Models\VideoAdsMaster;
 use App\Models\VideoAdsMasterCheckHistory;
 use App\Models\VideoAdsMasterCreator;
+use App\Models\VideoAdsMasterTiktokCreator;
 use App\Support\DropboxSharedThumbnail;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -246,8 +247,10 @@ class VideoAdsMasterController extends Controller
             'hook_name'    => 'nullable|string',
             'hook'         => 'nullable|string',
             'link'         => 'nullable|string',
+            'tiktok_link'  => 'nullable|string',
             'video'        => 'nullable|file|max:204800',
             'video_upload' => 'nullable|string|max:64',
+            'tiktok_video_upload' => 'nullable|string|max:64',
         ]);
 
         // A brand-new row has an empty checklist, so neither a typed link nor an
@@ -256,10 +259,15 @@ class VideoAdsMasterController extends Controller
             return $this->checklistLockedResponse();
         }
 
-        unset($data['video'], $data['video_upload']);
+        unset($data['video'], $data['video_upload'], $data['tiktok_video_upload']);
         $row = VideoAdsMaster::create($data);
         $uploaded = $this->attachAssembledVideo($request, $row);
+        if ($uploaded === null) {
+            $uploaded = $this->attachAssembledVideo($request, $row, 'tiktok_link');
+        }
         if ($uploaded !== null) {
+            $this->deleteUploadedVideoFile($row);
+            $this->deleteUploadedVideoFile($row, 'tiktok_link');
             $row->delete();
 
             return $uploaded;
@@ -285,8 +293,10 @@ class VideoAdsMasterController extends Controller
             'hook_name'    => 'sometimes|nullable|string',
             'hook'         => 'sometimes|nullable|string',
             'link'         => 'sometimes|nullable|string',
+            'tiktok_link'  => 'sometimes|nullable|string',
             'video'        => 'nullable|file|max:204800',
             'video_upload' => 'nullable|string|max:64',
+            'tiktok_video_upload' => 'nullable|string|max:64',
         ]);
 
         // Adding / changing a link needs at least CHECKLIST_LINK_MIN_POINTS checklist points ticked.
@@ -303,9 +313,17 @@ class VideoAdsMasterController extends Controller
             return $this->checklistLockedResponse();
         }
 
-        unset($data['video'], $data['video_upload']);
+        // A TikTok link removed or replaced by a typed one: drop the file the old one pointed to.
+        if (array_key_exists('tiktok_link', $data) && trim((string) ($data['tiktok_link'] ?? '')) !== trim((string) $row->tiktok_link)) {
+            $this->deleteUploadedVideoFile($row, 'tiktok_link');
+        }
+
+        unset($data['video'], $data['video_upload'], $data['tiktok_video_upload']);
         $row->fill($data)->save();
         $uploaded = $this->attachAssembledVideo($request, $row);
+        if ($uploaded === null) {
+            $uploaded = $this->attachAssembledVideo($request, $row, 'tiktok_link');
+        }
         if ($uploaded !== null) {
             return $uploaded;
         }
@@ -317,7 +335,9 @@ class VideoAdsMasterController extends Controller
     {
         $row = VideoAdsMaster::findOrFail($id);
         $this->deleteUploadedVideoFile($row);
+        $this->deleteUploadedVideoFile($row, 'tiktok_link');
         VideoAdsMasterCreator::where('video_ads_master_id', $row->id)->delete();
+        VideoAdsMasterTiktokCreator::where('video_ads_master_id', $row->id)->delete();
         $row->delete();
 
         return response()->json(['success' => true]);
@@ -333,7 +353,9 @@ class VideoAdsMasterController extends Controller
         $rows = VideoAdsMaster::query()->whereIn('id', $ids)->get();
         foreach ($rows as $row) {
             $this->deleteUploadedVideoFile($row);
+            $this->deleteUploadedVideoFile($row, 'tiktok_link');
             VideoAdsMasterCreator::where('video_ads_master_id', $row->id)->delete();
+            VideoAdsMasterTiktokCreator::where('video_ads_master_id', $row->id)->delete();
             $row->delete();
         }
 
@@ -426,7 +448,7 @@ class VideoAdsMasterController extends Controller
         abort_unless($this->isSafeVideoName($name), 404);
 
         $row = VideoAdsMaster::findOrFail($id);
-        abort_unless(str_contains((string) $row->link, '/'.$name), 404);
+        abort_unless(str_contains((string) $row->link, '/'.$name) || str_contains((string) $row->tiktok_link, '/'.$name), 404);
 
         $path = storage_path('app/video-ads/'.$name);
         abort_unless(is_file($path), 404);
@@ -444,11 +466,11 @@ class VideoAdsMasterController extends Controller
      *
      * @return \Illuminate\Http\JsonResponse|null
      */
-    private function attachAssembledVideo(Request $request, VideoAdsMaster $row)
+    private function attachAssembledVideo(Request $request, VideoAdsMaster $row, string $column = 'link')
     {
-        $uploadId = (string) $request->input('video_upload', '');
+        $uploadId = (string) $request->input($column === 'tiktok_link' ? 'tiktok_video_upload' : 'video_upload', '');
         if ($uploadId === '') {
-            return $this->attachUploadedVideo($request, $row);
+            return $column === 'link' ? $this->attachUploadedVideo($request, $row) : null;
         }
         if (! preg_match('/^[a-f0-9]{32}$/', $uploadId)) {
             return response()->json(['success' => false, 'message' => 'Video upload was not accepted.'], 422);
@@ -462,7 +484,7 @@ class VideoAdsMasterController extends Controller
             return response()->json(['success' => false, 'message' => 'The video upload did not finish. Please try again.'], 422);
         }
 
-        $stored = $this->storeVideoFile($row, $part, $ext, true);
+        $stored = $this->storeVideoFile($row, $part, $ext, true, $column);
         @unlink($metaPath);
         if ($stored !== null) {
             return $stored;
@@ -504,14 +526,14 @@ class VideoAdsMasterController extends Controller
     /**
      * @return \Illuminate\Http\JsonResponse|null
      */
-    private function storeVideoFile(VideoAdsMaster $row, string $source, string $ext, bool $move): ?\Illuminate\Http\JsonResponse
+    private function storeVideoFile(VideoAdsMaster $row, string $source, string $ext, bool $move, string $column = 'link'): ?\Illuminate\Http\JsonResponse
     {
         $dir = storage_path('app/video-ads');
         if (! is_dir($dir) && ! mkdir($dir, 0755, true) && ! is_dir($dir)) {
             return response()->json(['success' => false, 'message' => 'Could not store the video.'], 500);
         }
 
-        $this->deleteUploadedVideoFile($row);
+        $this->deleteUploadedVideoFile($row, $column);
         $name = $row->id.'-'.bin2hex(random_bytes(4)).'.'.$ext;
         $dest = $dir.'/'.$name;
         $stored = $move ? @rename($source, $dest) : @copy($source, $dest);
@@ -525,7 +547,7 @@ class VideoAdsMasterController extends Controller
             return response()->json(['success' => false, 'message' => 'Could not store the video.'], 500);
         }
 
-        $row->link = '/video-ads-master/file/'.$row->id.'/'.$name;
+        $row->{$column} = '/video-ads-master/file/'.$row->id.'/'.$name;
         $row->save();
 
         return null;
@@ -545,16 +567,23 @@ class VideoAdsMasterController extends Controller
         }
     }
 
-    private function deleteUploadedVideoFile(VideoAdsMaster $row): void
+    private function deleteUploadedVideoFile(VideoAdsMaster $row, string $column = 'link'): void
     {
-        $name = $this->uploadedVideoName((string) $row->link);
+        $name = $this->uploadedVideoName((string) $row->{$column});
         if ($name === null) {
             return;
         }
 
+        // A duplicated row shares the file; the other column of this row may use it too.
+        $otherColumn = $column === 'link' ? 'tiktok_link' : 'link';
+        if ($this->uploadedVideoName((string) $row->{$otherColumn}) === $name) {
+            return;
+        }
         $stillUsed = VideoAdsMaster::query()
             ->where('id', '!=', $row->id)
-            ->where('link', 'like', '%/'.$name)
+            ->where(function ($q) use ($name) {
+                $q->where('link', 'like', '%/'.$name)->orWhere('tiktok_link', 'like', '%/'.$name);
+            })
             ->exists();
         if ($stillUsed) {
             return;
@@ -792,6 +821,18 @@ class VideoAdsMasterController extends Controller
      */
     public function syncCreators(Request $request, $id)
     {
+        return $this->syncCreatorList($request, $id, false);
+    }
+
+    /** Same as syncCreators for the T Creator column (the TikTok video's creators). */
+    public function syncTiktokCreators(Request $request, $id)
+    {
+        return $this->syncCreatorList($request, $id, true);
+    }
+
+    private function syncCreatorList(Request $request, $id, bool $tiktok)
+    {
+        $model = $tiktok ? VideoAdsMasterTiktokCreator::class : VideoAdsMasterCreator::class;
         $row = VideoAdsMaster::findOrFail($id);
 
         $data = $request->validate([
@@ -819,8 +860,8 @@ class VideoAdsMasterController extends Controller
 
         $nowPt = Carbon::now(self::CREATOR_TZ)->format('Y-m-d H:i:s');
 
-        DB::transaction(function () use ($row, $validIds, $nowPt) {
-            $existing = VideoAdsMasterCreator::where('video_ads_master_id', $row->id)
+        DB::transaction(function () use ($row, $validIds, $nowPt, $model) {
+            $existing = $model::where('video_ads_master_id', $row->id)
                 ->get()
                 ->keyBy(fn ($creator) => (int) $creator->user_id);
 
@@ -828,14 +869,14 @@ class VideoAdsMasterController extends Controller
                 if ($existing->has($userId)) {
                     continue;
                 }
-                VideoAdsMasterCreator::create([
+                $model::create([
                     'video_ads_master_id' => $row->id,
                     'user_id'             => $userId,
                     'created_at'          => $nowPt,
                 ]);
             }
 
-            $remove = VideoAdsMasterCreator::where('video_ads_master_id', $row->id);
+            $remove = $model::where('video_ads_master_id', $row->id);
             if ($validIds === []) {
                 $remove->delete();
             } else {
@@ -843,14 +884,14 @@ class VideoAdsMasterController extends Controller
             }
         });
 
-        if (!$row->creators_initialized) {
+        if (! $tiktok && ! $row->creators_initialized) {
             $row->creators_initialized = true;
             $row->save();
         }
 
         return response()->json([
             'success'  => true,
-            'creators' => $this->creatorsForRow($row->id),
+            'creators' => $this->creatorsForRow($row->id, $tiktok),
         ]);
     }
 
@@ -1573,10 +1614,12 @@ class VideoAdsMasterController extends Controller
     private function attachCreators($rows)
     {
         $grouped = $this->creatorsGrouped($rows->pluck('id'));
+        $tGrouped = $this->creatorsGrouped($rows->pluck('id'), true);
 
-        return $rows->map(function ($row) use ($grouped) {
+        return $rows->map(function ($row) use ($grouped, $tGrouped) {
             $data = $row->toArray();
             $data['creators'] = $grouped[$row->id] ?? [];
+            $data['t_creators'] = $tGrouped[$row->id] ?? [];
 
             return $data;
         })->values();
@@ -1586,13 +1629,14 @@ class VideoAdsMasterController extends Controller
     {
         $data = $row->toArray();
         $data['creators'] = $this->creatorsForRow($row->id);
+        $data['t_creators'] = $this->creatorsForRow($row->id, true);
 
         return $data;
     }
 
-    private function creatorsForRow(int $rowId): array
+    private function creatorsForRow(int $rowId, bool $tiktok = false): array
     {
-        $grouped = $this->creatorsGrouped(collect([$rowId]));
+        $grouped = $this->creatorsGrouped(collect([$rowId]), $tiktok);
 
         return $grouped[$rowId] ?? [];
     }
@@ -1601,14 +1645,18 @@ class VideoAdsMasterController extends Controller
      * @param  \Illuminate\Support\Collection|array  $rowIds
      * @return array<int, array<int, array{user_id:int,name:string,created_at:?string}>>
      */
-    private function creatorsGrouped($rowIds): array
+    private function creatorsGrouped($rowIds, bool $tiktok = false): array
     {
         $ids = collect($rowIds)->filter()->unique()->values();
         if ($ids->isEmpty()) {
             return [];
         }
 
-        $assignments = VideoAdsMasterCreator::query()
+        if ($tiktok && ! \Illuminate\Support\Facades\Schema::hasTable('video_ads_master_tiktok_creators')) {
+            return []; // run php artisan migrate
+        }
+        $model = $tiktok ? VideoAdsMasterTiktokCreator::class : VideoAdsMasterCreator::class;
+        $assignments = $model::query()
             ->whereIn('video_ads_master_id', $ids)
             ->orderBy('id')
             ->get();
