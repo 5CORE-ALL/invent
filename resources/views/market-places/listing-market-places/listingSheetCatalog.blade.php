@@ -240,7 +240,11 @@ document.addEventListener('DOMContentLoaded', function () {
     const LINK_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
     let docPop = null;
     function closeDocPop() { if (docPop) { docPop.remove(); docPop = null; } }
-    document.addEventListener('click', function (e) { if (docPop && !docPop.contains(e.target)) closeDocPop(); });
+    // Capture phase: Tabulator and the pen buttons stop clicks from bubbling, so a plain listener never saw them.
+    document.addEventListener('mousedown', function (e) { if (docPop && !docPop.contains(e.target)) closeDocPop(); }, true);
+    document.addEventListener('click', function (e) { if (docPop && !docPop.contains(e.target)) closeDocPop(); }, true);
+    window.addEventListener('scroll', function (e) { if (docPop && !docPop.contains(e.target)) closeDocPop(); }, true);
+    window.addEventListener('resize', closeDocPop);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDocPop(); });
 
     function docRequest(form) {
@@ -270,6 +274,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const title = document.createElement('div');
         title.style.cssText = 'font-weight:600;margin-bottom:8px;';
         title.textContent = 'Doc for ' + String(data.sku || '');
+        title.style.cssText += 'display:flex;justify-content:space-between;align-items:center;';
+        const x = document.createElement('button');
+        x.type = 'button';
+        x.setAttribute('aria-label', 'Close');
+        x.style.cssText = 'border:0;background:transparent;font-size:18px;line-height:1;color:#6c757d;cursor:pointer;padding:0 2px;';
+        x.innerHTML = '&times;';
+        x.addEventListener('click', closeDocPop);
+        title.appendChild(x);
         pop.appendChild(title);
 
         const status = document.createElement('div');
@@ -372,7 +384,7 @@ document.addEventListener('DOMContentLoaded', function () {
         pop.appendChild(status);
 
         document.body.appendChild(pop);
-        linkInput.focus();
+        linkInput.focus({ preventScroll: true });
     }
 
     function docFormatter(cell) {
