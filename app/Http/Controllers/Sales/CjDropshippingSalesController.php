@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\CjSupplierOrder;
 use App\Models\MarketplacePercentage;
 use App\Models\ProductMaster;
+use App\Services\CjDropshippingApiService;
 use App\Services\CjSupplierOrderImportService;
+use App\Services\CjSupplierOrderSyncService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -30,6 +32,7 @@ class CjDropshippingSalesController extends Controller
             'syncedAt' => $uploadedAt,
             'ordersReady' => $ready,
             'orderCount' => $orderCount,
+            'supplierApiReady' => app(CjDropshippingApiService::class)->isSupplierConfigured(),
         ]);
     }
 
@@ -62,6 +65,159 @@ class CjDropshippingSalesController extends Controller
                 'display' => $l60Start->format('M d, Y').' – '.$l60End->format('M d, Y'),
             ],
         ]);
+    }
+
+    /**
+     * L30 / L60 badge totals from the same lines as /cjdropshipping/daily-sales.
+     *
+     * @return array{l30: int, l60: int, orders: int, qty: int, pft: int, cogs: int, ship: int, gpft: int, groi: int}
+     */
+    public function dailySalesBadgeTotals(): array
+    {
+        $payload = $this->getData(request())->getData(true);
+        $lines = is_array($payload['data'] ?? null) ? $payload['data'] : [];
+        $l60BySku = is_array($payload['l60_sales_by_sku'] ?? null) ? $payload['l60_sales_by_sku'] : [];
+
+        return $this->badgeFromSalesLines($lines, $l60BySku);
+    }
+
+    public function salesForPacificDay(Carbon $day): float
+    {
+        $rows = $this->buildLineRows(
+            $this->ordersBetween($day->copy()->startOfDay(), $day->copy()->addDay()->startOfDay()),
+            'Y'
+        );
+        $sales = 0.0;
+        foreach ($rows as $row) {
+            $sales += (float) ($row['sale_amount'] ?? 0);
+        }
+
+        return round($sales, 2);
+    }
+
+    public function salesForPacificRange(Carbon $startInclusive, Carbon $endExclusive): float
+    {
+        $rows = $this->buildLineRows(
+            $this->ordersBetween($startInclusive->copy(), $endExclusive->copy()),
+            'R'
+        );
+        $sales = 0.0;
+        foreach ($rows as $row) {
+            $sales += (float) ($row['sale_amount'] ?? 0);
+        }
+
+        return round($sales, 2);
+    }
+
+    /**
+     * @return array{sales: float, orders: int, qty: int, pft: float, cogs: float}
+     */
+    public function metricsForPacificRange(Carbon $startInclusive, Carbon $endExclusive): array
+    {
+        $rows = $this->buildLineRows(
+            $this->ordersBetween($startInclusive->copy(), $endExclusive->copy()),
+            'R'
+        );
+        $sales = 0.0;
+        $pft = 0.0;
+        $cogs = 0.0;
+        $qty = 0;
+        $orders = [];
+        foreach ($rows as $row) {
+            $sales += (float) ($row['sale_amount'] ?? 0);
+            $pft += (float) ($row['pft'] ?? 0);
+            $cogs += (float) ($row['cogs'] ?? 0);
+            $qty += (int) ($row['quantity'] ?? 0);
+            $orderId = trim((string) ($row['order_id'] ?? ''));
+            if ($orderId !== '') {
+                $orders[$orderId] = true;
+            }
+        }
+
+        return [
+            'sales' => round($sales, 2),
+            'orders' => count($orders),
+            'qty' => $qty,
+            'pft' => round($pft, 2),
+            'cogs' => round($cogs, 2),
+        ];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $lines
+     * @param  array<string, mixed>  $l60BySku
+     * @return array{l30: int, l60: int, orders: int, qty: int, pft: int, cogs: int, ship: int, gpft: int, groi: int}
+     */
+    private function badgeFromSalesLines(array $lines, array $l60BySku): array
+    {
+        $orders = 0;
+        $qty = 0;
+        $sales = 0.0;
+        $pft = 0.0;
+        $cogs = 0.0;
+        $ship = 0.0;
+        $activeSkus = [];
+
+        foreach ($lines as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $sku = trim((string) ($row['sku'] ?? ''));
+            $orderId = trim((string) ($row['order_id'] ?? ''));
+            if ($sku === '' || $orderId === '') {
+                continue;
+            }
+
+            $orders++;
+            $activeSkus[strtolower($sku)] = true;
+            $quantity = (int) ($row['quantity'] ?? 0);
+            if ($quantity === 0) {
+                continue;
+            }
+
+            $qty += $quantity;
+            $sales += (float) ($row['sale_amount'] ?? 0);
+            $pft += (float) ($row['pft'] ?? 0);
+            $cogs += (float) ($row['cogs'] ?? 0);
+            $ship += (float) ($row['ship_cost'] ?? 0);
+        }
+
+        $l60Lookup = [];
+        foreach ($l60BySku as $sku => $amount) {
+            $l60Lookup[strtolower((string) $sku)] = (float) $amount;
+        }
+        $l60Sales = 0.0;
+        foreach (array_keys($activeSkus) as $sku) {
+            if (array_key_exists($sku, $l60Lookup)) {
+                $l60Sales += $l60Lookup[$sku];
+            }
+        }
+
+        $pftRounded = (int) round($pft);
+        $salesRounded = (int) round($sales);
+        $cogsRounded = (int) round($cogs);
+
+        return [
+            'l30' => $salesRounded,
+            'l60' => (int) round($l60Sales),
+            'orders' => $orders,
+            'qty' => $qty,
+            'pft' => $pftRounded,
+            'cogs' => $cogsRounded,
+            'ship' => (int) round($ship),
+            'gpft' => $salesRounded !== 0 ? (int) round(($pftRounded / $salesRounded) * 100) : 0,
+            'groi' => $cogsRounded !== 0 ? (int) round(($pftRounded / $cogsRounded) * 100) : 0,
+        ];
+    }
+
+    public function sync(Request $request, CjSupplierOrderSyncService $sync): RedirectResponse
+    {
+        @set_time_limit(0);
+        $result = $sync->sync(90);
+
+        return redirect()
+            ->route('cjdropshipping.daily.sales')
+            ->with($result['success'] ? 'success' : 'error', $result['message']);
     }
 
     public function upload(Request $request, CjSupplierOrderImportService $import): RedirectResponse
@@ -107,20 +263,6 @@ class CjDropshippingSalesController extends Controller
         session(['cjdropshipping_sales_column_visibility' => $request->input('visibility', [])]);
 
         return response()->json(['success' => true]);
-    }
-
-    private function salesForPacificDay(Carbon $day): float
-    {
-        $rows = $this->buildLineRows(
-            $this->ordersBetween($day->copy()->startOfDay(), $day->copy()->addDay()->startOfDay()),
-            'Y'
-        );
-        $sales = 0.0;
-        foreach ($rows as $row) {
-            $sales += (float) ($row['sale_amount'] ?? 0);
-        }
-
-        return round($sales, 2);
     }
 
     /**

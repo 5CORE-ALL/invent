@@ -30,6 +30,7 @@ use App\Http\Controllers\MarketPlace\ListingMarketPlace\ListingReverbController;
 use App\Http\Controllers\MarketPlace\ReverbSalesController;
 use App\Http\Controllers\MarketPlace\TopDawgSyncController;
 use App\Http\Controllers\Sales\DobaSalesController;
+use App\Http\Controllers\Sales\CjDropshippingSalesController;
 use App\Http\Controllers\MarketPlace\ListingMarketPlace\ListingSheinController;
 use App\Http\Controllers\MarketPlace\ListingMarketPlace\ListingShopifyB2CController;
 use App\Http\Controllers\MarketPlace\ListingMarketPlace\ListingShopifyWholesaleController;
@@ -2465,6 +2466,12 @@ class ChannelMasterController extends Controller
         }
 
         try {
+            $rows = $this->overlayLiveCjDropshippingDailySalesOnChannelRows($rows);
+        } catch (\Throwable $e) {
+            Log::warning('Fast-path CJ Dropshipping GPFT overlay failed: '.$e->getMessage());
+        }
+
+        try {
             $rows = $this->overlayLiveTiktokShopSalesOnChannelRows($rows);
         } catch (\Throwable $e) {
             Log::warning('Fast-path TikTok GPFT overlay failed: '.$e->getMessage());
@@ -2644,6 +2651,7 @@ class ChannelMasterController extends Controller
             'wayfair' => fn () => $this->computeWayfairYSalesLikeAmazon(),
             'reverb' => fn () => $this->computeReverbYSalesLikeAmazon(),
             'doba' => fn () => $this->computeDobaYSalesLikeAmazon(),
+            'cjdropshipping' => fn () => $this->computeCjDropshippingYSalesLikeAmazon(),
             'bestbuyusa' => fn () => $this->computeBestBuyUsaYSalesLikeAmazon(),
             'macys' => fn () => $this->computeMiraklYSalesLikeAmazon("Macy's, Inc."),
             'macysinc' => fn () => $this->computeMiraklYSalesLikeAmazon("Macy's, Inc."),
@@ -5120,6 +5128,64 @@ class ChannelMasterController extends Controller
 
             return $rows;
         }
+
+    /**
+     * Overlay /cjdropshipping/daily-sales L30, GPFT, and GROI onto the CJdropshipping row.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function overlayLiveCjDropshippingDailySalesOnChannelRows(array $rows): array
+    {
+        try {
+            $live = app(CjDropshippingSalesController::class)->dailySalesBadgeTotals();
+        } catch (\Throwable $e) {
+            Log::warning('CJ Dropshipping daily-sales overlay failed: '.$e->getMessage());
+
+            return $rows;
+        }
+
+        $l30Sales = (int) ($live['l30'] ?? 0);
+        $l60Sales = (int) ($live['l60'] ?? 0);
+        $gpft = (int) ($live['gpft'] ?? 0);
+        $groi = (int) ($live['groi'] ?? 0);
+        $growth = $l60Sales > 0 ? (($l30Sales - $l60Sales) / $l60Sales) * 100 : ($l30Sales > 0 ? 100.0 : 0.0);
+        $l7Sales = $this->computeCjDropshippingL7SalesLikeAmazon();
+        $ySales = $this->computeCjDropshippingYSalesLikeAmazon();
+
+        foreach ($rows as &$row) {
+            $name = trim((string) ($row['Channel '] ?? $row['Channel'] ?? ''));
+            if ($this->allMarketplaceSnapshotKey($name) !== 'cjdropshipping') {
+                continue;
+            }
+
+            $row['sales_page_link'] = '/cjdropshipping/daily-sales';
+            $row['L30 Sales'] = $l30Sales;
+            $row['L-60 Sales'] = $l60Sales;
+            $row['L30 Orders'] = (int) ($live['orders'] ?? 0);
+            $row['Qty'] = (int) ($live['qty'] ?? 0);
+            $row['Growth'] = round($growth, 2).'%';
+            $row['Total PFT'] = (int) ($live['pft'] ?? 0);
+            $row['cogs'] = (int) ($live['cogs'] ?? 0);
+            $row['Gprofit%'] = $gpft.'%';
+            $row['G Roi'] = $groi;
+            $row['N PFT'] = $gpft.'%';
+            $row['N ROI'] = $groi;
+            $row['Ads%'] = '0%';
+            $row['TACOS %'] = '0%';
+            $row['Total Ad Spend'] = 0;
+            if ($l7Sales !== null) {
+                $row['L7 Sales'] = $l7Sales;
+                $row['P-Sales'] = $this->projectedSalesFromL7($l7Sales);
+            }
+            if ($ySales !== null) {
+                $this->applyLiveYSalesAllowZero($row, $ySales);
+            }
+        }
+        unset($row);
+
+        return $rows;
+    }
 
     /**
      * Overlay /topdawg/sales-dashboard L30, GPFT, and GROI onto the TopDawg row.
@@ -9656,6 +9722,13 @@ class ChannelMasterController extends Controller
             // Saved rows are served as-is (channel:calculate-data already computed and stored them);
             // no per-request live overlay queries.
             $formattedData = $this->scaleReverbViewsForAllMarketplaceMaster($formattedData);
+            // CJ Dropshipping L30 is the same supplier-order total as /cjdropshipping/daily-sales.
+            // Overlay on read so a stale calculated row cannot keep the Active Channel cell at $0.
+            try {
+                $formattedData = $this->overlayLiveCjDropshippingDailySalesOnChannelRows($formattedData);
+            } catch (\Throwable $e) {
+                Log::warning('Active Channel CJ Dropshipping overlay failed: '.$e->getMessage());
+            }
             // C2C Today / Yesterday badges sum these two columns. Overlay the live
             // Eastern-today and Pacific-yesterday totals so a stale calculated row
             // cannot leave the C2C page on $0 / NYS after the sales tables move.
@@ -9914,6 +9987,15 @@ class ChannelMasterController extends Controller
             Log::warning('Doba Y Sales calculation failed: ' . $e->getMessage());
         }
 
+        try {
+            $cjY = $this->computeCjDropshippingYSalesLikeAmazon();
+            if ($cjY !== null) {
+                $yesterdaySummaries['cjdropshipping'] = $cjY;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('CJ Dropshipping Y Sales calculation failed: ' . $e->getMessage());
+        }
+
         // Best Buy USA Y Sales: mirakl_daily_data (unit_price × qty), day before latest order_created_at — same clock as Amazon.
         try {
             $bestbuyY = $this->computeBestBuyUsaYSalesLikeAmazon();
@@ -10080,6 +10162,14 @@ class ChannelMasterController extends Controller
             Log::warning('Doba L7 Sales calculation failed: ' . $e->getMessage());
         }
         try {
+            $cjL7 = $this->computeCjDropshippingL7SalesLikeAmazon();
+            if ($cjL7 !== null) {
+                $l7Summaries['cjdropshipping'] = $cjL7;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('CJ Dropshipping L7 Sales calculation failed: ' . $e->getMessage());
+        }
+        try {
             $bestbuyL7 = $this->computeBestBuyUsaL7SalesLikeAmazon();
             if ($bestbuyL7 !== null) {
                 $l7Summaries['bestbuyusa'] = $bestbuyL7;
@@ -10214,6 +10304,7 @@ class ChannelMasterController extends Controller
             'newegg'    => 'getNeweggChannelData',
             'reverb'    => 'getReverbChannelData',
             'doba'      => 'getDobaChannelData',
+            'cjdropshipping' => 'getCjDropshippingChannelData',
             'temu'      => 'getTemuChannelData',
             'temu2'     => 'getTemu2ChannelData',
             'temu3'     => 'getTemu3ChannelData',
@@ -10470,6 +10561,7 @@ class ChannelMasterController extends Controller
         $finalData = $this->overlayLiveReverbDailySalesOnChannelRows($finalData);
         $finalData = $this->overlayLiveTopDawgDailySalesOnChannelRows($finalData);
         $finalData = $this->overlayLiveDobaDailySalesOnChannelRows($finalData);
+        $finalData = $this->overlayLiveCjDropshippingDailySalesOnChannelRows($finalData);
         $finalData = $this->overlayLiveTiktokShopSalesOnChannelRows($finalData);
         $finalData = $this->overlayLiveFaireMetricsOnChannelRows($finalData);
         $finalData = $this->overlayLiveEbayMetricsOnChannelRows($finalData);
@@ -11256,6 +11348,34 @@ class ChannelMasterController extends Controller
         return round($sum, 2);
     }
 
+    private function computeCjDropshippingYSalesLikeAmazon(): ?float
+    {
+        if (! Schema::hasTable('cj_supplier_orders')) {
+            return null;
+        }
+
+        return app(CjDropshippingSalesController::class)->salesForPacificDay(
+            Carbon::yesterday('America/Los_Angeles')
+        );
+    }
+
+    private function computeCjDropshippingL7SalesLikeAmazon(): ?float
+    {
+        if (! Schema::hasTable('cj_supplier_orders')) {
+            return null;
+        }
+
+        [$l7StartPacific] = $this->pacificL7WindowEndingYesterday(
+            Carbon::now('America/Los_Angeles')
+        );
+        $l7EndExclusive = Carbon::now('America/Los_Angeles')->startOfDay();
+
+        return app(CjDropshippingSalesController::class)->salesForPacificRange(
+            $l7StartPacific,
+            $l7EndExclusive
+        );
+    }
+
     private function computeMiraklL7SalesLikeAmazon(string $channelName): ?float
     {
         if (! Schema::hasTable('mirakl_daily_data')) {
@@ -11583,6 +11703,7 @@ class ChannelMasterController extends Controller
         'newegg'    => 'getNeweggChannelData',
         'reverb'    => 'getReverbChannelData',
         'doba'      => 'getDobaChannelData',
+        'cjdropshipping' => 'getCjDropshippingChannelData',
         'temu'      => 'getTemuChannelData',
         'temu2'     => 'getTemu2ChannelData',
         'temu3'     => 'getTemu3ChannelData',
@@ -13401,6 +13522,70 @@ class ChannelMasterController extends Controller
             'status' => 200,
             'message' => 'Doba channel data fetched successfully',
             'data' => $result,
+        ]);
+    }
+
+    public function getCjDropshippingChannelData(Request $request)
+    {
+        $badge = [];
+        try {
+            $badge = app(CjDropshippingSalesController::class)->dailySalesBadgeTotals();
+        } catch (\Throwable $e) {
+            Log::warning('CJ Dropshipping daily-sales badge failed: '.$e->getMessage());
+        }
+
+        $l30Sales = (int) ($badge['l30'] ?? 0);
+        $l60Sales = (int) ($badge['l60'] ?? 0);
+        $l30Orders = (int) ($badge['orders'] ?? 0);
+        $totalQuantity = (int) ($badge['qty'] ?? 0);
+        $totalCogs = (int) ($badge['cogs'] ?? 0);
+        $totalPft = (int) ($badge['pft'] ?? 0);
+        $gProfitPct = (int) ($badge['gpft'] ?? 0);
+        $gRoi = (int) ($badge['groi'] ?? 0);
+        $growth = $l60Sales > 0 ? (($l30Sales - $l60Sales) / $l60Sales) * 100 : ($l30Sales > 0 ? 100.0 : 0.0);
+
+        $channelData = ChannelMaster::where('channel', 'CJdropshipping')->first()
+            ?: ChannelMaster::whereRaw("LOWER(REPLACE(REPLACE(channel, ' ', ''), '-', '')) = ?", ['cjdropshipping'])->first();
+        $mapMissCounts = $this->getMapAndMissCounts('cjdropshipping');
+
+        return response()->json([
+            'status' => 200,
+            'message' => 'CJ Dropshipping channel data fetched successfully',
+            'data' => [[
+                'Channel ' => 'CJdropshipping',
+                'L-60 Sales' => $l60Sales,
+                'L30 Sales' => $l30Sales,
+                'Growth' => round($growth, 2).'%',
+                'L60 Orders' => 0,
+                'L30 Orders' => $l30Orders,
+                'Qty' => $totalQuantity,
+                'Gprofit%' => $gProfitPct.'%',
+                'gprofitL60' => '0%',
+                'G Roi' => $gRoi,
+                'G RoiL60' => 0,
+                'Total PFT' => $totalPft,
+                'N PFT' => $gProfitPct.'%',
+                'N ROI' => $gRoi,
+                'Ads%' => '0%',
+                'KW Spent' => 0,
+                'PT Spent' => 0,
+                'HL Spent' => 0,
+                'PMT Spent' => 0,
+                'Shopping Spent' => 0,
+                'SERP Spent' => 0,
+                'Total Ad Spend' => 0,
+                'type' => $channelData->type ?? '',
+                'W/Ads' => $channelData->w_ads ?? 0,
+                'NR' => $channelData->nr ?? 0,
+                'Update' => $channelData->update ?? 0,
+                'cogs' => $totalCogs,
+                'sales_page_link' => '/cjdropshipping/daily-sales',
+                'Map' => $mapMissCounts['map'],
+                'Miss' => $mapMissCounts['miss'],
+                'NMap' => $mapMissCounts['nmap'],
+                'Total Views' => $mapMissCounts['total_views'] ?? 0,
+                ...$this->getChannelHealthAndReviewsStub(),
+            ]],
         ]);
     }
 

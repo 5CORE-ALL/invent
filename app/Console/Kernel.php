@@ -1154,6 +1154,14 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log);
 
+        $schedule->command('cjdropshipping:sync-supplier-orders --days=90')
+            ->everyThirtyMinutes()
+            ->timezone('Asia/Kolkata')
+            ->name('cjdropshipping-sync-supplier-orders')
+            ->withoutOverlapping(55)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         // CJ Dropshipping: products, variants and CJ warehouse stock (read-only).
         $schedule->command('cjdropshipping:sync-stock')
             ->hourly()

@@ -144,6 +144,7 @@ class ChannelTodaySalesService
             'shopifyb2c' => fn () => $this->shopifyB2x(false, $start, $end, $ymd),
             'shopifyb2b' => fn () => $this->shopifyB2x(true, $start, $end, $ymd),
             'doba' => fn () => $this->doba($start, $end),
+            'cjdropshipping' => fn () => $this->cjdropshipping($start, $end),
             'bestbuyusa' => fn () => $this->mirakl('Best Buy USA', $start, $end, $ymd),
             'macys' => fn () => $this->mirakl("Macy's, Inc.", $start, $end, $ymd),
             'fbmarketplace' => fn () => $this->fbMarketplace($start, $end, $ymd),
@@ -320,6 +321,18 @@ class ChannelTodaySalesService
                 $q->whereNull('order_status')->orWhereNotIn('order_status', $cancelled);
             })
             ->sum('total_price'), 2);
+    }
+
+    private function cjdropshipping(Carbon $start, Carbon $end): ?float
+    {
+        if (! Schema::hasTable('cj_supplier_orders')) {
+            return null;
+        }
+
+        $today = Carbon::now('America/Los_Angeles');
+
+        return app(\App\Http\Controllers\Sales\CjDropshippingSalesController::class)
+            ->salesForPacificDay($today);
     }
 
     /**

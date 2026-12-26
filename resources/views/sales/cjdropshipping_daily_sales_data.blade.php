@@ -179,10 +179,12 @@
                 <p class="text-muted small mb-2">
                     @if(!($ordersReady ?? false))
                         The <code>cj_supplier_orders</code> table is missing. Run <code>php artisan migrate --force</code>.
+                    @elseif(!($supplierApiReady ?? false))
+                        These sales come from the CJ supplier API. Add <code>CJDROPSHIPPING_SUPPLIER_TOKEN</code> to pull them. The connected buyer key cannot read this list.
                     @elseif(!empty($syncedAt))
-                        Real CJ Dropshipping self-shipping sales. Last uploaded {{ \Illuminate\Support\Carbon::parse($syncedAt)->diffForHumans() }}.
+                        Real CJ Dropshipping supplier sales from the API. Last synced {{ \Illuminate\Support\Carbon::parse($syncedAt)->diffForHumans() }}.
                     @else
-                        Upload the CJ self-shipping orders export (自发货-商家自运订单) to load the real sales.
+                        CJ supplier sales have not been synced yet. Use Sync orders to pull them from the API.
                     @endif
                 </p>
                 @if(session('success'))
@@ -209,11 +211,10 @@
                         <i class="fa fa-file-excel"></i> Export
                     </button>
                     @if($ordersReady ?? false)
-                        <form method="post" action="{{ route('cjdropshipping.daily.sales.upload') }}" enctype="multipart/form-data" class="d-inline-flex align-items-center gap-2">
+                        <form method="post" action="{{ route('cjdropshipping.daily.sales.sync') }}" class="d-inline">
                             @csrf
-                            <input type="file" name="cj_file" accept=".xlsx,.xls,.csv" class="form-control form-control-sm" style="max-width: 240px;" required>
                             <button type="submit" class="btn btn-sm btn-outline-success">
-                                <i class="fa fa-upload"></i> Upload sales
+                                <i class="fa fa-sync"></i> Sync orders
                             </button>
                         </form>
                     @endif

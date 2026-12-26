@@ -21,15 +21,98 @@ class CjDropshippingApiService
 
     private string $apiKey;
 
+    private string $supplierToken;
+
     public function __construct()
     {
         $this->baseUrl = rtrim((string) (config('services.cjdropshipping.base_url') ?: 'https://developers.cjdropshipping.com/api2.0/v1'), '/');
         $this->apiKey = trim((string) (config('services.cjdropshipping.api_key') ?? ''));
+        $this->supplierToken = trim((string) (config('services.cjdropshipping.supplier_token') ?? ''));
     }
 
     public function isConfigured(): bool
     {
         return $this->apiKey !== '';
+    }
+
+    public function isSupplierConfigured(): bool
+    {
+        return $this->supplierToken !== '';
+    }
+
+    /**
+     * One page of supplier self-shipping orders (自发货).
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{total: int, list: list<array<string, mixed>>}
+     */
+    public function listSelfShippingOrders(int $page = 1, int $pageSize = 100, array $filters = []): array
+    {
+        return $this->supplierOrderPage('/supplierOrder/querySelfOrderPage', $page, $pageSize, $filters);
+    }
+
+    /**
+     * One page of supplier dropshipping orders (代发货).
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{total: int, list: list<array<string, mixed>>}
+     */
+    public function listDropshippingOrders(int $page = 1, int $pageSize = 100, array $filters = []): array
+    {
+        return $this->supplierOrderPage('/supplierOrder/queryDropOrderPage', $page, $pageSize, $filters);
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{total: int, list: list<array<string, mixed>>}
+     */
+    private function supplierOrderPage(string $path, int $page, int $pageSize, array $filters): array
+    {
+        $body = array_merge($filters, [
+            'pageNum' => max(1, $page),
+            'pageSize' => min(500, max(1, $pageSize)),
+        ]);
+        $data = $this->supplierPost($path, $body);
+
+        return [
+            'total' => (int) ($data['totalRecords'] ?? 0),
+            'list' => is_array($data['content'] ?? null) ? array_values($data['content']) : [],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function supplierPost(string $path, array $payload, int $attempt = 1): array
+    {
+        if (! $this->isSupplierConfigured()) {
+            throw new \RuntimeException(
+                'CJ supplier API token is not configured. Add CJDROPSHIPPING_SUPPLIER_TOKEN=<token> to .env, then run `php artisan config:clear`. The buyer key cannot read these sales.'
+            );
+        }
+
+        $response = Http::withHeaders(['CJ-Access-Token' => $this->supplierToken])
+            ->acceptJson()
+            ->timeout(40)
+            ->post($this->baseUrl.$path, $payload);
+        $json = $response->json();
+        $code = is_array($json) ? (int) ($json['code'] ?? 0) : 0;
+
+        if (($response->status() === 429 || $code === 1600200) && $attempt < 4) {
+            usleep(1200000 * $attempt);
+
+            return $this->supplierPost($path, $payload, $attempt + 1);
+        }
+
+        if (! $response->successful() || ! is_array($json) || (empty($json['result']) && empty($json['success']))) {
+            $message = is_array($json) ? (string) ($json['message'] ?? '') : '';
+            throw new \RuntimeException('CJ supplier API '.$path.' failed: '.($message !== '' ? $message : 'HTTP '.$response->status()));
+        }
+
+        $data = $json['data'] ?? [];
+
+        return is_array($data) ? $data : [];
     }
 
     /**

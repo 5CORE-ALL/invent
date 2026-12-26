@@ -332,6 +332,8 @@ return [
     'cjdropshipping' => [
         'base_url' => env('CJDROPSHIPPING_API_BASE_URL', 'https://developers.cjdropshipping.com/api2.0/v1'),
         'api_key' => env('CJDROPSHIPPING_API_KEY'),
+        // Supplier Open API token from the CJ account manager. The buyer key cannot read self-shipping sales.
+        'supplier_token' => env('CJDROPSHIPPING_SUPPLIER_TOKEN'),
     ],
 
     'bestbuy' => [

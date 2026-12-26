@@ -369,6 +369,7 @@ class YesterdayMarketplaceMetricsService
             'temu3', 'temuthree' => $this->temu3($start, $end),
             'shopify', 'shopifyb2c' => $this->shopify($start, $end),
             'doba' => $this->doba($start, $end),
+            'cjdropshipping' => $this->cjdropshipping($start, $end),
             'bestbuy', 'bestbuyusa' => $this->mirakl('Best Buy USA', 'BestbuyUSA', 80, 'ship_bb', $start, $end),
             'macys', 'macysinc' => $this->mirakl("Macy's, Inc.", 'Macys', 76, 'ship', $start, $end),
             'fbmarketplace', 'facebookmarketplace' => $this->fbMarketplace($start, $end, $date),
@@ -901,6 +902,34 @@ class YesterdayMarketplaceMetricsService
         }
 
         return $this->pack($sales, $sales, $pft, $cogs, 0.0, count($orders), $qty, $sales);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function cjdropshipping(Carbon $start, Carbon $end): array
+    {
+        if (! Schema::hasTable('cj_supplier_orders')) {
+            return $this->fallback('CJdropshipping');
+        }
+
+        $endExclusive = $end->copy()->timezone(self::TZ)->addDay()->startOfDay();
+        $startInclusive = $start->copy()->timezone(self::TZ)->startOfDay();
+        $live = app(\App\Http\Controllers\Sales\CjDropshippingSalesController::class)
+            ->metricsForPacificRange($startInclusive, $endExclusive);
+
+        $sales = (float) ($live['sales'] ?? 0);
+
+        return $this->pack(
+            $sales,
+            $sales,
+            (float) ($live['pft'] ?? 0),
+            (float) ($live['cogs'] ?? 0),
+            0.0,
+            (int) ($live['orders'] ?? 0),
+            (int) ($live['qty'] ?? 0),
+            $sales
+        );
     }
 
     /**
