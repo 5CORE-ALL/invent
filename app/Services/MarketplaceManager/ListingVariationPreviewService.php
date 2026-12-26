@@ -673,6 +673,15 @@ class ListingVariationPreviewService
                 } catch (\Throwable) {
                     $asks = [];
                 }
+                // The title is already in the Title Master and was sent. "Title is required" on Amazon's side is the leftover of
+                // a rejected listing (e.g. its UPC belongs to an existing catalog product), so asking for it again is misleading.
+                if ($content['title'] !== '') {
+                    $asks = array_values(array_filter($asks, static fn ($ask) => ! in_array(
+                        strtolower(trim((string) ($ask['name'] ?? ''))),
+                        ['title', 'item name', 'item_name', 'product name'],
+                        true
+                    )));
+                }
                 if ($asks !== []) {
                     foreach ($asks as $ask) {
                         $missing[] = $ask;
