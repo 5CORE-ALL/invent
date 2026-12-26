@@ -483,6 +483,11 @@ class ListingManagerController extends Controller
                 continue;
             }
             $live = ListingManagerPublishStatus::check($channelName, $sku);
+            // The SKU exists on the marketplace but cannot be bought (e.g. an incomplete Amazon SKU): not Active,
+            // even when a draft was once marked listed.
+            if ($live['not_buyable'] ?? false) {
+                continue;
+            }
             $draftListed = ($d['status'] ?? '') === 'listed';
             if (ListingManagerPublishStatus::requiresAppPublishForActive($channelName)) {
                 if (! ($draftListed && ListingManagerPublishStatus::wasPublishedFromListingManager($d['notes'] ?? null))) {

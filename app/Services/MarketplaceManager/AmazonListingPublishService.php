@@ -131,7 +131,6 @@ class AmazonListingPublishService
 
         $this->api->disableNonUsMarketplaceOffers($existingSku, $productType);
         ListingManagerPublishStatus::forgetAmazonLiveCache($sku);
-        $this->recordPublishedListing($existingSku, $asin, $title, $qty, $details, $productType);
 
         // Ask Amazon what it still considers wrong (missing image / required spec) so the result is honest.
         $problems = [];
@@ -188,9 +187,25 @@ class AmazonListingPublishService
             array_unshift($problems, 'No image was found for '.$sku.' (Image Master has none usable), so no images were sent.');
         }
 
+        // An incomplete SKU (no images / title / offer) exists on Amazon but nobody can buy it. It must not be recorded as
+        // a listing, and Listing Manager must not show it as Active: report it as not published so it can be fixed and retried.
+        if ($problems !== [] || $fail !== []) {
+            return [
+                'success' => false,
+                'message' => 'Amazon created SKU '.$existingSku.($asin !== '' ? ' (ASIN '.$asin.')' : '')
+                    .' but it is NOT live: a buyer cannot buy it yet, so it is not marked as Active.'
+                    .($fail !== [] ? ' '.implode(' ', $fail) : '')
+                    .($problems !== [] ? ' Still to fix on Amazon: '.implode(' | ', array_slice($problems, 0, 6)) : '')
+                    .' Fix these and press Publish again.',
+                'goods_id' => $asin,
+                'skus' => [$sku],
+            ];
+        }
+        $this->recordPublishedListing($existingSku, $asin, $title, $qty, $details, $productType);
+
         return [
             'success' => true,
-            'message' => ($problems !== [] || $fail !== [] ? 'Published INCOMPLETE ' : 'Published ').'Amazon listing for '.$sku
+            'message' => 'Published Amazon listing for '.$sku
                 .($asin !== '' ? ' (ASIN '.$asin : ' (SKU '.$existingSku)
                 .', '.implode(', ', $ok)
                 .'). Only the US offer is enabled.'

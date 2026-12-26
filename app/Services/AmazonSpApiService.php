@@ -7686,8 +7686,9 @@ class AmazonSpApiService
             'asin' => $asin,
             'status' => $hit['status'] ?? null,
             'statuses' => $hit['statuses'] ?? [],
-            // null = Amazon gave no status list; false = the SKU exists but a buyer cannot buy it (no BUYABLE).
-            'buyable' => ! empty($hit['statuses']) ? in_array('BUYABLE', (array) $hit['statuses'], true) : null,
+            // null = the lookup itself failed (unknown); false = the SKU exists but a buyer cannot buy it (no BUYABLE,
+            // which includes an incomplete SKU whose status list is empty).
+            'buyable' => $hit === null ? null : in_array('BUYABLE', (array) ($hit['statuses'] ?? []), true),
             'title' => $hit['title'] ?? null,
             'quantity' => $hit['quantity'] ?? null,
         ];
