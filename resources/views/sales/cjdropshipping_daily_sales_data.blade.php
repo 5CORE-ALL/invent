@@ -180,7 +180,7 @@
                     @if(!($ordersReady ?? false))
                         The <code>cj_orders</code> table is missing. Run <code>php artisan migrate --force</code>.
                     @elseif(!empty($syncedAt))
-                        CJ orders last synced {{ \Illuminate\Support\Carbon::parse($syncedAt)->diffForHumans() }}.
+                        CJ Dropshipping orders only. Other marketplaces are excluded. Last synced {{ \Illuminate\Support\Carbon::parse($syncedAt)->diffForHumans() }}.
                     @else
                         CJ orders have not been synced yet. Use Sync orders to pull the newest CJ sales.
                     @endif

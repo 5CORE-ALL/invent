@@ -131,10 +131,8 @@ class CjDropshippingSalesController extends Controller
         }
 
         $query = CjOrder::query()
-            ->where(function ($q) {
-                $q->where('is_cj_native', true)
-                    ->orWhere('sku', 'like', 'CJ%');
-            })
+            ->where('is_cj_native', true)
+            ->where('source', 'cjdropshipping')
             ->where('store_created_at', '>=', $start)
             ->orderByDesc('store_created_at');
         if ($end !== null) {
@@ -166,7 +164,12 @@ class CjDropshippingSalesController extends Controller
                 continue;
             }
             $orderNum = trim((string) ($order->order_num ?? ''));
-            $shopifyLines = $shopifyByOrder[$orderNum] ?? [];
+            $shopifyLines = $this->cjShopifyLines(
+                $order,
+                $shopifyByOrder[$orderNum] ?? [],
+                $variantBySku,
+                $analyticsSku
+            );
             if ($shopifyLines !== []) {
                 foreach ($shopifyLines as $line) {
                     if ($this->isCancelled((string) ($line['financial_status'] ?? ''))) {
@@ -370,6 +373,37 @@ class CjDropshippingSalesController extends Controller
         }
 
         return $lines;
+    }
+
+    /**
+     * Keep only the Shopify lines that belong to this CJ Dropshipping order.
+     *
+     * @param  list<array<string, mixed>>  $lines
+     * @param  array<string, CjVariant>  $variantBySku
+     * @param  array<string, string>  $analyticsSku
+     * @return list<array<string, mixed>>
+     */
+    private function cjShopifyLines(CjOrder $order, array $lines, array $variantBySku, array $analyticsSku): array
+    {
+        if ($lines === []) {
+            return [];
+        }
+
+        $cjSku = strtoupper(trim((string) ($order->sku ?? '')));
+        $mapped = strtoupper($this->catalogSku((string) ($order->sku ?? ''), $variantBySku, $analyticsSku));
+        $kept = [];
+        foreach ($lines as $line) {
+            $shopSku = strtoupper(trim((string) ($line['sku'] ?? '')));
+            if ($shopSku === '') {
+                continue;
+            }
+            $shopMapped = strtoupper($this->catalogSku((string) ($line['sku'] ?? ''), $variantBySku, $analyticsSku));
+            if ($shopSku === $cjSku || $shopSku === $mapped || $shopMapped === $mapped || $shopMapped === $cjSku) {
+                $kept[] = $line;
+            }
+        }
+
+        return $kept;
     }
 
     /**
