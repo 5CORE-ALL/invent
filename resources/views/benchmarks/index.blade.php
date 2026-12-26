@@ -117,7 +117,6 @@
             const $search = document.getElementById('bm-search');
             const $group = document.getElementById('bm-group');
             const $count = document.getElementById('bm-count');
-            const $source = document.getElementById('bm-source');
             const $empty = document.getElementById('bm-empty');
 
             /** "96%", "1,234", "10.2" -> number; anything else ("Not relevant", "") -> null. */
@@ -185,10 +184,6 @@
 
             function build(payload) {
                 const rows = payload.rows || [];
-                if ($source) {
-                    $source.textContent = payload.source && payload.source.filename
-                        ? payload.source.filename : 'No workbook uploaded';
-                }
 
                 if (!rows.length) {
                     $empty.classList.remove('d-none');
@@ -1085,7 +1080,6 @@
                 .then(function(payload) { announceChange(payload); return payload; })
                 .then(build)
                 .catch(function() {
-                    if ($source) $source.textContent = 'Could not load benchmarks';
                     $empty.classList.remove('d-none');
                 });
         })();
@@ -1130,9 +1124,6 @@
                         </ul>
                     </div>
                     <span class="badge bg-dark fs-6 p-2" id="bm-count">Rows: 0</span>
-                    @if(($account ?? 'ebay1') !== 'ebay2')
-                    <span class="ms-auto small text-muted" id="bm-source"></span>
-                    @endif
                 </div>
 
                 <div id="bm-empty" class="alert alert-info d-none mb-2">
