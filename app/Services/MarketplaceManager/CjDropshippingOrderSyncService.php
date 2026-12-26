@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Schema;
  * CJ is connected to Shopify, so its order list holds every Shopify order, including the ones that came from
  * the other marketplaces (the Shopify note says "Imported from Temu Order #…", "Doba order …", "TikTok Shop order …").
  * Those are tagged with their marketplace as `source`; what is left (is_cj_native) are the CJdropshipping orders.
+ * Orders whose CJ product SKU starts with CJ are also kept, even when Shopify sold them on another marketplace,
+ * because those are the catalog items CJ actually fulfilled.
  */
 class CjDropshippingOrderSyncService
 {
@@ -134,21 +136,32 @@ class CjDropshippingOrderSyncService
 
         $remark = (string) ($row['remark'] ?? '');
         $class = self::classify($remark, (string) ($row['orderNum'] ?? ''));
-        if (! $class['native']) {
-            return 'skipped'; // an order of another marketplace, not a CJdropshipping order
-        }
-        // CJ holds every Shopify order, so the Shopify order decides: only an order whose Shopify source or tags
-        // name CJ Dropshipping is a CJdropshipping order. Web store, Mirakl (Best Buy, Macy's, PP), Vinted … are not.
-        if (! self::shopifyMarksCj($shopify)) {
-            return 'skipped';
-        }
         $products = is_array($row['products'] ?? null) ? $row['products'] : [];
         $sku = '';
+        $cjSku = '';
         foreach ($products as $p) {
-            if (is_array($p) && trim((string) ($p['sku'] ?? '')) !== '') {
-                $sku = trim((string) $p['sku']);
-                break;
+            if (! is_array($p)) {
+                continue;
             }
+            $lineSku = trim((string) ($p['sku'] ?? ''));
+            if ($lineSku === '') {
+                continue;
+            }
+            if ($sku === '') {
+                $sku = $lineSku;
+            }
+            if ($cjSku === '' && self::isCjCatalogSku($lineSku)) {
+                $cjSku = $lineSku;
+            }
+        }
+        if ($cjSku !== '') {
+            $sku = $cjSku;
+        }
+        $keepNative = $class['native'] && self::shopifyMarksCj($shopify);
+        // CJ holds every Shopify order. Keep a native order only when Shopify names CJ Dropshipping.
+        // Also keep any order CJ fulfilled with a catalog SKU (CJ…), including Doba / eBay / Reverb sales.
+        if (! $keepNative && $cjSku === '') {
+            return 'skipped';
         }
 
         $existing = CjOrder::query()->where('order_id', $orderId)->first();
@@ -206,6 +219,11 @@ class CjDropshippingOrderSyncService
         return $text !== '' && preg_match('/cj\s*-?\s*drop|cjdropshipping|(^|[\s,_])cj([\s,_]|$)/', $text) === 1;
     }
 
+    public static function isCjCatalogSku(?string $sku): bool
+    {
+        return str_starts_with(strtoupper(trim((string) $sku)), 'CJ');
+    }
+
     /**
      * Shopify source_name / tags of the CJ orders on this page, from our shopify_raw_orders copy, by order name.
      *
@@ -246,12 +264,24 @@ class CjDropshippingOrderSyncService
     /** Removes saved orders of other marketplaces and repeated store order numbers (the first one stays). */
     private function prune(): void
     {
-        CjOrder::query()->where('is_cj_native', false)->delete();
+        CjOrder::query()
+            ->where('is_cj_native', false)
+            ->where(function ($q) {
+                $q->whereNull('sku')->orWhere('sku', 'not like', 'CJ%');
+            })
+            ->delete();
 
         // Saved orders that Shopify does not name as CJ Dropshipping (saved by the earlier, remark-only rule).
-        CjOrder::query()->select(['id', 'order_num'])->orderBy('id')->chunkById(500, function ($chunk) {
+        // Catalog SKU orders stay: those are the CJ items that were actually sold.
+        CjOrder::query()->select(['id', 'order_num', 'sku'])->orderBy('id')->chunkById(500, function ($chunk) {
             $info = $this->shopifyOrders($chunk->map(fn ($o) => ['orderNum' => $o->order_num])->all());
-            $drop = $chunk->filter(fn ($o) => ! self::shopifyMarksCj($info[trim((string) $o->order_num)] ?? null))->pluck('id');
+            $drop = $chunk->filter(function ($o) use ($info) {
+                if (self::isCjCatalogSku($o->sku)) {
+                    return false;
+                }
+
+                return ! self::shopifyMarksCj($info[trim((string) $o->order_num)] ?? null);
+            })->pluck('id');
             if ($drop->isNotEmpty()) {
                 CjOrder::query()->whereIn('id', $drop->all())->delete();
             }

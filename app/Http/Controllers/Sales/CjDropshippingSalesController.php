@@ -68,7 +68,7 @@ class CjDropshippingSalesController extends Controller
     public function sync(Request $request, CjDropshippingOrderSyncService $sync): RedirectResponse
     {
         @set_time_limit(0);
-        $result = $sync->sync(5);
+        $result = $sync->sync(120);
 
         return redirect()
             ->route('cjdropshipping.daily.sales')
@@ -156,6 +156,7 @@ class CjDropshippingSalesController extends Controller
 
         $shopifyByOrder = $this->shopifyLinesByOrder($orders->pluck('order_num')->filter()->unique()->values()->all());
         $variantBySku = $this->variantsBySku();
+        $analyticsSku = $this->analyticsOurSkuByCjSku();
         $margin = MarketplacePercentage::takeHomeDecimalOrDefault(0.95, 'CJ Dropshipping', 'CJdropshipping', 'CJ', 'Doba');
         [$slabService, $shipSlabRates] = EbaySalesController::shipSlabLookup();
 
@@ -171,12 +172,12 @@ class CjDropshippingSalesController extends Controller
                     if ($this->isCancelled((string) ($line['financial_status'] ?? ''))) {
                         continue;
                     }
-                    $draft[] = $this->draftFromShopify($order, $line, $variantBySku, $period);
+                    $draft[] = $this->draftFromShopify($order, $line, $variantBySku, $analyticsSku, $period);
                 }
                 continue;
             }
             foreach ($this->cjProductLines($order) as $line) {
-                $draft[] = $this->draftFromCj($order, $line, $variantBySku, $period);
+                $draft[] = $this->draftFromCj($order, $line, $variantBySku, $analyticsSku, $period);
             }
         }
 
@@ -255,13 +256,14 @@ class CjDropshippingSalesController extends Controller
     /**
      * @param  array<string, mixed>  $line
      * @param  array<string, CjVariant>  $variantBySku
+     * @param  array<string, string>  $analyticsSku
      * @return array<string, mixed>
      */
-    private function draftFromShopify(CjOrder $order, array $line, array $variantBySku, string $period): array
+    private function draftFromShopify(CjOrder $order, array $line, array $variantBySku, array $analyticsSku, string $period): array
     {
         $shopSku = trim((string) ($line['sku'] ?? ''));
         $cjSku = trim((string) ($order->sku ?? ''));
-        $mapped = $this->catalogSku($shopSku !== '' ? $shopSku : $cjSku, $variantBySku);
+        $mapped = $this->catalogSku($shopSku !== '' ? $shopSku : $cjSku, $variantBySku, $analyticsSku);
         $qty = max(1, (int) ($line['quantity'] ?? 1));
         $price = (float) ($line['price'] ?? 0);
         $sale = round($price * $qty, 2);
@@ -286,12 +288,13 @@ class CjDropshippingSalesController extends Controller
     /**
      * @param  array<string, mixed>  $line
      * @param  array<string, CjVariant>  $variantBySku
+     * @param  array<string, string>  $analyticsSku
      * @return array<string, mixed>
      */
-    private function draftFromCj(CjOrder $order, array $line, array $variantBySku, string $period): array
+    private function draftFromCj(CjOrder $order, array $line, array $variantBySku, array $analyticsSku, string $period): array
     {
         $cjSku = trim((string) ($line['sku'] ?? $order->sku ?? ''));
-        $mapped = $this->catalogSku($cjSku, $variantBySku);
+        $mapped = $this->catalogSku($cjSku, $variantBySku, $analyticsSku);
         $qty = max(1, (int) ($line['quantity'] ?? 1));
         $price = (float) ($line['price'] ?? 0);
         $sale = (float) ($line['sale_amount'] ?? ($price * $qty));
@@ -422,9 +425,31 @@ class CjDropshippingSalesController extends Controller
     }
 
     /**
-     * @param  array<string, CjVariant>  $variantBySku
+     * @return array<string, string>
      */
-    private function catalogSku(string $sku, array $variantBySku): string
+    private function analyticsOurSkuByCjSku(): array
+    {
+        if (! Schema::hasTable('cj_analytics_uploads')) {
+            return [];
+        }
+
+        $map = [];
+        foreach (DB::table('cj_analytics_uploads')->get(['sku', 'sku_item_number']) as $row) {
+            $cjSku = strtoupper(trim((string) ($row->sku ?? '')));
+            $ourSku = trim((string) ($row->sku_item_number ?? ''));
+            if ($cjSku !== '' && $ourSku !== '') {
+                $map[$cjSku] = $ourSku;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * @param  array<string, CjVariant>  $variantBySku
+     * @param  array<string, string>  $analyticsSku
+     */
+    private function catalogSku(string $sku, array $variantBySku, array $analyticsSku = []): string
     {
         $sku = trim($sku);
         if ($sku === '') {
@@ -432,8 +457,12 @@ class CjDropshippingSalesController extends Controller
         }
         $variant = $variantBySku[strtoupper($sku)] ?? null;
         $our = trim((string) ($variant?->our_sku ?? ''));
+        if ($our !== '') {
+            return $our;
+        }
+        $fromAnalytics = trim((string) ($analyticsSku[strtoupper($sku)] ?? ''));
 
-        return $our !== '' ? $our : $sku;
+        return $fromAnalytics !== '' ? $fromAnalytics : $sku;
     }
 
     private function isCancelled(string $status): bool
