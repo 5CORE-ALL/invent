@@ -627,6 +627,19 @@ class Temu3ListingPublishService
                         'v1' => $fallbackMsg,
                     ]);
 
+                    // Temu named category attributes it requires that this SKU had no data for: ask for them in the page.
+                    $demanded = $this->requiredAttributeNamesFromError($msg);
+                    if ($demanded !== []) {
+                        $this->promptForDemandedAttributes((int) $catId, $costTemplateId, $demanded);
+
+                        return [
+                            'success' => false,
+                            'message' => $msg,
+                            'missing_attributes' => $this->attributePromptsFor($primarySku),
+                            'attribute_sku' => $primarySku,
+                        ];
+                    }
+
                     return [
                         'success' => false,
                         'message' => $msg !== '' ? $msg : $this->shopLabel().' add-goods API rejected the listing.',
@@ -2650,6 +2663,59 @@ class Temu3ListingPublishService
     }
 
     /**
+     * Attribute names Temu lists in a refusal such as "The keyword attribute [Plug Type, Operating Voltage] is required".
+     *
+     * @return list<string>
+     */
+    private function requiredAttributeNamesFromError(string $message): array
+    {
+        if (! preg_match_all('/attribute[s]?\s*\[([^\]]+)\][^.]*?\brequired/i', $message, $m)) {
+            return [];
+        }
+        $names = [];
+        foreach ($m[1] as $list) {
+            foreach (explode(',', $list) as $name) {
+                $name = trim($name);
+                if ($name !== '') {
+                    $names[] = $name;
+                }
+            }
+        }
+
+        return array_values(array_unique($names));
+    }
+
+    /**
+     * Turn the attribute names Temu demanded into prompts (with Temu's allowed options when the category lists them).
+     *
+     * @param  list<string>  $names
+     */
+    private function promptForDemandedAttributes(int $catId, string $costTemplateId, array $names): void
+    {
+        $props = [];
+        try {
+            $props = $this->loadCategoryAttributes($catId, $costTemplateId);
+        } catch (\Throwable $e) {
+            Log::warning('Temu publish: could not load category attributes for the prompt', ['error' => $e->getMessage()]);
+        }
+        foreach ($names as $name) {
+            $found = null;
+            foreach ($props as $prop) {
+                $propName = trim((string) ($prop['attributeName'] ?? $prop['name'] ?? ''));
+                if ($propName !== '' && $this->normAttr($propName) === $this->normAttr($name)) {
+                    $found = $prop;
+                    break;
+                }
+            }
+            if ($found !== null) {
+                $this->recordAttributePrompt($found, $name, $this->flattenAttributeValues($found), null);
+            } elseif (! isset($this->attributePrompts[$name])) {
+                $this->attributePrompts[$name] = ['name' => $name, 'control' => 'text', 'options' => [], 'sensitive' => $this->isSensitiveAttribute($name), 'unit' => ''];
+            }
+        }
+    }
+
+    /**
      * Required category attributes, including Temu keyword attributes.
      * Child attributes (e.g. Operating Voltage) are only sent with values
      * allowed by the selected parent (Power Mode, Battery, etc.).
@@ -2724,7 +2790,10 @@ class Temu3ListingPublishService
         if ($this->isUpcAttributeName($name)) {
             return null;
         }
-        $required = (bool) ($prop['required'] ?? $prop['isRequired'] ?? false);
+        // A value the user chose / typed for this SKU is always sent, even when the category does not flag the
+        // attribute as required or it is a conditional one: Temu enforces some keyword attributes server side.
+        $demanded = $name !== '' && $this->explicitAnswerFor($name) !== null;
+        $required = (bool) ($prop['required'] ?? $prop['isRequired'] ?? false) || $demanded;
         $isKeyword = $this->isKeywordAttribute($name, $prop);
         $isSale = ! empty($prop['isSale']);
         if ($isSale || (! $required && ! $isKeyword)) {
@@ -2736,12 +2805,12 @@ class Temu3ListingPublishService
             return null;
         }
 
-        if (! $this->attributeAppliesToSelection($prop, $selectedVidByRefPid)) {
+        if (! $demanded && ! $this->attributeAppliesToSelection($prop, $selectedVidByRefPid)) {
             return null;
         }
 
         $showType = (int) ($prop['showType'] ?? 0);
-        if ($showType === 1 && ! $this->childAttributeUnlocked($prop, $selectedVidByRefPid)) {
+        if ($showType === 1 && ! $demanded && ! $this->childAttributeUnlocked($prop, $selectedVidByRefPid)) {
             return null;
         }
 
