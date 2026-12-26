@@ -91,11 +91,24 @@ class ListingSheetCatalogController extends Controller
         $request->validate([
             'sku' => 'required|string',
             'remove' => 'nullable|boolean',
+            'link' => 'nullable|url:http,https|max:2000',
             'file' => 'nullable|file|max:20480|mimes:pdf,doc,docx,xls,xlsx,csv,txt,png,jpg,jpeg,webp,zip',
         ]);
 
         $service = app(SheetListingCatalogService::class);
         $sku = trim((string) $request->input('sku'));
+
+        // A link (Drive, Dropbox, any web page) instead of a file. An empty link clears it.
+        if ($request->exists('link') && ! $request->hasFile('file') && ! $request->boolean('remove')) {
+            try {
+                $link = trim((string) $request->input('link', ''));
+                $savedLink = $service->saveDocLink($slug, $sku, $link !== '' ? $link : null);
+            } catch (\Throwable $e) {
+                return response()->json(['error' => $e->getMessage()], 500);
+            }
+
+            return response()->json(['status' => 'success', 'doc_link' => $savedLink]);
+        }
 
         try {
             if ($request->boolean('remove')) {
