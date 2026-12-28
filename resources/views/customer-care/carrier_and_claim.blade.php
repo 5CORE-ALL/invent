@@ -20,6 +20,7 @@
     'claimsStatsUrl' => route('customer.care.dispatch.issues.claims.stats', ['department' => 'Carrier']),
     'marketplaces' => $marketplaces ?? collect(),
     'showDispatchExtras' => true,
+    'nextGenModal' => true,
     'defaultDepartmentFilter' => 'Carrier',
     // One table row per issue; in-place edits + row-scoped history (no dept split).
     'lockedDepartment' => 'Carrier',

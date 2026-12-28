@@ -1,4 +1,4 @@
-{{-- Next-gen Add / Edit form for /customer-care/dispatch-issues-only. Matches the All Issues form. --}}
+{{-- Next-gen Add / Edit form (opt-in via $nextGenModal). Matches the All Issues form. --}}
 @if (($ngPart ?? 'body') === 'css')
         #ordersOnHoldIssueModal.ai-ng .modal-dialog {
             max-width: 1240px !important;
@@ -22,6 +22,9 @@
         #ordersOnHoldIssueModal.ai-ng .modal-body::-webkit-scrollbar { width: 8px; }
         #ordersOnHoldIssueModal.ai-ng .modal-body::-webkit-scrollbar-track { background: transparent; }
         #ordersOnHoldIssueModal.ai-ng .modal-body::-webkit-scrollbar-thumb { background-color: #cbd5e1; border: 0; }
+        body.genz-ui #ordersOnHoldIssueModal.ai-ng .modal-body { scrollbar-color: #cbd5e1 transparent; }
+        body.genz-ui #ordersOnHoldIssueModal.ai-ng .modal-body::-webkit-scrollbar-thumb { background-color: #cbd5e1; }
+        body.genz-ui #ordersOnHoldIssueModal.ai-ng .modal-body::-webkit-scrollbar-track { background: transparent; }
         #ordersOnHoldIssueModal.ai-ng .ai-ng-header {
             background: linear-gradient(120deg, #0ea5a4 0%, #2563eb 60%, #6d28d9 100%);
             color: #fff; border: 0; padding: 10px 16px; gap: 10px; align-items: center;
@@ -33,7 +36,7 @@
         #ordersOnHoldIssueModal.ai-ng .ai-ng-header .modal-title { color: #fff; font-weight: 700; font-size: 16px; }
         #ordersOnHoldIssueModal.ai-ng .ai-ng-header .btn-close {
             margin: 0 0 0 auto; padding: 8px; border-radius: 9px;
-            background-color: rgba(255, 255, 255, .18); opacity: .9;
+            background-color: rgba(255, 255, 255, .18); opacity: .9; box-shadow: none;
         }
         #ordersOnHoldIssueModal.ai-ng .ai-ng-grid {
             display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start;
@@ -62,6 +65,12 @@
         #ordersOnHoldIssueModal.ai-ng .ai-ng-img .ai-ng-head > span i { background: #fde8f3; color: #db2777; }
         #ordersOnHoldIssueModal.ai-ng .ai-ng-cause .ai-ng-head > span i { background: #e0f5f7; color: #0e7490; }
         #ordersOnHoldIssueModal.ai-ng .ai-ng-pack .ai-ng-head > span i { background: #fef9c3; color: #a16207; }
+        #ordersOnHoldIssueModal.ai-ng .ai-ng-claim .ai-ng-head > span i { background: #fef3c7; color: #b45309; }
+        #ordersOnHoldIssueModal.ai-ng .ai-ng-claim:not(:has(> .row > div:not(.d-none))) { display: none; }
+        #ordersOnHoldIssueModal.ai-ng #hold_issue_claimable_remark_wrap { position: relative; }
+        #ordersOnHoldIssueModal.ai-ng #hold_issue_claimable_remark_count { position: absolute; top: 1px; right: 4px; font-size: 11px; color: #94a3b8 !important; }
+        #ordersOnHoldIssueModal.ai-ng .ai-ng-col > .ai-ng-ship { order: 1; }
+        #ordersOnHoldIssueModal.ai-ng .ai-ng-col > .ai-ng-claim { order: 2; }
         #ordersOnHoldIssueModal.ai-ng .ai-ng-hint { font-size: 11px; color: #94a3b8; }
         #ordersOnHoldIssueModal.ai-ng .ai-ng-edit-hint { display: none; font-size: 11px; font-weight: 600; color: #0e7490; }
         #ordersOnHoldIssueModal.ai-ng[data-root-cause-locked="1"] .ai-ng-edit-hint { display: inline; }
@@ -97,7 +106,7 @@
         #ordersOnHoldIssueModal.ai-ng .sku-image-preview { width: 40px !important; height: 40px !important; border-radius: 8px; padding: 2px; }
         #ordersOnHoldIssueModal.ai-ng #btn-add-sku-row {
             border-radius: 999px; font-size: 12px; font-weight: 600; padding: 3px 12px;
-            border-color: #c7d7fe; background: #eef4ff; color: #1d4ed8;
+            border: 1px solid #c7d7fe; background: #eef4ff; color: #1d4ed8;
         }
         #ordersOnHoldIssueModal.ai-ng #btn-add-sku-row:hover { background: #2563eb; border-color: #2563eb; color: #fff; }
         #ordersOnHoldIssueModal.ai-ng #extra-sku-rows-container:empty { display: none; }
@@ -112,8 +121,9 @@
         #ordersOnHoldIssueModal.ai-ng .modal-footer {
             background: #fff; border-top: 1px solid #e5eaf3; padding: 8px 14px; gap: 6px;
         }
+        #ordersOnHoldIssueModal.ai-ng .btn:hover, #ordersOnHoldIssueModal.ai-ng .btn:active { transform: none; filter: none; }
         #ordersOnHoldIssueModal.ai-ng .modal-footer .btn { border-radius: 10px; font-weight: 600; padding: 7px 20px; margin: 0; }
-        #ordersOnHoldIssueModal.ai-ng .modal-footer .btn-light { background: #f1f5f9; border-color: #e2e8f0; color: #334155; }
+        #ordersOnHoldIssueModal.ai-ng .modal-footer .btn-light { background: #f1f5f9; border: 1px solid #e2e8f0; color: #334155; box-shadow: none; }
         #ordersOnHoldIssueModal.ai-ng .modal-footer .btn-primary {
             border: 0; background: linear-gradient(120deg, #0ea5a4, #2563eb); color: #fff;
             box-shadow: 0 6px 14px rgba(37, 99, 235, .25);
@@ -124,8 +134,9 @@
             #ordersOnHoldIssueModal.ai-ng .ai-ng-order { order: 0; }
             #ordersOnHoldIssueModal.ai-ng .ai-ng-issue { order: 1; }
             #ordersOnHoldIssueModal.ai-ng .ai-ng-action { order: 2; }
+            #ordersOnHoldIssueModal.ai-ng .ai-ng-col > .ai-ng-claim { order: 3; }
             #ordersOnHoldIssueModal.ai-ng .ai-ng-cause { order: 3; }
-            #ordersOnHoldIssueModal.ai-ng .ai-ng-ship { order: 4; }
+            #ordersOnHoldIssueModal.ai-ng .ai-ng-col > .ai-ng-ship { order: 4; }
             #ordersOnHoldIssueModal.ai-ng .ai-ng-pack { order: 5; }
             #ordersOnHoldIssueModal.ai-ng .ai-ng-img { order: 6; }
         }
@@ -258,46 +269,26 @@
                         </div>
 
                         <div class="ai-ng-col">
-                        <section class="ai-ng-card ai-ng-cause">
-                            <div class="ai-ng-head"><span><i class="bi bi-search"></i>Root Cause</span><small class="ai-ng-edit-hint">Edit these fields or Loss $</small></div>
-                            <div class="row g-2">
-                            <div class="col-12">
-                                <label for="hold_issue_text" class="form-label">Root Cause Found
-                                    @if ($requireRootCauseFound ?? true)
-                                        <span class="text-danger">*</span>
-                                    @endif
-                                </label>
-                                <input type="text" class="form-control" id="hold_issue_text" name="issue"
-                                    list="hold_issue_root_cause_found_datalist" placeholder="Type or select root cause..."
-                                    autocomplete="off" @if ($requireRootCauseFound ?? true) required @endif>
-                                <datalist id="hold_issue_root_cause_found_datalist"></datalist>
-                            </div>
-                            <div class="col-12 d-none" id="rootCauseRemarkWrap">
-                                <label for="hold_issue_remark" class="form-label">Root Cause Remark <span
-                                        class="text-danger">*</span></label>
-                                <input type="text" class="form-control" id="hold_issue_remark" name="issue_remark"
-                                    placeholder="Write remark for Other">
-                            </div>
-                            <div class="col-12">
-                                <label for="hold_issue_c_action_1" class="form-label">Root Cause Fixed</label>
-                                <input type="text" class="form-control" id="hold_issue_c_action_1" name="c_action_1"
-                                    list="hold_issue_root_cause_fixed_datalist" placeholder="Type or select fix..."
-                                    autocomplete="off">
-                                <datalist id="hold_issue_root_cause_fixed_datalist"></datalist>
-                            </div>
-                            <div class="col-12 d-none" id="cAction1RemarkWrap">
-                                <label for="hold_issue_c_action_1_remark" class="form-label">Root Cause Fixed Remark <span
-                                        class="text-danger">*</span></label>
-                                <input type="text" class="form-control" id="hold_issue_c_action_1_remark"
-                                    name="c_action_1_remark" placeholder="Write remark for Other">
-                            </div>
-                            </div>
-                        </section>
-
+                        @php($ngAmp = ($claimAmountsInModal ?? false) && ($showAmpUsdColumn ?? false))
+                        @php($ngRec = ($claimAmountsInModal ?? false) && ($showAmtRecColumn ?? false))
+                        @php($ngClaimNote = ($showClaimableRemarkColumn ?? false) && ($claimableRemarkInModal ?? false))
+                        @php($ngClaims = $ngAmp || $ngRec || $ngClaimNote)
                         <section class="ai-ng-card ai-ng-ship">
                             <div class="ai-ng-head"><span><i class="bi bi-truck"></i>Shipping</span>@if ($ngLinkReadOnly)<small class="ai-ng-hint">Tracking ID &amp; Link from All Issues</small>@endif</div>
                             <div class="row g-2">
-                            <div class="col-sm-6">
+                            @if ($showCarrierColumn ?? false)
+                            <div class="col-sm-4">
+                                <label for="hold_issue_issue_carrier" class="form-label">Carrier</label>
+                                <select class="form-select" id="hold_issue_issue_carrier" name="issue_carrier">
+                                    <option value="">— Select carrier —</option>
+                                    <option value="USPS">USPS</option>
+                                    <option value="FEDEX">FEDEX</option>
+                                    <option value="GOFO">GOFO</option>
+                                    <option value="UPS">UPS</option>
+                                </select>
+                            </div>
+                            @endif
+                            <div class="{{ ($showCarrierColumn ?? false) ? 'col-sm-8' : 'col-sm-6' }}">
                                 <label for="hold_issue_tracking_number" class="form-label">Tracking ID</label>
                                 <input type="text" class="form-control" id="hold_issue_tracking_number"
                                     name="tracking_number" maxlength="50" placeholder="Tracking ID for this claim"
@@ -308,7 +299,7 @@
                                 <input type="text" class="form-control" id="hold_issue_replacement_tracking"
                                     name="replacement_tracking" maxlength="50" placeholder="Optional tracking number">
                             </div>
-                            <div class="col-12">
+                            <div class="{{ ($showCarrierColumn ?? false) ? 'col-sm-6' : 'col-12' }}">
                                 <label for="hold_issue_issue_link" class="form-label">Link</label>
                                 <input type="text" class="form-control" id="hold_issue_issue_link"
                                     name="issue_link" maxlength="500"
@@ -318,8 +309,79 @@
                             </div>
                             </div>
                         </section>
-                        </div>
 
+                        @if ($ngClaims)
+                        <section class="ai-ng-card ai-ng-claim">
+                            <div class="ai-ng-head"><span><i class="bi bi-cash-coin"></i>Claim</span></div>
+                            <div class="row g-2">
+                            @if ($ngAmp)
+                            <div class="col-6 d-none" id="hold_issue_amp_usd_wrap">
+                                <label for="hold_issue_amp_usd" class="form-label">AMT $</label>
+                                <input type="text" class="form-control" id="hold_issue_amp_usd" maxlength="6"
+                                    inputmode="text" autocomplete="off" placeholder="Claim amount">
+                            </div>
+                            @endif
+                            @if ($ngRec)
+                            <div class="col-6 d-none" id="hold_issue_amt_rec_wrap">
+                                <label for="hold_issue_amt_rec" class="form-label">Amt Rec</label>
+                                <input type="text" class="form-control" id="hold_issue_amt_rec" maxlength="6"
+                                    inputmode="text" autocomplete="off" placeholder="Amount received">
+                            </div>
+                            @endif
+                            @if ($ngClaimNote)
+                            <div class="col-12 d-none" id="hold_issue_claimable_remark_wrap">
+                                <label for="hold_issue_claimable_remark" class="form-label">Notes
+                                    <span class="text-muted small fw-normal">(why not claimable, 50 words max)</span></label>
+                                <textarea class="form-control" id="hold_issue_claimable_remark" rows="2"
+                                    placeholder="Why not claimable?" aria-label="Not claimable reason"></textarea>
+                                <div class="text-end small text-muted" id="hold_issue_claimable_remark_count">0/50</div>
+                            </div>
+                            @endif
+                            </div>
+                        </section>
+                        </div>
+                        @endif
+
+                        <section class="ai-ng-card ai-ng-cause {{ $ngClaims ? 'ai-ng-wide' : '' }}">
+                            <div class="ai-ng-head"><span><i class="bi bi-search"></i>Root Cause</span><small class="ai-ng-edit-hint">Edit these fields or Loss $</small></div>
+                            <div class="row g-2">
+                            <div class="{{ $ngClaims ? 'col-sm-6' : 'col-12' }}">
+                                <label for="hold_issue_text" class="form-label">Root Cause Found
+                                    @if ($requireRootCauseFound ?? true)
+                                        <span class="text-danger">*</span>
+                                    @endif
+                                </label>
+                                <input type="text" class="form-control" id="hold_issue_text" name="issue"
+                                    list="hold_issue_root_cause_found_datalist" placeholder="Type or select root cause..."
+                                    autocomplete="off" @if ($requireRootCauseFound ?? true) required @endif>
+                                <datalist id="hold_issue_root_cause_found_datalist"></datalist>
+                            </div>
+                            <div class="col-12 d-none {{ $ngClaims ? 'order-1' : '' }}" id="rootCauseRemarkWrap">
+                                <label for="hold_issue_remark" class="form-label">Root Cause Remark <span
+                                        class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="hold_issue_remark" name="issue_remark"
+                                    placeholder="Write remark for Other">
+                            </div>
+                            <div class="{{ $ngClaims ? 'col-sm-6' : 'col-12' }}">
+                                <label for="hold_issue_c_action_1" class="form-label">Root Cause Fixed</label>
+                                <input type="text" class="form-control" id="hold_issue_c_action_1" name="c_action_1"
+                                    list="hold_issue_root_cause_fixed_datalist" placeholder="Type or select fix..."
+                                    autocomplete="off">
+                                <datalist id="hold_issue_root_cause_fixed_datalist"></datalist>
+                            </div>
+                            <div class="col-12 d-none {{ $ngClaims ? 'order-2' : '' }}" id="cAction1RemarkWrap">
+                                <label for="hold_issue_c_action_1_remark" class="form-label">Root Cause Fixed Remark <span
+                                        class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="hold_issue_c_action_1_remark"
+                                    name="c_action_1_remark" placeholder="Write remark for Other">
+                            </div>
+                            </div>
+                        </section>
+                        @unless ($ngClaims)
+                        </div>
+                        @endunless
+
+                        @if (!($hideRootCauseAndInstructionsCtnColumns ?? false))
                         <section class="ai-ng-card ai-ng-wide ai-ng-pack">
                             <div class="ai-ng-head"><span><i class="bi bi-clipboard-check"></i>Packaging &amp; QC Enhance</span></div>
                             <div class="row g-2">
@@ -361,5 +423,6 @@
                             </div>
                             </div>
                         </section>
+                        @endif
                         </div>
 @endif
