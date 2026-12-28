@@ -719,6 +719,10 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/gofo-exceptions/{id}/files', [\App\Http\Controllers\Channels\GofoExceptionController::class, 'geUpload'])->whereNumber('id')->name('gofo.exceptions.files.upload');
     Route::post('/gofo-exceptions/{id}/files/delete', [\App\Http\Controllers\Channels\GofoExceptionController::class, 'geDeleteFile'])->whereNumber('id')->name('gofo.exceptions.files.delete');
     Route::post('/gofo-exceptions/{id}/delete', [\App\Http\Controllers\Channels\GofoExceptionController::class, 'geDestroy'])->whereNumber('id')->name('gofo.exceptions.destroy');
+    // On Time Delivery Rate: order-level report upload
+    Route::get('/on-time-delivery-rate', [\App\Http\Controllers\Channels\OnTimeDeliveryReportController::class, 'index'])->name('otd.report');
+    Route::get('/on-time-delivery-rate/data', [\App\Http\Controllers\Channels\OnTimeDeliveryReportController::class, 'data'])->name('otd.report.data');
+    Route::post('/on-time-delivery-rate/upload', [\App\Http\Controllers\Channels\OnTimeDeliveryReportController::class, 'upload'])->name('otd.report.upload');
     Route::get('/cancelled-orders', [SalesCancelledOrderController::class, 'index'])->name('sales.cancelled.order');
     Route::get('/cancelled-orders/data', [SalesCancelledOrderController::class, 'data'])->name('sales.cancelled.order.data');
     // Label Studio: price every shipping API side by side (cheapest first) and buy the label

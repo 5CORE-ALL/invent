@@ -617,6 +617,9 @@
                             <a href="{{ route('on.time.delivery.rate') }}">On Time Delivery</a>
                         </li>
                         <li>
+                            <a href="{{ route('otd.report') }}">On Time Delivery Rate</a>
+                        </li>
+                        <li>
                             <a href="{{ route('negative.seller.rate') }}">Negative Seller</a>
                         </li>
                         <li>
