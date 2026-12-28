@@ -6140,11 +6140,17 @@
                                 const shipTip = shipCost > 0
                                     ? ('$' + base.toFixed(2) + ' + $' + shipCost.toFixed(2) + ' ship')
                                     : '';
-                                let html = '<span style="color: ' + priceColor + '; font-weight: 600;"'
-                                    + (shipTip ? (' title="' + escAttr(shipTip) + '"') : '') + '>'
-                                    + priceFormatted;
+                                const modalHref = window.location.pathname + '?lmp_sku=' + encodeURIComponent(sku || '');
+                                const priceHtml = '<a href="' + escAttr(modalHref) + '" target="_blank" rel="noopener noreferrer"'
+                                    + ' class="view-lmp-competitors" data-sku="' + escAttr(sku) + '"'
+                                    + ' data-linked-skus="' + linkedSkusAttr + '"'
+                                    + ' title="' + escAttr(shipTip || 'Open LMP competitors') + '"'
+                                    + ' style="color: ' + priceColor + '; font-weight: 600; text-decoration: none;">'
+                                    + priceFormatted + '</a>';
+                                let html = '<span style="color: ' + priceColor + '; font-weight: 600;">'
+                                    + priceHtml;
                                 if (totalCompetitors > 0) {
-                                    html += ' <a href="#" class="view-lmp-competitors" data-sku="' + escAttr(sku)
+                                    html += ' <a href="' + escAttr(modalHref) + '" target="_blank" rel="noopener noreferrer" class="view-lmp-competitors" data-sku="' + escAttr(sku)
                                         + '" data-linked-skus="' + linkedSkusAttr + '"'
                                         + ' title="View ' + totalCompetitors + ' competitor'
                                         + (totalCompetitors === 1 ? '' : 's') + '"'
@@ -6156,7 +6162,7 @@
                             }
 
                             if (totalCompetitors > 0) {
-                                return '<a href="#" class="view-lmp-competitors" data-sku="' + escAttr(sku)
+                                return '<a href="' + escAttr(window.location.pathname + '?lmp_sku=' + encodeURIComponent(sku || '')) + '" target="_blank" rel="noopener noreferrer" class="view-lmp-competitors" data-sku="' + escAttr(sku)
                                     + '" data-linked-skus="' + linkedSkusAttr + '"'
                                     + ' title="View ' + totalCompetitors + ' competitor'
                                     + (totalCompetitors === 1 ? '' : 's') + '"'
@@ -8428,6 +8434,7 @@
                     updateRowSelectAllCheckbox();
                     updateSelectedCount();
                 });
+                openLmpModalFromQuery();
 
             });
 
@@ -10156,20 +10163,24 @@
                 saveStdPrcEditModal(true);
             });
 
+            let lmpQueryModalOpened = false;
+            function openLmpModalFromQuery() {
+                if (lmpQueryModalOpened) return;
+                const params = new URLSearchParams(window.location.search);
+                const sku = String(params.get('lmp_sku') || '').trim();
+                if (!sku) return;
+                lmpQueryModalOpened = true;
+                loadCompetitorsModal(sku, []);
+            }
             $(document).on('click', '.view-lmp-competitors', function(e) {
+                const href = String($(this).attr('href') || '');
+                if (href && href !== '#' && $(this).attr('target') === '_blank') {
+                    return;
+                }
                 e.preventDefault();
                 const sku = $(this).data('sku') || $(this).attr('data-sku');
-                let linkedSkus = $(this).data('linked-skus') || $(this).attr('data-linked-skus') || [];
-                if (typeof linkedSkus === 'string') {
-                    try { linkedSkus = JSON.parse(linkedSkus) || []; } catch (err) { linkedSkus = []; }
-                }
-                if (!Array.isArray(linkedSkus) || !linkedSkus.length) {
-                    const row = getAmazonTabulatorRowDataBySku(sku);
-                    if (row && Array.isArray(row.linked_lmp_skus)) {
-                        linkedSkus = row.linked_lmp_skus;
-                    }
-                }
-                loadCompetitorsModal(sku, linkedSkus);
+                if (!sku) return;
+                window.open(window.location.pathname + '?lmp_sku=' + encodeURIComponent(sku), '_blank', 'noopener');
             });
 
             const skuLinkLmpModalEl = document.getElementById('skuLinkLmpModal');
