@@ -78,7 +78,8 @@ class CjDropshippingExportController extends Controller
             return response()->json(['success' => false, 'message' => 'No SKU is ready to export.', 'rows' => $this->forClient($rows)], 422);
         }
 
-        $path = CjDropshippingExport::build($good);
+        $suffix = trim((string) $request->input('spu_suffix', ''));
+        $path = CjDropshippingExport::build($good, $suffix);
 
         return response()->download($path, 'cj-create-product-'.now()->format('Ymd-His').'.xlsx', [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
