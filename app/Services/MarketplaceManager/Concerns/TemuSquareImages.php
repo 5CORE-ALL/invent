@@ -39,14 +39,20 @@ trait TemuSquareImages
     {
         try {
             if (! function_exists('imagecreatefromstring') || ! function_exists('imagejpeg')) {
+                Log::warning('Temu publish: PHP GD is missing, photo sent as it is', ['url' => $url]);
+
                 return $url;
             }
             $raw = $this->squareReadBytes($url);
             if ($raw === null) {
+                Log::warning('Temu publish: could not download the photo to copy it, sent as it is', ['url' => $url]);
+
                 return $url;
             }
             $info = @getimagesizefromstring($raw);
             if (! is_array($info) || ($info[0] ?? 0) < 1 || ($info[1] ?? 0) < 1) {
+                Log::warning('Temu publish: could not read the photo size, sent as it is', ['url' => $url, 'bytes' => strlen($raw)]);
+
                 return $url;
             }
             $w = (int) $info[0];
@@ -67,6 +73,8 @@ trait TemuSquareImages
                 }
             }
             if ($image === false || $image === null) {
+                Log::warning('Temu publish: could not decode the photo, sent as it is', ['url' => $url, 'bytes' => strlen($raw)]);
+
                 return $url;
             }
 
