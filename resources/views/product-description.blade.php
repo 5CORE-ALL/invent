@@ -312,15 +312,16 @@
                 </div>
                 <div class="modal-body">
                     <div class="small text-muted mb-2" id="cjAplusMeta"></div>
+                    <div class="alert alert-info small py-2">CJ does not accept picture links from other websites. So: <b>1)</b> Copy the text and paste it into CJ&#39;s description. <b>2)</b> Download the pictures ZIP. <b>3)</b> In CJ&#39;s editor, at each <b>[PICTURE n]</b> marker, delete the marker and upload picture n with the editor&#39;s image button. The preview below shows how it should end up.</div>
                     <div id="cjAplusError" class="alert alert-warning small py-2" style="display:none;"></div>
                     <div id="cjAplusLoading" class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-1"></i> Loading...</div>
                     <div class="dm-aplus-preview" id="cjAplusPreview" style="display:none; max-height:none;"></div>
                 </div>
                 <div class="modal-footer bg-light">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-                    <button type="button" class="btn btn-success" id="cjAplusCopyHtmlBtn" title="In CJ's editor click the source-code button (&gt;_ in the toolbar), paste there, then switch back"><i class="fas fa-code me-1"></i> Copy HTML code</button>
+                    <button type="button" class="btn btn-success" id="cjAplusZipBtn" title="Pictures numbered in reading order"><i class="fas fa-download me-1"></i> Download pictures (ZIP)</button>
                     <button type="button" class="btn btn-outline-dark" id="cjAplusCopyImportBtn" title="Same content as one line with | between items - the format of CJ's product import file"><i class="fas fa-file-excel me-1"></i> Copy import format</button>
-                    <button type="button" class="btn btn-primary" id="cjAplusCopyBtn"><i class="fas fa-copy me-1"></i> Copy for CJ description</button>
+                    <button type="button" class="btn btn-primary" id="cjAplusCopyBtn"><i class="fas fa-copy me-1"></i> Copy text for CJ</button>
                 </div>
             </div>
         </div>
@@ -707,8 +708,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 ${groupCell('g800', sku, r)}
                 ${groupCell('g600', sku, r)}                <td class="cj-aplus-cell">
                     <div class="action-buttons-group">
-                        <button type="button" class="action-btn cj-aplus-btn" data-cj-copy="${esc(sku)}" title="Copy the CJ description (text + pictures) to paste into CJ"><i class="fas fa-copy"></i> Copy</button>
-                        <button type="button" class="action-btn cj-aplus-btn" data-cj-html="${esc(sku)}" title="Copy as HTML code - paste it in CJ editor's source-code mode (&gt;_) so the pictures show"><i class="fas fa-code"></i> HTML</button>
+                        <button type="button" class="action-btn cj-aplus-btn" data-cj-copy="${esc(sku)}" title="Copy the CJ description text (with [PICTURE n] markers) to paste into CJ"><i class="fas fa-copy"></i> Copy</button>
+                        <button type="button" class="action-btn cj-aplus-btn" data-cj-zip="${esc(sku)}" title="Download the pictures in order (01, 02, ...) to upload them in CJ's editor at the [PICTURE n] markers"><i class="fas fa-download"></i> Pics</button>
                         <button type="button" class="action-btn cj-aplus-view" data-cj-view="${esc(sku)}" title="Preview the CJ description"><i class="fas fa-eye"></i></button>
                     </div>
                 </td>
@@ -781,17 +782,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 cjAplusCopy(cjCopy.getAttribute('data-cj-copy'), cjCopy);
                 return;
             }
-            const cjHtml = e.target.closest('[data-cj-html]');
-            if (cjHtml) {
+            const cjZip = e.target.closest('[data-cj-zip]');
+            if (cjZip) {
                 e.preventDefault();
-                const s = cjHtml.getAttribute('data-cj-html');
-                cjHtml.disabled = true;
-                cjAplusFetch(s).then((d) => {
-                    if (!d.success) { toast(d.message, false); return; }
-                    return cjCopyPlain(d.html.replace(/<\/p>/g, '</p>\n')).then(() => toast('HTML copied for ' + s + ' - in CJ editor click the source-code button (>_), paste, switch back'));
-                }).catch(() => toast('Copy failed', false)).then(() => { cjHtml.disabled = false; });
+                cjAplusZip(cjZip.getAttribute('data-cj-zip'));
                 return;
-            }            const cjView = e.target.closest('[data-cj-view]');
+            }
+            const cjView = e.target.closest('[data-cj-view]');
             if (cjView) {
                 e.preventDefault();
                 openCjAplusModal(cjView.getAttribute('data-cj-view'));
@@ -915,7 +912,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (btn) btn.disabled = true;
         cjAplusFetch(sku).then((d) => {
             if (!d.success) { toast(d.message, false); return null; }
-            return cjCopyRich(d.html, d.text).then(() => toast('CJ description copied for ' + sku + ' (' + d.pictures + ' pictures)'));
+            return cjCopyRich(d.marker_html, d.text).then(() => toast('Text copied for ' + sku + '. Paste it in CJ, then upload the ' + d.pictures + ' pictures (Pics button) at the [PICTURE n] markers.'));
         }).catch(() => toast('Copy failed', false)).then(() => { if (btn) btn.disabled = false; });
     }
 
@@ -948,12 +945,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('cjAplusCopyBtn')?.addEventListener('click', () => {
         if (!cjAplusCurrent) return;
-        cjCopyRich(cjAplusCurrent.html, cjAplusCurrent.text).then(() => toast('CJ description copied')).catch(() => toast('Copy failed', false));
+        cjCopyRich(cjAplusCurrent.marker_html, cjAplusCurrent.text).then(() => toast('Text copied - paste it in CJ, then upload the pictures at the [PICTURE n] markers')).catch(() => toast('Copy failed', false));
     });
-    document.getElementById('cjAplusCopyHtmlBtn')?.addEventListener('click', () => {
-        if (!cjAplusCurrent) return;
-        cjCopyPlain(cjAplusCurrent.html.replace(/<\/p>/g, '</p>\n')).then(() => toast('HTML code copied - in CJ editor click the source-code button (>_), paste, then switch back')).catch(() => toast('Copy failed', false));
-    });    document.getElementById('cjAplusCopyImportBtn')?.addEventListener('click', () => {
+    document.getElementById('cjAplusZipBtn')?.addEventListener('click', () => {
+        if (cjAplusCurrent) cjAplusZip(document.getElementById('cjAplusSku').textContent);
+    });
+    function cjAplusZip(sku) {
+        toast('Preparing the pictures ZIP for ' + sku + ' ...');
+        window.location.href = '{{ route('product.description.cj.aplus.pictures') }}?sku=' + encodeURIComponent(sku);
+    }
+    document.getElementById('cjAplusCopyImportBtn')?.addEventListener('click', () => {
         if (!cjAplusCurrent) return;
         cjCopyPlain(cjAplusCurrent.import_text).then(() => toast('Import-format text copied')).catch(() => toast('Copy failed', false));
     });

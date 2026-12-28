@@ -295,14 +295,21 @@ class CjDropshippingExport
             && count(array_filter(self::aplusBlocks($aplus), static fn ($b) => isset($b['t']))) > 0;
 
         $html = '';
+        $markerHtml = '';
         $text = [];
+        $urls = [];
         foreach ($blocks as $b) {
             if (isset($b['t'])) {
-                $html .= '<p>'.htmlspecialchars($b['t'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</p>';
+                $p = '<p>'.htmlspecialchars($b['t'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</p>';
+                $html .= $p;
+                $markerHtml .= $p;
                 $text[] = $b['t'];
             } else {
+                $urls[] = $b['i'];
+                $n = count($urls);
                 $html .= '<p><img src="'.htmlspecialchars($b['i'], ENT_QUOTES, 'UTF-8').'" alt="" style="max-width:100%;"></p>';
-                $text[] = $b['i'];
+                $markerHtml .= '<p><strong>[PICTURE '.$n.']</strong></p>';
+                $text[] = '[PICTURE '.$n.']';
             }
         }
 
@@ -310,6 +317,8 @@ class CjDropshippingExport
             'success' => true,
             'source' => $usedAplus ? 'A+ content' : 'Description Master text and photos',
             'html' => $html,
+            'marker_html' => $markerHtml,
+            'picture_urls' => $urls,
             'text' => implode("\n\n", $text),
             'import_text' => self::fitBlocks($blocks),
             'pictures' => count(array_filter($blocks, static fn ($b) => isset($b['i']))),

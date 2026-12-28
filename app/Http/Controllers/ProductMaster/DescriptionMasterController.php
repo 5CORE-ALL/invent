@@ -719,6 +719,58 @@ class DescriptionMasterController extends Controller
     }
 
     /**
+     * GET /product-description/cj-aplus/pictures?sku= — the pictures of the CJ A+ content as one ZIP, numbered in
+     * reading order (01, 02, ...). CJ does not accept picture links from other websites in a description, so the
+     * pictures are uploaded again in CJ's editor at the [PICTURE n] markers.
+     */
+    public function cjAplusPictures(Request $request)
+    {
+        try {
+            $validated = $request->validate(['sku' => 'required|string']);
+            $sku = $this->normalizeSku($validated['sku']);
+            $data = $sku === '' ? ['success' => false] : \App\Support\Marketplace\CjDropshippingExport::contentFor($sku);
+            $urls = (array) ($data['picture_urls'] ?? []);
+            if (! ($data['success'] ?? false) || $urls === []) {
+                return response()->json(['success' => false, 'message' => 'No pictures for this SKU.'], 404);
+            }
+            @set_time_limit(300);
+            $tmp = tempnam(sys_get_temp_dir(), 'cjpic');
+            $zip = new \ZipArchive();
+            if ($zip->open($tmp, \ZipArchive::OVERWRITE) !== true) {
+                return response()->json(['success' => false, 'message' => 'Could not create the ZIP.'], 500);
+            }
+            $added = 0;
+            foreach ($urls as $i => $url) {
+                try {
+                    $res = Http::timeout(30)->withHeaders(['User-Agent' => 'Mozilla/5.0'])->get($url);
+                } catch (\Throwable $e) {
+                    continue;
+                }
+                if (! $res->successful() || $res->body() === '') {
+                    continue;
+                }
+                $ext = strtolower(pathinfo((string) parse_url($url, PHP_URL_PATH), PATHINFO_EXTENSION));
+                if (! in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)) {
+                    $ext = 'jpg';
+                }
+                $zip->addFromString(sprintf('%02d.%s', $i + 1, $ext), $res->body());
+                $added++;
+            }
+            $zip->close();
+            if ($added === 0) {
+                @unlink($tmp);
+
+                return response()->json(['success' => false, 'message' => 'Could not download the pictures.'], 502);
+            }
+
+            return response()->download($tmp, 'cj-pictures-'.preg_replace('/[^A-Za-z0-9_-]+/', '-', $sku).'.zip')->deleteFileAfterSend(true);
+        } catch (\Throwable $e) {
+            Log::error('DescriptionMaster: cjAplusPictures failed', ['error' => $e->getMessage()]);
+
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+    /**
      * GET /product-description/shopify-aplus — stored Shopify A+ snapshot for one SKU (no Shopify call).
      */
     public function showShopifyAplusContent(Request $request)
