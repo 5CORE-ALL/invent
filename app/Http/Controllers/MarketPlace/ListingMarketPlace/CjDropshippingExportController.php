@@ -25,6 +25,7 @@ class CjDropshippingExportController extends Controller
         return response()->json([
             'success' => true,
             'defaults' => CjDropshippingExport::defaults(),
+            'options' => CjDropshippingExport::options(),
             'rows' => $this->forClient(CjDropshippingExport::rows($data['skus'])),
         ]);
     }
