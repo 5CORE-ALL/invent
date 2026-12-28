@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\MarketPlace;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Sales\AmazonSalesController;
+use App\Models\AmazonAsinSalesRank;
 use App\Models\AmazonCompetitorAsin;
 use App\Models\AmazonDatasheet;
 use App\Models\AmazonDataView;
+use App\Models\AmazonOrder;
 use App\Models\AmazonSkuCompetitor;
 use App\Models\ProductMaster;
 use App\Models\SerpApiRawResponse;
@@ -120,8 +123,11 @@ class AmzCompetitorAnalysisController extends Controller
             array_filter($rows, fn ($row) => ! $row['is_parent_summary'])
         ));
         $ownAsins = [];
-        $amzPrices = $this->amazonPrices($childSkus, $ownAsins);
+        $sheetSkus = [];
+        $amzPrices = $this->amazonPrices($childSkus, $ownAsins, $sheetSkus);
         $ownRanks = $this->ownSalesRanks(array_values(array_unique($ownAsins)));
+        $ownSold = $this->ownUnitsSold();
+        $unitsByAsin = $this->competitorUnitsByAsin();
 
         $totals = [];
         foreach ($rows as &$row) {
@@ -147,9 +153,21 @@ class AmzCompetitorAnalysisController extends Controller
             $row['price_rank_of'] = $priceRank['of'];
             $row['price_rank_price'] = $priceRank['price'];
 
+            $sheetSku = $sheetSkus[$row['sku']] ?? null;
+            $units = AmazonOrder::unitsSoldForProductSku($row['sku'], $ownSold, $sheetSku);
+            $soldRank = $this->fiveCoreSoldRank(
+                $ownAsin,
+                $sheetSku !== null || $units > 0 ? $units : null,
+                $lmp['entries'],
+                $unitsByAsin
+            );
+            $row['sold_rank'] = $soldRank['rank'];
+            $row['sold_rank_of'] = $soldRank['of'];
+            $row['sold_rank_units'] = $soldRank['units'];
+
             if ($row['parent'] !== '') {
                 $key = $row['parent'];
-                $totals[$key] ??= ['inv' => 0.0, 'l30' => 0.0, 'lmp' => [], 'rank' => [], 'price_rank' => []];
+                $totals[$key] ??= ['inv' => 0.0, 'l30' => 0.0, 'lmp' => [], 'rank' => [], 'price_rank' => [], 'sold_rank' => []];
                 $totals[$key]['inv'] += $row['inv'];
                 $totals[$key]['l30'] += $row['l30'];
                 if ($lmp['price'] !== null) {
@@ -161,6 +179,9 @@ class AmzCompetitorAnalysisController extends Controller
                 if ($priceRank['rank'] !== null) {
                     $totals[$key]['price_rank'][] = $priceRank['rank'];
                 }
+                if ($soldRank['rank'] !== null) {
+                    $totals[$key]['sold_rank'][] = $soldRank['rank'];
+                }
             }
         }
         unset($row);
@@ -169,7 +190,9 @@ class AmzCompetitorAnalysisController extends Controller
             if (! $row['is_parent_summary']) {
                 continue;
             }
-            $sum = $totals[$row['parent']] ?? ['inv' => 0.0, 'l30' => 0.0, 'lmp' => [], 'rank' => [], 'price_rank' => []];
+            $sum = $totals[$row['parent']] ?? ['inv' => 0.0, 'l30' => 0.0, 'lmp' => [], 'rank' => [], 'price_rank' => [], 'sold_rank' => []];
+            $row['sold_rank'] = $sum['sold_rank'] !== [] ? round(array_sum($sum['sold_rank']) / count($sum['sold_rank']), 1) : null;
+            $row['sold_rank_child_count'] = count($sum['sold_rank']);
             $row['price_rank'] = $sum['price_rank'] !== [] ? round(array_sum($sum['price_rank']) / count($sum['price_rank']), 1) : null;
             $row['price_rank_child_count'] = count($sum['price_rank']);
             $row['rank'] = $sum['rank'] !== [] ? round(array_sum($sum['rank']) / count($sum['rank']), 1) : null;
@@ -193,6 +216,59 @@ class AmzCompetitorAnalysisController extends Controller
         ])->withHeaders([
             'Cache-Control' => 'private, no-store, no-cache, must-revalidate, max-age=0',
         ]);
+    }
+
+    /**
+     * Active SKUs with their inventory, 5 Core ASIN and LMP competitor ASINs, as this page shows them.
+     *
+     * @return list<array{sku: string, parent: string, inv: float, asin: string, competitors: list<string>}>
+     */
+    public function rankPullCandidates(LmpSkuGroupService $groups): array
+    {
+        $products = ProductMaster::orderBy('parent', 'asc')->orderBy('sku', 'asc')->get(['id', 'parent', 'sku', 'Values']);
+        $invBySku = [];
+        foreach (ShopifySku::query()->orderBy('id')->toBase()->get(['sku', 'inv']) as $item) {
+            $invBySku[str_replace("\u{00a0}", ' ', (string) $item->sku)] = (float) ($item->inv ?? 0);
+        }
+
+        $rows = [];
+        foreach ($products as $product) {
+            $sku = (string) $product->sku;
+            $rows[] = [
+                'sku' => $sku,
+                'parent' => (string) ($product->parent ?? ''),
+                'status' => ProductMaster::statusValueFromValues(is_array($product->Values) ? $product->Values : []),
+                'inv' => $invBySku[str_replace("\u{00a0}", ' ', $sku)] ?? 0.0,
+                'is_parent_summary' => str_contains(strtoupper($sku), 'PARENT'),
+            ];
+        }
+        $rows = array_values(array_filter($this->activeTabRows($rows), fn ($row) => ! $row['is_parent_summary']));
+
+        $groups->prepareForSkus($products->pluck('sku')->filter()->unique()->values()->all());
+        $details = AmazonSkuCompetitor::buildGroupedLookup('amazon')['details'] ?? collect();
+        $ownAsins = [];
+        $sheetSkus = [];
+        $this->amazonPrices(array_column($rows, 'sku'), $ownAsins, $sheetSkus);
+
+        $out = [];
+        foreach ($rows as $row) {
+            $competitors = [];
+            foreach ($this->amazonLmp($row['sku'], $groups, $details)['entries'] as $entry) {
+                $asin = strtoupper(trim((string) ($entry->asin ?? '')));
+                if ($asin !== '') {
+                    $competitors[$asin] = true;
+                }
+            }
+            $out[] = [
+                'sku' => $row['sku'],
+                'parent' => $row['parent'],
+                'inv' => $row['inv'],
+                'asin' => $ownAsins[$row['sku']] ?? '',
+                'competitors' => array_map('strval', array_keys($competitors)),
+            ];
+        }
+
+        return $out;
     }
 
     /**
@@ -352,8 +428,91 @@ class AmzCompetitorAnalysisController extends Controller
     }
 
     /**
+     * Where 5 Core's 30-day units sit among the Units (30d) in the Amazon LMP competitor modal:
+     * 1 is the highest sold, and ties share a place. Products with no units data are left out.
+     *
+     * @param  iterable<object>  $entries
+     * @param  array<string, int>  $unitsByAsin
+     * @return array{rank: ?int, of: int, units: ?int}
+     */
+    public function fiveCoreSoldRank(string $ownAsin, ?int $ownUnits, iterable $entries, array $unitsByAsin = []): array
+    {
+        $sold = [];
+        $own = null;
+        $listed = false;
+        foreach ($entries as $entry) {
+            $asin = strtoupper(trim((string) ($entry->asin ?? '')));
+            $units = $entry->monthly_units_sold ?? null;
+            $units = $units !== null && $units !== '' ? (int) $units : ($unitsByAsin[$asin] ?? null);
+            if ($ownAsin !== '' && $asin === $ownAsin) {
+                $listed = true;
+                $own = $units;
+            }
+            if ($units !== null) {
+                $sold[] = $units;
+            }
+        }
+        if (! $listed) {
+            $own = $ownUnits;
+            if ($own !== null) {
+                $sold[] = $own;
+            }
+        }
+        if ($own === null) {
+            return ['rank' => null, 'of' => count($sold), 'units' => null];
+        }
+
+        $ahead = count(array_filter($sold, fn (int $u) => $u > $own));
+
+        return ['rank' => $ahead + 1, 'of' => count($sold), 'units' => $own];
+    }
+
+    /**
+     * Amazon units sold in the last 30 days, the same A L30 the LMP modal shows for 5 Core.
+     *
+     * @return array<string, int>
+     */
+    private function ownUnitsSold(): array
+    {
+        try {
+            [$start, $end] = AmazonOrder::dailySalesL30Window(AmazonSalesController::DAILY_SALES_WINDOW_DAYS);
+
+            return AmazonOrder::unitsSoldBySkuForWindow($start, $end);
+        } catch (\Throwable $e) {
+            Log::warning('Amz Competitor Analysis: Amazon units lookup failed', ['error' => $e->getMessage()]);
+
+            return [];
+        }
+    }
+
+    /**
+     * Newest known 30-day units per ASIN, used to fill blanks as the LMP modal does.
+     *
+     * @return array<string, int>
+     */
+    private function competitorUnitsByAsin(): array
+    {
+        $out = [];
+        try {
+            $rows = AmazonSkuCompetitor::query()
+                ->whereNotNull('monthly_units_sold')
+                ->whereNotNull('asin')
+                ->orderByDesc('sales_data_updated_at')
+                ->toBase()
+                ->get(['asin', 'monthly_units_sold']);
+            foreach ($rows as $row) {
+                $out[strtoupper(trim((string) $row->asin))] ??= (int) $row->monthly_units_sold;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Amz Competitor Analysis: competitor units lookup failed', ['error' => $e->getMessage()]);
+        }
+
+        return $out;
+    }
+
+    /**
      * Best Sellers Rank of our own listings, from the same sources as the LMP modal:
-     * the last live product pull first, then the competitor-search cache.
+     * the newer of the catalog rank pull and the last live product pull, then the competitor-search cache.
      *
      * @param  list<string>  $asins
      * @return array<string, int>
@@ -367,6 +526,7 @@ class AmzCompetitorAnalysisController extends Controller
 
         try {
             $fetcher = app(AmazonLivePriceFetcher::class);
+            $catalog = AmazonAsinSalesRank::forAsins($asins);
             foreach (array_chunk($asins, 200) as $chunk) {
                 $ids = SerpApiRawResponse::query()
                     ->where('marketplace', 'amazon_product')
@@ -379,12 +539,22 @@ class AmzCompetitorAnalysisController extends Controller
                     ->pluck('latest_id');
 
                 foreach ($ids->chunk(50) as $batch) {
-                    foreach (SerpApiRawResponse::query()->whereIn('id', $batch->all())->get(['search_query', 'raw_body']) as $raw) {
+                    foreach (SerpApiRawResponse::query()->whereIn('id', $batch->all())->get(['search_query', 'raw_body', 'created_at']) as $raw) {
+                        $asin = strtoupper(trim((string) $raw->search_query));
+                        if (isset($catalog[$asin]) && $catalog[$asin]->isNewerThan($raw->created_at)) {
+                            continue;
+                        }
                         $body = is_string($raw->raw_body) ? json_decode($raw->raw_body, true) : $raw->raw_body;
                         $rank = $fetcher->extractBestSellersRank(is_array($body) ? $body : [])['sales_rank'] ?? null;
                         if ($rank !== null) {
-                            $out[strtoupper(trim((string) $raw->search_query))] = (int) $rank;
+                            $out[$asin] = (int) $rank;
                         }
+                    }
+                }
+
+                foreach ($chunk as $asin) {
+                    if (isset($catalog[$asin])) {
+                        $out[$asin] ??= (int) $catalog[$asin]->sales_rank;
                     }
                 }
 
@@ -420,9 +590,10 @@ class AmzCompetitorAnalysisController extends Controller
      *
      * @param  list<string>  $skus
      * @param  array<string, string>  $ownAsins  Filled with each SKU's ASIN as the LMP modal resolves it.
+     * @param  array<string, string>  $sheetSkus  Filled with each listed SKU's Amazon datasheet SKU.
      * @return array<string, float>
      */
-    private function amazonPrices(array $skus, array &$ownAsins): array
+    private function amazonPrices(array $skus, array &$ownAsins, array &$sheetSkus): array
     {
         if ($skus === []) {
             return [];
@@ -480,6 +651,7 @@ class AmzCompetitorAnalysisController extends Controller
                 $price = 0.0;
                 $site = null;
                 if ($sheet) {
+                    $sheetSkus[$sku] = (string) $sheet->sku;
                     $price = (float) $sheet->price;
                     $site = $sitePrices[$upper] ?? $sitePrices[$clean] ?? $sitePrices[$compact] ?? $sitePrices[$sheetKey] ?? null;
                     if ($site !== null) {

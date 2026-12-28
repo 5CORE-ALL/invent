@@ -111,6 +111,14 @@
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-2" id="aca-toolbar">
                         <input type="search" id="aca-parent-search" class="form-control form-control-sm" placeholder="Search Parent" aria-label="Search Parent">
                         <input type="search" id="aca-sku-search" class="form-control form-control-sm" placeholder="Search SKU" aria-label="Search SKU">
+                        <div class="d-flex align-items-center gap-1">
+                            <span class="small fw-semibold text-muted">Row Filter</span>
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Row Filter" id="aca-row-filter">
+                                <button type="button" class="btn btn-outline-primary" data-rows="sku" aria-pressed="false" title="Show only SKU rows">SKU</button>
+                                <button type="button" class="btn btn-outline-primary" data-rows="parent" aria-pressed="false" title="Show only Parent rows">Parent</button>
+                                <button type="button" class="btn btn-outline-primary active" data-rows="all" aria-pressed="true" title="Show SKU and Parent rows">ALL</button>
+                            </div>
+                        </div>
                         <span class="badge bg-success" id="aca-total" title="SKUs from the Active tab of Product Master">Active SKUs: —</span>
                         <span class="badge bg-primary" id="aca-selected">Selected: 0</span>
                         <div class="dropdown">
@@ -124,8 +132,8 @@
                                     <div class="aca-default-row">
                                         <span title="{{ $tip }}">{{ $label }}</span>
                                         <div class="btn-group btn-group-sm" role="group" aria-label="{{ $label }} order">
-                                            <button type="button" class="btn btn-outline-primary" data-by="{{ $key }}" data-dir="high" title="{{ $tip }}: high to low">High</button>
-                                            <button type="button" class="btn btn-outline-primary" data-by="{{ $key }}" data-dir="low" title="{{ $tip }}: low to high">Low</button>
+                                            <button type="button" class="btn btn-outline-primary" data-by="{{ $key }}" data-dir="high" title="{{ $key === 'rank' ? 'Rank: No. 1 first' : $tip . ': high to low' }}">High</button>
+                                            <button type="button" class="btn btn-outline-primary" data-by="{{ $key }}" data-dir="low" title="{{ $key === 'rank' ? 'Rank: lowest rank first' : $tip . ': low to high' }}">Low</button>
                                         </div>
                                     </div>
                                 @endforeach
@@ -176,6 +184,13 @@
                 if (pct < 25) return '#dc3545';
                 if (pct < 50) return '#1b5e20';
                 return '#ad1457';
+            }
+
+            let rowMode = 'all';
+
+            // Column filters skip parent rows unless only parents are being shown.
+            function skipParent(row) {
+                return !!row.is_parent_summary && rowMode !== 'parent';
             }
 
             function selectFilter(label, options) {
@@ -252,7 +267,10 @@
             if (savedDefault && !DEFAULT_FIELDS[savedDefault.by]) savedDefault = null;
 
             function sortFor(pref) {
-                return pref ? [{ column: DEFAULT_FIELDS[pref.by][0], dir: pref.dir === 'high' ? 'desc' : 'asc' }] : [];
+                if (!pref) return [];
+                // Rank 1 is the highest rank, so High lists the smallest rank number first.
+                const descending = (pref.dir === 'high') !== (pref.by === 'rank');
+                return [{ column: DEFAULT_FIELDS[pref.by][0], dir: descending ? 'desc' : 'asc' }];
             }
 
             const table = new Tabulator('#aca-table', {
@@ -283,7 +301,7 @@
                         hozAlign: 'center',
                         width: 84,
                         headerFilter: selectFilter('IMG', [['missing', 'Missing']]),
-                        headerFilterFunc: function (v, value, row) { return !row.is_parent_summary && isMissing(value); },
+                        headerFilterFunc: function (v, value, row) { return !skipParent(row) && isMissing(value); },
                         formatter: function (cell) {
                             const url = cell.getValue();
                             if (isMissing(url)) return cell.getRow().getData().is_parent_summary ? '-' : MISSING;
@@ -325,6 +343,7 @@
                     {
                         title: 'STATUS',
                         field: 'status',
+                        visible: false,
                         hozAlign: 'center',
                         width: 120,
                         sorter: 'string',
@@ -332,7 +351,7 @@
                             ['missing', 'Missing'], ['active', 'Active'], ['inactive', 'Inactive'], ['2bdc', '2BDC'],
                         ]),
                         headerFilterFunc: function (v, value, row) {
-                            if (v === 'missing') return !row.is_parent_summary && isMissing(value);
+                            if (v === 'missing') return !skipParent(row) && isMissing(value);
                             return String(value || '').trim().toLowerCase() === v;
                         },
                         formatter: function (cell) {
@@ -348,8 +367,11 @@
                         hozAlign: 'center',
                         width: 90,
                         sorter: numberSorter,
-                        headerFilter: selectFilter('INV', [['zero', '0']]),
-                        headerFilterFunc: function (v, value, row) { return !row.is_parent_summary && Number(value) === 0; },
+                        headerFilter: selectFilter('INV', [['zero', '0'], ['positive', 'Inv > 0']]),
+                        headerFilterFunc: function (v, value, row) {
+                            if (skipParent(row)) return false;
+                            return v === 'positive' ? Number(value) > 0 : Number(value) === 0;
+                        },
                     },
                     {
                         title: 'L30',
@@ -359,7 +381,7 @@
                         sorter: numberSorter,
                         headerFilter: selectFilter('L30', [['missing', 'Missing']]),
                         headerFilterFunc: function (v, value, row) {
-                            return !row.is_parent_summary && (value === null || value === undefined || value === '' || isNaN(parseFloat(value)));
+                            return !skipParent(row) && (value === null || value === undefined || value === '' || isNaN(parseFloat(value)));
                         },
                     },
                     {
@@ -384,7 +406,7 @@
                         headerTooltip: 'Lowest landed Amazon competitor price (same as Amz Analytics)',
                         headerFilter: selectFilter('LMP', [['has', 'Has LMP'], ['missing', 'Missing']]),
                         headerFilterFunc: function (v, value, row) {
-                            if (row.is_parent_summary) return false;
+                            if (skipParent(row)) return false;
                             const has = parseFloat(value) > 0;
                             return v === 'has' ? has : !has;
                         },
@@ -434,6 +456,28 @@
                                 + ' title="' + tip + '" style="color:#212529;font-weight:700;">' + v + '</a>';
                         },
                     },
+                    {
+                        title: 'SOLD RANK',
+                        field: 'sold_rank',
+                        hozAlign: 'center',
+                        width: 120,
+                        sorter: numberSorter,
+                        headerTooltip: '5 Core sold rank in the LMP competitor view (Units 30d). 1 is the highest sold.',
+                        formatter: function (cell) {
+                            const row = cell.getRow().getData();
+                            const v = cell.getValue();
+                            if (v === null || v === undefined) return '<span style="color:#999;">—</span>';
+                            if (row.is_parent_summary) {
+                                const n = row.sold_rank_child_count || 0;
+                                return '<span style="color:#0d6efd;font-weight:700;" title="AVG Sold Rank of ' + n + ' child SKU'
+                                    + (n === 1 ? '' : 's') + '">' + v + '</span>';
+                            }
+                            const tip = 'Sold Rank ' + v + ' of ' + row.sold_rank_of + ' — 5 Core sold '
+                                + Number(row.sold_rank_units).toLocaleString() + ' units (30d)';
+                            return '<a href="' + lmpHref(row.sku) + '" target="_blank" rel="noopener noreferrer" class="aca-lmp"'
+                                + ' title="' + tip + '" style="color:#212529;font-weight:700;">' + v + '</a>';
+                        },
+                    },
                 ],
             });
 
@@ -444,18 +488,26 @@
             function applySearch() {
                 const p = norm(parentSearch.value);
                 const s = norm(skuSearch.value);
-                if (!p && !s) {
+                const mode = rowMode;
+                if (!p && !s && mode === 'all') {
                     table.clearFilter();
                     return;
                 }
                 table.setFilter(function (row) {
+                    if (mode === 'sku' && row.is_parent_summary) return false;
+                    if (mode === 'parent' && !row.is_parent_summary) return false;
                     return (!p || norm(row.parent).includes(p)) && (!s || norm(row.sku).includes(s));
                 });
             }
 
             function updateCounts() {
-                const active = table.getData('active').filter(function (r) { return !r.is_parent_summary; }).length;
-                totalEl.textContent = 'Active SKUs: ' + active.toLocaleString();
+                const rows = table.getData('active');
+                if (rowMode === 'parent') {
+                    totalEl.textContent = 'Parents: ' + rows.length.toLocaleString();
+                } else {
+                    const active = rows.filter(function (r) { return !r.is_parent_summary; }).length;
+                    totalEl.textContent = 'Active SKUs: ' + active.toLocaleString();
+                }
                 selectedEl.textContent = 'Selected: ' + table.getSelectedRows().length;
             }
 
@@ -551,6 +603,19 @@
                         defaultMsg.textContent = 'Could not save. Try again.';
                     });
                 });
+            });
+
+            const rowFilter = document.getElementById('aca-row-filter');
+            rowFilter.addEventListener('click', function (e) {
+                const btn = e.target.closest('[data-rows]');
+                if (!btn || btn.dataset.rows === rowMode) return;
+                rowMode = btn.dataset.rows;
+                rowFilter.querySelectorAll('[data-rows]').forEach(function (b) {
+                    b.classList.toggle('active', b === btn);
+                    b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+                });
+                applySearch();
+                updateCounts();
             });
 
             parentSearch.addEventListener('input', applySearch);

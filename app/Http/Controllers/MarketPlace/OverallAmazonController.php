@@ -6477,13 +6477,16 @@ class OverallAmazonController extends Controller
     {
         $cached = null;
         $body = [];
+        $pulledAt = null;
         if ($asin !== '') {
             $cached = AmazonCompetitorAsin::where('asin', $asin)->orderByDesc('updated_at')->first();
-            $raw = \App\Models\SerpApiRawResponse::where('marketplace', 'amazon_product')
+            $pull = \App\Models\SerpApiRawResponse::where('marketplace', 'amazon_product')
                 ->where('search_query', $asin)
                 ->where('success', true)
                 ->orderByDesc('id')
-                ->value('raw_body');
+                ->first(['raw_body', 'created_at']);
+            $raw = $pull?->raw_body;
+            $pulledAt = $pull?->created_at;
             $decoded = is_string($raw) ? json_decode($raw, true) : $raw;
             $body = is_array($decoded) ? $decoded : [];
         }
@@ -6491,6 +6494,10 @@ class OverallAmazonController extends Controller
         $product = is_array($body['product_results'] ?? null) ? $body['product_results'] : [];
         $fetcher = app(AmazonLivePriceFetcher::class);
         $rank = $fetcher->extractBestSellersRank($body);
+        $catalogRank = \App\Models\AmazonAsinSalesRank::forAsins([$asin])[strtoupper($asin)] ?? null;
+        if ($catalogRank && (($rank['sales_rank'] ?? null) === null || $catalogRank->isNewerThan($pulledAt))) {
+            $rank = $catalogRank->rankInfo();
+        }
         $stock = $fetcher->extractStock($body, $product);
         $title = $product['title'] ?? $cached?->title
             ?? ProductMaster::where('sku', $sku)->value('title150');

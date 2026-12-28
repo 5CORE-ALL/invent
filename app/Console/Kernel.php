@@ -2521,6 +2521,16 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log));
 
+        // Amazon Best Sellers Rank for one in-stock sibling per parent and its LMP competitors (SP-API Catalog).
+        // Feeds the Rank column on /amz-competitor-analysis and the LMP competitor modal.
+        $ist($schedule->command('amazon:pull-sales-ranks')
+            ->dailyAt('17:00')
+            ->timezone('Asia/Kolkata')
+            ->name('amazon-sales-ranks-daily')
+            ->withoutOverlapping(120)
+            ->runInBackground()
+            ->appendOutputTo($log));
+
         $ist($schedule->command('google:update-sku-prices --skip-search-refresh')
             ->weekly()
             ->mondays()
