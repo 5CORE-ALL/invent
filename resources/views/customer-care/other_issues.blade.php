@@ -16,5 +16,6 @@
     'hideImportCsv' => true,
     'marketplaces' => $marketplaces ?? collect(),
     'showOrderIdField' => true,
+    'nextGenModal' => true,
     'orderIdFieldLabel' => 'Order ID',
 ])->render() !!}
