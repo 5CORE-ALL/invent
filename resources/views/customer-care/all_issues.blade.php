@@ -928,14 +928,18 @@
 
                             <div class="col-md-6">
                                 <label for="hold_issue_what_happened" class="form-label">Issue?</label>
-                                <select class="form-select" id="hold_issue_what_happened" name="what_happened">
-                                    <option value="">— Select issue —</option>
-                                    <option value="Wrong Item Sent">Wrong Item Sent</option>
-                                    <option value="Wrong Quantity Sent">Wrong Quantity Sent</option>
-                                    <option value="0 Stock">0 Stock</option>
-                                    <option value="Damaged">Damaged</option>
-                                </select>
-                                <div class="form-text">Pick one of the common issues. Put extra detail in the notes.</div>
+                                <div class="input-group">
+                                    <select class="form-select" id="hold_issue_what_happened" name="what_happened">
+                                        <option value="">— Select issue —</option>
+                                        <option value="Wrong Item Sent">Wrong Item Sent</option>
+                                        <option value="Wrong Quantity Sent">Wrong Quantity Sent</option>
+                                        <option value="0 Stock">0 Stock</option>
+                                        <option value="Damaged">Damaged</option>
+                                    </select>
+                                    <button type="button" class="btn btn-outline-secondary" id="add-what-happened-option" title="Add issue" aria-label="Add issue"><i class="bi bi-plus-lg"></i></button>
+                                    <button type="button" class="btn btn-outline-danger" id="delete-what-happened-option" title="Delete the selected added issue" aria-label="Delete issue"><i class="bi bi-trash"></i></button>
+                                </div>
+                                <div class="form-text">Pick an issue or click + to add one. Put extra detail in the notes.</div>
                             </div>
 
                             {{-- ── Issue sub-sections (conditional, mirrors Action sub-section pattern) ── --}}
@@ -1115,14 +1119,18 @@
 
                             <div class="col-md-6">
                                 <label for="hold_issue_action_1" class="form-label">Action</label>
-                                <select class="form-select" id="hold_issue_action_1" name="action_1">
-                                    <option value="">— Select action —</option>
-                                    <option value="Refund">Refund</option>
-                                    <option value="Replacement">Replacement</option>
-                                    <option value="Alternate Sent">Alternate Sent</option>
-                                    <option value="Other">Other</option>
-                                </select>
-                                <div class="form-text">Pick one of the common actions. Put extra detail in Action Remark.</div>
+                                <div class="input-group">
+                                    <select class="form-select" id="hold_issue_action_1" name="action_1">
+                                        <option value="">— Select action —</option>
+                                        <option value="Refund">Refund</option>
+                                        <option value="Replacement">Replacement</option>
+                                        <option value="Alternate Sent">Alternate Sent</option>
+                                        <option value="Other">Other</option>
+                                    </select>
+                                    <button type="button" class="btn btn-outline-secondary" id="add-action-option" title="Add action" aria-label="Add action"><i class="bi bi-plus-lg"></i></button>
+                                    <button type="button" class="btn btn-outline-danger" id="delete-action-option" title="Delete the selected added action" aria-label="Delete action"><i class="bi bi-trash"></i></button>
+                                </div>
+                                <div class="form-text">Pick an action or click + to add one. Put extra detail in Action Remark.</div>
                             </div>
 
                             <div class="col-md-6" id="action1RemarkWrap">
@@ -1277,9 +1285,18 @@
 
                             <div class="col-md-6">
                                 <label for="hold_issue_text" class="form-label">Root Cause</label>
-                                <input type="text" class="form-control" id="hold_issue_text" name="issue"
-                                    placeholder="Type the root cause..." autocomplete="off">
-                                <div class="form-text">Type the root cause for this issue. Extra detail can go in Root Cause Remark when the cause is Other.</div>
+                                <div class="input-group">
+                                    <input type="text" class="form-control" id="hold_issue_text" name="issue"
+                                        list="hold_issue_root_cause_found_datalist"
+                                        placeholder="Type or select root cause..." autocomplete="off">
+                                    <button type="button" class="btn btn-outline-secondary"
+                                        id="add-root-cause-found-option" title="Add root cause" aria-label="Add root cause"><i
+                                            class="bi bi-plus-lg"></i></button>
+                                    <button type="button" class="btn btn-outline-danger"
+                                        id="delete-root-cause-found-option" title="Delete root cause" aria-label="Delete root cause"><i
+                                            class="bi bi-trash"></i></button>
+                                </div>
+                                <datalist id="hold_issue_root_cause_found_datalist"></datalist>
                             </div>
 
                             <div class="col-12 d-none" id="rootCauseRemarkWrap">
@@ -1309,9 +1326,18 @@
 
                             <div class="col-md-6">
                                 <label for="hold_issue_c_action_1" class="form-label">Root Cause Fixed</label>
-                                <input type="text" class="form-control" id="hold_issue_c_action_1"
-                                    name="c_action_1" placeholder="Type how the root cause was fixed..." autocomplete="off">
-                                <div class="form-text">Type the fix for this issue. Extra detail can go in Root Cause Fixed Remark when the fix is Other.</div>
+                                <div class="input-group">
+                                    <input type="text" class="form-control" id="hold_issue_c_action_1"
+                                        name="c_action_1" list="hold_issue_root_cause_fixed_datalist"
+                                        placeholder="Type or select fix..." autocomplete="off">
+                                    <button type="button" class="btn btn-outline-secondary"
+                                        id="add-root-cause-fixed-option" title="Add fix" aria-label="Add fix"><i
+                                            class="bi bi-plus-lg"></i></button>
+                                    <button type="button" class="btn btn-outline-danger"
+                                        id="delete-root-cause-fixed-option" title="Delete fix" aria-label="Delete fix"><i
+                                            class="bi bi-trash"></i></button>
+                                </div>
+                                <datalist id="hold_issue_root_cause_fixed_datalist"></datalist>
                             </div>
 
                             <div class="col-md-6">
@@ -3277,12 +3303,13 @@
             }
 
             // Marketplace, Created By, and Carrier options come from the loaded rows.
-            // Issue and Action stay on the common lists, so the old one-off notes
-            // do not fill those two filters. The current choice is kept on reload.
+            // Issue and Action use the common lists plus options added with +, so the
+            // old one-off notes do not fill those two filters. The current choice is kept on reload.
             const COMMON_COLUMN_FILTERS = {
                 what_happened: ['Wrong Item Sent', 'Wrong Quantity Sent', '0 Stock', 'Damaged'],
                 action_1: ['Refund', 'Replacement', 'Alternate Sent', 'Other'],
             };
+            const addedColumnFilters = { what_happened: [], action_1: [] };
             function buildColumnFilterOptions() {
                 COLUMN_FILTER_FIELDS.forEach(function(field) {
                     const sel = document.getElementById('ai-f-' + field);
@@ -3291,7 +3318,7 @@
                     let hasBlank = false;
                     const common = COMMON_COLUMN_FILTERS[field];
                     if (common) {
-                        common.forEach(function(raw) {
+                        common.concat(addedColumnFilters[field] || []).forEach(function(raw) {
                             labels.set(raw.toLowerCase(), raw);
                         });
                         holdIssueRows.forEach(function(r) {
@@ -4100,8 +4127,131 @@
                     data
                 };
             }
+            // ── Options added with + (Issue?, Action, Root Cause, Root Cause Fixed) ──
+            const ADDED_OPTION_FIELDS = {
+                what_happened: { input: 'hold_issue_what_happened', filter: 'what_happened', label: 'issue' },
+                action: { input: 'hold_issue_action_1', filter: 'action_1', label: 'action' },
+                root_cause_found: { input: 'hold_issue_text', list: 'hold_issue_root_cause_found_datalist', label: 'root cause' },
+                root_cause_fixed: { input: 'hold_issue_c_action_1', list: 'hold_issue_root_cause_fixed_datalist', label: 'fix' },
+            };
+
+            async function loadAddedOptions(fieldType) {
+                const cfg = ADDED_OPTION_FIELDS[fieldType];
+                const options = (await fetchDropdownOptions(fieldType))
+                    .map(v => String(v || '').trim()).filter(Boolean);
+
+                if (cfg.list) {
+                    const dl = document.getElementById(cfg.list);
+                    if (dl) dl.innerHTML = options.map(v => '<option value="' + escAttr(v) + '"></option>').join('');
+                    return;
+                }
+
+                const sel = document.getElementById(cfg.input);
+                if (!sel) return;
+                const previous = sel.value;
+                Array.from(sel.querySelectorAll('option[data-added="1"]')).forEach(opt => opt.remove());
+                const builtIns = new Set(Array.from(sel.options)
+                    .filter(o => o.value && !o.dataset.legacy)
+                    .map(o => o.value.toLowerCase()));
+                const seen = new Set();
+                options.forEach(v => {
+                    const k = v.toLowerCase();
+                    if (seen.has(k) || builtIns.has(k)) return;
+                    seen.add(k);
+                    const legacy = Array.from(sel.options).find(o => o.dataset.legacy && o.value === v);
+                    if (legacy) {
+                        delete legacy.dataset.legacy;
+                        legacy.dataset.added = '1';
+                        return;
+                    }
+                    const opt = document.createElement('option');
+                    opt.value = v;
+                    opt.textContent = v;
+                    opt.dataset.added = '1';
+                    sel.appendChild(opt);
+                });
+                if (previous && Array.from(sel.options).some(o => o.value === previous)) sel.value = previous;
+
+                addedColumnFilters[cfg.filter] = options;
+                buildColumnFilterOptions();
+            }
+
+            async function addDropdownOption(fieldType) {
+                const cfg = ADDED_OPTION_FIELDS[fieldType];
+                const input = document.getElementById(cfg.input);
+                if (!input) return;
+                const value = String(prompt('Enter new ' + cfg.label, cfg.list ? input.value.trim() : '') || '').trim();
+                if (!value) return;
+
+                const existing = cfg.list
+                    ? Array.from(document.getElementById(cfg.list)?.options || [])
+                    : Array.from(input.options).filter(o => o.value && !o.dataset.legacy);
+                const match = existing.find(o => o.value.toLowerCase() === value.toLowerCase());
+                let chosen = match ? match.value : value;
+                if (!match) {
+                    try {
+                        const { response, data } = await postDropdownOption(dropdownOptionsStoreUrl, {
+                            field_type: fieldType,
+                            option_value: value,
+                        });
+                        if (!response.ok && response.status !== 409) {
+                            showAlert(data?.message || 'Unable to add ' + cfg.label + '.');
+                            return;
+                        }
+                    } catch (e) {
+                        showAlert('Unable to add ' + cfg.label + '.');
+                        return;
+                    }
+                    await loadAddedOptions(fieldType);
+                    if (!cfg.list) {
+                        const saved = Array.from(input.options).find(o => o.value.toLowerCase() === value.toLowerCase());
+                        if (saved) chosen = saved.value;
+                    }
+                }
+                input.value = chosen;
+                input.dispatchEvent(new Event(cfg.list ? 'input' : 'change', { bubbles: true }));
+            }
+
+            async function deleteDropdownOption(fieldType) {
+                const cfg = ADDED_OPTION_FIELDS[fieldType];
+                const input = document.getElementById(cfg.input);
+                const selected = String(input?.value || '').trim();
+                if (!selected) {
+                    showAlert('Pick the added ' + cfg.label + ' to delete first.');
+                    return;
+                }
+                const removable = cfg.list
+                    ? Array.from(document.getElementById(cfg.list)?.options || []).some(o => o.value === selected)
+                    : input.selectedOptions[0]?.dataset.added === '1';
+                if (!removable) {
+                    showAlert('Only options added with + can be deleted.');
+                    return;
+                }
+                if (!confirm('Delete ' + cfg.label + ' "' + selected + '"?')) return;
+                try {
+                    const { response, data } = await postDropdownOption(dropdownOptionsDeleteUrl, {
+                        field_type: fieldType,
+                        option_value: selected,
+                    });
+                    if (!response.ok) {
+                        showAlert(data?.message || 'Unable to delete ' + cfg.label + '.');
+                        return;
+                    }
+                } catch (e) {
+                    showAlert('Unable to delete ' + cfg.label + '.');
+                    return;
+                }
+                input.value = '';
+                await loadAddedOptions(fieldType);
+                input.dispatchEvent(new Event(cfg.list ? 'input' : 'change', { bubbles: true }));
+            }
+
             async function initializeDynamicRootCauseOptions() {
-                await loadWrongSentReasonCustomOptions();
+                await Promise.all([
+                    loadAddedOptions('root_cause_found'),
+                    loadAddedOptions('root_cause_fixed'),
+                    loadWrongSentReasonCustomOptions(),
+                ]);
             }
 
             // Older saved issues may use a value that is no longer in the common list.
@@ -5669,7 +5819,19 @@
                     replSkuInput.addEventListener('blur', fillReplacementSkuDetails);
                 }
 
-                // Issue? dropdown wiring (sub-section toggle). Custom issue and action lists are not shown.
+                [
+                    ['what-happened', 'what_happened'],
+                    ['action', 'action'],
+                    ['root-cause-found', 'root_cause_found'],
+                    ['root-cause-fixed', 'root_cause_fixed'],
+                ].forEach(([key, fieldType]) => {
+                    document.getElementById('add-' + key + '-option')?.addEventListener('click', () => addDropdownOption(fieldType));
+                    document.getElementById('delete-' + key + '-option')?.addEventListener('click', () => deleteDropdownOption(fieldType));
+                });
+                loadAddedOptions('what_happened');
+                loadAddedOptions('action');
+
+                // Issue? dropdown wiring (sub-section toggle).
                 const whatHappenedSelect = document.getElementById('hold_issue_what_happened');
                 if (whatHappenedSelect) {
                     whatHappenedSelect.addEventListener('change', toggleWhatHappenedSubsection);
@@ -5760,7 +5922,7 @@
                 form.addEventListener('submit', submitIssueForm);
                 modalEl.addEventListener('hidden.bs.modal', resetForm);
 
-                // Why-it-happened custom reasons are only needed when the modal opens.
+                // Root Cause and Why-it-happened options are only needed when the modal opens.
                 let dropdownOptionsLoaded = false;
                 modalEl.addEventListener('show.bs.modal', function() {
                     if (dropdownOptionsLoaded) return;

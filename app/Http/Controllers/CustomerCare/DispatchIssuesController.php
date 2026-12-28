@@ -155,17 +155,55 @@ class DispatchIssuesController extends IssueBoardControllerBase
         return 'dispatch_issues';
     }
 
-    /**
-     * All Issues: do not save new Issue, Action, or Root Cause dropdown options.
-     * Staff were saving one-off notes as reusable options, so those lists grew too long.
-     */
+    /** Dropdowns whose older saved options were one-off notes and are kept out of the lists. */
+    private const RESET_DROPDOWN_FIELDS = ['what_happened', 'action', 'root_cause_found', 'root_cause_fixed'];
+
+    /** Only options added with + after this moment are listed. */
+    private const DROPDOWN_OPTIONS_SINCE = '2026-12-28 10:00:00';
+
+    public function dropdownOptionsIndex(Request $request): JsonResponse
+    {
+        $fieldType = $this->normalizeFieldType((string) $request->query('field_type', ''));
+        if (! in_array($fieldType, self::RESET_DROPDOWN_FIELDS, true)) {
+            return parent::dropdownOptionsIndex($request);
+        }
+
+        $options = DB::table('customer_care_issue_dropdown_options')
+            ->where('module_key', $this->moduleKey())
+            ->where('field_type', $fieldType)
+            ->where('created_at', '>=', self::DROPDOWN_OPTIONS_SINCE)
+            ->orderBy('option_value')
+            ->pluck('option_value')
+            ->values();
+
+        return response()->json(['data' => $options]);
+    }
+
     public function dropdownOptionsStore(Request $request): JsonResponse
     {
         $fieldType = $this->normalizeFieldType((string) $request->input('field_type', ''));
-        if (in_array($fieldType, ['what_happened', 'action', 'root_cause_found', 'root_cause_fixed'], true)) {
-            return response()->json([
-                'message' => 'New custom issues, actions, and root causes cannot be added. Put extra detail in the remark.',
-            ], 403);
+        if (in_array($fieldType, self::RESET_DROPDOWN_FIELDS, true)) {
+            $validated = $request->validate(['option_value' => 'required|string|max:60000']);
+            $optionValue = trim((string) $validated['option_value']);
+
+            // Re-adding a hidden older option brings that option back.
+            $hidden = DB::table('customer_care_issue_dropdown_options')
+                ->where('module_key', $this->moduleKey())
+                ->where('field_type', $fieldType)
+                ->whereRaw('LOWER(option_value) = ?', [strtolower($optionValue)])
+                ->where(fn ($q) => $q->whereNull('created_at')->orWhere('created_at', '<', self::DROPDOWN_OPTIONS_SINCE))
+                ->first();
+
+            if ($hidden) {
+                DB::table('customer_care_issue_dropdown_options')->where('id', $hidden->id)->update([
+                    'option_value' => $optionValue,
+                    'created_by_user_id' => auth()->id(),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                return response()->json(['message' => 'Option added successfully.']);
+            }
         }
 
         return parent::dropdownOptionsStore($request);
