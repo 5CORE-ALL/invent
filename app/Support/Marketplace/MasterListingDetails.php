@@ -140,7 +140,7 @@ class MasterListingDetails
      * @param  list<string>  $skus
      * @return array{rows: list<array<string, mixed>>, message: string}
      */
-    public static function fetch(array $skus, bool $refreshCategory = false): array
+    public static function fetch(array $skus, bool $refreshCategory = false, bool $syncCategories = true): array
     {
         $skus = array_values(array_unique(array_filter(array_map(static fn ($s) => trim((string) $s), $skus), static fn ($s) => $s !== '')));
         if ($skus === []) {
@@ -154,7 +154,7 @@ class MasterListingDetails
             ->keyBy(static fn ($row) => self::key((string) $row->sku));
         $shopify = ShopifySku::mapByProductSkus($skus);
 
-        $message = self::syncShopifyCategories($skus, $products, $refreshCategory);
+        $message = $syncCategories ? self::syncShopifyCategories($skus, $products, $refreshCategory) : '';
         $categories = Schema::hasTable('category_masters')
             ? CategoryMaster::query()->whereIn('sku', $skus)->get()->keyBy(static fn ($row) => self::key((string) $row->sku))
             : collect();

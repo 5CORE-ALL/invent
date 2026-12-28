@@ -274,6 +274,38 @@ class SheetListingCatalogService
     }
 
     /**
+     * A free-form array kept inside the SKU's status value under $key (e.g. the CJ export details).
+     *
+     * @return array<string, mixed>
+     */
+    public function profileFor(string $channel, string $sku, string $key): array
+    {
+        [, , $status] = $this->statusRowFor($channel, $sku);
+        $value = $status && is_array($status->value) ? $status->value : [];
+
+        return is_array($value[$key] ?? null) ? $value[$key] : [];
+    }
+
+    /**
+     * Merge $fields into the array kept under $key (blank values are dropped), leaving the rest of the status alone.
+     *
+     * @param  array<string, mixed>  $fields
+     */
+    public function saveProfile(string $channel, string $sku, string $key, array $fields): void
+    {
+        [$statusClass, $canonical, $status] = $this->statusRowFor($channel, $sku);
+        $value = $status && is_array($status->value) ? $status->value : [];
+        $merged = array_merge(is_array($value[$key] ?? null) ? $value[$key] : [], $fields);
+        $merged = array_filter($merged, static fn ($v) => $v !== null && $v !== '');
+        if ($merged === []) {
+            unset($value[$key]);
+        } else {
+            $value[$key] = $merged;
+        }
+        $statusClass::updateOrCreate(['sku' => $canonical], ['value' => $value]);
+    }
+
+    /**
      * Attach (or clear, when $link is null) a web link as the Doc of one SKU on a sheet listing page.
      * The link lives next to the uploaded file (doc_path), so a SKU can have both.
      */
