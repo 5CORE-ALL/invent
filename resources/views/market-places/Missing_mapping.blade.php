@@ -61,13 +61,37 @@
         .mm-api-dot-green { background: #198754; }
         .mm-api-dot-yellow { background: #ffc107; }
         .mm-api-dot-red { background: #dc3545; }
+        .content-page:has(#missing-mapping-table) .content { padding-top: 14px !important; padding-bottom: 6px !important; }
+        .mm-hero { padding: .4rem .55rem !important; }
+        .mm-toolbar {
+            display: flex; align-items: center; flex-wrap: nowrap; gap: .35rem;
+            min-width: 0; overflow-x: auto; margin: 0 0 .4rem;
+        }
+        .mm-toolbar .page-title { margin: 0; font-size: .95rem; line-height: 1.2; white-space: nowrap; flex: 0 0 auto; }
+        .mm-toolbar .btn-sm { white-space: nowrap; flex: 0 0 auto; }
+        #missing-mapping-search { flex: 1 1 140px; min-width: 120px; max-width: 220px; height: 28px; }
         #stat-missing-mapping.badge,
         .badge-mm-stat {
-            font-size: 1.35rem !important;
-            line-height: 1.35;
-            padding: 0.75rem 1.25rem !important;
+            display: inline-flex !important;
+            align-items: center;
+            justify-content: center;
+            box-sizing: border-box;
+            width: 190px;
+            min-width: 190px;
+            max-width: 190px;
+            height: 28px;
+            font-size: .74rem !important;
+            line-height: 1;
+            padding: 0 .5rem !important;
             border-radius: 0.35rem !important;
             font-weight: 700;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .badge-mm-stat.d-none { display: none !important; }
+        @media (max-width: 1100px) {
+            .mm-toolbar { flex-wrap: wrap; overflow-x: visible; }
         }
 
         /* ---------- Push Shopify inventory (Gen Z modal) ---------- */
@@ -209,25 +233,21 @@
 @endsection
 
 @section('content')
-    @include('layouts.shared.page-title', [
-        'page_title' => 'Missing Mapping',
-        'sub_title'  => '',
-    ])
-
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-2">
-                <div class="d-flex align-items-center gap-2 mb-2">
-                    <span class="badge bg-danger badge-mm-stat flex-shrink-0" id="stat-missing-mapping" title="Sum of Missing Mapping Titas (Active SKU Mismatch from listings)" style="background-color:#a71d2a !important;font-size:.8rem;padding:.3rem .6rem;">
+            <div class="card-body mm-hero">
+                <div class="mm-toolbar" data-tcb-toolbar>
+                    <h4 class="page-title">Missing Mapping</h4>
+                    <span class="badge bg-danger badge-mm-stat flex-shrink-0" id="stat-missing-mapping" title="Sum of Missing Mapping Titas (Active SKU Mismatch from listings)" style="background-color:#a71d2a !important;">
                         Missing Mapping: <span id="total-missing-mapping">{{ number_format(\App\Support\Marketplace\MappingChannelCounts::cachedTotalOrZero()) }}</span>
                     </span>
-                    <span class="badge bg-warning text-dark badge-mm-stat flex-shrink-0 d-none" id="stat-webhook-stale" style="font-size:.8rem;padding:.3rem .6rem;"></span>
-                    <input type="text" id="missing-mapping-search" class="form-control form-control-sm" style="flex:1 1 160px;min-width:140px;" placeholder="Search by Channel...">
+                    <span class="badge bg-warning text-dark badge-mm-stat flex-shrink-0 d-none" id="stat-webhook-stale">Webhook stale</span>
+                    <input type="text" id="missing-mapping-search" class="form-control form-control-sm" placeholder="Search by Channel...">
                     <button type="button" id="gz-push-btn" class="btn btn-warning btn-sm flex-shrink-0" title="Push Shopify inventory to every channel listed here, only for the SKUs counted in Missing Mapping">
                         <i class="fas fa-upload me-1"></i><span id="gz-push-btn-label">Push Shopify inventory</span>
                     </button>
                 </div>
-                <div id="missing-mapping-table" style="height: calc(100vh - 240px);"></div>
+                <div id="missing-mapping-table" style="height: calc(100vh - 200px);"></div>
             </div>
         </div>
     </div>
@@ -318,7 +338,8 @@
                 const wh = response && response.webhook_health;
                 const badge = $('#stat-webhook-stale');
                 if (wh && wh.stale) {
-                    badge.text(wh.message || 'Shopify inventory webhook has stopped').removeClass('d-none');
+                    const msg = wh.message || 'Shopify inventory webhook has stopped';
+                    badge.text('Webhook stale').attr('title', msg).removeClass('d-none');
                 } else {
                     badge.addClass('d-none');
                 }
