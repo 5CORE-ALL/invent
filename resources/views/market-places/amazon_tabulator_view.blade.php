@@ -645,7 +645,45 @@
         #lmpModal #lmpDataList th.lmp-serp-col,
         #lmpModal #lmpDataList td.lmp-serp-col {
             background: #f6fbff;
-            max-width: 220px;
+            width: 160px;
+            min-width: 140px;
+            max-width: 160px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            vertical-align: middle;
+        }
+        #lmpModal #lmpDataList td.lmp-serp-col span,
+        #lmpModal #lmpDataList th.lmp-serp-col .lmp-serp-head {
+            display: block;
+            width: 148px;
+            max-width: 148px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        #lmpModal #lmpDataList td.lmp-serp-col span {
+            font-size: 12px !important;
+            font-weight: 600 !important;
+        }
+        #lmpSerpHoverTip {
+            position: fixed;
+            z-index: 2000;
+            display: none;
+            max-width: min(640px, calc(100vw - 24px));
+            max-height: min(420px, calc(100vh - 24px));
+            overflow: auto;
+            padding: 8px 10px;
+            border-radius: 6px;
+            background: #0f172a;
+            color: #f8fafc;
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1.4;
+            white-space: pre-wrap;
+            word-break: break-word;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
+            pointer-events: auto;
         }
         #lmpModal .lmp-text-cell {
             display: inline-flex;
@@ -677,6 +715,58 @@
         #lmpModal #lmpDataList table {
             width: 100%;
             table-layout: auto;
+        }
+        #lmpModal #lmpDataList .lmp-col-hidden {
+            display: none !important;
+        }
+        #lmpColumnPicker {
+            position: relative;
+            margin-bottom: 8px;
+        }
+        #lmpColumnPickerPanel {
+            display: none;
+            position: absolute;
+            z-index: 30;
+            top: calc(100% + 4px);
+            left: 0;
+            width: min(520px, calc(100vw - 32px));
+            max-height: 360px;
+            overflow: auto;
+            padding: 8px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            background: #fff;
+            box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+        }
+        #lmpColumnPickerPanel.is-open {
+            display: block;
+        }
+        #lmpColumnChecks {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2px 10px;
+        }
+        #lmpColumnChecks label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin: 0;
+            font-size: 12px;
+            font-weight: 600;
+            color: #1e293b;
+            cursor: pointer;
+        }
+        #lmpColumnChecks label.is-serp {
+            grid-column: 1 / -1;
+            font-weight: 500;
+        }
+        #lmpColumnChecks .lmp-col-group {
+            grid-column: 1 / -1;
+            margin-top: 6px;
+            font-size: 11px;
+            font-weight: 700;
+            color: #475569;
+            text-transform: uppercase;
         }
         #lmpModal .lmp-text-preview-btn {
             flex-shrink: 0;
@@ -713,7 +803,8 @@
             display: inline;
             text-decoration: underline;
         }
-        #lmpModal .lmp-asin-hover-dot {
+        #lmpModal .lmp-asin-hover-dot,
+        #lmpModal .lmp-qty-stock-dot {
             display: inline-block;
             width: 10px;
             height: 10px;
@@ -722,6 +813,23 @@
             box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.28);
             flex: 0 0 auto;
             cursor: pointer;
+        }
+        #lmpModal .lmp-qty-stock-hover {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            cursor: default;
+        }
+        #lmpModal .lmp-qty-stock-text {
+            display: none;
+            color: #15803d;
+            font-size: 12px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+        #lmpModal .lmp-qty-stock-hover:hover .lmp-qty-stock-text {
+            display: inline;
         }
         #lmpModal #lmpDataList thead th.lmp-sortable {
             cursor: pointer;
@@ -1367,6 +1475,23 @@
                         </div>
                     </div>
                     
+                    <div id="lmpSerpHoverTip" role="tooltip"></div>
+                    <div id="lmpColumnPicker" style="display: none;">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="lmpColumnPickerBtn" aria-expanded="false">
+                                <i class="fas fa-columns"></i> Columns
+                            </button>
+                            <span class="small text-muted" id="lmpColumnPickerCount"></span>
+                        </div>
+                        <div id="lmpColumnPickerPanel">
+                            <div class="d-flex gap-2 mb-2 flex-nowrap">
+                                <input type="search" class="form-control form-control-sm" id="lmpColumnSearch" placeholder="Find column">
+                                <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" id="lmpColumnShowAll">Show all</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="lmpColumnHideSerp">Hide SERP</button>
+                            </div>
+                            <div id="lmpColumnChecks"></div>
+                        </div>
+                    </div>
                     <!-- Competitors List -->
                     <div id="lmpDataList">
                         <div class="text-center py-5">
@@ -9358,12 +9483,76 @@
                     const d = rank(a) - rank(b);
                     return d !== 0 ? d : a.localeCompare(b);
                 });
-                return keys;
+                return keys.filter(function(key) {
+                    return key !== 'api.lmp_result.thumbnail';
+                });
+            }
+            function lmpCompactDate(value) {
+                const raw = String(value == null ? '' : value).trim();
+                const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T]\d{2}:\d{2}(?::\d{2})?)?(?:\s*UTC)?$/);
+                if (!match) return '';
+                const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                const month = months[parseInt(match[2], 10) - 1];
+                if (!month) return '';
+                return String(parseInt(match[3], 10)) + ' ' + month + match[1].slice(-2);
             }
             function lmpSerpCell(value) {
                 if (value === null || value === undefined || value === '') return lmpDash();
                 const raw = String(value);
-                return lmpPlainText(raw, 42);
+                const compact = lmpCompactDate(raw);
+                const display = compact || raw.replace(/\s+/g, ' ').trim();
+                const short = display.length > 42 ? (display.substring(0, 42) + '…') : display;
+                return '<span class="lmp-serp-value" data-full="' + escAttr(raw) + '">' + escAttr(short) + '</span>';
+            }
+            function hideLmpSerpHoverTip() {
+                const tip = document.getElementById('lmpSerpHoverTip');
+                if (!tip) return;
+                tip.style.display = 'none';
+                tip.textContent = '';
+            }
+            function showLmpSerpHoverTip(anchor, text) {
+                const tip = document.getElementById('lmpSerpHoverTip');
+                if (!tip || !text) return;
+                tip.textContent = text;
+                tip.style.display = 'block';
+                const rect = anchor.getBoundingClientRect();
+                const tipRect = tip.getBoundingClientRect();
+                let left = rect.left;
+                let top = rect.bottom + 6;
+                if (left + tipRect.width > window.innerWidth - 12) {
+                    left = Math.max(12, window.innerWidth - tipRect.width - 12);
+                }
+                if (top + tipRect.height > window.innerHeight - 12) {
+                    top = Math.max(12, rect.top - tipRect.height - 6);
+                }
+                tip.style.left = left + 'px';
+                tip.style.top = top + 'px';
+            }
+            function bindLmpSerpHover() {
+                const list = document.getElementById('lmpDataList');
+                if (!list || list.dataset.serpHoverBound === '1') return;
+                list.dataset.serpHoverBound = '1';
+                list.addEventListener('mouseover', function(e) {
+                    const cell = e.target.closest('td.lmp-serp-col, th.lmp-serp-col');
+                    if (!cell || !list.contains(cell)) return;
+                    const valueEl = cell.querySelector('.lmp-serp-value');
+                    const full = valueEl ? (valueEl.getAttribute('data-full') || valueEl.textContent) : cell.textContent;
+                    showLmpSerpHoverTip(cell, String(full || '').trim());
+                });
+                list.addEventListener('mouseout', function(e) {
+                    const cell = e.target.closest('td.lmp-serp-col, th.lmp-serp-col');
+                    if (!cell) return;
+                    if (e.relatedTarget && cell.contains(e.relatedTarget)) return;
+                    const tip = document.getElementById('lmpSerpHoverTip');
+                    if (tip && e.relatedTarget && (e.relatedTarget === tip || tip.contains(e.relatedTarget))) return;
+                    hideLmpSerpHoverTip();
+                });
+                list.addEventListener('scroll', hideLmpSerpHoverTip, true);
+                const tip = document.getElementById('lmpSerpHoverTip');
+                if (tip && tip.dataset.hideBound !== '1') {
+                    tip.dataset.hideBound = '1';
+                    tip.addEventListener('mouseleave', hideLmpSerpHoverTip);
+                }
             }
             function lmpTextPreviewCell(label, text) {
                 const raw = (text == null) ? '' : String(text).trim();
@@ -9495,7 +9684,7 @@
                     ? parseFloat(lowestPrice) : null;
                 const serpCols = lmpSerpColumns(competitors);
                 const serpHead = serpCols.map(function(key) {
-                    return '<th class="lmp-serp-col" style="width: 140px;" title="' + escAttr(key) + ' from SERP API AMZ raw data">' + escAttr(key) + '</th>';
+                    return '<th class="lmp-serp-col"><span class="lmp-serp-head">' + escAttr(key) + '</span></th>';
                 }).join('');
 
                 let html = '<div class="table-responsive"><table class="table table-hover table-bordered table-sm">';
@@ -9521,13 +9710,13 @@
                             <th style="width: 60px;">Type</th>
                             <th style="width: 70px;">Rating</th>
                             <th style="width: 70px;">Reviews</th>
+                            <th style="width: 78px;" title="1 is the lowest Rank number among these competitors">Rank/5C</th>
                             <th style="width: 90px;" title="Amazon Best Sellers Rank">Rank</th>
                             <th style="width: 110px;" title="Best Sellers Rank category">Rank Cat</th>
                             <th style="width: 180px;" title="Full Best Sellers Rank text from API">Rank Text</th>
-                            <th style="width: 180px;">Delivery</th>
                             <th style="width: 140px;" title="Competitor stock text from Amz API">Stock</th>
                             <th style="width: 60px;" title="Competitor stock quantity from Amz API">Qty</th>
-                            <th style="width: 130px;" title="JungleScout sales data updated at">Updated</th>
+                            <th style="width: 88px; white-space: nowrap;" title="JungleScout sales data updated at">Updated</th>
                             ${serpHead}
                             <th class="text-center" style="width: 60px;" title="Ignore for L1">Ignore</th>
                             <th style="width: 80px;">Actions</th>
@@ -9536,6 +9725,23 @@
                     <tbody>
                 `;
                 
+                const rank5cByIndex = {};
+                const rankedBySalesRank = competitors.map(function(item, index) {
+                    const n = item.sales_rank != null && item.sales_rank !== '' ? parseInt(item.sales_rank, 10) : NaN;
+                    return { index: index, n: n };
+                }).filter(function(row) {
+                    return isFinite(row.n) && row.n > 0;
+                }).sort(function(a, b) {
+                    return a.n - b.n;
+                });
+                let rank5cPlace = 0;
+                let rank5cPrev = null;
+                rankedBySalesRank.forEach(function(row, i) {
+                    if (rank5cPrev === null || row.n !== rank5cPrev) rank5cPlace = i + 1;
+                    rank5cByIndex[row.index] = rank5cPlace;
+                    rank5cPrev = row.n;
+                });
+
                 competitors.forEach((item, index) => {
                     const basePrice = parseFloat(item.price) || 0;
 
@@ -9595,18 +9801,6 @@
                         ? `<span style="font-weight: 700;" title="${escAttr(rankTip)}">#${rankNum.toLocaleString()}</span>`
                         : '<span style="color: #999;">—</span>';
 
-                    let deliveryHtml = lmpDash();
-                    let deliverySort = '';
-                    if (item.delivery) {
-                        const delText = String(item.delivery);
-                        const isFree = /\bfree\b/i.test(delText);
-                        const paidMatch = delText.match(/\$\s*([\d,]+\.?\d*)\s*delivery/i);
-                        const delColor = isFree ? '#28a745' : (paidMatch ? '#dc3545' : '#334155');
-                        const displayText = isFree ? 'free' : delText;
-                        deliveryHtml = `<span class="lmp-delivery-text" style="color:${delColor};" title="${escAttr(delText)}">${escAttr(displayText)}</span>`;
-                        deliverySort = isFree ? '0' : (paidMatch ? String(parseFloat(paidMatch[1].replace(/,/g, '')) || 0) : delText);
-                    }
-
                     const stockText = item.stock != null ? String(item.stock).trim() : '';
                     const stockQty = item.stock_quantity != null && item.stock_quantity !== ''
                         ? parseInt(item.stock_quantity, 10)
@@ -9623,6 +9817,12 @@
                         const qtyColor = stockQty <= 0 ? '#dc3545' : (stockQty <= 5 ? '#dc3545' : (stockQty <= 20 ? '#ffc107' : '#28a745'));
                         qtyHtml = `<span style="color:${qtyColor};font-weight:700;">${stockQty}</span>`;
                         qtySort = String(stockQty);
+                    } else if (stockText && !/\bout\s+of\s+stock\b/i.test(stockText)) {
+                        qtyHtml = '<span class="lmp-qty-stock-hover" title="' + escAttr(stockText) + '">'
+                            + '<i class="lmp-qty-stock-dot" aria-hidden="true"></i>'
+                            + '<span class="lmp-qty-stock-text">' + escAttr(stockText) + '</span>'
+                            + '</span>';
+                        qtySort = stockText;
                     }
 
                     const itemPriceNum = parseFloat(item.price);
@@ -9659,13 +9859,13 @@
                             <td class="text-center" data-sort="${escAttr(item.seller_type || '')}">${sellerType}</td>
                              <td class="text-center" data-sort="${item.rating ? parseFloat(item.rating) : ''}">${rating}</td>
                             <td class="text-center" data-sort="${item.reviews ? parseInt(item.reviews, 10) : ''}">${reviews}</td>
+                            <td class="text-center" data-sort="${rank5cByIndex[index] || ''}">${rank5cByIndex[index] ? '<strong>' + rank5cByIndex[index] + '</strong>' : lmpDash()}</td>
                             <td class="text-center" data-sort="${(isFinite(rankNum) && rankNum > 0) ? rankNum : ''}">${rank}</td>
                             <td data-sort="${escAttr(rankCat)}">${lmpPlainText(rankCat, 22)}</td>
                             <td data-sort="${escAttr(rankText)}"><span class="lmp-rank-text" title="${escAttr(rankText)}">${rankText ? escAttr(rankText) : ''}</span>${rankText ? '' : lmpDash()}</td>
-                            <td data-sort="${escAttr(deliverySort)}">${deliveryHtml}</td>
                             <td data-sort="${escAttr(stockText)}">${stockHtml}</td>
                             <td class="text-center" data-sort="${escAttr(qtySort)}">${qtyHtml}</td>
-                            <td class="text-center" data-sort="${escAttr(updatedAt)}">${lmpPlainText(updatedAt, 19)}</td>
+                            <td class="text-center" style="white-space: nowrap;" data-sort="${escAttr(updatedAt)}" title="${escAttr(updatedAt)}">${updatedAt ? escAttr(lmpCompactDate(updatedAt) || updatedAt) : lmpDash()}</td>
                             ${serpCells}
                             <td class="text-center lmp-ignore-cell align-middle" data-sort="${ignored ? '1' : '0'}">${ignoreCb}</td>
                             <td class="text-center" data-sort="${escAttr(item.id || '')}">
@@ -9687,7 +9887,168 @@
                 }
                 $('#lmpDataList').html(html);
                 bindLmpTableSort();
+                bindLmpSerpHover();
+                syncLmpColumnPicker();
             }
+            const LMP_HIDDEN_COL_KEY = 'amazon_lmp_hidden_columns';
+            let lmpColumnPickerSignature = '';
+            function readLmpHiddenColumns() {
+                try {
+                    const parsed = JSON.parse(localStorage.getItem(LMP_HIDDEN_COL_KEY) || '[]');
+                    return Array.isArray(parsed) ? parsed.map(String) : [];
+                } catch (e) {
+                    return [];
+                }
+            }
+            function saveLmpHiddenColumns(keys) {
+                try {
+                    localStorage.setItem(LMP_HIDDEN_COL_KEY, JSON.stringify(keys || []));
+                } catch (e) { /* ignore */ }
+            }
+            function lmpColumnKey(th) {
+                if (!th) return '';
+                if (th.classList.contains('lmp-serp-col')) {
+                    const head = th.querySelector('.lmp-serp-head');
+                    return 'serp:' + String((head ? head.textContent : th.textContent) || '').trim();
+                }
+                const text = String(th.textContent || '').replace(/\s+/g, ' ').trim();
+                if (th.classList.contains('lmp-sp-col-th') || text === 'SP') return 'SP';
+                return text;
+            }
+            function lmpColumnLabel(key) {
+                return key.indexOf('serp:') === 0 ? key.slice(5) : key;
+            }
+            function applyLmpColumnVisibility() {
+                const table = document.querySelector('#lmpDataList table');
+                if (!table || !table.tHead || !table.tBodies[0]) return;
+                const hidden = {};
+                readLmpHiddenColumns().forEach(function(key) { hidden[key] = true; });
+                const headers = Array.from(table.tHead.querySelectorAll('th'));
+                headers.forEach(function(th, idx) {
+                    const key = lmpColumnKey(th);
+                    th.dataset.lmpCol = key;
+                    const hide = !!hidden[key];
+                    th.classList.toggle('lmp-col-hidden', hide);
+                    Array.from(table.tBodies[0].rows).forEach(function(row) {
+                        if (row.cells[idx]) row.cells[idx].classList.toggle('lmp-col-hidden', hide);
+                    });
+                });
+                const count = document.getElementById('lmpColumnPickerCount');
+                if (count) {
+                    const hiddenCount = headers.filter(function(th) { return th.classList.contains('lmp-col-hidden'); }).length;
+                    count.textContent = hiddenCount ? (hiddenCount + ' hidden') : '';
+                }
+            }
+            function renderLmpColumnChecks(keys) {
+                const box = document.getElementById('lmpColumnChecks');
+                if (!box) return;
+                const hidden = {};
+                readLmpHiddenColumns().forEach(function(key) { hidden[key] = true; });
+                const query = String((document.getElementById('lmpColumnSearch') || {}).value || '').trim().toLowerCase();
+                let html = '';
+                let serpStarted = false;
+                let baseStarted = false;
+                keys.forEach(function(key) {
+                    const label = lmpColumnLabel(key);
+                    if (query && label.toLowerCase().indexOf(query) === -1) return;
+                    const isSerp = key.indexOf('serp:') === 0;
+                    if (!isSerp && !baseStarted) {
+                        html += '<div class="lmp-col-group">LMP columns</div>';
+                        baseStarted = true;
+                    }
+                    if (isSerp && !serpStarted) {
+                        html += '<div class="lmp-col-group">SERP API columns</div>';
+                        serpStarted = true;
+                    }
+                    html += '<label class="' + (isSerp ? 'is-serp' : '') + '">'
+                        + '<input type="checkbox" class="form-check-input lmp-col-toggle" data-col="' + escAttr(key) + '"'
+                        + (hidden[key] ? '' : ' checked') + '>'
+                        + '<span>' + escAttr(label) + '</span></label>';
+                });
+                box.innerHTML = html || '<div class="small text-muted">No columns match.</div>';
+            }
+            function syncLmpColumnPicker() {
+                const table = document.querySelector('#lmpDataList table');
+                const picker = document.getElementById('lmpColumnPicker');
+                if (!table || !table.tHead) {
+                    if (picker) picker.style.display = 'none';
+                    lmpColumnPickerSignature = '';
+                    return;
+                }
+                if (picker) picker.style.display = '';
+                const keys = Array.from(table.tHead.querySelectorAll('th')).map(lmpColumnKey).filter(Boolean);
+                const signature = keys.join('|');
+                if (signature !== lmpColumnPickerSignature) {
+                    lmpColumnPickerSignature = signature;
+                    renderLmpColumnChecks(keys);
+                } else {
+                    const hidden = {};
+                    readLmpHiddenColumns().forEach(function(key) { hidden[key] = true; });
+                    document.querySelectorAll('#lmpColumnChecks .lmp-col-toggle').forEach(function(input) {
+                        input.checked = !hidden[input.getAttribute('data-col')];
+                    });
+                }
+                applyLmpColumnVisibility();
+            }
+            function setLmpColumnHidden(key, hide) {
+                const keys = readLmpHiddenColumns().filter(function(item) { return item !== key; });
+                if (hide) keys.push(key);
+                saveLmpHiddenColumns(keys);
+                applyLmpColumnVisibility();
+            }
+            function bindLmpColumnPicker() {
+                const picker = document.getElementById('lmpColumnPicker');
+                if (!picker || picker.dataset.bound === '1') return;
+                picker.dataset.bound = '1';
+                const panel = document.getElementById('lmpColumnPickerPanel');
+                const btn = document.getElementById('lmpColumnPickerBtn');
+                btn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    const open = !panel.classList.contains('is-open');
+                    panel.classList.toggle('is-open', open);
+                    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+                });
+                document.addEventListener('click', function(e) {
+                    if (!picker.contains(e.target)) {
+                        panel.classList.remove('is-open');
+                        btn.setAttribute('aria-expanded', 'false');
+                    }
+                });
+                document.getElementById('lmpColumnSearch').addEventListener('input', function() {
+                    const table = document.querySelector('#lmpDataList table');
+                    if (!table || !table.tHead) return;
+                    const keys = Array.from(table.tHead.querySelectorAll('th')).map(lmpColumnKey).filter(Boolean);
+                    renderLmpColumnChecks(keys);
+                });
+                document.getElementById('lmpColumnChecks').addEventListener('change', function(e) {
+                    const input = e.target.closest('.lmp-col-toggle');
+                    if (!input) return;
+                    setLmpColumnHidden(input.getAttribute('data-col'), !input.checked);
+                });
+                document.getElementById('lmpColumnShowAll').addEventListener('click', function() {
+                    saveLmpHiddenColumns([]);
+                    syncLmpColumnPicker();
+                });
+                document.getElementById('lmpColumnHideSerp').addEventListener('click', function() {
+                    const table = document.querySelector('#lmpDataList table');
+                    if (!table || !table.tHead) return;
+                    const hidden = readLmpHiddenColumns().filter(function(key) { return key.indexOf('serp:') !== 0; });
+                    Array.from(table.tHead.querySelectorAll('th.lmp-serp-col')).forEach(function(th) {
+                        hidden.push(lmpColumnKey(th));
+                    });
+                    saveLmpHiddenColumns(hidden);
+                    syncLmpColumnPicker();
+                });
+                const list = document.getElementById('lmpDataList');
+                if (list && list.dataset.colWatch !== '1') {
+                    list.dataset.colWatch = '1';
+                    const observer = new MutationObserver(function() {
+                        syncLmpColumnPicker();
+                    });
+                    observer.observe(list, { childList: true, subtree: true });
+                }
+            }
+            bindLmpColumnPicker();
 
             // Live SP → GROI% / NROI% in modal; blur/Enter saves to grid SP column
             $(document).on('click', '#lmpModal .lmp-text-preview-btn', function(e) {
