@@ -7477,6 +7477,12 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         ->where('channel', \App\Support\Marketplace\SheetListingCatalog::routePattern())
         ->name('listing.sheet.export');
 
+    // CJ Dropshipping: ticked SKUs exported as CJ's own "Create Product" import template.
+    Route::post('/listing_cjdropshipping/cj-export/prepare', [\App\Http\Controllers\MarketPlace\ListingMarketPlace\CjDropshippingExportController::class, 'prepare'])->name('listing.cj.export.prepare');
+    Route::post('/listing_cjdropshipping/cj-export/check', [\App\Http\Controllers\MarketPlace\ListingMarketPlace\CjDropshippingExportController::class, 'check'])->name('listing.cj.export.check');
+    Route::post('/listing_cjdropshipping/cj-export/suggest', [\App\Http\Controllers\MarketPlace\ListingMarketPlace\CjDropshippingExportController::class, 'suggest'])->name('listing.cj.export.suggest');
+    Route::post('/listing_cjdropshipping/cj-export/download', [\App\Http\Controllers\MarketPlace\ListingMarketPlace\CjDropshippingExportController::class, 'download'])->name('listing.cj.export.download');
+
     // Shein
     Route::get('/listing-shein', [ListingSheinController::class, 'listingShein'])->name('listing.shein');
     Route::get('/listing_shein/view-data', [ListingSheinController::class, 'getViewListingSheinData']);

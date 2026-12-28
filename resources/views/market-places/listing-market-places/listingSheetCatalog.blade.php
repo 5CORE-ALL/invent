@@ -85,6 +85,9 @@
                     </select>
                     <a href="{{ url('listing_'.$channel.'/template') }}" class="btn btn-sm btn-outline-primary" title="Download template">Template</a>
                     <a href="{{ url('listing_'.$channel.'/export') }}" class="btn btn-sm btn-outline-success" title="Export current sheet">Export</a>
+                    @if($channel === 'cjdropshipping')
+                        <button type="button" id="cj-export-btn" class="btn btn-sm btn-success" title="Export the ticked SKUs as CJ's own Create Product template">Export CJ Template</button>
+                    @endif
                 </div>
                 <div id="sheet-listing-wrap">
                     <div id="sheet-listing-table"></div>
@@ -228,6 +231,11 @@ document.addEventListener('DOMContentLoaded', function () {
             alert('Could not save the selected rows.');
         });
     }
+
+    // Ticked SKUs, for the CJ template export window.
+    window.sheetSelectedSkus = function () {
+        return table ? table.getSelectedRows().map(function (r) { return String((r.getData() || {}).sku || ''); }).filter(Boolean) : [];
+    };
 
     function updateSelectedCount() {
         const el = document.getElementById('sheet-selected');
@@ -823,4 +831,7 @@ document.addEventListener('DOMContentLoaded', function () {
 @include('partials.listing-sku-search')
 @include('partials.sheet-listing-product-viewer')
 @include('partials.master-listing-form', ['channel' => $channel, 'label' => $label])
+@if($channel === 'cjdropshipping')
+@include('partials.cj-export-modal')
+@endif
 @endsection
