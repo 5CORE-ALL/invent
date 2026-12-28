@@ -127,7 +127,7 @@ class CjDropshippingExportController extends Controller
             $row['image_count'] = count($row['images']);
             $row['first_image'] = $row['images'][0] ?? '';
             $row['description_length'] = mb_strlen((string) $row['description_source']);
-            unset($row['images'], $row['description_source']);
+            unset($row['images'], $row['description_source'], $row['aplus_html']);
 
             return $row;
         }, $rows);
