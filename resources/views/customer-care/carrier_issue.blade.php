@@ -17,6 +17,7 @@
     'claimsStatsUrl' => route('customer.care.dispatch.issues.claims.stats', ['department' => 'Carrier Issue']),
     'marketplaces' => $marketplaces ?? collect(),
     'showDispatchExtras' => true,
+    'nextGenModal' => true,
     'defaultDepartmentFilter' => 'Carrier Issue',
     // One table row per issue on this board; edits update in place and history
     // is tracked on that row only (no dept-split sibling rows).

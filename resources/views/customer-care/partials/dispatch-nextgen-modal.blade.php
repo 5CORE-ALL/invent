@@ -182,12 +182,12 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="col-sm-6 col-lg-3">
+                            <div class="{{ ($hideLossDollarInput ?? false) ? 'col-sm-6 col-lg-4' : 'col-sm-6 col-lg-3' }}">
                                 <label for="hold_issue_order_number" class="form-label">Order Number</label>
                                 <input type="text" class="form-control" id="hold_issue_order_number"
                                     name="order_number" placeholder="Enter order number">
                             </div>
-                            <div class="col-7 col-sm-4 col-lg-3">
+                            <div class="{{ ($hideLossDollarInput ?? false) ? 'col-sm-6 col-lg-4' : 'col-7 col-sm-4 col-lg-3' }}">
                                 <label for="hold_issue_marketplace_1" class="form-label">MKT</label>
                                 <input type="text" class="form-control" id="hold_issue_marketplace_1"
                                     name="marketplace_1" list="hold_issue_marketplace_datalist"
@@ -198,11 +198,15 @@
                                     @endforeach
                                 </datalist>
                             </div>
+                            @if ($hideLossDollarInput ?? false)
+                            <input type="hidden" id="hold_issue_total_loss" name="total_loss" value="">
+                            @else
                             <div class="col-5 col-sm-2 col-lg-2">
                                 <label for="hold_issue_total_loss" class="form-label">Loss $</label>
                                 <input type="number" class="form-control" id="hold_issue_total_loss"
                                     name="total_loss" step="0.01" placeholder="0.00">
                             </div>
+                            @endif
                             <div class="col-12" id="extra-sku-rows-container"></div>
                             </div>
                         </section>
@@ -222,7 +226,7 @@
                         <section class="ai-ng-card ai-ng-action">
                             <div class="ai-ng-head"><span><i class="bi bi-lightning-charge"></i>Action</span></div>
                             <div class="row g-2">
-                            <div class="col-sm-6">
+                            <div class="{{ ($hideActionRemark ?? false) ? 'col-12' : 'col-sm-6' }}">
                                 <label for="hold_issue_action_1" class="form-label">Action</label>
                                 <input type="text" class="form-control" id="hold_issue_action_1" name="action_1"
                                     list="hold_issue_action_datalist" placeholder="Type or select action..."
@@ -239,6 +243,9 @@
                                     <option value="Other"></option>
                                 </datalist>
                             </div>
+                            @if ($hideActionRemark ?? false)
+                            <input type="hidden" id="hold_issue_action_1_remark" name="action_1_remark" value="">
+                            @else
                             <div class="col-sm-6" id="action1RemarkWrap">
                                 <label for="hold_issue_action_1_remark" class="form-label">Action Remark
                                     <span id="action1RemarkRequiredStar" class="text-danger d-none"
@@ -246,6 +253,7 @@
                                 <input type="text" class="form-control" id="hold_issue_action_1_remark"
                                     name="action_1_remark" placeholder="Write action remark...">
                             </div>
+                            @endif
                             </div>
                         </section>
 
