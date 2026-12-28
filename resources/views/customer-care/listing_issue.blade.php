@@ -15,5 +15,6 @@
     'importUrl' => route('customer.care.listing.issue.import'),
     'marketplaces' => $marketplaces ?? collect(),
     'showOrderIdField' => true,
+    'nextGenModal' => true,
     'orderIdFieldLabel' => 'Order ID',
 ])->render() !!}

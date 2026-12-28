@@ -118,6 +118,9 @@
         }
         {{ $ngScope }} .extra-sku-row .col-md-8 { flex: 0 0 auto; width: 66.6667%; }
         {{ $ngScope }} .extra-sku-row .col-md-4 { flex: 0 0 auto; width: 33.3333%; }
+        {{ $ngScope }} #hold_issue_department_menu { border-radius: 12px; box-shadow: 0 12px 30px rgba(15, 23, 42, .15); }
+        {{ $ngScope }} #departmentOtherNoteWrap { position: relative; }
+        {{ $ngScope }} #departmentOtherNoteWrap .form-text { position: absolute; top: 1px; right: 4px; margin: 0; font-size: 11px; color: #94a3b8; }
         {{ $ngScope }} #ordersOnHoldIssueAlert { border-radius: 10px; font-size: 13px; padding: 8px 12px; margin-bottom: 8px !important; }
         {{ $ngScope }} .modal-footer {
             background: #fff; border-top: 1px solid #e5eaf3; padding: 8px 14px; gap: 6px;
@@ -147,12 +150,20 @@
             {{ $ngScope }} .ai-ng-card { padding: 10px; }
         }
 @else
-                        @php($ngLinkReadOnly = (bool) (($rootCauseOnlyEdit ?? false) || ($showAllIssuesLinkFields ?? false)))
+                        <?php
+                            $ngLinkReadOnly = (bool) (($rootCauseOnlyEdit ?? false) || ($showAllIssuesLinkFields ?? false));
+                            $ngExtras = (bool) ($showDispatchExtras ?? false);
+                            $ngLinks = $ngExtras || (bool) ($showAllIssuesLinkFields ?? false);
+                            $ngOrderId = !$ngExtras && (bool) ($showOrderIdField ?? false);
+                            $ngLoss = $ngExtras && !($hideLossDollarInput ?? false);
+                            $ngDept = !($hideDepartmentFieldInModal ?? false);
+                            $ngShipOnlyRepl = !$ngLinks && !($showCarrierColumn ?? false);
+                        ?>
                         <div class="ai-ng-grid">
                         <section class="ai-ng-card ai-ng-wide ai-ng-order">
-                            <div class="ai-ng-head"><span><i class="bi bi-box-seam"></i>Order</span><button type="button" class="btn btn-sm btn-outline-primary" id="btn-add-sku-row" title="Multiple SKUs for the same order are grouped and counted as 1 error."><i class="bi bi-plus-circle me-1"></i>Add Another SKU</button></div>
+                            <div class="ai-ng-head"><span><i class="bi bi-box-seam"></i>Order</span>@if ($ngExtras)<button type="button" class="btn btn-sm btn-outline-primary" id="btn-add-sku-row" title="Multiple SKUs for the same order are grouped and counted as 1 error."><i class="bi bi-plus-circle me-1"></i>Add Another SKU</button>@endif</div>
                             <div class="row g-2">
-                            <div class="col-12 col-lg-4" id="sku-rows-wrapper">
+                            <div class="col-12 {{ ($ngExtras || $ngOrderId) ? 'col-lg-4' : 'col-lg-6' }}" id="sku-rows-wrapper">
                                 <div class="sku-entry-row" data-row-index="0">
                                     <div class="row g-2 align-items-start">
                                         <div class="col-8">
@@ -183,12 +194,20 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="{{ ($hideLossDollarInput ?? false) ? 'col-sm-6 col-lg-4' : 'col-sm-6 col-lg-3' }}">
+                            @if ($ngExtras)
+                            <div class="{{ $ngLoss ? 'col-sm-6 col-lg-3' : 'col-sm-6 col-lg-4' }}">
                                 <label for="hold_issue_order_number" class="form-label">Order Number</label>
                                 <input type="text" class="form-control" id="hold_issue_order_number"
                                     name="order_number" placeholder="Enter order number">
                             </div>
-                            <div class="{{ ($hideLossDollarInput ?? false) ? 'col-sm-6 col-lg-4' : 'col-7 col-sm-4 col-lg-3' }}">
+                            @elseif ($ngOrderId)
+                            <div class="col-sm-6 col-lg-4">
+                                <label for="hold_issue_order_number" class="form-label">{{ $orderIdFieldLabel ?? 'Order ID' }}</label>
+                                <input type="text" class="form-control" id="hold_issue_order_number"
+                                    name="order_number" placeholder="Enter order ID">
+                            </div>
+                            @endif
+                            <div class="{{ $ngLoss ? 'col-7 col-sm-4 col-lg-3' : (($ngExtras || $ngOrderId) ? 'col-sm-6 col-lg-4' : 'col-12 col-lg-6') }}">
                                 <label for="hold_issue_marketplace_1" class="form-label">MKT</label>
                                 <input type="text" class="form-control" id="hold_issue_marketplace_1"
                                     name="marketplace_1" list="hold_issue_marketplace_datalist"
@@ -199,16 +218,18 @@
                                     @endforeach
                                 </datalist>
                             </div>
-                            @if ($hideLossDollarInput ?? false)
+                            @if ($ngExtras && !$ngLoss)
                             <input type="hidden" id="hold_issue_total_loss" name="total_loss" value="">
-                            @else
+                            @elseif ($ngLoss)
                             <div class="col-5 col-sm-2 col-lg-2">
                                 <label for="hold_issue_total_loss" class="form-label">Loss $</label>
                                 <input type="number" class="form-control" id="hold_issue_total_loss"
                                     name="total_loss" step="0.01" placeholder="0.00">
                             </div>
                             @endif
+                            @if ($ngExtras)
                             <div class="col-12" id="extra-sku-rows-container"></div>
+                            @endif
                             </div>
                         </section>
 
@@ -255,9 +276,17 @@
                                     name="action_1_remark" placeholder="Write action remark...">
                             </div>
                             @endif
+                            @if ($ngShipOnlyRepl)
+                            <div class="col-12">
+                                <label for="hold_issue_replacement_tracking" class="form-label">Replacement Tracking Number</label>
+                                <input type="text" class="form-control" id="hold_issue_replacement_tracking"
+                                    name="replacement_tracking" maxlength="50" placeholder="Optional tracking number">
+                            </div>
+                            @endif
                             </div>
                         </section>
 
+                        @if ($ngExtras)
                         <section class="ai-ng-card ai-ng-img">
                             <div class="ai-ng-head"><span><i class="bi bi-images"></i>Images</span><small class="ai-ng-hint" title="Attach screenshots or image files. You can also paste an image from the clipboard (Ctrl/Cmd+V) while this dialog is focused — it fills Image 1, then Image 2.">Paste with Ctrl/Cmd+V</small></div>
                             <div class="row g-2">
@@ -275,6 +304,21 @@
                             </div>
                             </div>
                         </section>
+                        @elseif ($ngLinks)
+                        <section class="ai-ng-card ai-ng-img">
+                            <div class="ai-ng-head"><span><i class="bi bi-images"></i>Images</span><small class="ai-ng-hint">From All Issues</small></div>
+                            <div class="row g-2">
+                            <div class="col-6">
+                                <label class="form-label">Image 1</label>
+                                <div id="hold_issue_image_1_view" class="small text-muted">—</div>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label">Image 2</label>
+                                <div id="hold_issue_image_2_view" class="small text-muted">—</div>
+                            </div>
+                            </div>
+                        </section>
+                        @endif
                         </div>
 
                         <div class="ai-ng-col">
@@ -282,6 +326,7 @@
                         @php($ngRec = ($claimAmountsInModal ?? false) && ($showAmtRecColumn ?? false))
                         @php($ngClaimNote = ($showClaimableRemarkColumn ?? false) && ($claimableRemarkInModal ?? false))
                         @php($ngClaims = $ngAmp || $ngRec || $ngClaimNote)
+                        @unless ($ngShipOnlyRepl)
                         <section class="ai-ng-card ai-ng-ship">
                             <div class="ai-ng-head"><span><i class="bi bi-truck"></i>Shipping</span>@if ($ngLinkReadOnly)<small class="ai-ng-hint">Tracking ID &amp; Link from All Issues</small>@endif</div>
                             <div class="row g-2">
@@ -297,17 +342,20 @@
                                 </select>
                             </div>
                             @endif
+                            @if ($ngLinks)
                             <div class="{{ ($showCarrierColumn ?? false) ? 'col-sm-8' : 'col-sm-6' }}">
                                 <label for="hold_issue_tracking_number" class="form-label">Tracking ID</label>
                                 <input type="text" class="form-control" id="hold_issue_tracking_number"
                                     name="tracking_number" maxlength="50" placeholder="Tracking ID for this claim"
                                     @if ($ngLinkReadOnly) readonly data-always-readonly="1" @endif>
                             </div>
+                            @endif
                             <div class="col-sm-6">
                                 <label for="hold_issue_replacement_tracking" class="form-label">Replacement Tracking Number</label>
                                 <input type="text" class="form-control" id="hold_issue_replacement_tracking"
                                     name="replacement_tracking" maxlength="50" placeholder="Optional tracking number">
                             </div>
+                            @if ($ngLinks)
                             <div class="{{ ($showCarrierColumn ?? false) ? 'col-sm-6' : 'col-12' }}">
                                 <label for="hold_issue_issue_link" class="form-label">Link</label>
                                 <input type="text" class="form-control" id="hold_issue_issue_link"
@@ -316,8 +364,10 @@
                                     inputmode="url"
                                     @if ($ngLinkReadOnly) readonly data-always-readonly="1" @endif>
                             </div>
+                            @endif
                             </div>
                         </section>
+                        @endunless
 
                         @if ($ngClaims)
                         <section class="ai-ng-card ai-ng-claim">
@@ -352,8 +402,64 @@
                         @endif
 
                         <section class="ai-ng-card ai-ng-cause {{ $ngClaims ? 'ai-ng-wide' : '' }}">
-                            <div class="ai-ng-head"><span><i class="bi bi-search"></i>Root Cause</span><small class="ai-ng-edit-hint">Edit these fields or Loss $</small></div>
+                            <div class="ai-ng-head"><span><i class="bi bi-search"></i>{{ $ngDept ? 'Cause & Owner' : 'Root Cause' }}</span><small class="ai-ng-edit-hint">Edit these fields or Loss $</small></div>
                             <div class="row g-2">
+                            @if (!($hideDepartmentFieldInModal ?? false))
+                                <div class="col-12">
+                                    <label for="hold_issue_department" class="form-label">Department <span
+                                            class="text-danger">*</span></label>
+                                    @if (!empty($lockedDepartment ?? null))
+                                        <input type="hidden" name="department[]" value="{{ $lockedDepartment }}">
+                                    @endif
+                                    @if (empty($lockedDepartment ?? null))
+                                        <div class="dropdown qc-dept-multiselect" id="hold_issue_department_ui">
+                                            <button
+                                                class="form-select text-start d-flex align-items-center justify-content-between"
+                                                type="button" id="hold_issue_department_toggle" title="Click to select one or more departments."
+                                                data-bs-toggle="dropdown" data-bs-auto-close="outside"
+                                                aria-expanded="false">
+                                                <span id="hold_issue_department_label"
+                                                    class="text-truncate text-muted">Select department(s)</span>
+                                            </button>
+                                            <div class="dropdown-menu p-2 w-100" id="hold_issue_department_menu"
+                                                style="max-height:240px;overflow:auto;"></div>
+                                        </div>
+                                    @endif
+                                    <select
+                                        class="form-select @if (empty($lockedDepartment ?? null)) d-none @endif"
+                                        id="hold_issue_department"
+                                        @if (empty($lockedDepartment ?? null)) name="department[]" multiple size="5" @else disabled aria-readonly="true" @endif>
+                                        <option value="Dispatch" @selected(!empty($lockedDepartment ?? null))>Dispatch</option>
+                                        <option value="Shipping">Shipping</option>
+                                        <option value="Listing">Listing</option>
+                                        <option value="Label">Label</option>
+                                        {{-- Display labels for carrier departments; `value=` stays the
+                                             same so saved rows and department filters continue to match. --}}
+                                        <option value="Carrier">Carrier Claims</option>
+                                        <option value="Carrier Issue">Carrier Scan Issue</option>
+                                        <option value="Customer Care">Customer Care</option>
+                                        <option value="Pricing">Pricing</option>
+                                        <option value="QC">QC</option>
+                                        <option value="Packaging">Packaging</option>
+                                        <option value="Chargeback">Chargeback</option>
+                                        <option value="Orders on Hold">Orders on Hold</option>
+                                        <option value="Mapping / Software">Mapping / Software</option>
+                                        <option value="Other">Other</option>
+                                    </select>
+                                </div>
+
+                                <div class="col-12 d-none" id="departmentOtherNoteWrap">
+                                    <label for="hold_issue_department_other_note" class="form-label">
+                                        Other — Responsible Dept Notes <span class="text-danger">*</span>
+                                    </label>
+                                    <textarea class="form-control" id="hold_issue_department_other_note"
+                                        name="department_other_note" rows="2" maxlength="255"
+                                        placeholder="Describe the special case / responsible dept..."></textarea>
+                                    <div class="form-text text-end small">
+                                        <span id="departmentOtherNoteCharCount">0</span> / 255
+                                    </div>
+                                </div>
+                            @endif
                             <div class="{{ $ngClaims ? 'col-sm-6' : 'col-12' }}">
                                 <label for="hold_issue_text" class="form-label">Root Cause Found
                                     @if ($requireRootCauseFound ?? true)
