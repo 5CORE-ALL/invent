@@ -3578,7 +3578,9 @@
                             ? (r.form ? '<button type="button" class="btn btn-sm btn-outline-primary me-1" data-ate-edit="1" data-id="' + r.id + '" title="Edit this ATE rule"><i class="mdi mdi-pencil"></i></button>' : '') +
                               '<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-ate-act="toggle" data-id="' + r.id + '">' + (r.is_active ? 'Pause' : 'Resume') + '</button>' +
                               '<button type="button" class="btn btn-sm btn-outline-danger" data-ate-act="del" data-id="' + r.id + '" title="Delete this ATE rule"><i class="mdi mdi-delete"></i></button>'
-                            : '<span class="text-muted small">View only</span>') + '</td>' +
+                            : (r.can_edit && r.form
+                                ? '<button type="button" class="btn btn-sm btn-outline-primary me-1" data-ate-edit="1" data-id="' + r.id + '" title="Edit this ATE rule"><i class="mdi mdi-pencil"></i></button>'
+                                : '<span class="text-muted small">View only</span>')) + '</td>' +
                         '</tr>';
                 });
                 if (!html) {

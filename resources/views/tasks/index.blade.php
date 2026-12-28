@@ -2957,12 +2957,6 @@
                     </div>
                 </div>
 
-                {{-- Read-only: links already submitted on the task (L1, L2, Training, Video, etc.) --}}
-                <div id="done-submitted-links-wrap" class="mb-3 d-none">
-                    <div class="fw-semibold mb-1"><i class="mdi mdi-link-variant me-1"></i>Submitted links</div>
-                    <div id="done-submitted-links" class="border rounded p-2 small" style="background:#f8f9fa;"></div>
-                </div>
-
                 <div class="mb-3">
                     <label for="task-done-reference-link" class="form-label">Reference link <span class="text-muted fw-normal">(optional)</span></label>
                     <input type="text" class="form-control" id="task-done-reference-link" placeholder="https://…" autocomplete="off">
@@ -9734,33 +9728,7 @@
                 return html;
             }
 
-            function renderDoneSubmittedLinks(ids) {
-                var $wrap = $('#done-submitted-links-wrap');
-                var $box = $('#done-submitted-links').empty();
-                var multi = (ids || []).length > 1;
-                var out = '';
-                (ids || []).forEach(function(id) {
-                    var d = taskRowDataById(id);
-                    var rows = submittedLinksRowsHtml(d);
-                    if (multi) {
-                        var t = String((d && d.title) || ('Task #' + id)).replace(/\s*\[Auto:\s*\d{1,2}-[A-Za-z]{3}-\d{2}\]\s*$/i, '');
-                        out += '<div class="mb-2"><div class="fw-semibold">' + doneEsc(t) + '</div>' +
-                            (rows || '<div class="text-muted fst-italic">No links submitted.</div>') + '</div>';
-                    } else {
-                        out += rows || '<div class="text-muted fst-italic">No links submitted on this task.</div>';
-                    }
-                });
-                if (out) {
-                    $box.html(out);
-                    $wrap.removeClass('d-none');
-                } else {
-                    $wrap.addClass('d-none');
-                }
-            }
-
             function resetDoneModalUi() {
-                $('#done-submitted-links-wrap').addClass('d-none');
-                $('#done-submitted-links').empty();
                 doneChecklistMode = false;
                 doneChecklistQuestions = [];
                 doneTargetTaskIds = [];
@@ -9963,7 +9931,6 @@
                 $('#task-done-atc').removeClass('is-invalid');
                 $('#task-done-atc-feedback').addClass('d-none');
                 applyDoneModalChrome(ids);
-                renderDoneSubmittedLinks(ids);
                 $('#done-modal-loading').removeClass('d-none');
                 $('#doneModal').modal('show');
                 try {

@@ -50,11 +50,21 @@ class AceController extends Controller
         return $email !== '' && in_array($email, self::MANAGE_ALL_EMAILS, true);
     }
 
-    private function ownRule(int $id): AutoChatEvent
+    /** People who may edit every rule, without pausing, running or deleting other people's rules. */
+    private const EDIT_ALL_EMAILS = ['software5@5core.com'];
+
+    private function canEditAll(): bool
+    {
+        $email = strtolower(trim((string) (auth()->user()->email ?? '')));
+
+        return $this->canManageAll() || ($email !== '' && in_array($email, self::EDIT_ALL_EMAILS, true));
+    }
+
+    private function ownRule(int $id, bool $forEdit = false): AutoChatEvent
     {
         $ace = AutoChatEvent::query()->findOrFail($id);
         abort_unless(
-            (int) $ace->created_by === (int) auth()->id() || $this->canManageAll(),
+            (int) $ace->created_by === (int) auth()->id() || ($forEdit ? $this->canEditAll() : $this->canManageAll()),
             403,
             'You can only change your own Auto Task Events.'
         );
@@ -205,6 +215,7 @@ class AceController extends Controller
             $list = $runs->get($r->id, collect());
             $mine = (int) $r->created_by === $me;
             $canManage = $mine || $this->canManageAll();
+            $canEdit = $canManage || $this->canEditAll();
             $conds = AceEngine::conditionsOf($r);
 
             $parts = array_map(function ($c) use ($columns, $ops) {
@@ -248,6 +259,7 @@ class AceController extends Controller
                 'name' => $r->name,
                 'mine' => $mine,
                 'can_manage' => $canManage,
+                'can_edit' => $canEdit,
                 'trigger_type' => $r->trigger_type === 'badge' ? 'badge' : 'column',
                 'owner' => (string) ($users[$r->created_by] ?? ''),
                 // Who the tasks are assigned FROM (the rule's assignor(s)); the rule's creator only when none is stored.
@@ -280,8 +292,8 @@ class AceController extends Controller
                     'error' => $x->error,
                     'at' => optional($x->created_at)->format('d M H:i'),
                 ])->values()->all(),
-                // What the edit form needs (owner only).
-                'form' => $canManage ? [
+                // What the edit form needs (only for people who may edit this rule).
+                'form' => $canEdit ? [
                     'name' => $r->name,
                     'trigger_type' => $r->trigger_type === 'badge' ? 'badge' : 'column',
                     'conditions' => $conds,
@@ -331,7 +343,7 @@ class AceController extends Controller
 
     public function update(Request $request, int $id): JsonResponse
     {
-        return $this->save($request, $this->ownRule($id));
+        return $this->save($request, $this->ownRule($id, true));
     }
 
     /**
@@ -415,7 +427,7 @@ class AceController extends Controller
         if (! $this->isAdmin() || empty($opts['assignor_ids'])) {
             $opts['assignor_ids'] = [(int) auth()->id()];
             // A manager editing someone else's rule must not take over as the assignor of its tasks.
-            if ($existing && $this->canManageAll() && (int) $existing->created_by !== (int) auth()->id()) {
+            if ($existing && $this->canEditAll() && (int) $existing->created_by !== (int) auth()->id()) {
                 $prev = is_array($existing->task_options ?? null) ? $existing->task_options : [];
                 $keep = ! empty($prev['assignor_ids']) ? (array) $prev['assignor_ids'] : (! empty($prev['assignor_id']) ? [$prev['assignor_id']] : [(int) $existing->created_by]);
                 $opts['assignor_ids'] = array_values(array_map('intval', $keep));
