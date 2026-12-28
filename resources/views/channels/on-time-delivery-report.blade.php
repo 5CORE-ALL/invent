@@ -78,6 +78,8 @@
                     <div class="otd-stat"><small>Late units</small><strong id="otdUnits" class="text-danger">0</strong></div>
                     <div class="otd-stat"><small>Late orders</small><strong id="otdOrders">0</strong></div>
                     <div class="otd-stat"><small>Units late even with extension</small><strong id="otdExtended">0</strong></div>
+                    <div class="otd-stat"><small>Shipped late</small><strong id="otdShippedRed" class="text-danger">0</strong></div>
+                    <div class="otd-stat"><small>Scan late</small><strong id="otdScanRed" class="text-danger">0</strong></div>
                 </div>
                 <div class="d-flex align-items-center gap-2">
                     <input type="search" id="otdSearch" class="form-control" placeholder="Search order, SKU, tracking"
@@ -116,6 +118,24 @@
                 title, field, headerFilter: 'input', sorter: 'string',
                 formatter: cell => shortDate(cell.getValue()),
                 headerFilterFunc: (term, value) => (' ' + shortDate(value).toLowerCase()).includes(' ' + term.trim().toLowerCase()),
+            });
+            // Shipped is late after the promised time; Scan is late more than 24 hours after Shipped.
+            const hours = value => Date.parse(value.replace(' ', 'T') + 'Z') / 3600000;
+            const lateRules = {
+                ship_confirm_date: ['promised_ship_date', (shipped, promised) => shipped > promised],
+                carrier_first_scan_date: ['ship_confirm_date', (scan, shipped) => hours(scan) - hours(shipped) > 24],
+            };
+            // true = red, false = green, null = no colour because a date is missing.
+            const isLate = (row, field) => {
+                const [against, rule] = lateRules[field];
+                return row[field] && row[against] ? rule(row[field], row[against]) : null;
+            };
+            const judged = (title, field) => Object.assign(date(title, field), {
+                formatter: cell => {
+                    const late = isLate(cell.getData(), field);
+                    if (late !== null) cell.getElement().style.backgroundColor = late ? '#f8d7da' : '#d1e7dd';
+                    return shortDate(cell.getValue());
+                },
             });
             const list = (title, field, extra) => Object.assign({
                 title, field, headerFilter: 'list',
@@ -173,14 +193,14 @@
                 columns: [
                     text('Order ID', 'order_id', { frozen: true, width: 100, hozAlign: 'center', formatter: orderDot }),
                     text('SKU', 'sku'),
-                    { title: 'Unit count', field: 'unit_count', hozAlign: 'right', sorter: 'number' },
+                    { title: 'Unit', field: 'unit_count', hozAlign: 'right', sorter: 'number' },
                     date('Order date', 'order_date'),
                     date('Promised', 'promised_ship_date'),
-                    date('Shipped', 'ship_confirm_date'),
-                    date('Scan', 'carrier_first_scan_date'),
-                    date('Deliver by (no extension)', 'promised_delivery_date'),
-                    date('Deliver by (with extension)', 'promised_delivery_extended_date'),
-                    date('Actual delivery', 'actual_delivery_date'),
+                    judged('Shipped', 'ship_confirm_date'),
+                    judged('Scan', 'carrier_first_scan_date'),
+                    Object.assign(date('Deliver By', 'promised_delivery_date'), { headerTooltip: 'Deliver by, without a promise extension' }),
+                    Object.assign(date('Deliver Ext', 'promised_delivery_extended_date'), { headerTooltip: 'Deliver by, with a promise extension' }),
+                    date('Delivery', 'actual_delivery_date'),
                     list('Ext', 'late_with_extension', { headerTooltip: 'Late with extension too' }),
                     list('Carrier', 'carrier_name'),
                     list('Ship method', 'ship_method'),
@@ -199,6 +219,14 @@
                 document.getElementById('otdOrders').textContent = new Set(rows.map(row => row.order_id)).size;
                 document.getElementById('otdExtended').textContent =
                     units(rows.filter(row => row.late_with_extension === 'Yes'));
+
+                // Red cells and their share of the coloured cells.
+                [['otdShippedRed', 'ship_confirm_date'], ['otdScanRed', 'carrier_first_scan_date']].forEach(([id, field]) => {
+                    const coloured = rows.map(row => isLate(row, field)).filter(late => late !== null);
+                    const red = coloured.filter(Boolean).length;
+                    document.getElementById(id).textContent =
+                        coloured.length ? `${red} (${(red * 100 / coloured.length).toFixed(1)}%)` : '0';
+                });
             }
 
             table.on('dataProcessed', () => summarise(table.getData('active')));
