@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Channels;
 use App\Http\Controllers\Controller;
 use App\Models\AmazonOtdrSnapshot;
 use App\Models\OnTimeDeliveryRecord;
+use App\Models\ProductMaster;
+use App\Models\ShopifySku;
 use App\Services\OnTimeDeliveryReportImport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,6 +35,7 @@ class OnTimeDeliveryReportController extends Controller
         }
 
         $date = fn ($value) => $value?->format('Y-m-d H:i');
+        $types = $this->shippingMasterTypes();
 
         return response()->json(
             OnTimeDeliveryRecord::query()
@@ -43,6 +46,7 @@ class OnTimeDeliveryReportController extends Controller
                     'id' => $r->id,
                     'order_id' => $r->order_id,
                     'sku' => $r->sku,
+                    'type' => $types[ShopifySku::normalizeSkuForShopifyLookup($r->sku)] ?? '',
                     'unit_count' => $r->unit_count,
                     'order_date' => $date($r->order_date),
                     'promised_ship_date' => $date($r->promised_ship_date),
@@ -60,6 +64,27 @@ class OnTimeDeliveryReportController extends Controller
                     'last_uploaded' => $r->updated_at?->format('Y-m-d'),
                 ])
         );
+    }
+
+    /**
+     * Shipping Master's Type (label type) by normalised SKU. As there, a product without one is STD.
+     *
+     * @return array<string, string>
+     */
+    private function shippingMasterTypes(): array
+    {
+        if (! Schema::hasTable('product_master')) {
+            return [];
+        }
+
+        $types = [];
+        foreach (ProductMaster::query()->get(['sku', 'Values']) as $product) {
+            $type = trim((string) ($product->Values['label_type'] ?? ''));
+            $types[ShopifySku::normalizeSkuForShopifyLookup($product->sku)] ??=
+                in_array($type, ['ENV', 'STD', 'O-Size', 'Pallet', 'OV-Wt'], true) ? $type : 'STD';
+        }
+
+        return $types;
     }
 
     /** Adds new order lines and updates ones uploaded before; nothing else is removed. */

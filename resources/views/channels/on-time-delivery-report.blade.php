@@ -7,15 +7,27 @@
         .otd-stat { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 18px; min-width: 120px; text-align: center; }
         .otd-stat small { display: block; color: #6b7280; font-weight: 600; }
         .otd-stat strong { font-size: 1.4rem; }
-        .otd-order { position: relative; display: inline-flex; }
+        /* Same colours as the Type column on Shipping Master. */
+        .otd-type { display: inline-block; padding: 1px 8px; border: 1px solid; border-radius: 4px; font-size: 12px; font-weight: 700; }
+        .otd-type-env { background: #fecaca; border-color: #ef4444; color: #991b1b; }
+        .otd-type-std { background: #bbf7d0; border-color: #22c55e; color: #166534; }
+        .otd-type-osize { background: #e9d5ff; border-color: #a855f7; color: #6b21a8; }
+        .otd-type-pallet { background: #bfdbfe; border-color: #3b82f6; color: #1e40af; }
+        .otd-type-ovwt { background: #fed7aa; border-color: #f97316; color: #9a3412; }
+        .otd-carrier { background: #fff; }
+        .otd-carrier[aria-pressed="true"] { background: #e7f1ff; border-color: #0d6efd; }
+        .otd-id { position: relative; display: inline-flex; }
         .otd-dot { width: 12px; height: 12px; border-radius: 50%; background: #198754; }
         .otd-pop { display: none; position: absolute; left: 100%; top: 50%; transform: translateY(-50%); z-index: 50;
             align-items: center; gap: 8px; white-space: nowrap; padding: 4px 6px 4px 10px; background: #fff;
             border: 1px solid #cbd5e1; border-radius: 6px; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12); }
-        .otd-order:hover .otd-pop { display: flex; }
+        .otd-id:hover .otd-pop { display: flex; }
         /* Let the hover box spill out of its cell and sit above the rows below. */
-        #otd-report-table .tabulator-cell[tabulator-field="order_id"] { overflow: visible; }
-        #otd-report-table .tabulator-row:has(.otd-order:hover) { z-index: 12; }
+        #otd-report-table .tabulator-cell[tabulator-field="order_id"] { overflow: visible; z-index: 12; }
+        #otd-report-table .tabulator-cell[tabulator-field="tracking_id"] { overflow: visible; }
+        /* Tracking ID is near the right edge, so its box opens to the left. */
+        #otd-report-table .tabulator-cell[tabulator-field="tracking_id"] .otd-pop { left: auto; right: 100%; }
+        #otd-report-table .tabulator-row:has(.otd-id:hover) { z-index: 12; }
     </style>
 @endsection
 
@@ -80,6 +92,12 @@
                     <div class="otd-stat"><small>Units late even with extension</small><strong id="otdExtended">0</strong></div>
                     <div class="otd-stat"><small>Shipped late</small><strong id="otdShippedRed" class="text-danger">0</strong></div>
                     <div class="otd-stat"><small>Scan late</small><strong id="otdScanRed" class="text-danger">0</strong></div>
+                    @foreach (['GOFO', 'USPS'] as $carrier)
+                        <button type="button" class="otd-stat otd-carrier" data-carrier="{{ $carrier }}" aria-pressed="false"
+                            title="Click to show only {{ $carrier }}; click again to show all">
+                            <small>{{ $carrier }} <i class="fas fa-filter"></i></small><strong>0</strong>
+                        </button>
+                    @endforeach
                 </div>
                 <div class="d-flex align-items-center gap-2">
                     <input type="search" id="otdSearch" class="form-control" placeholder="Search order, SKU, tracking"
@@ -90,11 +108,6 @@
                     </button>
                 </div>
             </div>
-            <p class="text-muted small mb-2">
-                Upload Amazon's defect report (Account Health → Shipping Performance → On-time delivery rate →
-                View Details → Download Report). It lists late deliveries only. The totals here cover every
-                uploaded row unless you filter them.
-            </p>
             <div id="otdMessage" class="alert d-none" role="alert"></div>
             <div id="otd-report-table"></div>
         </div>
@@ -158,26 +171,15 @@
                 });
                 return button;
             };
-            const trackingId = cell => {
+            // IDs show as a green dot: hovering it shows the ID with a copy button.
+            const idDot = label => cell => {
                 const id = String(cell.getValue() || '');
                 const wrap = document.createElement('span');
                 if (!id) return wrap;
-                const number = document.createElement('span');
-                number.className = 'me-2';
-                number.textContent = id;
-                wrap.append(number, copyButton(id, 'Tracking ID'));
-                return wrap;
-            };
-
-            // Order ID is a green dot: hovering it shows the ID with a copy button.
-            const orderDot = cell => {
-                const id = String(cell.getValue() || '');
-                const wrap = document.createElement('span');
-                if (!id) return wrap;
-                wrap.className = 'otd-order';
+                wrap.className = 'otd-id';
                 wrap.innerHTML = '<span class="otd-dot"></span><span class="otd-pop"><strong></strong></span>';
                 wrap.querySelector('strong').textContent = id;
-                wrap.querySelector('.otd-pop').append(copyButton(id, 'Order ID'));
+                wrap.querySelector('.otd-pop').append(copyButton(id, label));
                 return wrap;
             };
 
@@ -191,8 +193,19 @@
                 paginationCounter: 'rows',
                 placeholder: 'No data. Upload a report to begin.',
                 columns: [
-                    text('Order ID', 'order_id', { frozen: true, width: 100, hozAlign: 'center', formatter: orderDot }),
-                    text('SKU', 'sku'),
+                    text('Order ID', 'order_id', { frozen: true, width: 100, hozAlign: 'center', formatter: idDot('Order ID') }),
+                    text('SKU', 'sku', { frozen: true }),
+                    list('Type', 'type', {
+                        hozAlign: 'center',
+                        headerTooltip: 'Type from Shipping Master',
+                        formatter: cell => {
+                            const value = String(cell.getValue() || '');
+                            const badge = document.createElement('span');
+                            badge.className = 'otd-type otd-type-' + value.toLowerCase().replace(/[^a-z]/g, '');
+                            badge.textContent = value;
+                            return value ? badge : '';
+                        },
+                    }),
                     { title: 'Unit', field: 'unit_count', hozAlign: 'right', sorter: 'number' },
                     date('Order date', 'order_date'),
                     date('Promised', 'promised_ship_date'),
@@ -201,11 +214,24 @@
                     Object.assign(date('Deliver By', 'promised_delivery_date'), { headerTooltip: 'Deliver by, without a promise extension' }),
                     Object.assign(date('Deliver Ext', 'promised_delivery_extended_date'), { headerTooltip: 'Deliver by, with a promise extension' }),
                     date('Delivery', 'actual_delivery_date'),
+                    // Calendar days from Deliver By to Delivery; negative means early.
+                    {
+                        title: 'Delay', field: 'delay_days', hozAlign: 'right',
+                        headerTooltip: 'Days from Deliver By to Delivery',
+                        headerFilter: 'input', headerFilterFunc: '=',
+                        sorter: 'number', sorterParams: { alignEmptyValues: 'bottom' },
+                        mutator: (value, row) => {
+                            const day = date => Date.parse(date.slice(0, 10)) / 86400000;
+                            return row.actual_delivery_date && row.promised_delivery_date
+                                ? day(row.actual_delivery_date) - day(row.promised_delivery_date) : '';
+                        },
+                    },
                     list('Ext', 'late_with_extension', { headerTooltip: 'Late with extension too' }),
                     list('Carrier', 'carrier_name'),
-                    list('Ship method', 'ship_method'),
+                    // Half the width of the longest method; the full text shows on hover.
+                    list('Ship method', 'ship_method', { width: 145, tooltip: true }),
                     list('Shipping option', 'shipping_option'),
-                    text('Tracking ID', 'tracking_id', { formatter: trackingId }),
+                    text('Tracking ID', 'tracking_id', { width: 110, hozAlign: 'center', formatter: idDot('Tracking ID') }),
                     list('Origin country', 'origin_country', { visible: false }),
                     date('Last uploaded', 'last_uploaded'),
                 ],
@@ -229,18 +255,43 @@
                 });
             }
 
-            table.on('dataProcessed', () => summarise(table.getData('active')));
+            // The carrier badges always count every uploaded row, so both stay readable while one is selected.
+            const carrierBadges = document.querySelectorAll('.otd-carrier');
+            const usesCarrier = (row, carrier) => String(row.carrier_name || '').toUpperCase().startsWith(carrier);
+            function countCarriers(rows) {
+                carrierBadges.forEach(badge => {
+                    const count = rows.filter(row => usesCarrier(row, badge.dataset.carrier)).length;
+                    badge.querySelector('strong').textContent =
+                        rows.length ? `${count} (${(count * 100 / rows.length).toFixed(1)}%)` : '0';
+                });
+            }
+
+            table.on('dataProcessed', () => {
+                summarise(table.getData('active'));
+                countCarriers(table.getData());
+            });
             table.on('dataFiltered', (filters, rows) => summarise(rows.map(row => row.getData())));
 
-            document.getElementById('otdSearch').addEventListener('input', function () {
-                const term = this.value.trim().toLowerCase();
-                if (!term) {
+            // The search box and the selected carrier badge filter together.
+            const search = document.getElementById('otdSearch');
+            let selectedCarrier = null;
+            function applyFilters() {
+                const term = search.value.trim().toLowerCase();
+                if (!term && !selectedCarrier) {
                     table.clearFilter();
                     return;
                 }
-                table.setFilter(row => [row.order_id, row.sku, row.tracking_id]
-                    .some(value => String(value || '').toLowerCase().includes(term)));
-            });
+                table.setFilter(row => (!selectedCarrier || usesCarrier(row, selectedCarrier))
+                    && (!term || [row.order_id, row.sku, row.tracking_id]
+                        .some(value => String(value || '').toLowerCase().includes(term))));
+            }
+
+            search.addEventListener('input', applyFilters);
+            carrierBadges.forEach(badge => badge.addEventListener('click', () => {
+                selectedCarrier = selectedCarrier === badge.dataset.carrier ? null : badge.dataset.carrier;
+                carrierBadges.forEach(other => other.setAttribute('aria-pressed', other.dataset.carrier === selectedCarrier));
+                applyFilters();
+            }));
 
             const fileInput = document.getElementById('otdFile');
             const button = document.getElementById('otdUpload');
