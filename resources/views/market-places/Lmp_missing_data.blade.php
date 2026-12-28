@@ -85,10 +85,10 @@
         <div class="card shadow-sm">
             <div class="card-body py-2">
                 <div class="d-flex align-items-center gap-2 mb-2">
-                    <span class="badge badge-lmp-stat flex-shrink-0" id="stat-lmp-missing"
-                        title="Sum of LMP M. from each analytics page. Red NR channels are left out. Green = 0 missing."
+                    <span class="badge badge-lmp-stat flex-shrink-0 badge-chart-link lmp-total-history" id="stat-lmp-missing" data-metric="lmp_missing"
+                        title="Sum of LMP M. from each analytics page. Red NR channels are left out. Green = 0 missing. Click badge or dot for history."
                         style="background-color:#28a745;color:#fff;font-size:.8rem;padding:.3rem .6rem;">
-                        LMP M. <span id="total-lmp-missing">{{ number_format(\App\Support\Marketplace\LmpMissingChannelCounts::cachedTotalOrZero()) }}</span>
+                        <span class="summary-trend-dot none" data-metric="lmp_missing" title="Rolling history"></span><span>LMP M. <span id="total-lmp-missing">{{ number_format(\App\Support\Marketplace\LmpMissingChannelCounts::cachedTotalOrZero()) }}</span></span>
                     </span>
                     <input type="text" id="lmp-missing-search" class="form-control form-control-sm" style="flex:1 1 160px;min-width:140px;" placeholder="Search by Channel...">
                 </div>
@@ -102,6 +102,7 @@
 @section('script-bottom')
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
+@include('partials.lmp-total-history', ['lthBadge' => '#stat-lmp-missing', 'lthLabel' => 'LMP M.', 'lthUrl' => route('lmp.missing.chart.data')])
 <script>
     function escapeHtml(s) {
         return String(s == null ? '' : s)
@@ -123,6 +124,7 @@
         const n = Number(total || 0);
         $('#total-lmp-missing').text(n.toLocaleString('en-US'));
         $('#stat-lmp-missing').css('background-color', n === 0 ? '#28a745' : '#dc3545');
+        LmpTotalHistory.update(n);
         const side = document.querySelector('.lmp-missing-sidebar-badge');
         if (side) {
             side.textContent = n.toLocaleString('en-US');
@@ -145,6 +147,9 @@
             ajaxResponse: function(_url, _params, response) {
                 const data = (response && response.data) ? response.data : [];
                 paintTotal(response && response.total_lmp_missing);
+                if (response && response.success) {
+                    LmpTotalHistory.load(response.total_lmp_missing, response);
+                }
                 return data;
             },
             layout: 'fitDataStretch',

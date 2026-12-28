@@ -5055,6 +5055,16 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log));
 
+        // LMP Issues history dot on /price-gt-lmp: one value per Pacific day, refreshed every 6 hours.
+        // Opening the page also saves today's value.
+        $schedule->command('lmp-issues:snapshot-history')
+            ->cron('25 */6 * * *')
+            ->timezone('America/Los_Angeles')
+            ->name('lmp-issues-history-snapshot')
+            ->withoutOverlapping(30)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         /*
         |--------------------------------------------------------------------------
         | AUTO LOGOUT INACTIVE USERS

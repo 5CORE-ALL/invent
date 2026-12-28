@@ -9714,7 +9714,7 @@
                             <th style="width: 90px;" title="Amazon Best Sellers Rank">Rank</th>
                             <th style="width: 60px;" title="Best Sellers Rank category">Cat</th>
                             <th style="width: 60px;" title="Competitor stock quantity from Amz API">Qty</th>
-                            <th style="width: 88px; white-space: nowrap;" title="JungleScout sales data updated at">Updated</th>
+                            <th style="width: 88px; white-space: nowrap;" title="SerpApi data created at">Created</th>
                             ${serpHead}
                             <th class="text-center" style="width: 60px;" title="Ignore for L1">Ignore</th>
                             <th style="width: 80px;">Actions</th>
@@ -9830,9 +9830,9 @@
                             + '<span class="lmp-qty-stock-text">' + escAttr(rankCat) + '</span>'
                             + '</span>'
                         : lmpDash();
-                    const updatedAt = item.sales_data_updated_at ? String(item.sales_data_updated_at) : '';
                     const metrics = lmpCompetitorMetrics(totalPrice);
                     const serpRaw = item.serp_raw && typeof item.serp_raw === 'object' ? item.serp_raw : {};
+                    const createdAt = serpRaw['serp.created_at'] ? String(serpRaw['serp.created_at']) : '';
                     const serpCells = serpCols.map(function(key) {
                         const value = Object.prototype.hasOwnProperty.call(serpRaw, key) ? serpRaw[key] : '';
                         const sortVal = (value === null || value === undefined) ? '' : String(value);
@@ -9860,7 +9860,7 @@
                             <td class="text-center" data-sort="${(isFinite(rankNum) && rankNum > 0) ? rankNum : ''}">${rank}</td>
                             <td class="text-center" data-sort="${escAttr(rankCat)}">${rankCatHtml}</td>
                             <td class="text-center" data-sort="${escAttr(qtySort)}">${qtyHtml}</td>
-                            <td class="text-center" style="white-space: nowrap;" data-sort="${escAttr(updatedAt)}" title="${escAttr(updatedAt)}">${updatedAt ? escAttr(lmpCompactDate(updatedAt) || updatedAt) : lmpDash()}</td>
+                            <td class="text-center" style="white-space: nowrap;" data-sort="${escAttr(createdAt)}" title="${escAttr(createdAt)}">${createdAt ? escAttr(lmpCompactDate(createdAt) || createdAt) : lmpDash()}</td>
                             ${serpCells}
                             <td class="text-center lmp-ignore-cell align-middle" data-sort="${ignored ? '1' : '0'}">${item.is_own ? lmpDash() : ignoreCb}</td>
                             <td class="text-center" data-sort="${escAttr(item.id || '')}">

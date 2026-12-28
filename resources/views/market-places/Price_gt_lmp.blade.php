@@ -68,10 +68,10 @@
         <div class="card shadow-sm">
             <div class="card-body py-2">
                 <div class="d-flex align-items-center gap-2 mb-2">
-                    <span class="badge badge-pgl-stat flex-shrink-0" id="stat-price-gt-lmp"
-                        title="Live sum of SKUs where Price &gt; LMP and INV &gt; 0. Recalculated from the database each time this page loads."
+                    <span class="badge badge-pgl-stat flex-shrink-0 badge-chart-link lmp-total-history" id="stat-price-gt-lmp" data-metric="lmp_issues"
+                        title="Live sum of SKUs where Price &gt; LMP and INV &gt; 0. Recalculated from the database each time this page loads. Click badge or dot for history."
                         style="background-color:#28a745;color:#fff;font-size:.8rem;padding:.3rem .6rem;">
-                        LMP Issues <span id="total-price-gt-lmp">{{ number_format(\App\Support\Marketplace\PriceGtLmpChannelCounts::cachedTotalOrZero()) }}</span>
+                        <span class="summary-trend-dot none" data-metric="lmp_issues" title="Rolling history"></span><span>LMP Issues <span id="total-price-gt-lmp">{{ number_format(\App\Support\Marketplace\PriceGtLmpChannelCounts::cachedTotalOrZero()) }}</span></span>
                     </span>
                     <input type="text" id="price-gt-lmp-search" class="form-control form-control-sm" style="flex:1 1 160px;min-width:140px;" placeholder="Search by Channel...">
                 </div>
@@ -85,6 +85,7 @@
 @section('script-bottom')
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
+@include('partials.lmp-total-history', ['lthBadge' => '#stat-price-gt-lmp', 'lthLabel' => 'LMP Issues', 'lthUrl' => route('price.gt.lmp.chart.data')])
 <script>
     function escapeHtml(s) {
         return String(s == null ? '' : s)
@@ -114,6 +115,9 @@
             ajaxResponse: function(_url, _params, response) {
                 const data = (response && response.data) ? response.data : [];
                 paintTotal(response && response.total_price_gt_lmp);
+                if (response && response.success) {
+                    LmpTotalHistory.load(response.total_price_gt_lmp, response);
+                }
                 return data;
             },
             layout: 'fitDataStretch',

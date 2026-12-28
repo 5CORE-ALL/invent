@@ -4,6 +4,7 @@ namespace App\Http\Controllers\MarketPlace;
 
 use App\Http\Controllers\Controller;
 use App\Support\Marketplace\LmpMissingChannelCounts;
+use App\Support\Marketplace\LmpTotalHistory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -22,15 +23,37 @@ class LmpMissingController extends Controller
         try {
             $data = collect(LmpMissingChannelCounts::masterRows(false))->values();
             $total = LmpMissingChannelCounts::sumCounted($data->all());
+            $history = LmpTotalHistory::lmpMissing();
+            $history->record($total);
 
             return response()->json([
                 'success' => true,
                 'data' => $data,
                 'count' => $data->count(),
                 'total_lmp_missing' => $total,
+                'previous' => $history->previous(),
+                'today' => LmpTotalHistory::today(),
             ]);
         } catch (\Throwable $e) {
             Log::error('LMP Missing getData failed: '.$e->getMessage());
+
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    /** Daily LMP M. totals for the badge history dot. days=0 is lifetime. */
+    public function chartData(Request $request)
+    {
+        $days = max(0, (int) $request->query('days', 30));
+
+        try {
+            return response()->json([
+                'success' => true,
+                'data' => LmpTotalHistory::lmpMissing()->series($days),
+                'today' => LmpTotalHistory::today(),
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('LMP Missing chartData failed: '.$e->getMessage());
 
             return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
         }
@@ -72,11 +95,13 @@ class LmpMissingController extends Controller
 
         $nr = $request->boolean('nr');
         LmpMissingChannelCounts::setNr($channel, $nr);
+        $total = LmpMissingChannelCounts::totalMissing(true);
+        LmpTotalHistory::lmpMissing()->record($total);
 
         return response()->json([
             'success' => true,
             'nr' => $nr,
-            'total_lmp_missing' => LmpMissingChannelCounts::totalMissing(true),
+            'total_lmp_missing' => $total,
         ]);
     }
 

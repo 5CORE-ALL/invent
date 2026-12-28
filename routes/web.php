@@ -4806,12 +4806,14 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     // LMP Missing data — analytics channels + LMP M. counts
     Route::get('/lmp-missing-data', [\App\Http\Controllers\MarketPlace\LmpMissingController::class, 'index'])->name('lmp.missing');
     Route::get('/lmp-missing-data/data', [\App\Http\Controllers\MarketPlace\LmpMissingController::class, 'getData'])->name('lmp.missing.data');
+    Route::get('/lmp-missing-data/chart-data', [\App\Http\Controllers\MarketPlace\LmpMissingController::class, 'chartData'])->name('lmp.missing.chart.data');
     Route::post('/lmp-missing-data/report', [\App\Http\Controllers\MarketPlace\LmpMissingController::class, 'report'])->name('lmp.missing.report');
     Route::post('/lmp-missing-data/nr', [\App\Http\Controllers\MarketPlace\LmpMissingController::class, 'updateNr'])->name('lmp.missing.nr');
 
     // price >lmp — analytics channels + red-triangle (Price > LMP) counts
     Route::get('/price-gt-lmp', [\App\Http\Controllers\MarketPlace\PriceGtLmpController::class, 'index'])->name('price.gt.lmp');
     Route::get('/price-gt-lmp/data', [\App\Http\Controllers\MarketPlace\PriceGtLmpController::class, 'getData'])->name('price.gt.lmp.data');
+    Route::get('/price-gt-lmp/chart-data', [\App\Http\Controllers\MarketPlace\PriceGtLmpController::class, 'chartData'])->name('price.gt.lmp.chart.data');
     Route::post('/price-gt-lmp/report', [\App\Http\Controllers\MarketPlace\PriceGtLmpController::class, 'report'])->name('price.gt.lmp.report');
 
     // price < 80% of LMP — analytics channels + purple-triangle counts
