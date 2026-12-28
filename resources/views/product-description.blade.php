@@ -318,6 +318,7 @@
                 </div>
                 <div class="modal-footer bg-light">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-success" id="cjAplusCopyHtmlBtn" title="In CJ's editor click the source-code button (&gt;_ in the toolbar), paste there, then switch back"><i class="fas fa-code me-1"></i> Copy HTML code</button>
                     <button type="button" class="btn btn-outline-dark" id="cjAplusCopyImportBtn" title="Same content as one line with | between items - the format of CJ's product import file"><i class="fas fa-file-excel me-1"></i> Copy import format</button>
                     <button type="button" class="btn btn-primary" id="cjAplusCopyBtn"><i class="fas fa-copy me-1"></i> Copy for CJ description</button>
                 </div>
@@ -707,6 +708,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ${groupCell('g600', sku, r)}                <td class="cj-aplus-cell">
                     <div class="action-buttons-group">
                         <button type="button" class="action-btn cj-aplus-btn" data-cj-copy="${esc(sku)}" title="Copy the CJ description (text + pictures) to paste into CJ"><i class="fas fa-copy"></i> Copy</button>
+                        <button type="button" class="action-btn cj-aplus-btn" data-cj-html="${esc(sku)}" title="Copy as HTML code - paste it in CJ editor's source-code mode (&gt;_) so the pictures show"><i class="fas fa-code"></i> HTML</button>
                         <button type="button" class="action-btn cj-aplus-view" data-cj-view="${esc(sku)}" title="Preview the CJ description"><i class="fas fa-eye"></i></button>
                     </div>
                 </td>
@@ -779,7 +781,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 cjAplusCopy(cjCopy.getAttribute('data-cj-copy'), cjCopy);
                 return;
             }
-            const cjView = e.target.closest('[data-cj-view]');
+            const cjHtml = e.target.closest('[data-cj-html]');
+            if (cjHtml) {
+                e.preventDefault();
+                const s = cjHtml.getAttribute('data-cj-html');
+                cjHtml.disabled = true;
+                cjAplusFetch(s).then((d) => {
+                    if (!d.success) { toast(d.message, false); return; }
+                    return cjCopyPlain(d.html.replace(/<\/p>/g, '</p>\n')).then(() => toast('HTML copied for ' + s + ' - in CJ editor click the source-code button (>_), paste, switch back'));
+                }).catch(() => toast('Copy failed', false)).then(() => { cjHtml.disabled = false; });
+                return;
+            }            const cjView = e.target.closest('[data-cj-view]');
             if (cjView) {
                 e.preventDefault();
                 openCjAplusModal(cjView.getAttribute('data-cj-view'));
@@ -938,7 +950,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!cjAplusCurrent) return;
         cjCopyRich(cjAplusCurrent.html, cjAplusCurrent.text).then(() => toast('CJ description copied')).catch(() => toast('Copy failed', false));
     });
-    document.getElementById('cjAplusCopyImportBtn')?.addEventListener('click', () => {
+    document.getElementById('cjAplusCopyHtmlBtn')?.addEventListener('click', () => {
+        if (!cjAplusCurrent) return;
+        cjCopyPlain(cjAplusCurrent.html.replace(/<\/p>/g, '</p>\n')).then(() => toast('HTML code copied - in CJ editor click the source-code button (>_), paste, then switch back')).catch(() => toast('Copy failed', false));
+    });    document.getElementById('cjAplusCopyImportBtn')?.addEventListener('click', () => {
         if (!cjAplusCurrent) return;
         cjCopyPlain(cjAplusCurrent.import_text).then(() => toast('Import-format text copied')).catch(() => toast('Copy failed', false));
     });
