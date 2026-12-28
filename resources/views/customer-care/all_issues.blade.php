@@ -527,21 +527,24 @@
             z-index: 1060 !important;
         }
         #ordersOnHoldIssueModal .modal-dialog {
-            max-width: 800px !important;
+            max-width: 1240px !important;
             width: calc(100% - 2rem) !important;
-            max-height: calc(100vh - 1rem) !important;
-            height: calc(100vh - 1rem) !important;
-            margin: 0.5rem auto !important;
+            max-height: calc(100vh - 1.5rem) !important;
+            height: auto !important;
+            margin: 0.75rem auto !important;
             display: flex !important;
             align-items: stretch !important;
         }
         #ordersOnHoldIssueModal .modal-content {
-            max-height: 100% !important;
-            height: 100% !important;
+            max-height: calc(100vh - 1.5rem) !important;
+            height: auto !important;
             display: flex !important;
             flex-direction: column !important;
             overflow: hidden !important;
-            background: #fff !important;
+            background: #f3f6fb !important;
+            border: 0 !important;
+            border-radius: 18px !important;
+            box-shadow: 0 24px 60px rgba(15, 23, 42, .28) !important;
         }
         #ordersOnHoldIssueModal .modal-header,
         #ordersOnHoldIssueModal .modal-footer {
@@ -560,6 +563,165 @@
             flex: 1 1 auto !important;
             overflow-y: auto !important;
             min-height: 0 !important;
+            padding: 12px 14px !important;
+        }
+
+        /* Next-gen Add / Edit Issue form */
+        #ordersOnHoldIssueModal .ai-ng-header {
+            background: linear-gradient(120deg, #0ea5a4 0%, #2563eb 60%, #6d28d9 100%);
+            color: #fff;
+            border: 0;
+            padding: 10px 16px;
+            gap: 10px;
+            align-items: center;
+        }
+        #ordersOnHoldIssueModal .ai-ng-icon {
+            width: 32px; height: 32px; border-radius: 10px;
+            background: rgba(255, 255, 255, .2);
+            display: inline-flex; align-items: center; justify-content: center;
+            font-size: 16px;
+        }
+        #ordersOnHoldIssueModal .ai-ng-header .modal-title { color: #fff; font-weight: 700; font-size: 16px; }
+        #ordersOnHoldIssueModal .ai-ng-header .btn-close {
+            margin: 0 0 0 auto; padding: 8px; border-radius: 9px;
+            background-color: rgba(255, 255, 255, .18); opacity: .9;
+        }
+        #ordersOnHoldIssueModal .ai-ng-grid {
+            display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 10px; align-items: start;
+        }
+        #ordersOnHoldIssueModal .ai-ng-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+        #ordersOnHoldIssueModal .ai-ng-card {
+            background: #fff; border: 1px solid #e5eaf3; border-radius: 14px;
+            padding: 10px 12px 12px; box-shadow: 0 2px 10px rgba(30, 41, 90, .05);
+            min-width: 0;
+        }
+        #ordersOnHoldIssueModal .ai-ng-wide { grid-column: 1 / -1; }
+        #ordersOnHoldIssueModal .ai-ng-head {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            margin-bottom: 8px; min-height: 24px;
+        }
+        #ordersOnHoldIssueModal .ai-ng-head > span {
+            display: inline-flex; align-items: center; gap: 7px;
+            font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #1e293b;
+        }
+        #ordersOnHoldIssueModal .ai-ng-head > span i {
+            width: 24px; height: 24px; border-radius: 8px; background: #e8f0ff; color: #2563eb;
+            display: inline-flex; align-items: center; justify-content: center; font-size: 12px;
+        }
+        #ordersOnHoldIssueModal .ai-ng-issue .ai-ng-head > span i { background: #fff1e6; color: #ea580c; }
+        #ordersOnHoldIssueModal .ai-ng-action .ai-ng-head > span i { background: #e6f7f1; color: #059669; }
+        #ordersOnHoldIssueModal .ai-ng-ship .ai-ng-head > span i { background: #f1ebff; color: #7c3aed; }
+        #ordersOnHoldIssueModal .ai-ng-img .ai-ng-head > span i { background: #fde8f3; color: #db2777; }
+        #ordersOnHoldIssueModal .ai-ng-cause .ai-ng-head > span i { background: #e0f5f7; color: #0e7490; }
+        #ordersOnHoldIssueModal .ai-ng-hint { font-size: 11px; color: #94a3b8; }
+        #ordersOnHoldIssueModal .form-label {
+            font-size: 11px !important; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+            color: #64748b; margin-bottom: 4px !important;
+        }
+        #ordersOnHoldIssueModal .form-control,
+        #ordersOnHoldIssueModal .form-select {
+            min-height: 34px; font-size: 13px; border: 1px solid #dbe2ee; border-radius: 10px;
+            background-color: #f8fafc; color: #0f172a; padding-top: 6px; padding-bottom: 6px;
+            transition: border-color .15s, box-shadow .15s, background-color .15s;
+        }
+        #ordersOnHoldIssueModal .form-control:focus,
+        #ordersOnHoldIssueModal .form-select:focus {
+            background-color: #fff; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, .14);
+        }
+        #ordersOnHoldIssueModal .form-control:disabled,
+        #ordersOnHoldIssueModal .form-control[readonly] { background-color: #eef2f7; }
+        #ordersOnHoldIssueModal input[type=file].form-control { padding-top: 0; padding-bottom: 0; line-height: 32px; }
+        #ordersOnHoldIssueModal input[type=file].form-control::file-selector-button {
+            margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; line-height: 32px;
+            background: #eef2f7; color: #334155; font-weight: 600; border-right: 1px solid #dbe2ee;
+        }
+        #ordersOnHoldIssueModal .input-group > .form-select { border-radius: 10px 0 0 10px; }
+        #ordersOnHoldIssueModal .input-group > .btn {
+            border: 1px solid #dbe2ee; background: #eef4ff; color: #2563eb; padding: 0 12px;
+            display: inline-flex; align-items: center; justify-content: center;
+        }
+        #ordersOnHoldIssueModal .input-group > .btn:last-child { border-radius: 0 10px 10px 0; }
+        #ordersOnHoldIssueModal .input-group > .btn:hover { background: #2563eb; border-color: #2563eb; color: #fff; }
+        #ordersOnHoldIssueModal .input-group > .btn-outline-danger { background: #fff1f2; color: #e11d48; }
+        #ordersOnHoldIssueModal .input-group > .btn-outline-danger:hover { background: #e11d48; border-color: #e11d48; color: #fff; }
+        #ordersOnHoldIssueModal .row.align-items-end { align-items: flex-start !important; }
+        #ordersOnHoldIssueModal [data-issue-key],
+        #ordersOnHoldIssueModal [data-action-key] {
+            background: #f8fafc; border: 1px solid #e5eaf3 !important; border-left: 3px solid #fb923c !important;
+            border-radius: 12px !important; padding: 10px 12px !important; margin-top: 0 !important;
+        }
+        #ordersOnHoldIssueModal [data-action-key] { border-left-color: #34d399 !important; }
+        #ordersOnHoldIssueModal [data-action-key]:not(.d-none) ~ [data-action-key] { margin-top: 8px !important; }
+        #ordersOnHoldIssueModal .ai-ng-subhead {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;
+        }
+        #ordersOnHoldIssueModal .ai-ng-subhead #btn-add-replacement-sku { font-size: 11px; padding: 1px 10px; }
+        #ordersOnHoldIssueModal [data-issue-key] > .fw-semibold,
+        #ordersOnHoldIssueModal [data-action-key] > .fw-semibold,
+        #ordersOnHoldIssueModal .ai-ng-subhead > .fw-semibold {
+            font-size: 11px !important; letter-spacing: .06em; color: #475569 !important; margin-bottom: 6px !important;
+        }
+        #ordersOnHoldIssueModal .ai-ng-subhead > .fw-semibold { margin-bottom: 0 !important; }
+        #ordersOnHoldIssueModal [data-issue-key] .form-control,
+        #ordersOnHoldIssueModal [data-issue-key] .form-select,
+        #ordersOnHoldIssueModal [data-action-key] .form-control,
+        #ordersOnHoldIssueModal [data-action-key] .form-select { background-color: #fff; }
+        #ordersOnHoldIssueModal .form-text { font-size: 11px !important; margin-top: 3px !important; }
+        #ordersOnHoldIssueModal .row > div:has(> .ai-ng-count) { position: relative; }
+        #ordersOnHoldIssueModal .ai-ng-count { position: absolute; top: 1px; right: 4px; margin: 0 !important; color: #94a3b8; }
+        #ordersOnHoldIssueModal .form-check-label { font-size: 13px; }
+        #ordersOnHoldIssueModal [data-issue-key] .d-flex.gap-3,
+        #ordersOnHoldIssueModal [data-action-key] .d-flex.gap-3 { gap: 6px !important; flex-wrap: wrap; padding-top: 0 !important; }
+        #ordersOnHoldIssueModal .issue-modal-thumb { max-height: 36px; border-radius: 8px; }
+        #ordersOnHoldIssueModal label.form-check-label:has(> input[type=radio]) {
+            display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 999px; white-space: nowrap;
+            border: 1px solid #dbe2ee; background: #fff; cursor: pointer; font-weight: 600; color: #475569;
+        }
+        #ordersOnHoldIssueModal label.form-check-label:has(> input[type=radio]:checked) {
+            background: #eef4ff; border-color: #2563eb; color: #1d4ed8;
+        }
+        #ordersOnHoldIssueModal label.form-check-label > input[type=radio] { float: none; margin: 0 2px 0 0 !important; }
+        #ordersOnHoldIssueModal .sku-image-preview { width: 40px !important; height: 40px !important; border-radius: 8px; padding: 2px; }
+        #ordersOnHoldIssueModal #btn-add-sku-row,
+        #ordersOnHoldIssueModal #btn-add-replacement-sku {
+            border-radius: 999px; font-size: 12px; font-weight: 600; padding: 3px 12px;
+            border-color: #c7d7fe; background: #eef4ff; color: #1d4ed8;
+        }
+        #ordersOnHoldIssueModal #btn-add-sku-row:hover,
+        #ordersOnHoldIssueModal #btn-add-replacement-sku:hover { background: #2563eb; border-color: #2563eb; color: #fff; }
+        #ordersOnHoldIssueModal #extra-sku-rows-container:empty,
+        #ordersOnHoldIssueModal #replacement-extra-sku-rows:empty { display: none; }
+        #ordersOnHoldIssueModal #extra-sku-rows-container { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 8px; }
+        #ordersOnHoldIssueModal .extra-sku-row,
+        #ordersOnHoldIssueModal .repl-extra-row {
+            border: 1px dashed #cbd5e1 !important; border-radius: 10px !important; background: #fff;
+            margin-bottom: 0 !important; padding-right: 28px !important;
+        }
+        #ordersOnHoldIssueModal #hold_issue_department_menu { border-radius: 12px; box-shadow: 0 12px 30px rgba(15, 23, 42, .15); }
+        #ordersOnHoldIssueModal #ordersOnHoldIssueAlert { border-radius: 10px; font-size: 13px; padding: 8px 12px; }
+        #ordersOnHoldIssueModal .modal-footer {
+            background: #fff; border-top: 1px solid #e5eaf3; padding: 8px 14px; gap: 6px;
+        }
+        #ordersOnHoldIssueModal .modal-footer .btn { border-radius: 10px; font-weight: 600; padding: 7px 20px; margin: 0; }
+        #ordersOnHoldIssueModal .modal-footer .btn-light { background: #f1f5f9; border-color: #e2e8f0; color: #334155; }
+        #ordersOnHoldIssueModal .modal-footer .btn-primary {
+            border: 0; background: linear-gradient(120deg, #0ea5a4, #2563eb); color: #fff;
+            box-shadow: 0 6px 14px rgba(37, 99, 235, .25);
+        }
+        @media (max-width: 991.98px) {
+            #ordersOnHoldIssueModal .ai-ng-grid { grid-template-columns: minmax(0, 1fr); }
+            #ordersOnHoldIssueModal .ai-ng-col { display: contents; }
+            #ordersOnHoldIssueModal .ai-ng-wide { order: 0; }
+            #ordersOnHoldIssueModal .ai-ng-issue { order: 1; }
+            #ordersOnHoldIssueModal .ai-ng-action { order: 2; }
+            #ordersOnHoldIssueModal .ai-ng-ship { order: 3; }
+            #ordersOnHoldIssueModal .ai-ng-cause { order: 4; }
+            #ordersOnHoldIssueModal .ai-ng-img { order: 5; }
+        }
+        @media (max-width: 575.98px) {
+            #ordersOnHoldIssueModal .modal-dialog { width: calc(100% - .75rem) !important; }
+            #ordersOnHoldIssueModal .modal-body { padding: 10px !important; }
+            #ordersOnHoldIssueModal .ai-ng-card { padding: 10px; }
         }
 
         /* Custom loader overlay (overallAmazon-style: fetch first, then build grid) */
@@ -851,20 +1013,23 @@
     <div class="modal fade" id="ordersOnHoldIssueModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
             <div class="modal-content">
-                <div class="modal-header">
+                <div class="modal-header ai-ng-header">
+                    <span class="ai-ng-icon"><i class="bi bi-clipboard2-pulse"></i></span>
                     <h5 class="modal-title" id="ordersOnHoldIssueModalLabel">{{ $pageTitle }}</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <form id="ordersOnHoldIssueForm" autocomplete="off">
                     <div class="modal-body">
-                        <div id="ordersOnHoldIssueAlert" class="alert alert-danger d-none mb-3" role="alert"></div>
-
-                        <div class="row g-3">
-                            <div class="col-12" id="sku-rows-wrapper">
+                        <div id="ordersOnHoldIssueAlert" class="alert alert-danger d-none mb-2" role="alert"></div>
+                        <div class="ai-ng-grid">
+                        <section class="ai-ng-card ai-ng-wide">
+                            <div class="ai-ng-head"><span><i class="bi bi-box-seam"></i>Order</span><button type="button" class="btn btn-sm btn-outline-primary" id="btn-add-sku-row" title="Multiple SKUs for the same order are grouped and counted as 1 error."><i class="bi bi-plus-circle me-1"></i>Add Another SKU</button></div>
+                            <div class="row g-2">
+                            <div class="col-12 col-lg-4" id="sku-rows-wrapper">
                                 <div class="sku-entry-row" data-row-index="0">
-                                    <div class="row g-2 align-items-end">
-                                        <div class="col-md-8">
-                                            <label class="form-label">SKU <span class="text-danger">*</span></label>
+                                    <div class="row g-2 align-items-start">
+                                        <div class="col-8">
+                                            <label for="hold_issue_sku" class="form-label">SKU <span class="text-danger">*</span></label>
                                             <input type="text" class="form-control sku-entry-input"
                                                 id="hold_issue_sku" name="sku" list="hold_issue_sku_datalist"
                                                 placeholder="Search SKU" required autocomplete="off">
@@ -878,8 +1043,8 @@
                                             <input type="number" class="form-control sku-entry-qty" id="hold_issue_qty"
                                                 name="qty" value="0" readonly>
                                         </div>
-                                        <div class="col-md-4">
-                                            <label class="form-label">QTY</label>
+                                        <div class="col-4">
+                                            <label for="hold_issue_order_qty" class="form-label">QTY</label>
                                             <input type="number" class="form-control sku-entry-order-qty"
                                                 id="hold_issue_order_qty" name="order_qty" min="0" step="1"
                                                 placeholder="Qty">
@@ -890,28 +1055,13 @@
                                         </div>
                                     </div>
                                 </div>
-                                <div id="extra-sku-rows-container" class="mt-2"></div>
-                                <button type="button" class="btn btn-sm btn-outline-primary mt-2" id="btn-add-sku-row">
-                                    <i class="bi bi-plus-circle me-1"></i> Add Another SKU
-                                </button>
-                                <div class="mt-1">
-                                    <small class="text-muted">Multiple SKUs for the same order are grouped and counted as
-                                        <strong>1 error</strong>.</small>
-                                </div>
                             </div>
-
-                            <div class="col-md-6">
+                            <div class="col-sm-6 col-lg-3">
                                 <label for="hold_issue_order_number" class="form-label">Order Number <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control" id="hold_issue_order_number"
                                     name="order_number" placeholder="Enter order number" required>
                             </div>
-                            <div class="col-md-6">
-                                <label for="hold_issue_total_loss" class="form-label">Loss $</label>
-                                <input type="number" class="form-control" id="hold_issue_total_loss" name="total_loss"
-                                    step="0.01" placeholder="0.00">
-                            </div>
-
-                            <div class="col-md-6">
+                            <div class="col-7 col-sm-4 col-lg-3">
                                 <label for="hold_issue_marketplace_1" class="form-label">MKT</label>
                                 {{-- Options show the channel ALIAS to the user
                                      (e.g. "Ebay 1", "P Power") while the
@@ -926,7 +1076,21 @@
                                 </select>
                             </div>
 
-                            <div class="col-md-6">
+                            <div class="col-5 col-sm-2 col-lg-2">
+                                <label for="hold_issue_total_loss" class="form-label">Loss $</label>
+                                <input type="number" class="form-control" id="hold_issue_total_loss" name="total_loss"
+                                    step="0.01" placeholder="0.00">
+                            </div>
+
+                            <div class="col-12" id="extra-sku-rows-container"></div>
+                            </div>
+                        </section>
+
+                        <div class="ai-ng-col">
+                        <section class="ai-ng-card ai-ng-issue">
+                            <div class="ai-ng-head"><span><i class="bi bi-exclamation-diamond"></i>Issue</span></div>
+                            <div class="row g-2">
+                            <div class="col-12">
                                 <label for="hold_issue_what_happened" class="form-label">Issue?</label>
                                 <div class="input-group">
                                     <select class="form-select" id="hold_issue_what_happened" name="what_happened">
@@ -936,9 +1100,8 @@
                                         <option value="0 Stock">0 Stock</option>
                                         <option value="Damaged">Damaged</option>
                                     </select>
-                                    <button type="button" class="btn btn-outline-secondary" id="add-what-happened-option" title="Add issue" aria-label="Add issue"><i class="bi bi-plus-lg"></i></button>
+                                    <button type="button" class="btn btn-outline-secondary" id="add-what-happened-option" title="Type an issue for this record only" aria-label="Add issue"><i class="bi bi-plus-lg"></i></button>
                                 </div>
-                                <div class="form-text">Pick an issue or click + to type one for this record only.</div>
                             </div>
 
                             {{-- ── Issue sub-sections (conditional, mirrors Action sub-section pattern) ── --}}
@@ -947,7 +1110,7 @@
                                 <div class="border rounded p-3 d-none" id="wrongItemSubsection" data-issue-key="wrong_item">
                                     <div class="fw-semibold mb-2 small text-uppercase text-muted">Wrong Item Sent details</div>
                                     <div class="row g-2 align-items-end">
-                                        <div class="col-md-6">
+                                        <div class="col-8">
                                             <label for="hold_issue_wrong_sent_sku" class="form-label small mb-1">
                                                 Wrongly sent SKU <span class="text-danger">*</span>
                                             </label>
@@ -966,20 +1129,20 @@
                                         {{-- Wrongly sent quantity. Optional at form-level; only
                                              becomes required when "Outgoing needed?" below is
                                              checked, since the Shopify deduction needs a number. --}}
-                                        <div class="col-md-3">
+                                        <div class="col-4">
                                             <label for="hold_issue_wrong_sent_qty" class="form-label small mb-1">
                                                 Qty wrongly sent
                                             </label>
                                             <input type="number" min="0" step="1" class="form-control"
                                                 id="hold_issue_wrong_sent_qty" name="wrong_sent_qty" placeholder="Qty">
                                         </div>
-                                        <div class="col-md-3">
+                                        <div class="col-12 order-1">
                                             <label for="hold_issue_issue_notes" class="form-label small mb-1">
                                                 Notes
                                             </label>
                                             <textarea class="form-control" id="hold_issue_issue_notes" name="issue_notes"
                                                 rows="2" placeholder="Notes..."></textarea>
-                                            <div class="form-text text-end small">
+                                            <div class="form-text text-end small ai-ng-count">
                                                 <span id="issueNotesCharCount">0</span> characters
                                             </div>
                                         </div>
@@ -988,7 +1151,7 @@
                                              dropdowns: the + button adds a custom option, the trash
                                              button deletes the currently-selected custom option.
                                              Optional (not enforced). --}}
-                                        <div class="col-md-6">
+                                        <div class="col-12">
                                             <label for="hold_issue_wrong_sent_reason" class="form-label small mb-1">
                                                 Why it happened?
                                             </label>
@@ -1011,7 +1174,6 @@
                                                 <button type="button" class="btn btn-outline-danger"
                                                     id="delete-wrong-sent-reason-option" title="Delete the selected custom reason"><i class="bi bi-trash"></i></button>
                                             </div>
-                                            <div class="form-text">Pick a built-in reason or click + to add your own.</div>
                                         </div>
                                         {{-- Outgoing trigger for the Wrongly Sent SKU. Mirrors the
                                              Replacement "Outgoing needed?" pattern but lives in its
@@ -1038,7 +1200,7 @@
                                         </div>
                                         {{-- Warehouse picker: required only when "Outgoing needed?"
                                              above is checked. --}}
-                                        <div class="col-md-6 d-none" id="wrongSentOutgoingWarehouseWrap">
+                                        <div class="col-12 d-none" id="wrongSentOutgoingWarehouseWrap">
                                             <label for="hold_issue_wrong_sent_outgoing_warehouse_id"
                                                 class="form-label small mb-1">
                                                 Outgoing warehouse <span class="text-danger">*</span>
@@ -1062,7 +1224,7 @@
                                 <div class="border rounded p-3 d-none" id="wrongQtySubsection" data-issue-key="wrong_qty">
                                     <div class="fw-semibold mb-2 small text-uppercase text-muted">Wrong Quantity Sent details</div>
                                     <div class="row g-2 align-items-end">
-                                        <div class="col-md-12">
+                                        <div class="col-12">
                                             <label class="form-label small mb-1">Mismatch <span class="text-danger">*</span></label>
                                             <div class="d-flex gap-3 pt-1">
                                                 <label class="form-check-label">
@@ -1077,14 +1239,14 @@
                                                 </label>
                                             </div>
                                         </div>
-                                        <div class="col-md-6 d-none" id="qtySentWrap">
+                                        <div class="col-6 d-none" id="qtySentWrap">
                                             <label for="hold_issue_qty_sent" class="form-label small mb-1">
                                                 Quantity sent <span class="text-danger">*</span>
                                             </label>
                                             <input type="number" min="0" step="any" class="form-control"
                                                 id="hold_issue_qty_sent" name="qty_sent" placeholder="0">
                                         </div>
-                                        <div class="col-md-6 d-none" id="qtyOrderedWrap">
+                                        <div class="col-6 d-none" id="qtyOrderedWrap">
                                             <label for="hold_issue_qty_ordered" class="form-label small mb-1">
                                                 Quantity ordered <span class="text-danger">*</span>
                                             </label>
@@ -1106,9 +1268,9 @@
                                                 Notes
                                             </label>
                                             <textarea class="form-control" id="hold_issue_custom_issue_notes"
-                                                rows="3"
+                                                rows="2"
                                                 placeholder="Describe what happened for this issue..."></textarea>
-                                            <div class="form-text text-end small">
+                                            <div class="form-text text-end small ai-ng-count">
                                                 <span id="customIssueNotesCharCount">0</span> characters
                                             </div>
                                         </div>
@@ -1116,7 +1278,64 @@
                                 </div>
                             </div>
 
-                            <div class="col-md-6">
+                            </div>
+                        </section>
+
+                        <section class="ai-ng-card ai-ng-ship">
+                            <div class="ai-ng-head"><span><i class="bi bi-truck"></i>Shipping</span></div>
+                            <div class="row g-2">
+                            <div class="col-sm-3">
+                                <label for="hold_issue_issue_carrier" class="form-label">Carrier</label>
+                                <select class="form-select" id="hold_issue_issue_carrier" name="issue_carrier">
+                                    <option value="">Select</option>
+                                    <option value="USPS">USPS</option>
+                                    <option value="FEDEX">FEDEX</option>
+                                    <option value="GOFO">GOFO</option>
+                                    <option value="UPS">UPS</option>
+                                </select>
+                            </div>
+
+                            <div class="col-sm-5">
+                                <label for="hold_issue_tracking_number" class="form-label">Tracking ID</label>
+                                <input type="text" class="form-control" id="hold_issue_tracking_number"
+                                    name="tracking_number"
+                                    placeholder="Tracking ID sent to Carrier and Claim" autocomplete="off">
+                            </div>
+
+                            <div class="col-sm-4">
+                                <label for="hold_issue_issue_link" class="form-label">Link</label>
+                                <input type="text" class="form-control" id="hold_issue_issue_link" name="issue_link"
+                                    placeholder="https://… or paste any reference URL" autocomplete="off"
+                                    inputmode="url">
+                            </div>
+
+                            </div>
+                        </section>
+
+                        <section class="ai-ng-card ai-ng-img">
+                            <div class="ai-ng-head"><span><i class="bi bi-images"></i>Images</span><small class="ai-ng-hint">Paste with Ctrl/Cmd+V</small></div>
+                            <div class="row g-2">
+                            <div class="col-sm-6">
+                                <label for="hold_issue_image_1" class="form-label">Image 1</label>
+                                <input type="file" accept="image/*" class="form-control" id="hold_issue_image_1"
+                                    autocomplete="off">
+                                <div id="hold_issue_image_1_existing" class="mt-1 d-none small"></div>
+                            </div>
+                            <div class="col-sm-6">
+                                <label for="hold_issue_image_2" class="form-label">Image 2</label>
+                                <input type="file" accept="image/*" class="form-control" id="hold_issue_image_2"
+                                    autocomplete="off">
+                                <div id="hold_issue_image_2_existing" class="mt-1 d-none small"></div>
+                            </div>
+                            </div>
+                        </section>
+                        </div>
+
+                        <div class="ai-ng-col">
+                        <section class="ai-ng-card ai-ng-action">
+                            <div class="ai-ng-head"><span><i class="bi bi-lightning-charge"></i>Action</span></div>
+                            <div class="row g-2">
+                            <div class="col-sm-6">
                                 <label for="hold_issue_action_1" class="form-label">Action</label>
                                 <div class="input-group">
                                     <select class="form-select" id="hold_issue_action_1" name="action_1">
@@ -1126,12 +1345,11 @@
                                         <option value="Alternate Sent">Alternate Sent</option>
                                         <option value="Other">Other</option>
                                     </select>
-                                    <button type="button" class="btn btn-outline-secondary" id="add-action-option" title="Add action" aria-label="Add action"><i class="bi bi-plus-lg"></i></button>
+                                    <button type="button" class="btn btn-outline-secondary" id="add-action-option" title="Type an action for this record only" aria-label="Add action"><i class="bi bi-plus-lg"></i></button>
                                 </div>
-                                <div class="form-text">Pick an action or click + to type one for this record only.</div>
                             </div>
 
-                            <div class="col-md-6" id="action1RemarkWrap">
+                            <div class="col-sm-6" id="action1RemarkWrap">
                                 <label for="hold_issue_action_1_remark" class="form-label">Action Remark
                                     <span id="action1RemarkRequiredStar" class="text-danger d-none"
                                         aria-hidden="true">*</span></label>
@@ -1145,7 +1363,7 @@
                                 <div class="border rounded p-3 d-none" id="refundSubsection" data-action-key="refund">
                                     <div class="fw-semibold mb-2 small text-uppercase text-muted">Refund details</div>
                                     <div class="row g-2 align-items-end">
-                                        <div class="col-md-6">
+                                        <div class="col-sm-8">
                                             <label class="form-label small mb-1">Refund type <span class="text-danger">*</span></label>
                                             <div class="d-flex gap-3 pt-1">
                                                 <label class="form-check-label">
@@ -1160,7 +1378,7 @@
                                                 </label>
                                             </div>
                                         </div>
-                                        <div class="col-md-6">
+                                        <div class="col-sm-4">
                                             <label for="hold_issue_refund_amount" class="form-label small mb-1">
                                                 Amount $ <span class="text-danger">*</span>
                                             </label>
@@ -1172,11 +1390,19 @@
 
                                 {{-- Replacement / Alternate Sent (identical schema, single shared form block) --}}
                                 <div class="border rounded p-3 mt-2 d-none" id="replacementSubsection" data-action-key="replacement">
+                                    <div class="ai-ng-subhead">
                                     <div class="fw-semibold mb-2 small text-uppercase text-muted" id="replacementSubsectionTitle">
                                         Replacement details
                                     </div>
+                                        <div id="replacement-add-sku-wrap">
+                                            <button type="button" class="btn btn-sm btn-outline-primary"
+                                                id="btn-add-replacement-sku" title="Add another replacement SKU">
+                                                <i class="fas fa-plus-circle me-1"></i> Add SKU
+                                            </button>
+                                        </div>
+                                    </div>
                                     <div class="row g-2 align-items-end">
-                                        <div class="col-md-6">
+                                        <div class="col-8 col-sm-5">
                                             <label for="hold_issue_replacement_sku" class="form-label small mb-1">
                                                 Replacement SKU <span id="replacementSkuRequiredStar" class="text-danger">*</span>
                                             </label>
@@ -1194,7 +1420,7 @@
                                                 </div>
                                             </div>
                                         </div>
-                                        <div class="col-md-3">
+                                        <div class="col-4 col-sm-3">
                                             <label for="hold_issue_replacement_qty_sending" class="form-label small mb-1">
                                                 Qty sending <span id="replacementQtyRequiredStar" class="text-danger">*</span>
                                             </label>
@@ -1202,14 +1428,14 @@
                                                 id="hold_issue_replacement_qty_sending" name="replacement_qty_sending"
                                                 placeholder="Qty">
                                         </div>
-                                        <div class="col-md-3">
-                                            <label for="hold_issue_replacement_tracking_40" class="form-label small mb-1">
-                                                Replacement Tracking ID
+                                        <div class="col-12 col-sm-4">
+                                            <label for="hold_issue_replacement_tracking_40" class="form-label small mb-1" title="Replacement Tracking ID">
+                                                Tracking ID
                                             </label>
                                             <input type="text" class="form-control" id="hold_issue_replacement_tracking_40"
                                                 placeholder="Tracking ID">
                                         </div>
-                                        <div class="col-12">
+                                        <div class="col">
                                             <div class="form-check">
                                                 <input class="form-check-input" type="checkbox"
                                                     id="hold_issue_outgoing_needed" name="outgoing_needed" value="1">
@@ -1223,7 +1449,7 @@
                                             </div>
                                         </div>
                                         {{-- Warehouse picker: required when Outgoing needed is checked --}}
-                                        <div class="col-md-6 d-none" id="outgoingWarehouseWrap">
+                                        <div class="col-12 order-1 d-none" id="outgoingWarehouseWrap">
                                             <label for="hold_issue_outgoing_warehouse_id" class="form-label small mb-1">
                                                 Outgoing warehouse <span class="text-danger">*</span>
                                             </label>
@@ -1238,12 +1464,6 @@
                                                 Saving will deduct <strong>Quantity sending</strong> from Shopify inventory and create an <a href="/outgoing-view" target="_blank">/outgoing-view</a> row (reason: <em>Replacement (All Issues)</em>).
                                             </div>
                                         </div>
-                                        <div class="col-12" id="replacement-add-sku-wrap">
-                                            <button type="button" class="btn btn-sm btn-outline-primary"
-                                                id="btn-add-replacement-sku">
-                                                <i class="fas fa-plus-circle me-1"></i> Add another replacement SKU
-                                            </button>
-                                        </div>
                                     </div>
                                     <div id="replacement-extra-sku-rows" class="mt-2"></div>
                                 </div>
@@ -1251,74 +1471,18 @@
                                 {{-- Other --}}
                                 <div class="border rounded p-3 d-none" id="otherSubsection" data-action-key="other">
                                     <div class="fw-semibold mb-2 small text-uppercase text-muted">Notes</div>
-                                    <textarea class="form-control" id="hold_issue_other_notes" rows="3"
+                                    <textarea class="form-control" id="hold_issue_other_notes" rows="2"
                                         placeholder="Write notes about this action..."></textarea>
                                 </div>
                             </div>
 
-                            <div class="col-md-6">
-                                <label for="hold_issue_tracking_number" class="form-label">Tracking ID</label>
-                                <input type="text" class="form-control" id="hold_issue_tracking_number"
-                                    name="tracking_number"
-                                    placeholder="Tracking ID sent to Carrier and Claim" autocomplete="off">
                             </div>
+                        </section>
 
-                            <div class="col-md-6">
-                                <label for="hold_issue_issue_link" class="form-label">Link</label>
-                                <input type="text" class="form-control" id="hold_issue_issue_link" name="issue_link"
-                                    placeholder="https://… or paste any reference URL" autocomplete="off"
-                                    inputmode="url">
-                            </div>
-
-                            <div class="col-md-6">
-                                <label for="hold_issue_issue_carrier" class="form-label">Carrier</label>
-                                <select class="form-select" id="hold_issue_issue_carrier" name="issue_carrier">
-                                    <option value="">— Select carrier —</option>
-                                    <option value="USPS">USPS</option>
-                                    <option value="FEDEX">FEDEX</option>
-                                    <option value="GOFO">GOFO</option>
-                                    <option value="UPS">UPS</option>
-                                </select>
-                            </div>
-
-                            <div class="col-md-6">
-                                <label for="hold_issue_text" class="form-label">Root Cause</label>
-                                <input type="text" class="form-control" id="hold_issue_text" name="issue"
-                                    placeholder="Type the root cause..." autocomplete="off">
-                            </div>
-
-                            <div class="col-12 d-none" id="rootCauseRemarkWrap">
-                                <label for="hold_issue_remark" class="form-label">Root Cause Remark <span
-                                        class="text-danger">*</span></label>
-                                <input type="text" class="form-control" id="hold_issue_remark" name="issue_remark"
-                                    placeholder="Write remark for Other">
-                            </div>
-
-                            <div class="col-md-6">
-                                <label for="hold_issue_image_1" class="form-label">Image 1</label>
-                                <input type="file" accept="image/*" class="form-control" id="hold_issue_image_1"
-                                    autocomplete="off">
-                                <div id="hold_issue_image_1_existing" class="mt-1 d-none small"></div>
-                            </div>
-                            <div class="col-md-6">
-                                <label for="hold_issue_image_2" class="form-label">Image 2</label>
-                                <input type="file" accept="image/*" class="form-control" id="hold_issue_image_2"
-                                    autocomplete="off">
-                                <div id="hold_issue_image_2_existing" class="mt-1 d-none small"></div>
-                            </div>
+                        <section class="ai-ng-card ai-ng-cause">
+                            <div class="ai-ng-head"><span><i class="bi bi-search"></i>Cause &amp; Owner</span></div>
+                            <div class="row g-2">
                             <div class="col-12">
-                                <p class="text-muted small mb-0">Attach screenshots or image files. You can also paste an
-                                    image from the clipboard (Ctrl/Cmd+V) while this dialog is focused — it fills Image 1,
-                                    then Image 2.</p>
-                            </div>
-
-                            <div class="col-md-6">
-                                <label for="hold_issue_c_action_1" class="form-label">Root Cause Fixed</label>
-                                <input type="text" class="form-control" id="hold_issue_c_action_1"
-                                    name="c_action_1" placeholder="Type how the root cause was fixed..." autocomplete="off">
-                            </div>
-
-                            <div class="col-md-6">
                                 <label for="hold_issue_department" class="form-label">Responsible Dept <span
                                         class="text-danger">*</span></label>
                                 @if (!empty($lockedDepartment))
@@ -1354,29 +1518,49 @@
                                     <option value="Mapping / Software">Mapping / Software</option>
                                     <option value="Other">Other</option>
                                 </select>
-                                @unless(!empty($lockedDepartment))
-                                <div class="form-text">Click to select one or more departments.</div>
-                                @endunless
                             </div>
 
-                            <div class="col-12 d-none" id="departmentOtherNoteWrap">
+                            <div class="col-12 order-1 d-none" id="departmentOtherNoteWrap">
                                 <label for="hold_issue_department_other_note" class="form-label">
                                     Other — Responsible Dept Notes <span class="text-danger">*</span>
                                 </label>
                                 <textarea class="form-control" id="hold_issue_department_other_note"
                                     name="department_other_note" rows="2"
                                     placeholder="Describe the special case / responsible dept..."></textarea>
-                                <div class="form-text text-end small">
+                                <div class="form-text text-end small ai-ng-count">
                                     <span id="departmentOtherNoteCharCount">0</span> characters
                                 </div>
                             </div>
 
-                            <div class="col-12 d-none" id="cAction1RemarkWrap">
+                            <div class="col-sm-6">
+                                <label for="hold_issue_text" class="form-label">Root Cause</label>
+                                <input type="text" class="form-control" id="hold_issue_text" name="issue"
+                                    placeholder="Type the root cause..." autocomplete="off">
+                            </div>
+
+                            <div class="col-12 order-1 d-none" id="rootCauseRemarkWrap">
+                                <label for="hold_issue_remark" class="form-label">Root Cause Remark <span
+                                        class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="hold_issue_remark" name="issue_remark"
+                                    placeholder="Write remark for Other">
+                            </div>
+
+                            <div class="col-sm-6">
+                                <label for="hold_issue_c_action_1" class="form-label">Root Cause Fixed</label>
+                                <input type="text" class="form-control" id="hold_issue_c_action_1"
+                                    name="c_action_1" placeholder="Type how the root cause was fixed..." autocomplete="off">
+                            </div>
+
+                            <div class="col-12 order-2 d-none" id="cAction1RemarkWrap">
                                 <label for="hold_issue_c_action_1_remark" class="form-label">Root Cause Fixed Remark <span
                                         class="text-danger">*</span></label>
                                 <input type="text" class="form-control" id="hold_issue_c_action_1_remark"
                                     name="c_action_1_remark" placeholder="Write remark for Other">
                             </div>
+                            </div>
+                        </section>
+                        </div>
+
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -3877,19 +4061,19 @@
                 rowEl.innerHTML =
                     '<button type="button" class="btn-close position-absolute top-0 end-0 m-1 remove-repl-extra-row" title="Remove this SKU"></button>' +
                     '<div class="row g-2 align-items-end">' +
-                    '<div class="col-md-5">' +
+                    '<div class="col-8 col-sm-5">' +
                     '<label class="form-label small mb-1">Replacement SKU <span class="text-danger">*</span></label>' +
                     '<input type="text" class="form-control repl-extra-sku" list="hold_issue_replacement_sku_datalist" placeholder="Search SKU" autocomplete="off" value="' + escAttr(sku) + '">' +
                     '<div class="d-flex align-items-center gap-2 mt-1 d-none repl-extra-preview">' +
                     '<img src="" alt="Replacement SKU" class="sku-image-preview repl-extra-image" style="width:48px;height:48px;">' +
                     '<div class="small text-muted">Available: <span class="fw-semibold text-dark repl-extra-qty-available">—</span></div>' +
                     '</div></div>' +
-                    '<div class="col-md-2">' +
+                    '<div class="col-4 col-sm-3">' +
                     '<label class="form-label small mb-1">Qty sending <span class="text-danger">*</span></label>' +
                     '<input type="number" min="0" step="1" class="form-control repl-extra-qty" placeholder="Qty" value="' + escAttr(qty) + '">' +
                     '</div>' +
-                    '<div class="col-md-5">' +
-                    '<label class="form-label small mb-1">Replacement Tracking ID</label>' +
+                    '<div class="col-12 col-sm-4">' +
+                    '<label class="form-label small mb-1" title="Replacement Tracking ID">Tracking ID</label>' +
                     '<input type="text" class="form-control repl-extra-tracking" placeholder="Tracking ID" value="' + escAttr(tracking) + '">' +
                     '</div>' +
                     '<div class="col-12">' +
@@ -5187,11 +5371,11 @@
                     rowEl.innerHTML =
                         '<button type="button" class="btn-close position-absolute top-0 end-0 m-1 remove-extra-sku-row" style="font-size:0.65rem;" title="Remove this SKU"></button>' +
                         '<div class="row g-2 align-items-end">' +
-                        '<div class="col-md-8"><label class="form-label small mb-1">SKU <span class="text-danger">*</span></label>' +
+                        '<div class="col-8"><label class="form-label small mb-1">SKU <span class="text-danger">*</span></label>' +
                         '<input type="text" class="form-control form-control-sm extra-sku-input" list="hold_issue_sku_datalist" placeholder="Search SKU" autocomplete="off">' +
                         '<div class="mt-1 d-none extra-sku-image-wrap"><img src="" class="sku-image-preview" style="width:52px;height:52px;"></div></div>' +
                         '<div style="display:none;"><input type="number" class="form-control form-control-sm extra-sku-qty" readonly></div>' +
-                        '<div class="col-md-4"><label class="form-label small mb-1">QTY</label>' +
+                        '<div class="col-4"><label class="form-label small mb-1">QTY</label>' +
                         '<input type="number" class="form-control form-control-sm extra-sku-order-qty" min="0" step="1" placeholder="Qty"></div>' +
                         '<div style="display:none;"><input type="text" class="form-control form-control-sm extra-sku-parent" readonly></div>' +
                         '</div>';
