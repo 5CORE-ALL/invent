@@ -174,6 +174,9 @@ class CjDropshippingExport
             foreach (['shipping_template', 'package', 'logistics_attribute', 'warehouse', 'auto_list'] as $field) {
                 $row[$field] = (string) ($defaults[$field] ?? '');
             }
+            // CJ only accepts English letters, numbers, spaces and decimal points in sales attributes / values.
+            $row['attr_name'] = self::specText($row['attr_name']);
+            $row['attr_value'] = self::specText($row['attr_value']);
             $row['listed_on_cj'] = (string) ($value['listed'] ?? '') === 'Listed';
             $row['problems'] = self::problems($row);
             $out[] = $row;
@@ -182,6 +185,19 @@ class CjDropshippingExport
         return $out;
     }
 
+    /**
+     * CJ: a sales attribute / value may only have English letters, numbers, spaces and decimal points, and must start with
+     * a letter or number ("4-Way + Grill" is refused). "+" and "&" become "and", other marks become spaces; 30 characters max.
+     */
+    public static function specText(string $value): string
+    {
+        $value = str_replace(['+', '&'], ' and ', $value);
+        $value = (string) preg_replace('/[^A-Za-z0-9. ]+/', ' ', $value);
+        $value = trim((string) preg_replace('/\s+/', ' ', $value));
+        $value = ltrim($value, '. ');
+
+        return rtrim(mb_substr($value, 0, 30));
+    }
     /** Image links CJ accepts (http/https, jpg / jpeg / png / webp), in master order, de-duplicated. */
     private static function images(string $joined): array
     {
