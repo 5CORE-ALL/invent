@@ -207,13 +207,15 @@
             box-shadow: 0 18px 50px -20px rgba(124, 58, 237, .35), 0 2px 10px rgba(30, 27, 75, .05);
         }
         .ml-genz .ml-hero { padding: 6px 10px; }
-        .ml-topbar { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin:.1rem 0 .4rem; min-height:32px; }
-        .ml-topbar .page-title { margin:0; font-size:1.05rem; line-height:1.2; }
-        .ml-topbar .btn-sm { white-space:nowrap; }
-        .card-body.ml-hero { padding:.4rem .65rem; }
-        .ml-hero .ml-toolbar { display:flex; align-items:center; flex-wrap:nowrap; gap:.4rem; min-width:0; overflow-x:auto; }
+        .card-body.ml-hero { padding:.35rem .55rem; }
+        .ml-hero .ml-toolbar { display:flex; align-items:center; flex-wrap:nowrap; gap:.35rem; min-width:0; overflow-x:auto; }
+        .ml-toolbar .page-title { margin:0; font-size:.95rem; line-height:1.2; white-space:nowrap; flex:0 0 auto; }
+        .ml-toolbar .btn-sm, .ml-toolbar .btn-link { white-space:nowrap; flex:0 0 auto; }
+        .ml-toolbar .ml-search-wrap { flex:1 1 140px; min-width:120px; max-width:240px; }
+        .ml-toolbar .ml-export-btn { margin-left:auto; }
         @media (max-width: 1100px) {
             .ml-hero .ml-toolbar { flex-wrap:wrap; overflow-x:visible; }
+            .ml-toolbar .ml-export-btn { margin-left:0; }
         }
         .ml-genz #ml-refresh-all-btn { flex-shrink: 0; border-radius: 999px; padding: 3px 12px; font-size: .78rem; white-space: nowrap; }
         /* Same look as the other Tabulator pages: plain badges, buttons, search and table. */
@@ -292,27 +294,13 @@
 @endsection
 
 @section('content')
-    <div class="ml-topbar">
-        <h4 class="page-title">{{ $c2c ? 'Missing Listing C2C' : 'Missing Listing' }}</h4>
-        {{-- C2C keeps this button in the badge row below, to save space. --}}
-        @unless($c2c)
-            <a href="{{ route('marketplace.export') }}" class="btn btn-sm btn-success" title="For marketplaces with no API (or an API that does not work): fill the marketplace's own upload sheet from our masters and download it.">
-                <i class="fas fa-file-export"></i> Marketplace Export (upload sheets)
-            </a>
-        @endunless
-    </div>
-
     <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1080;"></div>
 
     <div class="row">
         <div class="card shadow-sm">
             <div class="card-body ml-hero">
-                <div class="ml-toolbar">
-                    @if($c2c)
-                        <a href="{{ route('marketplace.export') }}" class="btn btn-sm btn-success text-nowrap flex-shrink-0" title="For marketplaces with no API (or an API that does not work): fill the marketplace's own upload sheet from our masters and download it.">
-                            <i class="fas fa-file-export"></i> Marketplace Export (upload sheets)
-                        </a>
-                    @endif
+                <div class="ml-toolbar" data-tcb-toolbar>
+                    <h4 class="page-title">{{ $c2c ? 'Missing Listing C2C' : 'Missing Listing' }}</h4>
                     <div class="badge bg-danger ml-stat ml-mode-badge" id="stat-missing-listing" data-metric="missing_l" title="Missing L = 0: every REQ SKU not listed, including the ones with 0 inventory. Same count as the Missing L = 0 badge on each listing page.">
                         <span class="ml-stat-text">
                             <span class="ml-stat-label">Missing L = 0</span>
@@ -339,10 +327,13 @@
                         <input type="text" id="missing-listing-search" class="form-control form-control-sm" placeholder="Search by Channel...">
                         <input type="file" id="ml-sheet-csv-input" accept=".csv,text/csv,text/plain" hidden>
                     </div>
+                    <a href="{{ route('marketplace.export') }}" class="btn btn-sm btn-success ml-export-btn" title="For marketplaces with no API (or an API that does not work): fill the marketplace's own upload sheet from our masters and download it.">
+                        <i class="fas fa-file-export"></i> Marketplace Export (upload sheets)
+                    </a>
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
-                <div id="missing-listing-table" style="height: calc(100vh - 175px);"></div>
+                <div id="missing-listing-table" style="height: calc(100vh - 145px);"></div>
             </div>
         </div>
     </div>
