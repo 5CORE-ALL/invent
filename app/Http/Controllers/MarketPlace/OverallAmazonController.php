@@ -160,6 +160,14 @@ class OverallAmazonController extends Controller
             ->orderBy('sku', 'asc')
             ->get();
 
+        // LMP-only tab (?lmp_sku=): build that one SKU's row instead of the whole catalog.
+        $lmpOnlySku = (string) $request->input('lmp_sku', '');
+        if ($lmpOnlySku !== '') {
+            $skuKey = static fn ($s) => strtoupper(trim(preg_replace('/\s+/u', ' ', str_replace("\xC2\xA0", ' ', (string) $s))));
+            $wanted = $skuKey($lmpOnlySku);
+            $productMasters = $productMasters->filter(fn ($pm) => $skuKey($pm->sku) === $wanted)->values();
+        }
+
         $skus = $productMasters->pluck('sku')->filter()->unique()->values()->all();
         $shopifyData = ShopifySku::mapByProductSkus($skus);
 
@@ -4313,7 +4321,8 @@ class OverallAmazonController extends Controller
             $hasTodaySummary = AmazonChannelSummary::where('channel', 'amazon')
                 ->where('snapshot_date', $today)
                 ->exists();
-            if (! $hasTodaySummary) {
+            // A single-SKU response must never become the day's channel summary.
+            if (! $hasTodaySummary && ! $request->filled('lmp_sku')) {
                 $data = json_decode($response->getContent(), true);
                 $this->saveDailySummaryIfNeeded($data['data'] ?? []);
                 unset($data);

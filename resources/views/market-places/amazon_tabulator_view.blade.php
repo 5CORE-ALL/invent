@@ -1,4 +1,4 @@
-@extends('layouts.vertical', ['title' => 'Amz Analytics', 'sidenav' => 'condensed', 'skipHighcharts' => true])
+@extends(request()->filled('lmp_sku') ? 'layouts.lmp-only' : 'layouts.vertical', ['title' => request()->filled('lmp_sku') ? 'LMP ' . request('lmp_sku') : 'Amz Analytics', 'sidenav' => 'condensed', 'skipHighcharts' => true])
 
 @section('css')
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -1677,6 +1677,9 @@
         let currentSku = null;
         let table = null; // Global table reference
         let allTableData = []; // Full dataset for ParentExpand
+        // Set on the ?lmp_sku= tab: only the LMP view is shown, the grid stays empty.
+        const AMAZON_LMP_ONLY_SKU = @json(trim((string) request()->query('lmp_sku')));
+        window.AMAZON_LMP_ONLY = AMAZON_LMP_ONLY_SKU !== '';
         let decreaseModeActive = false; // Track decrease mode state
         let increaseModeActive = false; // Track increase mode state
         let samePriceModeActive = false; // Track Same Price mode (one price for all selected rows)
@@ -3820,6 +3823,7 @@
                     const std = response.data || sp;
                     const primary = applyStandardPriceToLinkedRows(sku, std, response.applied_skus);
                     if (primary) currentLmpData.rowData = primary.getData();
+                    else if (currentLmpData.rowData) currentLmpData.rowData.STANDARD_PRICE = std;
                     if (typeof amzScheduleRuleSpriceSync === 'function') {
                         amzScheduleRuleSpriceSync({ force: true, delay: 200 });
                     }
@@ -5179,8 +5183,24 @@
                 amzTableResizeTimer = setTimeout(syncAmazonTableHeight, 150);
             });
 
+            function amazonPrepareRows(rows) {
+                rows.forEach(function(row) {
+                    if (!row || typeof row !== 'object') return;
+                    const ovRaw = Number(row.ov_l30);
+                    const invRaw = Number(row.INV);
+                    const ov = isFinite(ovRaw) ? ovRaw : 0;
+                    const inv = isFinite(invRaw) ? invRaw : 0;
+                    row.ov_l30 = ov;
+                    row.L30 = ov;
+                    row.INV = inv;
+                    row._dil_ov_l30 = ov;
+                    row._dil_inv = inv > 0 ? inv : 0;
+                    amazonApplyL1FromEntries(row);
+                });
+            }
+
             table = new Tabulator("#amazon-table", {
-                ajaxURL: "/amazon-data-json",
+                ajaxURL: AMAZON_LMP_ONLY_SKU ? '' : "/amazon-data-json",
                 // POST so FastPanel/nginx GET disk-cache cannot serve a stale LMP
                 ajaxConfig: {
                     method: "POST",
@@ -5215,19 +5235,7 @@
                 ajaxResponse: function(url, params, response) {
                     var payload = response.data || response;
                     if (Array.isArray(payload)) {
-                        payload.forEach(function(row) {
-                            if (!row || typeof row !== 'object') return;
-                            const ovRaw = Number(row.ov_l30);
-                            const invRaw = Number(row.INV);
-                            const ov = isFinite(ovRaw) ? ovRaw : 0;
-                            const inv = isFinite(invRaw) ? invRaw : 0;
-                            row.ov_l30 = ov;
-                            row.L30 = ov;
-                            row.INV = inv;
-                            row._dil_ov_l30 = ov;
-                            row._dil_inv = inv > 0 ? inv : 0;
-                            amazonApplyL1FromEntries(row);
-                        });
+                        amazonPrepareRows(payload);
                         allTableData = payload;
                         if (window.ParentExpand) ParentExpand.captureDataset(payload);
                     }
@@ -7387,6 +7395,8 @@
 
             // Update summary badges for INV > 0
             function updateSummary({ readOnly = false } = {}) {
+            // The LMP-only tab has no grid rows; counting them would report zeros to the badge history.
+            if (AMAZON_LMP_ONLY_SKU) return;
                 // Use "active" data for campaign/badge counts so Campaign count matches "Showing X of Y rows"
                 const allData = table.getData("all");
                 const data = table.getData("active");
@@ -8434,8 +8444,6 @@
                     updateRowSelectAllCheckbox();
                     updateSelectedCount();
                 });
-                openLmpModalFromQuery();
-
             });
 
             var amzRenderUiTimer = null;
@@ -10163,14 +10171,42 @@
                 saveStdPrcEditModal(true);
             });
 
-            let lmpQueryModalOpened = false;
-            function openLmpModalFromQuery() {
-                if (lmpQueryModalOpened) return;
-                const params = new URLSearchParams(window.location.search);
-                const sku = String(params.get('lmp_sku') || '').trim();
-                if (!sku) return;
-                lmpQueryModalOpened = true;
-                loadCompetitorsModal(sku, []);
+            // LMP-only tab: fetch just this SKU's row (the modal needs LP, Ship, Std Prc, linked SKUs).
+            function loadAmazonLmpOnlyRow() {
+                return $.ajax({
+                    url: '/amazon-data-json',
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    data: { lmp_sku: AMAZON_LMP_ONLY_SKU, _ts: Date.now() }
+                }).done(function(response) {
+                    const rows = (response && response.data) || [];
+                    amazonPrepareRows(rows);
+                    allTableData = rows;
+                }).fail(function() {
+                    showToast('error', 'Could not load SKU data; margin columns will be blank');
+                });
+            }
+
+            function reloadLmpAfterChange(sku) {
+                if (!AMAZON_LMP_ONLY_SKU) {
+                    if (table) table.replaceData();
+                    loadCompetitorsModal(sku);
+                    return;
+                }
+                loadAmazonLmpOnlyRow().always(function() { loadCompetitorsModal(sku); });
+            }
+
+            if (AMAZON_LMP_ONLY_SKU) {
+                $('#lmpSku').text(AMAZON_LMP_ONLY_SKU);
+                $('#lmpModal').on('hide.bs.modal', function(e) { e.preventDefault(); });
+                $('#lmpModal .modal-header [data-bs-dismiss="modal"]').on('click', function() {
+                    window.close();
+                    // Opened directly (not from the grid): the browser keeps the tab, so go to the grid.
+                    setTimeout(function() { window.location.href = window.location.pathname; }, 200);
+                });
+                loadAmazonLmpOnlyRow().always(function() {
+                    loadCompetitorsModal(AMAZON_LMP_ONLY_SKU, []);
+                });
             }
             $(document).on('click', '.view-lmp-competitors', function(e) {
                 const href = String($(this).attr('href') || '');
@@ -10288,13 +10324,8 @@
                         $('#addCompPrice').val('');
                         $('#addCompLink').val('');
                         
-                        // Reload table to show updated LMP
-                        if (table) {
-                            table.replaceData();
-                        }
-                        
-                        // Reload modal to show updated list
-                        loadCompetitorsModal(sku);
+                        // Refresh the SKU row and the modal list
+                        reloadLmpAfterChange(sku);
                     },
                     error: function(xhr) {
                         $submitBtn.prop('disabled', false).html(originalHtml);
@@ -10351,13 +10382,8 @@
                     success: function(response) {
                         showToast('success', 'Competitor deleted successfully');
                         
-                        // Reload table to show updated LMP
-                        if (table) {
-                            table.replaceData();
-                        }
-                        
-                        // Reload modal to show updated list
-                        loadCompetitorsModal(currentLmpData.sku);
+                        // Refresh the SKU row and the modal list
+                        reloadLmpAfterChange(currentLmpData.sku);
                     },
                     error: function(xhr) {
                         $btn.prop('disabled', false).html(originalHtml);

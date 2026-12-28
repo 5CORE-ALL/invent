@@ -6060,6 +6060,8 @@
             return why;
         };
         function amzTryQueuePushOnReload() {
+            // The LMP-only tab is a view of one SKU; it must not push prices.
+            if (window.AMAZON_LMP_ONLY) return;
             if (!amzPageReloadPushAllowed()) return;
             if (window._amzReloadPushQueued) return;
             window._amzReloadPushWaits = (window._amzReloadPushWaits || 0) + 1;
