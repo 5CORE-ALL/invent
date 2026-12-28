@@ -2430,11 +2430,11 @@
                 // a link, so refresh that cell's red-dot indicator live.
                 if (field === 'link') {
                     const missingCell = row.getCell('_missing');
-                    if (missingCell) missingCell.reformat();
+                    if (missingCell) row.reformat();
                 }
                 if (field === 'link' || field === 'hook_name') {
                     const thumbCell = row.getCell('_thumb');
-                    if (thumbCell) thumbCell.reformat();
+                    if (thumbCell) row.reformat();
                 }
 
                 fetch(`/video-ads-master/${data.id}`, {
@@ -2453,7 +2453,7 @@
                         if (field === 'link') {
                             // Server refused the link — put the previous value back.
                             row.update({ link: cell.getOldValue() || null });
-                            ['_missing', '_thumb', 'link'].forEach(f => { const c = row.getCell(f); if (c) c.reformat(); });
+                            row.reformat();
                             updateCount();
                         }
                         return;
@@ -2484,9 +2484,9 @@
                 // single PUT carrying both changes.
                 row.update(updates);
                 const missingCell = row.getCell('_missing');
-                if (missingCell) missingCell.reformat();
+                if (missingCell) row.reformat();
                 const thumbCell = row.getCell('_thumb');
-                if (thumbCell) thumbCell.reformat();
+                if (thumbCell) row.reformat();
                 const id = row.getData().id;
                 if (!id) return;
 
@@ -2734,20 +2734,17 @@
                     .then(function (res) {
                         if (!res.ok || !res.j.success) {
                             showToast((res.j && res.j.message) || 'Failed to save the TikTok video', 'error');
-                            const cell = row.getCell('_tiktok_thumb');
-                            if (cell) cell.reformat();
+                            row.reformat();
                             return;
                         }
                         row.update(normalizeRowTags(res.j.row));
-                        const cell = row.getCell('_tiktok_thumb');
-                        if (cell) cell.reformat();
+                        row.reformat();
                         showToast('TikTok video uploaded', 'success');
                     })
                     .catch(function (e) {
                         console.error(e);
                         showToast(e && e.message && e.message !== 'Failed to fetch' ? e.message : 'Network error while uploading', 'error');
-                        const cell = row.getCell('_tiktok_thumb');
-                        if (cell) cell.reformat();
+                        row.reformat();
                     });
             }
 
