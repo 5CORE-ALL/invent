@@ -2511,7 +2511,7 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log));
 
-        // Amazon LMP list: Revenue (30d) / Units (30d) / Buy Box / Type (JungleScout).
+        // Amazon LMP list: Revenue (30d) / Units (30d) / Buy Box / Type / Rank (JungleScout).
         // Was never scheduled, so these columns froze at the last manual run.
         $ist($schedule->command('app:process-competitor-sales-data')
             ->dailyAt('16:30')

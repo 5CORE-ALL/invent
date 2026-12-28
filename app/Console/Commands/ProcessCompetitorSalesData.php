@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
 /**
- * Fills Revenue (30d) / Units (30d) / Buy Box / Type on the Amazon LMP list
- * (amazon_sku_competitors.monthly_revenue, monthly_units_sold, buy_box_owner, seller_type_js).
+ * Fills Revenue (30d) / Units (30d) / Buy Box / Type / Rank on the Amazon LMP list
+ * (amazon_sku_competitors.monthly_revenue, monthly_units_sold, buy_box_owner, seller_type_js, sales_rank).
  *
  * Scheduled in App\Console\Kernel. It used to be manual-only, so those columns froze at the
  * one-off run and every competitor added afterwards stayed blank.
@@ -129,15 +129,27 @@ class ProcessCompetitorSalesData extends Command
                     $returned[$cleanAsin] = true;
 
                     // Update every copy of this ASIN (all SKUs)
+                    $update = [
+                        'monthly_revenue' => $attributes['approximate_30_day_revenue'] ?? null,
+                        'monthly_units_sold' => $attributes['approximate_30_day_units_sold'] ?? null,
+                        'buy_box_owner' => $attributes['buy_box_owner'] ?? null,
+                        'seller_type_js' => $attributes['seller_type'] ?? null,
+                        'sales_data_updated_at' => now(),
+                    ];
+                    $rank = $attributes['product_rank'] ?? null;
+                    if (is_numeric($rank) && (int) $rank > 0) {
+                        $update['sales_rank'] = (int) $rank;
+                        $category = $attributes['category'] ?? null;
+                        if (is_string($category) && trim($category) !== '') {
+                            $update['sales_rank_category'] = mb_substr(trim($category), 0, 191);
+                            $update['sales_rank_text'] = '#'.number_format((int) $rank).' in '.trim($category);
+                        } else {
+                            $update['sales_rank_text'] = '#'.number_format((int) $rank);
+                        }
+                    }
                     $updatedCount += AmazonSkuCompetitor::query()
                         ->whereRaw('UPPER(TRIM(asin)) = ?', [$cleanAsin])
-                        ->update([
-                            'monthly_revenue' => $attributes['approximate_30_day_revenue'] ?? null,
-                            'monthly_units_sold' => $attributes['approximate_30_day_units_sold'] ?? null,
-                            'buy_box_owner' => $attributes['buy_box_owner'] ?? null,
-                            'seller_type_js' => $attributes['seller_type'] ?? null,
-                            'sales_data_updated_at' => now(),
-                        ]);
+                        ->update($update);
 
                     $processedCount++;
                 }

@@ -63,6 +63,9 @@ class AmazonLivePriceFetcher
      *     image: ?string,
      *     rating: ?float,
      *     reviews: ?int,
+     *     sales_rank: ?int,
+     *     sales_rank_category: ?string,
+     *     sales_rank_text: ?string,
      *     extracted_old_price: ?float,
      *     delivery: ?array,
      *     seller_name: ?string,
@@ -186,6 +189,9 @@ class AmazonLivePriceFetcher
      *     image: ?string,
      *     rating: ?float,
      *     reviews: ?int,
+     *     sales_rank: ?int,
+     *     sales_rank_category: ?string,
+     *     sales_rank_text: ?string,
      *     extracted_old_price: ?float,
      *     delivery: ?array,
      *     seller_name: ?string,
@@ -223,6 +229,7 @@ class AmazonLivePriceFetcher
         $link = $product['link'] ?? "https://www.{$amazonDomain}/dp/{$asin}";
         $image = $this->extractImage($product);
         $stockInfo = $this->extractStock($data, $product);
+        $rankInfo = $this->extractBestSellersRank($data);
 
         return [
             'asin' => $asin,
@@ -232,6 +239,9 @@ class AmazonLivePriceFetcher
             'image' => $image,
             'rating' => isset($product['rating']) && is_numeric($product['rating']) ? (float) $product['rating'] : null,
             'reviews' => isset($product['reviews']) && is_numeric($product['reviews']) ? (int) $product['reviews'] : null,
+            'sales_rank' => $rankInfo['sales_rank'],
+            'sales_rank_category' => $rankInfo['sales_rank_category'],
+            'sales_rank_text' => $rankInfo['sales_rank_text'],
             'extracted_old_price' => $this->extractOldPrice($data, $product),
             'delivery' => isset($product['delivery']) && is_array($product['delivery'])
                 ? array_values(array_filter(array_map('strval', $product['delivery'])))
@@ -239,6 +249,115 @@ class AmazonLivePriceFetcher
             'seller_name' => $this->extractSellerFromTitle($title),
             'stock' => $stockInfo['stock'],
             'stock_quantity' => $stockInfo['stock_quantity'],
+        ];
+    }
+
+    /**
+     * Best Sellers Rank from SerpApi amazon_product.
+     * Rank lives on product_details.best_sellers_rank (extracted_rank + text).
+     * The first entry is the main category rank shown in the LMP Rank column.
+     *
+     * @return array{sales_rank: ?int, sales_rank_category: ?string, sales_rank_text: ?string}
+     */
+    public function extractBestSellersRank(array $data): array
+    {
+        $raw = $data['product_details']['best_sellers_rank']
+            ?? $data['product_results']['best_sellers_rank']
+            ?? $data['product_results']['bestsellers_rank']
+            ?? $data['best_sellers_rank']
+            ?? null;
+
+        $entries = [];
+        if (is_string($raw) && trim($raw) !== '') {
+            $parsed = $this->parseBestSellerRankEntry($raw);
+            if ($parsed !== null) {
+                $entries[] = $parsed;
+            }
+        } elseif (is_array($raw)) {
+            foreach ($raw as $item) {
+                $parsed = $this->parseBestSellerRankEntry($item);
+                if ($parsed !== null) {
+                    $entries[] = $parsed;
+                }
+            }
+        }
+
+        if ($entries === []) {
+            return [
+                'sales_rank' => null,
+                'sales_rank_category' => null,
+                'sales_rank_text' => null,
+            ];
+        }
+
+        $texts = [];
+        foreach ($entries as $entry) {
+            $texts[] = $entry['text'];
+        }
+
+        return [
+            'sales_rank' => $entries[0]['rank'],
+            'sales_rank_category' => $entries[0]['category'],
+            'sales_rank_text' => mb_substr(implode(' · ', $texts), 0, 1000),
+        ];
+    }
+
+    /**
+     * @param  mixed  $item
+     * @return array{rank: int, category: ?string, text: string}|null
+     */
+    private function parseBestSellerRankEntry($item): ?array
+    {
+        $rank = null;
+        $category = null;
+        $text = null;
+
+        if (is_string($item)) {
+            $text = trim(preg_replace('/\s+/', ' ', $item) ?? $item);
+        } elseif (is_array($item)) {
+            if (isset($item['extracted_rank']) && is_numeric($item['extracted_rank'])) {
+                $rank = (int) $item['extracted_rank'];
+            } elseif (isset($item['rank']) && is_numeric($item['rank'])) {
+                $rank = (int) $item['rank'];
+            }
+            if (! empty($item['text']) && is_string($item['text'])) {
+                $text = trim(preg_replace('/\s+/', ' ', $item['text']) ?? $item['text']);
+            }
+            if (! empty($item['category']) && is_string($item['category'])) {
+                $category = trim($item['category']);
+            } elseif (! empty($item['link_text']) && is_string($item['link_text'])
+                && ! preg_match('/^see top\s+\d+/i', trim($item['link_text']))) {
+                $category = trim($item['link_text']);
+            }
+        } else {
+            return null;
+        }
+
+        if (($rank === null || $rank <= 0) && is_string($text) && preg_match('/#?\s*([\d,]+)/', $text, $m)) {
+            $rank = (int) str_replace(',', '', $m[1]);
+        }
+
+        if ($rank === null || $rank <= 0) {
+            return null;
+        }
+
+        if (($category === null || $category === '') && is_string($text)
+            && preg_match('/\bin\s+(.+?)(?:\s*\(|$)/i', $text, $c)) {
+            $category = trim($c[1]);
+        }
+
+        if ($category !== null) {
+            $category = mb_substr($category, 0, 191);
+        }
+
+        if ($text === null || $text === '') {
+            $text = '#'.$rank.($category ? ' in '.$category : '');
+        }
+
+        return [
+            'rank' => $rank,
+            'category' => $category !== '' ? $category : null,
+            'text' => $text,
         ];
     }
 

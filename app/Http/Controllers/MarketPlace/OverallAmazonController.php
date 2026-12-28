@@ -6154,6 +6154,9 @@ class OverallAmazonController extends Controller
             $row['marketplace'] = $entry->marketplace ?? 'US';
             $row['rating'] = isset($entry->rating) && $entry->rating !== null ? floatval($entry->rating) : null;
             $row['reviews'] = isset($entry->reviews) && $entry->reviews !== null ? (int) $entry->reviews : null;
+            $row['sales_rank'] = isset($entry->sales_rank) && $entry->sales_rank !== null ? (int) $entry->sales_rank : null;
+            $row['sales_rank_category'] = $entry->sales_rank_category ?? null;
+            $row['sales_rank_text'] = $entry->sales_rank_text ?? null;
             $row['stock'] = $entry->stock ?? null;
             $row['stock_quantity'] = isset($entry->stock_quantity) && $entry->stock_quantity !== null
                 ? (int) $entry->stock_quantity
@@ -6213,7 +6216,7 @@ class OverallAmazonController extends Controller
     /**
      * Get all competitors for a SKU (for modal display).
      * Opt-in live SerpApi refresh via ?refresh=1 (same pattern as eBay GET /ebay-lmp-data).
-     * On refresh, updates price + delivery (ship) into amazon_sku_competitors.
+     * On refresh, updates price + delivery (ship) + Best Sellers Rank into amazon_sku_competitors.
      */
     public function getAmazonCompetitors(Request $request)
     {
@@ -6322,6 +6325,9 @@ class OverallAmazonController extends Controller
                                 'image' => $live['image'] ?? $competitor->image,
                                 'rating' => $live['rating'] ?? $competitor->rating,
                                 'reviews' => $live['reviews'] ?? $competitor->reviews,
+                                'sales_rank' => $live['sales_rank'] ?? $competitor->sales_rank,
+                                'sales_rank_category' => $live['sales_rank_category'] ?? $competitor->sales_rank_category,
+                                'sales_rank_text' => $live['sales_rank_text'] ?? $competitor->sales_rank_text,
                                 'extracted_old_price' => $live['extracted_old_price'] ?? $competitor->extracted_old_price,
                                 // Ship / delivery text from SerpApi (FREE or "$X.XX delivery")
                                 'delivery' => $live['delivery'] ?? $competitor->delivery,
@@ -6349,6 +6355,9 @@ class OverallAmazonController extends Controller
                             'image' => $live['image'] ?? null,
                             'rating' => $live['rating'] ?? null,
                             'reviews' => $live['reviews'] ?? null,
+                            'sales_rank' => $live['sales_rank'] ?? null,
+                            'sales_rank_category' => $live['sales_rank_category'] ?? null,
+                            'sales_rank_text' => $live['sales_rank_text'] ?? null,
                             'extracted_old_price' => $live['extracted_old_price'] ?? null,
                             'delivery' => $live['delivery'] ?? null,
                             'seller_name' => $live['seller_name'] ?? null,

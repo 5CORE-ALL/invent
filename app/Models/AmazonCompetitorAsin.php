@@ -20,6 +20,9 @@ class AmazonCompetitorAsin extends Model
         'price',
         'rating',
         'reviews',
+        'sales_rank',
+        'sales_rank_category',
+        'sales_rank_text',
         'position',
         'image',
         'extracted_old_price',
@@ -31,5 +34,6 @@ class AmazonCompetitorAsin extends Model
     protected $casts = [
         'delivery' => 'array',
         'stock_quantity' => 'integer',
+        'sales_rank' => 'integer',
     ];
 }

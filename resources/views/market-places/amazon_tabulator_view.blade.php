@@ -1220,7 +1220,7 @@
                     </h5>
                     <div class="d-flex align-items-center gap-2 ms-auto">
                         <button type="button" id="lmpPullApiBtn" class="btn btn-sm btn-light"
-                            title="Pull live prices + shipping (delivery) for this SKU from SerpApi (Amz)">
+                            title="Pull live prices, shipping (delivery), and Rank for this SKU from SerpApi (Amz)">
                             <i class="fas fa-cloud-download-alt"></i> Pull
                         </button>
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -9075,7 +9075,7 @@
                         <div class="spinner-border text-primary" role="status">
                             <span class="visually-hidden">Loading...</span>
                         </div>
-                        <p class="mt-2">${refreshFromApi ? 'Pulling live prices + shipping from Amz API...' : 'Loading competitors...'}</p>
+                        <p class="mt-2">${refreshFromApi ? 'Pulling live prices, shipping, and Rank from Amz API...' : 'Loading competitors...'}</p>
                     </div>
                 `);
 
@@ -9119,7 +9119,7 @@
                             );
 
                             if (refreshFromApi) {
-                                showToast('Pulled live LMP prices + shipping for ' + sku, 'success');
+                                showToast('Pulled live LMP prices, shipping, and Rank for ' + sku, 'success');
                             }
                         } else if (cachedEntries.length) {
                             if (refreshFromApi) {
@@ -9166,7 +9166,7 @@
                 });
             }
 
-            // Pull live competitor prices + shipping (delivery) for the open SKU
+            // Pull live competitor prices + shipping (delivery) + Rank for the open SKU
             $(document).on('click', '#lmpPullApiBtn', function() {
                 const sku = currentLmpData.sku || $('#lmpSku').text().trim();
                 if (!sku) {
@@ -9296,6 +9296,7 @@
                             <th style="width: 60px;">Type</th>
                             <th style="width: 70px;">Rating</th>
                             <th style="width: 70px;">Reviews</th>
+                            <th style="width: 90px;" title="Amazon Best Sellers Rank">Rank</th>
                             <th style="width: 140px;">Delivery</th>
                             <th style="width: 80px;" title="Competitor inventory / stock from Amz (SerpApi)">Inv</th>
                             <th style="width: 60px;">Link</th>
@@ -9360,6 +9361,11 @@
                     
                     const rating = item.rating ? `<span style="color: #e0a800; font-weight: 700;">${parseFloat(item.rating).toFixed(1)} <i class="fa fa-star"></i></span>` : '<span style="color: #999;">—</span>';
                     const reviews = item.reviews ? `<span>${parseInt(item.reviews).toLocaleString()}</span>` : '<span style="color: #999;">—</span>';
+                    const rankNum = item.sales_rank != null && item.sales_rank !== '' ? parseInt(item.sales_rank, 10) : NaN;
+                    const rankTip = item.sales_rank_text || item.sales_rank_category || '';
+                    const rank = (isFinite(rankNum) && rankNum > 0)
+                        ? `<span style="font-weight: 700;" title="${escAttr(rankTip)}">#${rankNum.toLocaleString()}</span>`
+                        : '<span style="color: #999;">—</span>';
 
                     let deliveryHtml = '<span style="color: #999;">—</span>';
                     if (item.delivery) {
@@ -9418,6 +9424,7 @@
                             <td class="text-center">${sellerType}</td>
                              <td class="text-center">${rating}</td>
                             <td class="text-center">${reviews}</td>
+                            <td class="text-center">${rank}</td>
                             <td class="text-center">${deliveryHtml}</td>
                             <td class="text-center">${stockHtml}</td>
                             <td class="text-center">
