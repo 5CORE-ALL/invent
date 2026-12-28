@@ -2707,6 +2707,7 @@ class NeweggApiService
         if (! empty($resolved['success'])) {
             Cache::forget($this->neweggCreateAttemptCacheKey($platform, $sku));
             Cache::forget($this->catalogUpcAttemptCacheKey($platform, $sku));
+            Cache::forget('newegg-item-feed-maker:'.$platform.':'.strtoupper(preg_replace('/\s+/', ' ', trim($sku)) ?? trim($sku)));
             $createdSubcategory = self::numericSubcategory($fields['subcategory_id'] ?? null);
             if ($createdSubcategory !== '') {
                 Cache::forever($this->itemSubcategoryCacheKey($sku, $platform), $createdSubcategory);
@@ -2737,6 +2738,73 @@ class NeweggApiService
         return preg_match('/parent\s*item\s*(?:number)?\s*:?\s*\'([^\']+)\'/i', $message, $m) ? trim($m[1]) : '';
     }
 
+    /**
+     * Manufacturer name Newegg's catalog holds for a UPC, from "Item with the same UPC [810099499162] already exists in
+     * our system with a different manufacturer: [5 Core Inc.]". Newegg matches the name exactly ("5 Core" is not "5 Core Inc.").
+     */
+    public static function catalogManufacturerForUpc(string $message): string
+    {
+        return preg_match('/same\s+UPC\s*\[?\s*\d{8,14}\s*\]?.*?different\s+manufacturer\s*:?\s*\[\s*([^\]]+?)\s*\]/is', $message, $m) ? trim($m[1]) : '';
+    }
+
+    /**
+     * Newegg already has this UPC under another manufacturer name than the one we sent. Resubmit once with exactly the
+     * name Newegg quotes, then report Newegg's own answer.
+     *
+     * @param  array<string, mixed>  $fields
+     * @param  array{success: bool, message: string, request_id?: string, terminal?: bool}  $failed
+     * @return array{success: bool, message: string, request_id?: string, still_processing?: bool, terminal?: bool}
+     */
+    protected function retryWithCatalogManufacturer(string $sku, array $fields, string $platform, array $failed, string $maker): array
+    {
+        $message = trim((string) ($failed['message'] ?? ''));
+        $triedKey = 'newegg-item-feed-maker:'.$platform.':'.strtoupper(preg_replace('/\s+/', ' ', trim($sku)) ?? trim($sku));
+        $sent = $this->neweggManufacturer($fields);
+        $guidance = ' We sent manufacturer "'.$sent.'"; Newegg\'s catalog has this UPC under "'.$maker.'".';
+
+        if (Cache::get($triedKey) === $maker || strcasecmp($sent, $maker) === 0) {
+            Cache::forget($triedKey);
+
+            return [
+                'success' => false,
+                'terminal' => true,
+                'message' => $message.$guidance.' Sending the catalog manufacturer name did not help: the UPC may belong to another seller\'s item. In Seller Portal > Items > Item Creation search this UPC and choose Sell This, or use a different UPC.',
+                'request_id' => (string) ($failed['request_id'] ?? ''),
+            ];
+        }
+
+        $retry = $fields;
+        $retry['manufacturer'] = $maker;
+        $subcategoryId = trim((string) ($fields['subcategory_id'] ?? ''));
+        $submitted = $subcategoryId !== ''
+            ? $this->submitItemCreateFeed($sku, $retry, $platform)
+            : $this->submitExistingItemFeed($sku, $retry, $platform);
+        if (empty($submitted['success'])) {
+            return [
+                'success' => false,
+                'terminal' => true,
+                'message' => $message.$guidance.' Resubmitting with "'.$maker.'" failed: '.trim((string) ($submitted['message'] ?? 'feed submit failed.')),
+                'request_id' => (string) ($failed['request_id'] ?? ''),
+                'blocked_by_cloudflare' => ! empty($submitted['blocked_by_cloudflare']),
+            ];
+        }
+
+        Cache::put($triedKey, $maker, now()->addDays(7));
+        $requestId = trim((string) ($submitted['request_id'] ?? ''));
+        if ($requestId !== '') {
+            Cache::put($this->pendingNeweggFeedCacheKey($platform, $sku), $requestId, now()->addDays(7));
+        }
+
+        return [
+            'success' => false,
+            'still_processing' => true,
+            'request_id' => $requestId,
+            'message' => 'Newegg rejected '.$sku.': '.$message.$guidance
+                .' Resubmitted with manufacturer "'.$maker.'"'.($requestId !== '' ? ' (RequestId '.$requestId.')' : '')
+                .'. Click Publish again in a minute to check the result.',
+        ];
+    }
+
     public static function alternateManufacturerPartNumber(string $sku, int $attempt): string
     {
         $suffix = trim((string) config('services.newegg.alternate_mpn_suffix', '-5C'));
@@ -2760,6 +2828,10 @@ class NeweggApiService
     protected function retryAfterDeadCatalogMatch(string $sku, array $fields, string $platform, array $failed): array
     {
         $message = trim((string) ($failed['message'] ?? ''));
+        $catalogMaker = self::catalogManufacturerForUpc($message);
+        if ($catalogMaker !== '') {
+            return $this->retryWithCatalogManufacturer($sku, $fields, $platform, $failed, $catalogMaker);
+        }
         $catalogUpc = self::conflictingCatalogUpc($message);
         if ($catalogUpc !== '') {
             return $this->offerOnCatalogUpc($sku, $fields, $platform, $failed, $catalogUpc);
