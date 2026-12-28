@@ -209,6 +209,11 @@
                         <div class="col-md-6"><label class="form-label mb-1 small fw-semibold">Due in (days)</label><input type="number" class="form-control form-control-sm" id="{{ $aceUid }}_due" min="0" max="365" value="1"></div>
                     </div>
 
+                    <div class="mb-2">
+                        <label class="form-label fw-semibold mb-1">CL &amp; Update</label>
+                        <div id="{{ $aceUid }}_forms"></div>
+                    </div>
+
                     <button type="button" class="btn btn-outline-secondary btn-sm w-100" id="{{ $aceUid }}_moreBtn"><i class="ri-arrow-down-s-line" id="{{ $aceUid }}_moreIcon"></i> More</button>
                     <div class="row g-2 mt-1 d-none" id="{{ $aceUid }}_more">
                         <div class="col-md-6"><label class="form-label mb-1 small fw-semibold">L2</label><input type="text" class="form-control form-control-sm" id="{{ $aceUid }}_o_l2" maxlength="2048" placeholder="L2"></div>
@@ -257,6 +262,8 @@
         </div>
     </div>
 </div>
+
+@include('partials.ace-forms')
 
 <script>
 (function () {
@@ -671,6 +678,7 @@
             $('t1').checked = true;
         }
     }
+    var formsUi = window.AceFormsUi.mount($('forms'), function () { return readTitles()[0] || $('name').value.trim(); });
     var OPT_KEYS = ['l2', 'training_link', 'video_link', 'form_link', 'form_report_link', 'checklist_link', 'pl', 'process'];
 
     function fillForm() {
@@ -804,6 +812,7 @@
             // Column block is the default; the Badges block is offered on every page.
             $('kindWrap').classList.toggle('d-none', !BADGES);
             var f = editing && editing.form ? editing.form : null;
+            formsUi.load(editing ? editing.id : null, f && f.forms, meta.can_manage_forms);
             setKind(BADGES && f && f.trigger_type === 'badge' ? 'badge' : 'col');
             buildBadgeBlock(f);
             buildColumnBlock(f);
@@ -848,6 +857,8 @@
         if ($('amode').value === 'fixed' && !assignees.length) return showErr('Select at least one assignee.');
         if (!opts.assignor_ids.length) return showErr('Select at least one assignor.');
         if (!opts.task_frequency.length) return showErr('Pick at least one task frequency (One Time, Daily, Weekly or Monthly).');
+        var forms = formsUi.value();
+        if (forms) body.forms = forms;
         var btn = $('save'); btn.disabled = true;
         (editing ? post(URLS.base + '/' + editing.id, body, 'PUT') : post(URLS.store, body)).then(function (d) {
             if (!d._ok || !d.ok) {
@@ -856,6 +867,7 @@
                 return showErr(m);
             }
             lastFetch = 0; // the badge watcher re-reads the rules soon
+            document.dispatchEvent(new CustomEvent('ace:changed'));
             modal('newModal').hide();
             openList();
             if (!editing) {
@@ -1050,6 +1062,7 @@
         req.then(function (d) {
             if (!d.ok) { alert(d.message || 'Action failed.'); return; }
             lastFetch = 0;
+            document.dispatchEvent(new CustomEvent('ace:changed'));
             if (act === 'run') alert(d.already_today ? 'This rule already created its task(s) today. An Auto Task Event creates tasks at most once a day, so it will run again tomorrow.' : d.created + ' task(s) created.');
             openList();
         }).catch(function () { alert('Action failed.'); }).finally(function () { b.disabled = false; });

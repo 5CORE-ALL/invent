@@ -98,6 +98,14 @@ class ChannelTabulatorColumnController extends Controller
 
         $order = ($row && is_array($row->column_order)) ? array_values($row->column_order) : [];
 
+        // Layouts saved before the Type column existed: place it in front of Group.
+        if (str_starts_with($channel, 'pg_tasks_automated_u') && ! in_array('task_type', $order, true)) {
+            $at = array_search('group', $order, true);
+            if ($at !== false) {
+                array_splice($order, $at, 0, ['task_type']);
+            }
+        }
+
         return response()->json([
             'success' => true,
             'order' => $this->normalizeColumnOrder($order),

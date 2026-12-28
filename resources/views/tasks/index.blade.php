@@ -2773,6 +2773,7 @@
                                     <option value="Todo">Todo</option>
                                     <option value="Working">Working</option>
                                     <option value="Done">Done</option>
+                                    <option value="Partial">Partial</option>
                                     <option value="Need Help">Need Help</option>
                                     <option value="Need Approval">Need Approval</option>
                                     <option value="Dependent">Dependent</option>
@@ -2923,55 +2924,132 @@
 </div>
 
 <!-- Mark as Done Modal -->
+<style>
+    #doneModal .modal-dialog { max-width: 480px; }
+    #doneModal .modal-content { border: 0; border-radius: 16px; overflow: hidden; box-shadow: 0 24px 60px rgba(15, 23, 42, .28); }
+    #doneModal .modal-header { padding: 12px 16px; border-bottom: 1px solid rgba(148, 163, 184, .25); background: linear-gradient(120deg, rgba(16, 185, 129, .14), rgba(99, 102, 241, .10)); }
+    #doneModal .modal-title { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; }
+    #doneModal .dm-icon { width: 28px; height: 28px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(135deg, #10b981, #059669); box-shadow: 0 4px 10px rgba(16, 185, 129, .35); font-size: 16px; }
+    #doneModal.is-partial .dm-icon { background: linear-gradient(135deg, #fbbf24, #f59e0b); box-shadow: 0 4px 10px rgba(245, 158, 11, .35); }
+    #doneModal .btn-close { font-size: 11px; }
+    #doneModal .modal-body { padding: 12px 16px; }
+    #doneModal .alert { padding: 6px 10px; font-size: 12px; border-radius: 10px; margin-bottom: 10px !important; }
+    #doneModal .dm-label { display: block; font-size: 12px; font-weight: 600; margin: 0 0 4px; }
+    #doneModal .dm-label small { font-weight: 400; opacity: .65; }
+    #doneModal .form-control { font-size: 13px; padding: 6px 10px; border-radius: 9px; border-color: rgba(148, 163, 184, .45); min-height: 32px; }
+    #doneModal .form-control:focus { border-color: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, .15); }
+    #doneModal .form-control.is-invalid { border-color: #ef4444; background-image: none; padding-right: 10px; }
+    #doneModal textarea.form-control { resize: vertical; }
+    #doneModal .invalid-feedback { display: block; font-size: 11px; margin-top: 2px; }
+    #doneModal .dm-card { border: 1px solid rgba(148, 163, 184, .3); border-radius: 12px; padding: 8px 10px; background: rgba(148, 163, 184, .07); }
+    #doneModal.is-partial #done-fully-wrap { border-color: rgba(245, 158, 11, .55); background: rgba(245, 158, 11, .07); }
+    #doneModal .dm-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    #doneModal .dm-seg-sm label { padding: 1px 10px !important; font-size: 11px !important; }
+    #doneModal .dm-seg { position: relative; display: inline-flex; padding: 2px; border-radius: 9px; background: rgba(148, 163, 184, .2); flex: 0 0 auto; }
+    #doneModal .dm-seg input { position: absolute; opacity: 0; pointer-events: none; }
+    #doneModal .dm-seg label { margin: 0; padding: 3px 14px; border-radius: 7px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all .15s; user-select: none; }
+    #doneModal .dm-seg input:checked + label.dm-yes { background: #10b981; color: #fff; box-shadow: 0 2px 6px rgba(16, 185, 129, .35); }
+    #doneModal .dm-seg input:checked + label.dm-no { background: #f59e0b; color: #fff; box-shadow: 0 2px 6px rgba(245, 158, 11, .35); }
+    #doneModal .dm-seg input:focus-visible + label { outline: 2px solid #6366f1; outline-offset: 1px; }
+    #doneModal .dm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    #doneModal .dm-grid-main { display: grid; grid-template-columns: 160px 1fr; gap: 8px; }
+    #doneModal .dm-field { position: relative; }
+    #doneModal .dm-field > i { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); font-size: 15px; opacity: .5; pointer-events: none; }
+    #doneModal .dm-field > .form-control { padding-left: 30px; }
+    #doneModal .dm-unit { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 11px; font-weight: 600; opacity: .55; pointer-events: none; }
+    #doneModal #task-done-atc { padding-right: 36px; -moz-appearance: textfield; }
+    #doneModal #task-done-atc::-webkit-outer-spin-button, #doneModal #task-done-atc::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    #doneModal .modal-footer { padding: 10px 16px; border-top: 1px solid rgba(148, 163, 184, .25); gap: 8px; }
+    #doneModal .modal-footer > * { margin: 0; }
+    #doneModal .dm-cancel { border: 0; background: rgba(148, 163, 184, .18); color: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 9px; }
+    #doneModal #confirm-done-btn { border: 0; color: #fff; font-size: 13px; font-weight: 700; padding: 6px 16px; border-radius: 9px; background: linear-gradient(135deg, #10b981, #059669) !important; box-shadow: 0 6px 14px rgba(16, 185, 129, .3); }
+    #doneModal.is-partial #confirm-done-btn { background: linear-gradient(135deg, #fbbf24, #f59e0b) !important; box-shadow: 0 6px 14px rgba(245, 158, 11, .3); }
+    #doneModal .done-cl-item { border: 1px solid rgba(148, 163, 184, .3) !important; border-radius: 10px !important; padding: 7px 10px !important; background: rgba(148, 163, 184, .07) !important; font-size: 12.5px; }
+    #doneModal .done-cl-item > .fw-semibold { margin-bottom: 4px !important; }
+    #doneModal .done-cl-item .form-check { margin-bottom: 0; min-height: 0; }
+    #doneModal .done-cl-item > .d-flex { margin-bottom: 0 !important; }
+    #doneModal .done-cl-no-fields { padding-top: 6px !important; margin-top: 6px !important; }
+    #doneModal .done-cl-no-fields .small { font-size: 11px; }
+    @media (max-width: 480px) { #doneModal .dm-grid, #doneModal .dm-grid-main { grid-template-columns: 1fr; } }
+</style>
 <div class="modal fade" id="doneModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable" id="done-modal-dialog">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" id="done-modal-dialog">
         <div class="modal-content">
-            <div class="modal-header" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white;">
+            <div class="modal-header">
                 <h5 class="modal-title">
-                    <i class="mdi mdi-check-circle me-2"></i><span id="done-modal-title-text">Mark Task as Done</span>
+                    <span class="dm-icon"><i class="mdi mdi-check"></i></span><span id="done-modal-title-text">Mark Task as Done</span>
                 </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <div id="done-modal-errors" class="alert alert-danger d-none mb-3" role="alert"></div>
-                <div id="done-bulk-hint" class="alert alert-info py-2 small d-none mb-3" role="status"></div>
-                <div id="done-modal-loading" class="text-muted small mb-3 d-none"><i class="mdi mdi-loading mdi-spin me-1"></i>Loading…</div>
+                <div id="done-modal-errors" class="alert alert-danger d-none" role="alert"></div>
+                <div id="done-bulk-hint" class="alert alert-info d-none" role="status"></div>
+                <div id="done-modal-loading" class="text-muted small mb-2 d-none"><i class="mdi mdi-loading mdi-spin me-1"></i>Loading…</div>
 
                 {{-- Checklist first when linked to automated task form --}}
-                <div id="done-checklist-pane" class="d-none mb-3">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <div>
-                            <div class="fw-semibold"><i class="mdi mdi-checkbox-marked-outline me-1"></i>Checklist</div>
-                            <div class="small text-muted" id="done-checklist-form-meta">—</div>
-                        </div>
+                <div id="done-checklist-pane" class="d-none mb-2">
+                    <div class="d-flex align-items-baseline gap-2 mb-1">
+                        <span class="dm-label mb-0 text-nowrap"><i class="mdi mdi-checkbox-marked-outline me-1"></i>Checklist</span>
+                        <span class="text-muted text-truncate" id="done-checklist-form-meta" style="font-size:11px;">—</span>
                     </div>
-                    <div id="done-checklist-questions" class="vstack gap-3"></div>
+                    <div id="done-checklist-questions" class="vstack gap-2"></div>
                 </div>
 
                 {{-- Report only when a checklist exists (filled from checklist answers on submit) --}}
                 <div id="done-report-pane" class="d-none">
-                    <div class="mb-3">
-                        <label for="task-done-report" class="form-label">Report <span class="text-danger">*</span></label>
-                        <textarea class="form-control" id="task-done-report" rows="5" placeholder="Describe what was completed, outcomes, or notes for the assignor."></textarea>
+                    <div class="mb-2">
+                        <label for="task-done-report" class="dm-label">Report <span class="text-danger">*</span></label>
+                        <textarea class="form-control" id="task-done-report" rows="3" placeholder="Describe what was completed, outcomes, or notes for the assignor."></textarea>
                         <div class="invalid-feedback d-none" id="task-done-report-feedback">Please enter a report.</div>
                     </div>
                 </div>
 
-                <div class="mb-3">
-                    <label for="task-done-reference-link" class="form-label">Reference link <span class="text-muted fw-normal">(optional)</span></label>
-                    <input type="text" class="form-control" id="task-done-reference-link" placeholder="https://…" autocomplete="off">
-                    <small class="text-muted">Optional URL (e.g. doc, sheet, or ticket).</small>
+                <div class="dm-card mb-2" id="done-fully-wrap">
+                    <div class="dm-row">
+                        <span class="dm-label mb-0">Was it completed fully? <span class="text-danger">*</span></span>
+                        <div class="dm-seg" role="radiogroup" aria-label="Was it completed fully?">
+                            <input type="radio" name="task-done-fully" id="task-done-fully-yes" value="yes">
+                            <label class="dm-yes" for="task-done-fully-yes">Yes</label>
+                            <input type="radio" name="task-done-fully" id="task-done-fully-no" value="no">
+                            <label class="dm-no" for="task-done-fully-no">No</label>
+                        </div>
+                    </div>
+                    <div id="done-partial-fields" class="d-none mt-2">
+                        <div class="dm-grid">
+                            <div>
+                                <label for="task-done-partial-reason" class="dm-label">Reason <span class="text-danger">*</span></label>
+                                <textarea class="form-control" id="task-done-partial-reason" rows="2" maxlength="5000" placeholder="Why not fully completed?"></textarea>
+                            </div>
+                            <div>
+                                <label for="task-done-partial-steps" class="dm-label">Steps Taken To Resolve <span class="text-danger">*</span></label>
+                                <textarea class="form-control" id="task-done-partial-steps" rows="2" maxlength="5000" placeholder="Steps taken to resolve"></textarea>
+                            </div>
+                        </div>
+                    </div>
                 </div>
-                <div class="mb-0">
-                    <label for="task-done-atc" class="form-label">Actual time to complete (ATC) <span class="text-danger">*</span></label>
-                    <input type="number" class="form-control" id="task-done-atc" min="1" max="9999999999" placeholder="Minutes, e.g. 45" autocomplete="off" required>
-                    <small class="text-muted">Minutes you actually spent on this task (required).</small>
-                    <div class="invalid-feedback d-none" id="task-done-atc-feedback">Please enter ATC in minutes (1–9999999999).</div>
+
+                <div class="dm-grid-main">
+                    <div>
+                        <label for="task-done-atc" class="dm-label" title="Actual time to complete, in minutes">Actual time (ATC) <span class="text-danger">*</span></label>
+                        <div class="dm-field">
+                            <i class="mdi mdi-timer-outline"></i>
+                            <input type="number" class="form-control" id="task-done-atc" min="1" max="9999999999" placeholder="e.g. 45" autocomplete="off" required aria-label="Actual time to complete in minutes">
+                            <span class="dm-unit">min</span>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="task-done-reference-link" class="dm-label">Reference link <small>(optional)</small></label>
+                        <div class="dm-field">
+                            <i class="mdi mdi-link-variant"></i>
+                            <input type="text" class="form-control" id="task-done-reference-link" placeholder="https:// doc, sheet or ticket" autocomplete="off">
+                        </div>
+                    </div>
                 </div>
+                <div class="invalid-feedback d-none" id="task-done-atc-feedback">Please enter ATC in minutes (1–9999999999).</div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-success" id="confirm-done-btn">
+                <button type="button" class="btn dm-cancel" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn" id="confirm-done-btn">
                     <i class="mdi mdi-check me-1"></i><span id="confirm-done-btn-label">Submit &amp; mark Done</span>
                 </button>
             </div>
@@ -3619,7 +3697,7 @@
                         <h6 class="alert-heading"><i class="mdi mdi-information me-2"></i>Sheet Format:</h6>
                         <p class="mb-1"><strong>Required:</strong> Task, Assignee</p>
                         <p class="mb-1"><strong>Optional:</strong> Assignor, Group, Priority, Status, Description, ETC Minutes, Start Date, L1, L2, Training, Video, Form, Form Report, Checklist, PL, Process, Corrective Action</p>
-                        <p class="mb-1"><strong>Status Options:</strong> Todo, Working, Done, Need Help, Need Approval, Dependent, Approved, Hold, Monitor, Rework, Not Possible, Cancelled</p>
+                        <p class="mb-1"><strong>Status Options:</strong> Todo, Working, Done, Partial, Need Help, Need Approval, Dependent, Approved, Hold, Monitor, Rework, Not Possible, Cancelled</p>
                         <p class="mb-1"><strong>Priority Options:</strong> Low, Normal, Urgent</p>
                         <p class="mb-0"><small class="text-muted">Download the <strong>Excel</strong> template. Click Assignee and choose the person from the dropdown. Use Assignee 2 / Assignee 3 for more people. Do not type a different name.</small></p>
                     </div>
@@ -4813,6 +4891,9 @@
             }
 
             function doneWhenHtml(row) {
+                if (row && row.status === 'Partial' && String(row.report || '').indexOf('Completed fully: No') !== -1) {
+                    return '<button type="button" class="btn btn-link p-0 border-0 shadow-none view-done-note" data-id="' + row.id + '" title="View reason and steps taken to resolve" aria-label="View reason and steps taken to resolve" style="line-height:1;color:#b45309;"><i class="mdi mdi-eye-outline" style="font-size:16px;"></i></button>';
+                }
                 if (!row || row.status !== 'Done') return '';
                 var stamp = formatDoneWhen(doneWhenSource(row));
                 if (!stamp) return '';
@@ -4915,6 +4996,9 @@
                             break;
                         case 'Done':
                             statusBadge = 'bg-success text-white';
+                            break;
+                        case 'Partial':
+                            statusBadge = 'bg-warning text-dark';
                             break;
                         case 'Need Help':
                             statusBadge = 'bg-danger text-white';
@@ -5140,7 +5224,7 @@
             }
 
             function taskHasChecklist(rowData) {
-                var hasForm = !!(rowData.has_checklist_form && rowData.automate_task_id);
+                var hasForm = !!(rowData.has_checklist_form && (rowData.checklist_auto_id || rowData.automate_task_id));
                 if (!hasForm && rowData.automate_task_id && /^CL-\d+$/i.test(String(rowData.cl_id || rowData.link7 || ''))) {
                     hasForm = true;
                 }
@@ -5157,7 +5241,7 @@
                     var isDoneTask = rowData.status === 'Done' || rowData.status === 'Archived';
                     var title = (isDoneTask ? 'View submitted checklist ticks' : 'Open checklist form') + (clId ? ' (' + clId + ')' : '');
                     var iconColor = isDoneTask ? '#198754' : '#c4a000';
-                    return '<button type="button" class="btn btn-link p-0 border-0 shadow-none task-cl-open" data-task-id="' + escAttr(rowData.id) + '" data-task-status="' + escAttr(rowData.status || '') + '" data-automate-task-id="' + escAttr(rowData.automate_task_id) + '" data-task-title="' + escAttr(rowData.title || '') + '" data-cl-id="' + escAttr(clId) + '" title="' + escAttr(title) + '" aria-label="Open checklist" style="line-height:1;">' +
+                    return '<button type="button" class="btn btn-link p-0 border-0 shadow-none task-cl-open" data-task-id="' + escAttr(rowData.id) + '" data-task-status="' + escAttr(rowData.status || '') + '" data-automate-task-id="' + escAttr(rowData.checklist_auto_id || rowData.automate_task_id) + '" data-task-title="' + escAttr(rowData.title || '') + '" data-cl-id="' + escAttr(clId) + '" title="' + escAttr(title) + '" aria-label="Open checklist" style="line-height:1;">' +
                         '<i class="mdi ' + (isDoneTask ? 'mdi-checkbox-marked-circle-outline' : 'mdi-magnify') + '" style="font-size:22px;color:' + iconColor + ';"></i></button>';
                 }
                 return formatNamedLinkSlot(rowData, function(d) { return d.link7 || d.checklist_link; });
@@ -5743,8 +5827,12 @@
                         field: "status", 
                         width: 228,
                         hozAlign: "center",
-                        cellClick: function(e) {
+                        cellClick: function(e, cell) {
                             e.stopPropagation();
+                            if (e.target && e.target.closest && e.target.closest('.view-done-note')) {
+                                e.preventDefault();
+                                renderDoneNoteModal(cell.getRow().getData());
+                            }
                         },
                         formatter: function(cell) {
                             var rowData = cell.getRow().getData();
@@ -5764,6 +5852,7 @@
                                 'Working': {bg: '#ffc107', text: '#000'},
                                 'Archived': {bg: '#6c757d', text: '#fff'},
                                 'Done': {bg: '#28a745', text: '#fff'},
+                                'Partial': {bg: '#f59e0b', text: '#000'},
                                 'Need Help': {bg: '#fd7e14', text: '#000'},
                                 'Need Approval': {bg: '#6610f2', text: '#fff'},
                                 'Dependent': {bg: '#d63384', text: '#fff'},
@@ -5791,6 +5880,7 @@
                                     <option value="Working" ${value === 'Working' ? 'selected' : ''}>Working</option>
                                     ${value === 'Archived' ? '<option value="Archived" selected>Archived</option>' : ''}
                                     <option value="Done" ${value === 'Done' ? 'selected' : ''}>Done</option>
+                                    <option value="Partial" ${value === 'Partial' ? 'selected' : ''}>Partial</option>
                                     <option value="Need Help" ${value === 'Need Help' ? 'selected' : ''}>Need Help</option>
                                     <option value="Need Approval" ${value === 'Need Approval' ? 'selected' : ''}>Need Approval</option>
                                     <option value="Dependent" ${value === 'Dependent' ? 'selected' : ''}>Dependent</option>
@@ -8391,13 +8481,13 @@
             }
 
             function checklistViewCell(data, linkCellFn) {
-                var canOpen = !!(data.automate_task_id && (data.has_checklist_form || data.cl_id || /^CL-\d+$/i.test(String(data.link7 || data.checklist_link || ''))));
+                var canOpen = !!(data.checklist_auto_id || (data.automate_task_id && (data.has_checklist_form || data.cl_id || /^CL-\d+$/i.test(String(data.link7 || data.checklist_link || '')))));
                 if (canOpen) {
                     var cl = data.cl_id ? String(data.cl_id) : '';
                     var isDoneTask = data.status === 'Done' || data.status === 'Archived';
                     var label = isDoneTask ? 'View checklist ticks' : 'Open checklist';
                     var color = isDoneTask ? '#198754' : '#c4a000';
-                    return '<button type="button" class="btn btn-link p-0 task-cl-open" data-task-id="' + String(data.id || '').replace(/"/g, '&quot;') + '" data-task-status="' + String(data.status || '').replace(/"/g, '&quot;') + '" data-automate-task-id="' + String(data.automate_task_id).replace(/"/g, '&quot;') + '" data-task-title="' + String(data.title || '').replace(/"/g, '&quot;') + '" data-cl-id="' + cl.replace(/"/g, '&quot;') + '" style="color:' + color + ';font-weight:600;">' +
+                    return '<button type="button" class="btn btn-link p-0 task-cl-open" data-task-id="' + String(data.id || '').replace(/"/g, '&quot;') + '" data-task-status="' + String(data.status || '').replace(/"/g, '&quot;') + '" data-automate-task-id="' + String(data.checklist_auto_id || data.automate_task_id).replace(/"/g, '&quot;') + '" data-task-title="' + String(data.title || '').replace(/"/g, '&quot;') + '" data-cl-id="' + cl.replace(/"/g, '&quot;') + '" style="color:' + color + ';font-weight:600;">' +
                         '<i class="mdi ' + (isDoneTask ? 'mdi-checkbox-marked-circle-outline' : 'mdi-magnify') + '"></i> ' + label + (cl ? ' (' + cl + ')' : '') + '</button>';
                 }
                 var raw = String(data.checklist_link || data.link7 || '').trim();
@@ -8703,6 +8793,7 @@
                     'Working':       { bg: '#ffc107', text: '#000' },
                     'Archived':      { bg: '#6c757d', text: '#fff' },
                     'Done':          { bg: '#28a745', text: '#fff' },
+                    'Partial':       { bg: '#f59e0b', text: '#000' },
                     'Need Help':     { bg: '#fd7e14', text: '#000' },
                     'Need Approval': { bg: '#6610f2', text: '#fff' },
                     'Dependent':     { bg: '#d63384', text: '#fff' },
@@ -8979,6 +9070,7 @@
                 'Working': {bg: '#ffc107', text: '#000'},
                 'Archived': {bg: '#6c757d', text: '#fff'},
                 'Done': {bg: '#28a745', text: '#fff'},
+                'Partial': {bg: '#f59e0b', text: '#000'},
                 'Need Help': {bg: '#fd7e14', text: '#000'},
                 'Need Approval': {bg: '#6610f2', text: '#fff'},
                 'Dependent': {bg: '#d63384', text: '#fff'},
@@ -9006,7 +9098,7 @@
                     return;
                 }
                 var current = rowData.status || 'Todo';
-                var list = ['Todo', 'Working', 'Done', 'Need Help', 'Need Approval', 'Dependent', 'Approved', 'Hold', 'Monitor', 'Rework', 'Not Possible'];
+                var list = ['Todo', 'Working', 'Done', 'Partial', 'Need Help', 'Need Approval', 'Dependent', 'Approved', 'Hold', 'Monitor', 'Rework', 'Not Possible'];
                 // Archived / Missed are system statuses: show them as the current value only.
                 if (current === 'Archived' || current === 'Missed') {
                     list.unshift(current);
@@ -9748,7 +9840,26 @@
                 $('#task-done-report-feedback').addClass('d-none');
                 $('#task-done-atc').removeClass('is-invalid');
                 $('#task-done-atc-feedback').addClass('d-none');
+                resetDoneFully();
             }
+
+            function resetDoneFully() {
+                $('input[name="task-done-fully"]').prop('checked', false);
+                $('#task-done-partial-reason, #task-done-partial-steps').val('').removeClass('is-invalid');
+                $('#done-partial-fields').addClass('d-none');
+                $('#doneModal').removeClass('is-partial');
+            }
+
+            function syncDoneFully() {
+                var partial = $('input[name="task-done-fully"]:checked').val() === 'no';
+                $('#done-partial-fields').toggleClass('d-none', !partial);
+                $('#doneModal').toggleClass('is-partial', partial);
+                var n = (doneTargetTaskIds || []).length;
+                var status = partial ? 'Partial' : 'Done';
+                $('#confirm-done-btn-label').text('Submit & mark ' + (n > 1 ? n + ' ' : '') + status);
+            }
+
+            $(document).on('change', 'input[name="task-done-fully"]', syncDoneFully);
 
             function taskRowDataById(id) {
                 try {
@@ -9816,7 +9927,7 @@
                         var d = taskRowDataById(id);
                         if (d && d.has_checklist_form) {
                             hasForm = true;
-                            autoKeys.push(String(d.automate_task_id || id));
+                            autoKeys.push(String(d.checklist_auto_id || d.automate_task_id || id));
                         } else {
                             hasNone = true;
                         }
@@ -9844,11 +9955,11 @@
                     var html = '<div class="border rounded p-2 bg-light done-cl-item" data-qid="' + qid + '" data-type="' + doneEsc(q.type) + '">';
                     html += '<div class="fw-semibold mb-2">' + (idx + 1) + '. ' + doneEsc(q.label) + req + '</div>';
                     if (q.type === 'checkbox') {
-                        html += '<div class="d-flex gap-3 mb-2">' +
-                            '<div class="form-check"><input class="form-check-input done-cl-yn" type="radio" name="done_cl_yn_' + qid + '" id="done_cl_yes_' + qid + '" value="yes" data-qid="' + qid + '">' +
-                            '<label class="form-check-label" for="done_cl_yes_' + qid + '">Yes</label></div>' +
-                            '<div class="form-check"><input class="form-check-input done-cl-yn" type="radio" name="done_cl_yn_' + qid + '" id="done_cl_no_' + qid + '" value="no" data-qid="' + qid + '">' +
-                            '<label class="form-check-label" for="done_cl_no_' + qid + '">No</label></div>' +
+                        html += '<div class="dm-seg dm-seg-sm">' +
+                            '<input class="done-cl-yn" type="radio" name="done_cl_yn_' + qid + '" id="done_cl_yes_' + qid + '" value="yes" data-qid="' + qid + '">' +
+                            '<label class="dm-yes" for="done_cl_yes_' + qid + '">Yes</label>' +
+                            '<input class="done-cl-yn" type="radio" name="done_cl_yn_' + qid + '" id="done_cl_no_' + qid + '" value="no" data-qid="' + qid + '">' +
+                            '<label class="dm-no" for="done_cl_no_' + qid + '">No</label>' +
                             '</div>';
                         html += '<div class="done-cl-no-fields d-none border-top pt-2 mt-1" data-qid="' + qid + '">' +
                             '<div class="small text-muted mb-2">If No — fill at least one field <span class="text-danger">*</span></div>' +
@@ -9908,7 +10019,7 @@
                 return { answers: answers, missing: missing };
             }
 
-            async function openDoneModalForTasks(taskIds) {
+            async function openDoneModalForTasks(taskIds, presetFully) {
                 var ids = (taskIds || []).map(function(id) { return String(id); }).filter(Boolean);
                 if (!ids.length) {
                     alert('Select at least one task that is not already Done.');
@@ -9931,6 +10042,11 @@
                 $('#task-done-atc').removeClass('is-invalid');
                 $('#task-done-atc-feedback').addClass('d-none');
                 applyDoneModalChrome(ids);
+                resetDoneFully();
+                if (presetFully === 'no') {
+                    $('#task-done-fully-no').prop('checked', true);
+                    syncDoneFully();
+                }
                 $('#done-modal-loading').removeClass('d-none');
                 $('#doneModal').modal('show');
                 try {
@@ -10034,6 +10150,7 @@
                 'Working': 'Working',
                 'Archived': 'Archived',
                 'Done': 'Done',
+                'Partial': 'Partial',
                 'Need Help': 'Need Help',
                 'Need Approval': 'Need Approval',
                 'Dependent': 'Dependent',
@@ -10085,12 +10202,12 @@
                 // needed (Done / Rework / Dependent / Need Help / Need Approval), so the offcanvas
                 // focus trap does not block typing in that modal.
                 if (select.is('#tf_status') && taskFormOffcanvas
-                    && (newStatusValue === 'Done' || newStatusValue === 'Rework' || addAssigneeStatusConfig[newStatusValue])) {
+                    && (newStatusValue === 'Done' || newStatusValue === 'Partial' || newStatusValue === 'Rework' || addAssigneeStatusConfig[newStatusValue])) {
                     taskFormOffcanvas.hide();
                 }
                 
-                if (newStatusValue === 'Done') {
-                    openDoneModalForTasks(collectDoneTargetTaskIds(currentTaskId, statusChangeSelectedSnapshot));
+                if (newStatusValue === 'Done' || (newStatusValue === 'Partial' && previousStatus !== 'Done' && previousStatus !== 'Archived')) {
+                    openDoneModalForTasks(collectDoneTargetTaskIds(currentTaskId, statusChangeSelectedSnapshot), newStatusValue === 'Partial' ? 'no' : null);
                     select.val(previousStatus);
                     statusChangeSelectedSnapshot = [];
                 } else if (addAssigneeStatusConfig[newStatusValue]) {
@@ -10186,6 +10303,26 @@
                     payload.checklist_answers = collected.answers;
                 }
                 // No checklist → no report required; ATC + optional reference link only
+
+                $('#task-done-partial-reason, #task-done-partial-steps').removeClass('is-invalid');
+                var fully = $('input[name="task-done-fully"]:checked').val();
+                if (!fully) {
+                    $('#done-modal-errors').removeClass('d-none').text('Select Yes or No for: Was it completed fully?');
+                    return;
+                }
+                payload.completed_fully = fully;
+                if (fully === 'no') {
+                    var partialReason = $('#task-done-partial-reason').val().trim();
+                    var partialSteps = $('#task-done-partial-steps').val().trim();
+                    if (!partialReason) $('#task-done-partial-reason').addClass('is-invalid');
+                    if (!partialSteps) $('#task-done-partial-steps').addClass('is-invalid');
+                    if (!partialReason || !partialSteps) {
+                        $('#done-modal-errors').removeClass('d-none').text('Please enter both Reason and Steps Taken To Resolve.');
+                        return;
+                    }
+                    payload.partial_reason = partialReason;
+                    payload.partial_steps = partialSteps;
+                }
 
                 var atcRaw = $('#task-done-atc').val();
                 var atcNum = parseInt(atcRaw, 10);

@@ -1074,7 +1074,7 @@
                                     <li>
                                         <a href="{{ url('/repricer/amazon-search') }}"
                                             class="{{ request()->is('repricer/amazon-search*') ? 'active' : '' }}">
-                                            Amz Competitors
+                                            Amz Competitor Discovery
                                         </a>
                                     </li>
                                     <li>

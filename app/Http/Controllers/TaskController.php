@@ -2883,8 +2883,24 @@ class TaskController extends Controller
                 ->keyBy('automate_task_id');
         }
 
-        $tasks->each(function ($task) use ($formByAuto) {
+        $ateHolders = \App\Support\Ace\AceForms::checklistHoldersFor($tasks);
+        if ($ateHolders !== []) {
+            $ateForms = \DB::table('automate_task_checklist_forms')
+                ->whereIn('automate_task_id', array_values(array_unique($ateHolders)))
+                ->get(Schema::hasColumn('automate_task_checklist_forms', 'cl_id') ? ['id', 'automate_task_id', 'cl_id'] : ['id', 'automate_task_id'])
+                ->keyBy('automate_task_id');
+            $formByAuto = $formByAuto->union($ateForms);
+        }
+
+        $tasks->each(function ($task) use ($formByAuto, $ateHolders) {
             $form = $formByAuto->get($task->automate_task_id);
+            $ateHolder = $ateHolders[(int) $task->id] ?? null;
+            if (! $form && $ateHolder) {
+                $form = $formByAuto->get($ateHolder);
+                if ($form) {
+                    $task->checklist_auto_id = $ateHolder;
+                }
+            }
             $task->has_checklist_form = (bool) $form;
             $fromTask = trim((string) ($task->cl_id ?? ''));
             if ($form) {
@@ -2944,6 +2960,7 @@ class TaskController extends Controller
                 'tid_business_date',
                 'has_checklist_form',
                 'checklist_form_id',
+                'checklist_auto_id',
                 'cl_id',
             ] as $field) {
                 if (isset($task->{$field})) {
@@ -3746,6 +3763,13 @@ class TaskController extends Controller
             }
 
             $clMeta = AutomatedTaskChecklistIds::metaForAutomateTask((int) $task->automate_task_id);
+            if (! $clMeta) {
+                $ateHolder = \App\Support\Ace\AceForms::checklistHoldersFor([$task])[(int) $task->id] ?? null;
+                if ($ateHolder) {
+                    $clMeta = AutomatedTaskChecklistIds::metaForAutomateTask($ateHolder);
+                    $taskData['checklist_auto_id'] = $ateHolder;
+                }
+            }
             $taskData['has_checklist_form'] = (bool) $clMeta;
             $taskData['checklist_form_id'] = $clMeta['form_id'] ?? null;
             $taskData['cl_id'] = $clMeta['cl_id'] ?? ($task->cl_id ?? null);
@@ -4298,12 +4322,7 @@ class TaskController extends Controller
         $task = Task::findOrFail($id);
         $this->authorize('updateStatus', $task);
 
-        $form = null;
-        if ($task->automate_task_id && Schema::hasTable('automate_task_checklist_forms')) {
-            $form = AutomateTaskChecklistForm::query()
-                ->where('automate_task_id', $task->automate_task_id)
-                ->first();
-        }
+        $form = $this->checklistFormForTask($task);
 
         $questions = ($form && is_array($form->questions)) ? $form->questions : [];
         $hasChecklist = $form && count($questions) > 0;
@@ -4383,6 +4402,7 @@ class TaskController extends Controller
 
         $this->mergeEmptyReferenceLink($request);
         $request->merge(['report' => trim((string) $request->input('report', ''))]);
+        $partial = $this->partialCompletionInput($request);
 
         $form = $this->checklistFormForTask($task);
         $questions = ($form && is_array($form->questions)) ? $form->questions : [];
@@ -4402,7 +4422,7 @@ class TaskController extends Controller
             ]);
         }
 
-        $result = $this->markTaskAsDone($task, $validated, true);
+        $result = $this->markTaskAsDone($task, $validated + $partial, true);
         if (! empty($result['error']) && $result['error'] instanceof JsonResponse) {
             return $result['error'];
         }
@@ -4416,9 +4436,9 @@ class TaskController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => $archived
-                ? 'Task marked Done and moved to Archive.'
-                : 'Task completed successfully!',
+            'message' => $partial !== []
+                ? 'Task marked as Partial.'
+                : ($archived ? 'Task marked Done and moved to Archive.' : 'Task completed successfully!'),
             'archived' => $archived,
             'used_checklist' => ! empty($result['used_checklist']),
             'task' => $archived ? null : $task->fresh(),
@@ -4450,6 +4470,8 @@ class TaskController extends Controller
             'report' => 'nullable|string',
             'checklist_answers' => 'nullable|array',
         ]);
+        $partial = $this->partialCompletionInput($request);
+        $validated += $partial;
 
         $user = Auth::user();
         $tasks = Task::whereIn('id', $validated['task_ids'])->get()->keyBy('id');
@@ -4527,6 +4549,9 @@ class TaskController extends Controller
         $message = $completed === 1
             ? '1 task completed successfully!'
             : $completed.' tasks completed successfully!';
+        if ($partial !== []) {
+            $message = $completed.' task'.($completed === 1 ? '' : 's').' marked as Partial.';
+        }
         $skipBits = [];
         if ($skippedUnauthorized > 0) {
             $skipBits[] = $skippedUnauthorized.' skipped — no permission';
@@ -4575,13 +4600,15 @@ class TaskController extends Controller
 
     protected function checklistFormForTask(Task $task): ?AutomateTaskChecklistForm
     {
-        if (! $task->automate_task_id || ! Schema::hasTable('automate_task_checklist_forms')) {
+        if (! Schema::hasTable('automate_task_checklist_forms')) {
             return null;
         }
 
-        return AutomateTaskChecklistForm::query()
-            ->where('automate_task_id', $task->automate_task_id)
-            ->first();
+        $form = $task->automate_task_id
+            ? AutomateTaskChecklistForm::query()->where('automate_task_id', $task->automate_task_id)->first()
+            : null;
+
+        return $form ?: \App\Support\Ace\AceForms::checklistFor($task);
     }
 
     /**
@@ -4624,7 +4651,7 @@ class TaskController extends Controller
 
             $submission = [
                 'form_id' => $form->id,
-                'automate_task_id' => (int) $task->automate_task_id,
+                'automate_task_id' => (int) $form->automate_task_id,
                 'submitted_by' => Auth::id(),
                 'answers' => $normalized,
                 'submitted_at' => now(),
@@ -4636,6 +4663,9 @@ class TaskController extends Controller
 
             $task->report = $this->formatChecklistReport($form, $questions, $normalized);
             $task->reference_link = $payload['reference_link'] ?? null;
+            if (! empty($payload['partial'])) {
+                return $this->markTaskPartial($task, $payload, $atc, true);
+            }
             $task->status = 'Done';
             $this->applyTaskDoneEffects($task, $atc);
             $task->save();
@@ -4648,6 +4678,9 @@ class TaskController extends Controller
         $report = trim((string) ($payload['report'] ?? ''));
         $task->report = $report !== '' ? $report : null;
         $task->reference_link = $payload['reference_link'] ?? null;
+        if (! empty($payload['partial'])) {
+            return $this->markTaskPartial($task, $payload, $atc, false);
+        }
         $task->status = 'Done';
         $this->applyTaskDoneEffects($task, $atc);
         $task->save();
@@ -4655,6 +4688,52 @@ class TaskController extends Controller
         $this->notifyTaskDoneSafe($task);
 
         return ['ok' => true, 'used_checklist' => false, 'archived' => $this->archiveSelfAssignedDoneTask($task)];
+    }
+
+    /**
+     * "Was it completed fully?" from the Done modal. Empty when the task was fully completed.
+     *
+     * @return array{partial?: bool, partial_reason?: string, partial_steps?: string}
+     */
+    protected function partialCompletionInput(Request $request): array
+    {
+        $request->merge([
+            'partial_reason' => trim((string) $request->input('partial_reason', '')),
+            'partial_steps' => trim((string) $request->input('partial_steps', '')),
+        ]);
+        $input = $request->validate([
+            'completed_fully' => 'nullable|in:yes,no',
+            'partial_reason' => 'required_if:completed_fully,no|nullable|string|max:5000',
+            'partial_steps' => 'required_if:completed_fully,no|nullable|string|max:5000',
+        ], [
+            'partial_reason.required_if' => 'Please enter the reason.',
+            'partial_steps.required_if' => 'Please enter the steps taken to resolve.',
+        ]);
+
+        if (($input['completed_fully'] ?? 'yes') !== 'no') {
+            return [];
+        }
+        $this->ensureTaskStatusColumnAcceptsNewStatuses();
+
+        return ['partial' => true, 'partial_reason' => $input['partial_reason'], 'partial_steps' => $input['partial_steps']];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array{ok: bool, used_checklist: bool, archived: bool}
+     */
+    protected function markTaskPartial(Task $task, array $payload, int $atc, bool $usedChecklist): array
+    {
+        $note = "Completed fully: No\nReason: ".$payload['partial_reason']."\nSteps Taken To Resolve: ".$payload['partial_steps'];
+        $report = trim((string) ($task->report ?? ''));
+        $task->report = $report !== '' ? $report."\n\n".$note : $note;
+        $task->status = 'Partial';
+        if ($atc > 0) {
+            $task->etc_done = $atc;
+        }
+        $task->save();
+
+        return ['ok' => true, 'used_checklist' => $usedChecklist, 'archived' => false];
     }
 
     protected function notifyTaskDoneSafe(Task $task): void
@@ -4798,7 +4877,8 @@ class TaskController extends Controller
                 "SELECT COLUMN_TYPE AS ct, IS_NULLABLE AS nl, COLUMN_DEFAULT AS df FROM information_schema.COLUMNS
                  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tasks' AND COLUMN_NAME = 'status'"
             );
-            if ($col && stripos((string) $col->ct, 'enum(') === 0 && stripos((string) $col->ct, 'Not Possible') === false) {
+            if ($col && stripos((string) $col->ct, 'enum(') === 0
+                && (stripos((string) $col->ct, 'Not Possible') === false || stripos((string) $col->ct, 'Partial') === false)) {
                 $null = strtoupper((string) $col->nl) === 'YES' ? 'NULL' : 'NOT NULL';
                 $default = $col->df !== null ? ' DEFAULT ' . DB::getPdo()->quote((string) $col->df) : '';
                 DB::statement("ALTER TABLE `tasks` MODIFY `status` VARCHAR(50) {$null}{$default}");
@@ -4842,7 +4922,7 @@ class TaskController extends Controller
             }
         }
 
-        if ($validated['status'] === 'Not Possible') {
+        if (in_array($validated['status'], ['Not Possible', 'Partial'], true)) {
             $this->ensureTaskStatusColumnAcceptsNewStatuses();
         }
 
@@ -5764,14 +5844,27 @@ class TaskController extends Controller
     }
 
     /**
-     * Bot Task tab: tasks the app created that are not an Automated Task template and not an ATE rule.
+     * BOT rows of the Automated Tasks table: open tasks the app created that are not an Automated Task template and not an ATE rule.
      */
     public function botTasks(): \Illuminate\Http\JsonResponse
     {
         $rows = \App\Support\BotTasks::query()
+            ->where(fn ($q) => $q->whereNull('status')->orWhereNotIn('status', ['Done', 'Archived']))
             ->orderByDesc('id')
             ->limit(1000)
-            ->get(['id', 'title', 'group', 'assign_to', 'assignor', 'status', 'created_at', 'link8', 'description', 'is_automate_task', 'eta_time']);
+            ->get(['id', 'title', 'group', 'assign_to', 'assignor', 'status', 'priority', 'created_at', 'link1', 'link2', 'link3', 'link4', 'link8', 'description', 'is_automate_task', 'eta_time']);
+
+        $split = fn ($v) => array_values(array_filter(array_map('trim', explode(',', (string) $v))));
+        $emails = $rows->flatMap(fn (Task $t) => array_merge($split($t->assignor), $split($t->assign_to)))->unique()->values();
+        $people = $emails->isEmpty() ? collect() : User::query()->whereIn('email', $emails->all())->get(['email', 'name', 'avatar'])
+            ->keyBy(fn ($u) => strtolower((string) $u->email));
+        $names = fn ($v) => array_map(fn ($e) => (string) ($people[strtolower($e)]->name ?? $e), $split($v));
+        $avatar = function ($v) use ($split, $people) {
+            $first = $split($v)[0] ?? '';
+            $file = $people[strtolower($first)]->avatar ?? null;
+
+            return $file ? asset('storage/'.$file) : null;
+        };
 
         return response()->json([
             'success' => true,
@@ -5782,7 +5875,17 @@ class TaskController extends Controller
                 'group' => (string) ($task->group ?? ''),
                 'assign_to' => (string) ($task->assign_to ?? ''),
                 'assignor' => (string) ($task->assignor ?? ''),
+                'assignor_names' => $names($task->assignor),
+                'assignee_names' => $names($task->assign_to),
+                'assignor_avatar' => $avatar($task->assignor),
+                'assignee_avatar' => $avatar($task->assign_to),
                 'status' => (string) ($task->status ?? ''),
+                'priority' => (string) ($task->priority ?? ''),
+                'eta_time' => $task->eta_time,
+                'link1' => (string) ($task->link1 ?? ''),
+                'link2' => (string) ($task->link2 ?? ''),
+                'link3' => (string) ($task->link3 ?? ''),
+                'link4' => (string) ($task->link4 ?? ''),
                 'source' => \App\Support\BotTasks::source($task),
                 'created_at' => optional($task->created_at)->format('d M Y'),
                 'edit_url' => route('tasks.edit', $task->id),

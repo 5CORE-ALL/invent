@@ -774,6 +774,7 @@ class TaskSheetImportService
             'working' => 'Working',
             'archived' => 'Archived',
             'done' => 'Done',
+            'partial' => 'Partial',
             'need help' => 'Need Help',
             'need approval' => 'Need Approval',
             'dependent' => 'Dependent',

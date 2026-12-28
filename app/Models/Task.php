@@ -18,6 +18,7 @@ class Task extends Model
         'Working',
         'Archived',
         'Done',
+        'Partial',
         'Need Help',
         'Need Approval',
         'Dependent',

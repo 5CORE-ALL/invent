@@ -7,6 +7,7 @@ use App\Models\AutoChatEventRun;
 use App\Models\ChatChannel;
 use App\Models\User;
 use App\Support\Ace\AceEngine;
+use App\Support\Ace\AceForms;
 use App\Support\Ace\AcePages;
 use App\Support\SuperAdminAccess;
 use Illuminate\Http\JsonResponse;
@@ -123,6 +124,7 @@ class AceController extends Controller
         return response()->json([
             'ok' => true,
             'is_admin' => $this->isAdmin(),
+            'can_manage_forms' => AceForms::ready() && AceForms::canManage(auth()->user()),
             'page_label' => AcePages::PAGES[$page] ?? null,
             'columns' => $columns,
             'operators' => collect(AceEngine::OPERATORS)->map(fn ($label, $key) => ['key' => $key, 'label' => $label])->values()->all(),
@@ -178,14 +180,17 @@ class AceController extends Controller
         $rules = AutoChatEvent::query()->orderByDesc('is_active')->orderByDesc('id')->get();
         $runs = AutoChatEventRun::query()->whereIn('ace_id', $rules->pluck('id'))->orderByDesc('id')->get()->groupBy('ace_id');
         $staticColumns = [];
+        $formMeta = AceForms::gridMeta($rules->pluck('id')->map(fn ($id) => (int) $id)->all());
+        $avatars = User::query()->whereNotNull('avatar')->where('avatar', '!=', '')->pluck('avatar', 'id');
 
-        $data = $rules->map(function (AutoChatEvent $r) use ($ops, $users, $runs, $me, &$staticColumns) {
+        $data = $rules->map(function (AutoChatEvent $r) use ($ops, $users, $runs, $me, &$staticColumns, $formMeta, $avatars) {
             if (AcePages::isStatic((string) $r->page) && ! isset($staticColumns[$r->page])) {
                 $staticColumns[$r->page] = collect(AcePages::columns((string) $r->page))->keyBy('key');
             }
             $row = $this->ruleToArray($r, $staticColumns[$r->page] ?? collect(), $ops, $users, $runs, $me);
             $row['page'] = (string) $r->page;
             $row['page_label'] = (string) ($r->page_label ?: (AcePages::PAGES[$r->page] ?? $r->page));
+            $row['grid'] = $this->gridRow($r, $users, $avatars) + ($formMeta[(int) $r->id] ?? []);
 
             return $row;
         })->values();
@@ -194,11 +199,44 @@ class AceController extends Controller
             'ok' => true,
             'me' => $me,
             'is_admin' => $this->isAdmin(),
+            'can_manage_forms' => AceForms::ready() && AceForms::canManage(auth()->user()),
             'operators' => collect(AceEngine::OPERATORS)->map(fn ($label, $key) => ['key' => $key, 'label' => $label])->values()->all(),
             'users' => User::query()->active()->orderBy('name')->get(['id', 'name'])
                 ->map(fn ($u) => ['id' => (int) $u->id, 'name' => (string) $u->name])->all(),
             'rules' => $data,
         ]);
+    }
+
+    /** Fields the Automated Tasks table shows for a rule. */
+    private function gridRow(AutoChatEvent $r, $users, $avatars): array
+    {
+        $opt = is_array($r->task_options ?? null) ? $r->task_options : [];
+        $assignorIds = ! empty($opt['assignor_ids']) ? (array) $opt['assignor_ids'] : [(int) (($opt['assignor_id'] ?? 0) ?: $r->created_by)];
+        $assigneeIds = in_array($r->assignee_mode, ['row_user', 'chat_sender'], true)
+            ? []
+            : (! empty($opt['assignee_ids']) ? (array) $opt['assignee_ids'] : array_filter([(int) $r->assignee_id]));
+        $names = fn (array $ids) => array_values(array_filter(array_map(fn ($id) => (string) ($users[$id] ?? ''), $ids)));
+        $avatar = function (array $ids) use ($avatars) {
+            $id = (int) (array_values($ids)[0] ?? 0);
+
+            return isset($avatars[$id]) ? asset('storage/'.$avatars[$id]) : null;
+        };
+        $freqs = array_values(array_intersect(['daily', 'weekly', 'monthly'], array_map('strval', (array) ($opt['task_frequency'] ?? []))));
+        $titles = array_values(array_filter(array_map('strval', (array) ($opt['titles'] ?? []))));
+
+        return [
+            'titles' => $titles ?: [(string) $r->task_title],
+            'assignor_names' => $names($assignorIds),
+            'assignee_names' => $names($assigneeIds),
+            'assignor_avatar' => $avatar($assignorIds),
+            'assignee_avatar' => $avatar($assigneeIds),
+            'eta_time' => (int) ($opt['etc_minutes'] ?? 10),
+            'frequencies' => $freqs ?: ['one_time'],
+            'link1' => (string) ($r->task_link ?? ''),
+            'link2' => (string) ($opt['l2'] ?? ''),
+            'link3' => (string) ($opt['training_link'] ?? ''),
+            'link4' => (string) ($opt['video_link'] ?? ''),
+        ];
     }
 
     /**
@@ -308,6 +346,7 @@ class AceController extends Controller
                     'assignee_mode' => $r->assignee_mode,
                     'assignee_id' => $r->assignee_id ? (int) $r->assignee_id : null,
                     'task_options' => $opt,
+                    'forms' => AceForms::payload((int) $r->id),
                 ] : null,
             ];
     }
@@ -501,6 +540,11 @@ class AceController extends Controller
             $ace = AutoChatEvent::query()->create($attrs);
         }
 
+        // CL / Update forms are stored before the first check so today's tasks get them too.
+        if (is_array($request->input('forms'))) {
+            AceForms::save($ace, $request->input('forms'), auth()->user());
+        }
+
         // First check happens right now: if the rule applies, today's task is created at creation time.
         $created = 0;
         if (! $existing) {
@@ -596,6 +640,51 @@ class AceController extends Controller
         }
 
         return array_slice($out, 0, 60);
+    }
+
+    /** Submit answers to the rule's saved CL or Update form. */
+    public function submitForm(Request $request, int $id, string $kind): JsonResponse
+    {
+        $ace = $this->ownRule($id, true);
+        $holder = AceForms::holderId((int) $ace->id);
+        abort_unless($holder, 422, 'Save the ATE rule with this form first.');
+
+        return $kind === 'update'
+            ? app(AutomatedTaskUpdateController::class)->submit($request, $holder)
+            : app(AutomatedTaskChecklistController::class)->submit($request, $holder);
+    }
+
+    /** Update Reports of an ATE rule. */
+    public function updateReports(int $id): JsonResponse
+    {
+        $ace = $this->ownRule($id, true);
+        $holder = AceForms::holderId((int) $ace->id);
+        $form = $holder ? \App\Models\AutomateTaskUpdateForm::query()->where('automate_task_id', $holder)->first() : null;
+        if (! $form) {
+            return response()->json(['ok' => true, 'submissions' => []]);
+        }
+        $questions = collect($form->questions ?? [])->keyBy('id');
+        $rows = \App\Models\AutomateTaskUpdateSubmission::query()
+            ->with('submitter:id,name,email')
+            ->where('form_id', $form->id)
+            ->orderByDesc('submitted_at')->orderByDesc('id')
+            ->limit(200)->get()
+            ->map(function ($s) use ($questions) {
+                $answers = [];
+                foreach (($s->answers ?? []) as $qid => $val) {
+                    $q = $questions->get($qid);
+                    $answers[] = ['label' => $q['label'] ?? $qid, 'type' => $q['type'] ?? 'text', 'value' => $val];
+                }
+
+                return [
+                    'id' => $s->id,
+                    'submitted_at' => optional($s->submitted_at)->toDateTimeString(),
+                    'submitted_by' => $s->submitter?->name ?? 'Unknown',
+                    'answers' => $answers,
+                ];
+            });
+
+        return response()->json(['ok' => true, 'submissions' => $rows]);
     }
 
     public function toggle(int $id): JsonResponse

@@ -1023,6 +1023,35 @@
             padding: 4px 8px;
             line-height: 1;
         }
+        #automated-type-filter .btn {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 2px 10px;
+        }
+        #tasks-table .at-merged-row .tabulator-cell:first-child input[type="checkbox"] {
+            visibility: hidden;
+        }
+        .at-type-badge {
+            display: inline-block;
+            padding: 2px 7px;
+            border-radius: 10px;
+            font-size: 11px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+        .at-type-auto { background: #fff3cd; color: #8a6100; }
+        .at-type-ate { background: #fde2ef; color: #b4236c; }
+        .at-type-bot { background: #dbeafe; color: #1d4ed8; }
+        .at-row-meta {
+            font-size: 11px;
+            color: #6c757d;
+            margin-top: 2px;
+            line-height: 1.3;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
     </style>
 @endsection
 
@@ -1246,13 +1275,15 @@
                             <li class="nav-item">
                                 <a class="nav-link" href="#" data-view="archived"><i class="mdi mdi-archive me-1"></i>Archived Automated <span class="badge bg-secondary" id="archived-count-badge">0</span></a>
                             </li>
-                            <li class="nav-item">
-                                <a class="nav-link" href="#" data-view="ate" title="Auto Task Event rules: tasks that are created automatically when something happens on a page"><i class="mdi mdi-lightning-bolt me-1"></i>ATE <span class="badge bg-secondary" id="ate-count-badge">0</span></a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link" href="#" data-view="bot" title="Tasks the app creates by itself that are not an Automated Task and not an ATE rule"><i class="mdi mdi-robot-outline me-1"></i>Bot Task <span class="badge bg-secondary" id="bot-count-badge">0</span></a>
-                            </li>
                             <li class="nav-item" id="automated-columns-slot"></li>
+                            <li class="nav-item ms-auto" id="automated-type-filter">
+                                <div class="btn-group btn-group-sm" role="group" aria-label="Filter by type">
+                                    <button type="button" class="btn btn-outline-secondary active" data-type="">All</button>
+                                    <button type="button" class="btn btn-outline-secondary" data-type="Auto">Auto <span class="badge bg-light text-dark" data-type-count="Auto">0</span></button>
+                                    <button type="button" class="btn btn-outline-secondary" data-type="ATE" title="Auto Task Event rules: tasks that are created automatically when something happens on a page">ATE <span class="badge bg-light text-dark" data-type-count="ATE">0</span></button>
+                                    <button type="button" class="btn btn-outline-secondary" data-type="BOT" title="Open tasks the app creates by itself that are not an Automated Task and not an ATE rule">BOT <span class="badge bg-light text-dark" data-type-count="BOT">0</span></button>
+                                </div>
+                            </li>
                         </ul>
 
                         <div id="automated-active-pane">
@@ -1260,82 +1291,6 @@
                             <div id="tasks-table"></div>
                         </div>
                         </div> <!-- end automated-active-pane -->
-
-                        <div id="automated-ate-pane" style="display:none;">
-                            <div class="d-flex flex-wrap align-items-center gap-2 mb-3 p-3" style="background: #f8f9fa; border-radius: 8px;">
-                                <input type="text" id="ate-filter-search" class="form-control form-control-sm" placeholder="Quick search ATE (rule, page, condition, task, group, assignee, owner)" style="max-width: 420px;" autocomplete="off">
-                                <select id="ate-filter-status" class="form-select form-select-sm" style="max-width: 140px;">
-                                    <option value="">All</option>
-                                    <option value="active">Active</option>
-                                    <option value="paused">Paused</option>
-                                </select>
-                                <span class="small text-muted" id="ate-shown-text"></span>
-                                <button type="button" class="btn btn-sm btn-warning ms-auto" id="ate-refresh-btn" title="Reload ATE rules">
-                                    <i class="mdi mdi-refresh"></i>
-                                </button>
-                            </div>
-                            <div class="table-responsive" style="max-height: calc(100vh - 330px); overflow: auto;">
-                                <table class="table table-sm table-hover align-middle mb-0" id="ate-table" style="font-size: 12.5px;">
-                                    <thead style="position: sticky; top: 0; background: #eef2f7; z-index: 1;">
-                                        <tr>
-                                            <th>Status</th>
-                                            <th>ATE rule</th>
-                                            <th>Page</th>
-                                            <th>When</th>
-                                            <th>Checked</th>
-                                            <th>Creates task</th>
-                                            <th>Group</th>
-                                            <th>Assignor</th>
-                                            <th>Assignee</th>
-                                            <th>Priority</th>
-                                            <th>Due</th>
-                                            <th>Task type</th>
-                                            <th class="text-center">Tasks created</th>
-                                            <th>Last run</th>
-                                            <th>Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="ate-table-body">
-                                        <tr><td colspan="14" class="text-center text-muted py-4">Open this tab to load the ATE rules.</td></tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                            <div class="small text-muted mt-2"><i class="mdi mdi-information-outline me-1"></i>Rules are created and edited with the "+ ATE" / "ATE" buttons on the page they watch.</div>
-                        </div>
-
-                        <div id="automated-bot-pane" style="display:none;">
-                            <div class="d-flex flex-wrap align-items-center gap-2 mb-3 p-3" style="background: #f8f9fa; border-radius: 8px;">
-                                <input type="text" id="bot-filter-search" class="form-control form-control-sm" placeholder="Search bot tasks (title, source, group, assignee)" style="max-width: 420px;" autocomplete="off">
-                                <select id="bot-filter-status" class="form-select form-select-sm" style="max-width: 160px;">
-                                    <option value="open">Open</option>
-                                    <option value="">All</option>
-                                    <option value="done">Done / Archived</option>
-                                </select>
-                                <span class="small text-muted" id="bot-shown-text"></span>
-                                <button type="button" class="btn btn-sm btn-warning ms-auto" id="bot-refresh-btn" title="Reload bot tasks"><i class="mdi mdi-refresh"></i></button>
-                            </div>
-                            <div class="small text-muted mb-2">These are created by the app and are not registered as an Automated Task or an ATE rule. Edit and delete: president@5core.com and tech-support@5core.com.</div>
-                            <div class="table-responsive" style="max-height: calc(100vh - 330px); overflow: auto;">
-                                <table class="table table-sm table-hover align-middle mb-0" style="font-size: 12.5px;">
-                                    <thead style="position: sticky; top: 0; background: #eef2f7; z-index: 1;">
-                                        <tr>
-                                            <th>Source</th>
-                                            <th>Task</th>
-                                            <th>Group</th>
-                                            <th>Assignor</th>
-                                            <th>Assignee</th>
-                                            <th>Assignor</th>
-                                            <th>Status</th>
-                                            <th>Created</th>
-                                            <th>Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="bot-table-body">
-                                        <tr><td colspan="8" class="text-center text-muted py-4">Open this tab to load the bot tasks.</td></tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
 
                         <div id="automated-archived-pane" style="display:none;">
                             <div class="d-flex align-items-center gap-2 mb-3 p-3" style="background: #f8f9fa; border-radius: 8px;">
@@ -2067,6 +2022,12 @@
                     </div>
 
                     <div class="col-12"><hr class="my-1"></div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold mb-1">CL &amp; Update</label>
+                        <div id="ate-e-forms"></div>
+                    </div>
+
+                    <div class="col-12"><hr class="my-1"></div>
                     <div class="col-12 small fw-semibold text-muted">Task links (optional)</div>
                     <div class="col-md-3"><label class="form-label mb-1">L2</label><input type="text" class="form-control form-control-sm ate-e-opt" data-k="l2" maxlength="2048"></div>
                     <div class="col-md-3"><label class="form-label mb-1">Training link (SOP)</label><input type="text" class="form-control form-control-sm ate-e-opt" data-k="training_link" maxlength="2048"></div>
@@ -2088,6 +2049,7 @@
 @endsection
 
 @section('script')
+    @include('partials.ace-forms')
     <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
     
@@ -2407,7 +2369,8 @@
                         task: $('#filter-task').val() || '',
                         assignor: $('#filter-assignor').val() || '',
                         assignee: $('#filter-assignee').val() || '',
-                        freq: $('#filter-freq').val() || ''
+                        freq: $('#filter-freq').val() || '',
+                        type: activeType || ''
                     }));
                 } catch (e) { /* ignore */ }
             }
@@ -2424,6 +2387,7 @@
                     $('#filter-assignor').val(s.assignor != null ? s.assignor : '');
                     $('#filter-assignee').val(s.assignee != null ? s.assignee : '');
                     $('#filter-freq').val(s.freq != null ? s.freq : '');
+                    setActiveType(s.type || '');
                 } catch (e) { /* ignore */ }
             }
 
@@ -2604,14 +2568,189 @@
                 return roots;
             }
 
+            // ===== ATE rules and BOT tasks shown in the same table as Automated Tasks =====
+            var ateRules = [];
+            var ateOperators = [];
+            var ateUsers = [];
+            var ateIsAdmin = false;
+            var ateCanManageForms = false;
+            var botCanManage = false;
+            var activeType = '';
+
+            function isMergedRow(d) {
+                return !!d && (d.task_type === 'ATE' || d.task_type === 'BOT');
+            }
+
+            function ateRow(r) {
+                var g = r.grid || {};
+                var freqs = g.frequencies || ['one_time'];
+                var assignors = g.assignor_names || [];
+                var assignees = g.assignee_names || [];
+                return {
+                    id: 'ate-' + r.id,
+                    source_id: r.id,
+                    task_type: 'ATE',
+                    title: (g.titles && g.titles.length ? g.titles.join(' / ') : (r.task_title || r.name || '')),
+                    group: r.task_group || '',
+                    assignor_name: assignors.join(', ') || r.assignor || r.owner || '-',
+                    assignee_name: assignees.join(', ') || (r.assignee && r.assignee !== '—' ? r.assignee : '-'),
+                    assignor_list: assignors,
+                    assignee_list: assignees,
+                    assignor_avatar: g.assignor_avatar,
+                    assignee_avatar: g.assignee_avatar,
+                    eta_time: g.eta_time != null ? g.eta_time : 10,
+                    schedule_type: freqs[0],
+                    freq_list: freqs,
+                    link1: g.link1, link2: g.link2, link3: g.link3, link4: g.link4,
+                    holder_id: g.holder_id || null,
+                    cl_id: g.cl_id || null,
+                    has_checklist_form: !!g.has_checklist_form,
+                    checklist_submission_count: g.checklist_submission_count || 0,
+                    has_update_form: !!g.has_update_form,
+                    update_submission_count: g.update_submission_count || 0,
+                    status: r.is_active ? 'Active' : 'Paused',
+                    priority: r.priority,
+                    search_extra: [r.name, r.page_label, r.condition, r.owner, r.task_extras].join(' '),
+                    rule: r
+                };
+            }
+
+            function botRow(t) {
+                var assignors = t.assignor_names || [];
+                var assignees = t.assignee_names || [];
+                return {
+                    id: 'bot-' + t.id,
+                    source_id: t.id,
+                    task_type: 'BOT',
+                    title: t.title || '',
+                    group: t.group || '',
+                    assignor_name: assignors.join(', ') || '-',
+                    assignee_name: assignees.join(', ') || '-',
+                    assignor_list: assignors,
+                    assignee_list: assignees,
+                    assignor_avatar: t.assignor_avatar,
+                    assignee_avatar: t.assignee_avatar,
+                    eta_time: t.eta_time,
+                    schedule_type: '',
+                    link1: t.link1, link2: t.link2, link3: t.link3, link4: t.link4,
+                    status: t.status,
+                    priority: t.priority,
+                    search_extra: [t.source, t.status, t.created_at].join(' '),
+                    bot: t
+                };
+            }
+
+            function fetchJson(url) {
+                return fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+                    .then(function (res) {
+                        if (!res.ok) throw new Error('HTTP ' + res.status);
+                        return res.json();
+                    });
+            }
+
+            function loadMergedAutomatedRows(url) {
+                var optional = function (u) { return fetchJson(u).catch(function (e) { console.error('Could not load ' + u, e); return null; }); };
+                return Promise.all([
+                    fetchJson(url),
+                    optional(@json(route('ace.all'))),
+                    optional(@json(route('tasks.botTasks')))
+                ]).then(function (out) {
+                    var auto = Array.isArray(out[0]) ? out[0] : [];
+                    var ate = out[1] || {};
+                    var bot = out[2] || {};
+                    ateRules = ate.rules || [];
+                    ateOperators = ate.operators || [];
+                    ateUsers = ate.users || [];
+                    ateIsAdmin = !!ate.is_admin;
+                    ateCanManageForms = !!ate.can_manage_forms;
+                    botCanManage = !!bot.can_manage;
+                    var bots = bot.tasks || [];
+                    auto.forEach(function (t) { t.task_type = 'Auto'; });
+                    $('[data-type-count="Auto"]').text(auto.length);
+                    $('[data-type-count="ATE"]').text(ateRules.length);
+                    $('[data-type-count="BOT"]').text(bots.length);
+                    return ateRules.map(ateRow).concat(auto, bots.map(botRow));
+                });
+            }
+
+            function mergedRowMeta(d) {
+                if (d.task_type === 'ATE' && d.rule) {
+                    var r = d.rule;
+                    var recent = (r.recent || []).map(function (x) {
+                        return (x.at || '') + ' · ' + (x.label || '') + ' · ' + x.status + (x.error ? ' (' + x.error + ')' : '');
+                    }).join('\n');
+                    var tip = [
+                        'Rule: ' + (r.name || ''),
+                        'Page: ' + (r.page_label || ''),
+                        'When: ' + (r.condition || ''),
+                        'Checked: ' + (r.frequency || ''),
+                        'Priority: ' + (r.priority || '') + ' · Due in ' + (r.due_in_days != null ? r.due_in_days : 0) + ' d',
+                        'Last run: ' + (r.last_run_at || '—'),
+                        recent
+                    ].filter(Boolean).join('\n');
+                    return '<div class="at-row-meta" title="' + escapeHtmlAt(tip) + '">' +
+                        (r.is_active ? '' : '<span class="badge bg-secondary me-1">Paused</span>') +
+                        '<i class="mdi mdi-lightning-bolt"></i> ' + (r.tasks_created || 0) + ' created' +
+                        (r.failed ? ' <span class="badge bg-danger">' + r.failed + ' failed</span>' : '') +
+                        ' · ' + escapeHtmlAt(String(r.page_label || '').replace(/\s*\|\s*[^|]*$/, '')) + ' · ' + escapeHtmlAt(r.condition || (r.trigger_type === 'badge' ? 'Badge number' : '—')) +
+                        '</div>';
+                }
+                if (d.task_type === 'BOT' && d.bot) {
+                    var b = d.bot;
+                    return '<div class="at-row-meta"><i class="mdi mdi-robot-outline"></i> ' +
+                        escapeHtmlAt([b.source, b.status, b.created_at].filter(Boolean).join(' · ')) + '</div>';
+                }
+                return '';
+            }
+
+            function ateFormIcon(d, kind) {
+                var on, color, tip;
+                if (kind === 'checklist') {
+                    on = !!d.has_checklist_form; color = on ? '#c4a000' : '#dc3545';
+                    tip = on ? 'Open checklist form' + (d.cl_id ? ' (' + d.cl_id + ')' : '') : 'No checklist form attached — click to open';
+                } else if (kind === 'update') {
+                    on = !!d.has_update_form; color = on ? '#198754' : '#dc3545';
+                    tip = on ? 'Open update form' : 'No update structure — click to create';
+                } else {
+                    var n = parseInt(d.update_submission_count || 0, 10) || 0;
+                    on = n > 0; color = on ? '#198754' : '#dc3545';
+                    tip = on ? 'View update reports (' + n + ')' : 'No update reports yet';
+                }
+                var icon = '<i class="mdi mdi-magnify" style="font-size:22px;color:' + color + ';"></i>';
+                if (!(d.rule && d.rule.can_edit && d.rule.form)) {
+                    return '<span title="' + escapeHtmlAt(tip) + '" style="line-height:1;opacity:.6;">' + icon + '</span>';
+                }
+                return '<button type="button" class="btn btn-link p-0 border-0 shadow-none" data-ate-edit="1" data-ate-form="' + kind + '" data-id="' + d.source_id + '" title="' + escapeHtmlAt(tip) + '" aria-label="' + escapeHtmlAt(tip) + '" style="line-height:1;">' + icon + '</button>';
+            }
+
+            function mergedActionBtn(attrs, title, bg, icon) {
+                return '<button type="button" class="action-btn-icon" ' + attrs + ' title="' + title + '" aria-label="' + title + '" style="background:' + bg + ';color:white;border:none;cursor:pointer;"><i class="mdi ' + icon + '"></i></button>';
+            }
+
+            function mergedActions(d) {
+                var html = '';
+                if (d.task_type === 'ATE' && d.rule) {
+                    var r = d.rule;
+                    if ((r.can_manage || r.can_edit) && r.form) html += mergedActionBtn('data-ate-edit="1" data-id="' + r.id + '"', 'Edit this ATE rule', '#0dcaf0', 'mdi-pencil');
+                    if (r.can_manage) {
+                        html += mergedActionBtn('data-ate-act="toggle" data-id="' + r.id + '"', r.is_active ? 'Pause' : 'Resume', r.is_active ? '#6c757d' : '#198754', r.is_active ? 'mdi-pause' : 'mdi-play');
+                        html += mergedActionBtn('data-ate-act="del" data-id="' + r.id + '"', 'Delete this ATE rule', '#dc3545', 'mdi-delete');
+                    }
+                } else if (d.task_type === 'BOT' && d.bot && botCanManage) {
+                    html += '<a class="action-btn-icon" href="' + escapeHtmlAt(d.bot.edit_url) + '" title="Edit bot task" aria-label="Edit bot task" style="background:#0dcaf0;color:white;text-decoration:none;"><i class="mdi mdi-pencil"></i></a>';
+                    html += mergedActionBtn('data-bot-delete="' + d.source_id + '"', 'Delete bot task', '#dc3545', 'mdi-delete');
+                }
+                return html || '<span class="text-muted small">View only</span>';
+            }
+
             // Initialize Tabulator
             var table = new Tabulator("#tasks-table", {
                 index: "id",
                 selectable: isAdmin,
                 selectableRangeMode: "click",
-                selectableCheck: function(row) {
-                    // Only allow selection of visible/filtered rows
-                    return true;
+                selectableRowsCheck: function(row) {
+                    // Bulk actions only apply to Automated Task templates.
+                    return !isMergedRow(row.getData());
                 },
                 dataTree: true,
                 dataTreeElementColumn: "title",
@@ -2623,6 +2762,7 @@
                 ajaxURL: "{{ route('tasks.automatedData') }}",
                 ajaxParams: {},
                 ajaxContentType: "json",
+                ajaxRequestFunc: function (url) { return loadMergedAutomatedRows(url); },
                 ajaxResponse: function(url, params, response) {
                     console.log('===== TASK MANAGER DEBUG =====');
                     console.log('Tasks loaded:', response.length);
@@ -2636,8 +2776,11 @@
                 },
                 rowFormatter: function(row) {
                     var data = row.getData();
+                    var el = row.getElement();
+                    el.classList.toggle('at-merged-row', isMergedRow(data));
+                    el.style.opacity = data.rule && !data.rule.is_active ? '.65' : '';
                     if (data.is_automate_task == 1 || data.is_automate_task === true) {
-                        row.getElement().style.backgroundColor = "#fffbea";
+                        el.style.backgroundColor = "#fffbea";
                     }
                 },
                 layout: "fitColumns",
@@ -2659,7 +2802,7 @@
                     // Add checkbox column only for admin
                     if (isAdmin) {
                         cols.push({
-                            formatter: "rowSelection", 
+                            formatter: "rowSelection",
                             titleFormatter: function(cell, formatterParams, onRendered) {
                                 // Custom header checkbox that only selects filtered rows
                                 var checkbox = document.createElement("input");
@@ -2671,7 +2814,7 @@
                                     if (this.checked) {
                                         // Select only visible/filtered rows
                                         (archived ? archivedTable : table).getRows("active").forEach(function(row) {
-                                            row.select();
+                                            if (!isMergedRow(row.getData())) row.select();
                                         });
                                     } else {
                                         // Deselect all
@@ -2685,6 +2828,7 @@
                             headerSort: false, 
                             width: 60,
                             cellClick: function(e, cell) {
+                                if (isMergedRow(cell.getRow().getData())) return;
                                 cell.getRow().toggleSelect();
                             }
                         });
@@ -2704,6 +2848,21 @@
                     //     }
                     // });
                     
+                    // TYPE
+                    cols.push({
+                        title: "TYPE",
+                        field: "task_type",
+                        width: 62,
+                        minWidth: 56,
+                        widthGrow: 0,
+                        hozAlign: "center",
+                        headerTooltip: "Auto = Automated Task, ATE = Auto Task Event rule, BOT = task the app created by itself",
+                        formatter: function(cell) {
+                            var type = cell.getValue() || 'Auto';
+                            return '<span class="at-type-badge at-type-' + String(type).toLowerCase() + '">' + escapeHtmlAt(type) + '</span>';
+                        }
+                    });
+
                     // GROUP
                     cols.push({
                         title: "GROUP", 
@@ -2712,7 +2871,7 @@
                         minWidth: 90,
                         formatter: function(cell) {
                             var value = cell.getValue();
-                            return value ? '<span style="color: #6c757d;">' + value + '</span>' : '<span style="color: #adb5bd;">-</span>';
+                            return value ? '<span style="color: #6c757d;">' + escapeHtmlAt(value) + '</span>' : '<span style="color: #adb5bd;">-</span>';
                         }
                     });
                     
@@ -2735,7 +2894,7 @@
                             var copyBtn = title
                                 ? '<button type="button" class="btn btn-link p-0 border-0 shadow-none at-task-copy ms-1" data-title="' + htmlTitle + '" title="Copy task" aria-label="Copy task" style="line-height:1;vertical-align:middle;color:#6c757d;"><i class="mdi mdi-content-copy" style="font-size:14px;"></i></button>'
                                 : '';
-                            return '<div class="title-cell-content" title="' + htmlTitle + '"><strong>' + htmlTitle + '</strong>' + subtaskBadge + copyBtn + '</div>';
+                            return '<div class="title-cell-content" title="' + htmlTitle + '"><strong>' + htmlTitle + '</strong>' + subtaskBadge + copyBtn + mergedRowMeta(rowData) + '</div>';
                         }
                     });
                     
@@ -2751,11 +2910,15 @@
                             var value = cell.getValue();
                             if (value && value !== '-') {
                                 var firstName = value.trim().split(' ')[0];
+                                if (isMergedRow(row)) {
+                                    var people = row.assignor_list || [];
+                                    firstName = people.length ? people[0].split(' ')[0] + (people.length > 1 ? ' +' + (people.length - 1) : '') : value;
+                                }
                                 var imgSrc = (row.assignor_avatar || "{{ asset('images/users/avatar-2.jpg') }}").replace(/&/g, '&amp;');
                                 var nameEsc = String(firstName).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
                                 var designation = row.assignor_designation || '';
                                 var designationHtml = designation ? '<div style="font-size: 9px; color: #6c757d; margin-top: 2px;">' + String(designation).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</div>' : '';
-                                return '<div class="d-flex align-items-center justify-content-center gap-2 flex-nowrap">' +
+                                return '<div class="d-flex align-items-center justify-content-center gap-2 flex-nowrap"' + (isMergedRow(row) ? ' title="' + escapeHtmlAt(value) + '"' : '') + '>' +
                                     '<img src="' + imgSrc + '" alt="" class="rounded-circle task-avatar-hover no-img-hover" data-no-img-hover style="width:24px;height:24px;object-fit:cover;border-radius:50%;flex-shrink:0;cursor:pointer;">' +
                                     '<div style="text-align: left;"><strong style="font-size: 11px;">' + nameEsc + '</strong>' + designationHtml + '</div>' +
                                     '</div>';
@@ -2776,11 +2939,15 @@
                             var value = cell.getValue();
                             if (value && value !== '-') {
                                 var firstName = value.trim().split(' ')[0];
+                                if (isMergedRow(row)) {
+                                    var people = row.assignee_list || [];
+                                    firstName = people.length ? people[0].split(' ')[0] + (people.length > 1 ? ' +' + (people.length - 1) : '') : value;
+                                }
                                 var imgSrc = (row.assignee_avatar || "{{ asset('images/users/avatar-2.jpg') }}").replace(/&/g, '&amp;');
                                 var nameEsc = String(firstName).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
                                 var designation = row.assignee_designation || '';
                                 var designationHtml = designation ? '<div style="font-size: 9px; color: #6c757d; margin-top: 2px;">' + String(designation).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</div>' : '';
-                                return '<div class="d-flex align-items-center justify-content-center gap-2 flex-nowrap">' +
+                                return '<div class="d-flex align-items-center justify-content-center gap-2 flex-nowrap"' + (isMergedRow(row) ? ' title="' + escapeHtmlAt(value) + '"' : '') + '>' +
                                     '<img src="' + imgSrc + '" alt="" class="rounded-circle task-avatar-hover no-img-hover" data-no-img-hover style="width:24px;height:24px;object-fit:cover;border-radius:50%;flex-shrink:0;cursor:pointer;">' +
                                     '<div style="text-align: left;"><strong style="font-size: 11px;">' + nameEsc + '</strong>' + designationHtml + '</div>' +
                                     '</div>';
@@ -2895,7 +3062,8 @@
                         hozAlign: "center",
                         headerTooltip: "SOP web page",
                         formatter: function(cell) {
-                            return formatSopPageButtons(cell.getRow().getData());
+                            var d = cell.getRow().getData();
+                            return isMergedRow(d) ? '<span style="color:#adb5bd;">-</span>' : formatSopPageButtons(d);
                         }
                     });
                     
@@ -2945,7 +3113,10 @@
                             return '<span title="Checklist Form" style="font-weight:700;font-size:10.8px;color:#495057;">CL</span>';
                         },
                         formatter: function(cell) {
-                            return formatChecklistClIcon(cell.getRow().getData());
+                            var d = cell.getRow().getData();
+                            if (d.task_type === 'ATE') return ateFormIcon(d, 'checklist');
+                            if (d.task_type === 'BOT') return '<span style="color:#adb5bd;">-</span>';
+                            return formatChecklistClIcon(d);
                         },
                         sorter: function(a, b, aRow, bRow) {
                             return (aRow.getData().has_checklist_form ? 1 : 0) - (bRow.getData().has_checklist_form ? 1 : 0);
@@ -2965,7 +3136,9 @@
                             return '<span title="Checklist Reports" style="font-weight:700;font-size:10.8px;color:#495057;">CL-R</span>';
                         },
                         formatter: function(cell) {
-                            return formatChecklistReportIcon(cell.getRow().getData());
+                            var d = cell.getRow().getData();
+                            if (d.task_type === 'ATE' && d.holder_id) return formatChecklistReportIcon({ id: d.holder_id, checklist_submission_count: d.checklist_submission_count });
+                            return formatChecklistReportIcon(d);
                         }
                     });
                     cols.push({
@@ -2982,7 +3155,10 @@
                             return '<span title="Update structure" style="font-weight:700;font-size:10.8px;color:#495057;">Update</span>';
                         },
                         formatter: function(cell) {
-                            return formatUpdateIcon(cell.getRow().getData());
+                            var d = cell.getRow().getData();
+                            if (d.task_type === 'ATE') return ateFormIcon(d, 'update');
+                            if (d.task_type === 'BOT') return '<span style="color:#adb5bd;">-</span>';
+                            return formatUpdateIcon(d);
                         },
                         sorter: function(a, b, aRow, bRow) {
                             return (aRow.getData().has_update_form ? 1 : 0) - (bRow.getData().has_update_form ? 1 : 0);
@@ -3002,7 +3178,10 @@
                             return '<span title="Update Reports" style="font-weight:700;font-size:10.8px;color:#495057;">Update Reports</span>';
                         },
                         formatter: function(cell) {
-                            return formatUpdateReportIcon(cell.getRow().getData());
+                            var d = cell.getRow().getData();
+                            if (d.task_type === 'ATE') return ateFormIcon(d, 'reports');
+                            if (d.task_type === 'BOT') return '<span style="color:#adb5bd;">-</span>';
+                            return formatUpdateReportIcon(d);
                         }
                     });
                     
@@ -3218,6 +3397,12 @@
                         formatter: function(cell) {
                             var value = cell.getValue() || '-';
                             var abbrev = value;
+                            var d = cell.getRow().getData();
+                            var freqList = d.freq_list;
+                            if (freqList) {
+                                var short = { daily: 'D', weekly: 'W', monthly: 'M', one_time: 'Once' };
+                                return '<strong style="color: #6c757d;white-space:nowrap;font-size:11px;" title="' + escapeHtmlAt(d.rule ? d.rule.task_frequency : '') + '">' + escapeHtmlAt(freqList.map(function (f) { return short[f] || f; }).join(',')) + '</strong>';
+                            }
                             
                             // Convert to abbreviations
                             if (value === 'daily') abbrev = 'D';
@@ -3276,6 +3461,7 @@
                             var data = cell.getRow().getData() || {};
                             var id = data.id != null ? data.id : cell.getValue();
                             var html = '';
+                            if (isMergedRow(data)) return mergedActions(data);
                             if (archived) {
                                 if (automatedRowAllows(data, 'can_restore')) {
                                     html += '<button class="action-btn-icon restore-automated-task" data-id="' + id + '" title="Restore" style="background: #198754; color: white; border: none; padding: 8px 10px; border-radius: 6px; cursor: pointer; margin: 0 2px;">' +
@@ -3330,6 +3516,7 @@
                 ajaxResponse: function(url, params, response) {
                     if (Array.isArray(response)) {
                         $('#archived-count-badge').text(response.length);
+                        response.forEach(function (t) { t.task_type = 'Auto'; });
                         response = buildTaskTree(response);
                     }
                     return response;
@@ -3413,8 +3600,6 @@
             // Called by applyFilters() so every tab follows the top filter bar.
             function applyOtherTabFilters() {
                 try { applyArchivedFilters(); } catch (e) { /* table not ready */ }
-                try { if (typeof renderAteRules === 'function') renderAteRules(); } catch (e) { /* not loaded */ }
-                try { if (typeof renderBotTasks === 'function') renderBotTasks(); } catch (e) { /* not loaded */ }
             }
 
             $('#archived-filter-search').on('keyup', applyArchivedFilters);
@@ -3429,198 +3614,55 @@
                 var view = $(this).data('view');
                 $('#automated-view-tabs a').removeClass('active');
                 $(this).addClass('active');
-                $('#automated-bot-pane').hide();
-                if (view === 'ate') {
-                    $('#automated-active-pane').hide();
-                    $('#automated-archived-pane').hide();
-                    $('#automated-ate-pane').show();
-                    loadAteRules(false);
-                    $('#ate-filter-search').trigger('focus');
-                } else if (view === 'bot') {
-                    $('#automated-ate-pane').hide();
-                    $('#automated-active-pane').hide();
-                    $('#automated-archived-pane').hide();
-                    $('#automated-bot-pane').show();
-                    loadBotTasks(false);
-                    $('#bot-filter-search').trigger('focus');
-                } else if (view === 'archived') {
-                    $('#automated-ate-pane').hide();
+                if (view === 'archived') {
+                    $('#automated-type-filter').hide();
                     $('#automated-active-pane').hide();
                     $('#automated-archived-pane').show();
                     archivedTable.redraw(true);
                 } else {
-                    $('#automated-ate-pane').hide();
+                    $('#automated-type-filter').show();
                     $('#automated-archived-pane').hide();
                     $('#automated-active-pane').show();
                     table.redraw(true);
                 }
             });
 
-            // ===== Bot Task tab: app-created tasks that are not an Automated Task or an ATE =====
-            var botTasks = [];
-            var botLoaded = false;
-            var botLoading = false;
-            var BOT_URL = @json(route('tasks.botTasks'));
-            var BOT_CAN_MANAGE = {{ in_array(strtolower((string) (auth()->user()->email ?? '')), ['president@5core.com', 'tech-support@5core.com'], true) ? 'true' : 'false' }};
+            function reloadMergedTable() {
+                return table.replaceData().then(function () { applyFilters(); });
+            }
+            document.addEventListener('ace:changed', reloadMergedTable);
 
-            function botEsc(s) {
-                return $('<div>').text(s == null ? '' : String(s)).html();
-            }
-            function renderBotTasks() {
-                var q = ($('#bot-filter-search').val() || '').toLowerCase().trim();
-                var words = q ? q.split(/\s+/) : [];
-                var status = $('#bot-filter-status').val();
-                var rows = botTasks.filter(function (r) {
-                    var st = (r.status || '').toLowerCase();
-                    var closed = st === 'done' || st === 'archived';
-                    if (status === 'open' && closed) return false;
-                    if (status === 'done' && !closed) return false;
-                    var hay = [r.title, r.source, r.group, r.assign_to, r.assignor, r.status].join(' ').toLowerCase();
-                    if (!words.every(function (w) { return hay.indexOf(w) !== -1; })) return false;
-                    return topFiltersMatch({ title: r.title, group: r.group, assignor: r.assignor, assignee: r.assign_to, freq: null, search: hay });
+            function setActiveType(type) {
+                activeType = ['Auto', 'ATE', 'BOT'].indexOf(type) !== -1 ? type : '';
+                $('#automated-type-filter [data-type]').each(function () {
+                    $(this).toggleClass('active', $(this).attr('data-type') === activeType);
                 });
-                var html = '';
-                rows.forEach(function (r) {
-                    var actions = BOT_CAN_MANAGE
-                        ? '<a class="btn btn-sm btn-light py-0" href="' + botEsc(r.edit_url) + '">Edit</a> '
-                            + '<button type="button" class="btn btn-sm btn-outline-danger py-0 bot-delete" data-id="' + r.id + '">Delete</button>'
-                        : '';
-                    html += '<tr><td>' + botEsc(r.source) + '</td><td>' + botEsc(r.title) + '</td><td>' + botEsc(r.group) + '</td>'
-                        + '<td>' + botEsc(r.assign_to) + '</td><td>' + botEsc(r.assignor) + '</td><td>' + botEsc(r.status) + '</td>'
-                        + '<td>' + botEsc(r.created_at) + '</td><td class="text-nowrap">' + actions + '</td></tr>';
-                });
-                if (!html) html = '<tr><td colspan="8" class="text-center text-muted py-4">' + (botLoaded ? 'No bot tasks match.' : 'Loading…') + '</td></tr>';
-                $('#bot-table-body').html(html);
-                $('#bot-shown-text').text(rows.length + ' of ' + botTasks.length);
-                $('#bot-count-badge').text(botTasks.length);
             }
-            function loadBotTasks(force) {
-                if (botLoading || (botLoaded && !force)) { renderBotTasks(); return; }
-                botLoading = true;
-                $('#bot-table-body').html('<tr><td colspan="8" class="text-center text-muted py-4">Loading…</td></tr>');
-                $.get(BOT_URL).done(function (res) {
-                    botTasks = (res && res.tasks) || [];
-                    botLoaded = true;
-                    renderBotTasks();
-                }).fail(function () {
-                    $('#bot-table-body').html('<tr><td colspan="8" class="text-center text-danger py-4">Could not load bot tasks.</td></tr>');
-                }).always(function () { botLoading = false; });
-            }
-            $('#bot-filter-search, #bot-filter-status').on('input change', renderBotTasks);
-            $('#bot-refresh-btn').on('click', function () { loadBotTasks(true); });
-            $('#bot-table-body').on('click', '.bot-delete', function () {
-                var id = $(this).data('id');
+            $('#automated-type-filter').on('click', '[data-type]', function () {
+                setActiveType($(this).attr('data-type'));
+                applyFilters();
+            });
+
+            $('#tasks-table').on('click', 'button[data-bot-delete]', function (e) {
+                e.stopPropagation();
+                var id = $(this).data('bot-delete');
                 if (!id || !confirm('Delete this bot task?')) return;
                 $.ajax({ url: @json(url('/tasks')) + '/' + id, method: 'DELETE', data: { _token: '{{ csrf_token() }}' } })
                     .done(function (res) {
                         if (res && res.success === false) { alert(res.message || 'Could not delete.'); return; }
-                        botTasks = botTasks.filter(function (r) { return r.id !== id; });
-                        renderBotTasks();
+                        reloadMergedTable();
                     })
                     .fail(function (xhr) { alert((xhr.responseJSON && xhr.responseJSON.message) || 'Could not delete.'); });
             });
 
             // ===== ATE (Auto Task Event) rules on the Automated Tasks page =====
-            var ateRules = [];
-            var ateLoaded = false;
-            var ateLoading = false;
-
             function ateEsc(s) {
                 return $('<div>').text(s == null ? '' : String(s)).html();
             }
 
-            function ateHaystack(r) {
-                return [r.name, r.page_label, r.condition, r.task_title, r.task_group, r.assignee,
-                    r.owner, r.assignor, r.priority, r.task_frequency, r.frequency, r.task_extras]
-                    .join(' ').toLowerCase();
-            }
-
-            function renderAteRules() {
-                var q = ($('#ate-filter-search').val() || '').toLowerCase().trim();
-                var words = q ? q.split(/\s+/) : [];
-                var status = $('#ate-filter-status').val();
-                var rows = ateRules.filter(function (r) {
-                    if (status === 'active' && !r.is_active) return false;
-                    if (status === 'paused' && r.is_active) return false;
-                    var hay = ateHaystack(r);
-                    if (!words.every(function (w) { return hay.indexOf(w) !== -1; })) return false;
-                    return topFiltersMatch({
-                        title: [r.task_title, r.name].join(' '), group: r.task_group, assignor: r.assignor || r.owner,
-                        assignee: r.assignee, freq: [r.task_frequency, r.frequency].join(' '), search: hay
-                    });
-                });
-
-                var html = '';
-                rows.forEach(function (r) {
-                    var badge = r.is_active
-                        ? '<span class="badge bg-success">Active</span>'
-                        : '<span class="badge bg-secondary">Paused</span>';
-                    var failed = r.failed ? ' <span class="badge bg-danger" title="Failed runs">' + r.failed + ' failed</span>' : '';
-                    var recent = (r.recent || []).map(function (x) {
-                        return (x.at || '') + ' · ' + (x.label || '') + ' · ' + x.status + (x.error ? ' (' + x.error + ')' : '');
-                    }).join('\n');
-                    html += '<tr' + (r.is_active ? '' : ' style="opacity:.65"') + '>' +
-                        '<td>' + badge + '</td>' +
-                        '<td><strong>' + ateEsc(r.name) + '</strong>' + (r.mine ? ' <span class="badge bg-light text-dark border">mine</span>' : '') + '</td>' +
-                        '<td>' + ateEsc(r.page_label) + '</td>' +
-                        '<td style="min-width:220px;">' + ateEsc(r.condition || (r.trigger_type === 'badge' ? 'Badge number' : '—')) + '</td>' +
-                        '<td>' + ateEsc(r.frequency) + '</td>' +
-                        '<td style="min-width:180px;">' + ateEsc(r.task_title) + '</td>' +
-                        '<td>' + ateEsc(r.task_group) + '</td>' +
-                        '<td>' + ateEsc(r.assignor || r.owner) + '</td>' +
-                        '<td>' + ateEsc(r.assignee) + '</td>' +
-                        '<td>' + ateEsc(r.priority) + '</td>' +
-                        '<td>' + (r.due_in_days != null ? ateEsc(r.due_in_days) + ' d' : '') + '</td>' +
-                        '<td>' + ateEsc(r.task_frequency) + '</td>' +
-                        '<td class="text-center" title="' + ateEsc(recent) + '"><strong>' + (r.tasks_created || 0) + '</strong>' + failed + '</td>' +
-                        '<td>' + ateEsc(r.last_run_at || '—') + '</td>' +
-                        '<td style="white-space:nowrap;">' + (r.can_manage
-                            ? (r.form ? '<button type="button" class="btn btn-sm btn-outline-primary me-1" data-ate-edit="1" data-id="' + r.id + '" title="Edit this ATE rule"><i class="mdi mdi-pencil"></i></button>' : '') +
-                              '<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-ate-act="toggle" data-id="' + r.id + '">' + (r.is_active ? 'Pause' : 'Resume') + '</button>' +
-                              '<button type="button" class="btn btn-sm btn-outline-danger" data-ate-act="del" data-id="' + r.id + '" title="Delete this ATE rule"><i class="mdi mdi-delete"></i></button>'
-                            : (r.can_edit && r.form
-                                ? '<button type="button" class="btn btn-sm btn-outline-primary me-1" data-ate-edit="1" data-id="' + r.id + '" title="Edit this ATE rule"><i class="mdi mdi-pencil"></i></button>'
-                                : '<span class="text-muted small">View only</span>')) + '</td>' +
-                        '</tr>';
-                });
-                if (!html) {
-                    html = '<tr><td colspan="15" class="text-center text-muted py-4">' +
-                        (ateLoaded ? 'No ATE rules match.' : 'Loading…') + '</td></tr>';
-                }
-                $('#ate-table-body').html(html);
-                $('#ate-shown-text').text(ateLoaded ? (rows.length + ' of ' + ateRules.length + ' rules') : '');
-            }
-
-            function loadAteRules(force) {
-                if (ateLoading || (ateLoaded && !force)) {
-                    renderAteRules();
-                    return;
-                }
-                ateLoading = true;
-                renderAteRules();
-                $.ajax({
-                    url: "{{ route('ace.all') }}",
-                    type: 'GET',
-                    dataType: 'json',
-                    success: function (res) {
-                        ateRules = (res && res.rules) || [];
-                        ateOperators = (res && res.operators) || [];
-                        ateUsers = (res && res.users) || [];
-                        ateIsAdmin = !!(res && res.is_admin);
-                        ateLoaded = true;
-                        $('#ate-count-badge').text(ateRules.length);
-                        renderAteRules();
-                    },
-                    error: function (xhr) {
-                        var msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Could not load ATE rules.';
-                        $('#ate-table-body').html('<tr><td colspan="15" class="text-center text-danger py-4">' + ateEsc(msg) + '</td></tr>');
-                    },
-                    complete: function () { ateLoading = false; }
-                });
-            }
-
             // Pause/Resume and Delete for the rules the current user may manage (the server decides).
-            $('#ate-table-body').on('click', 'button[data-ate-act]', function () {
+            $('#tasks-table').on('click', 'button[data-ate-act]', function (e) {
+                e.stopPropagation();
                 var $b = $(this);
                 var id = $b.data('id');
                 var act = $b.data('ate-act');
@@ -3633,7 +3675,7 @@
                     dataType: 'json'
                 }).done(function (res) {
                     if (res && res.ok === false) { alert(res.message || 'Action failed.'); return; }
-                    loadAteRules(true);
+                    reloadMergedTable();
                 }).fail(function (xhr) {
                     alert((xhr.responseJSON && xhr.responseJSON.message) || 'Action failed.');
                 }).always(function () { $b.prop('disabled', false); });
@@ -3642,9 +3684,9 @@
 
             // ===== Edit an ATE rule in a modal (pen icon in the Action column) =====
             var ateEditing = null;
-            var ateOperators = [];
-            var ateUsers = [];
-            var ateIsAdmin = false;
+            var ateFormsUi = window.AceFormsUi.mount(document.getElementById('ate-e-forms'), function () {
+                return (document.getElementById('ate-e-titles').value.split(/\r?\n/)[0] || document.getElementById('ate-e-name').value).trim();
+            });
 
             function ateEId(s) { return document.getElementById('ate-e-' + s); }
 
@@ -3668,7 +3710,7 @@
                 e.classList.toggle('d-none', !msg);
             }
 
-            function ateOpenEdit(id) {
+            function ateOpenEdit(id, formKind) {
                 var rule = ateRules.filter(function (r) { return r.id === id; })[0];
                 if (!rule || !rule.form) { alert('You can only edit your own ATE rules.'); return; }
                 ateEditing = rule;
@@ -3720,7 +3762,15 @@
                 });
                 document.querySelectorAll('.ate-e-opt').forEach(function (inp) { inp.value = o[inp.getAttribute('data-k')] || ''; });
 
-                bootstrap.Modal.getOrCreateInstance(document.getElementById('ateEditModal')).show();
+                ateFormsUi.load(rule.id, f.forms, ateCanManageForms);
+                var editModal = document.getElementById('ateEditModal');
+                if (formKind) {
+                    ateFormsUi.open(formKind);
+                    editModal.addEventListener('shown.bs.modal', function () {
+                        ateEId('forms').scrollIntoView({ block: 'start' });
+                    }, { once: true });
+                }
+                bootstrap.Modal.getOrCreateInstance(editModal).show();
             }
 
             function ateEditSyncAssign() {
@@ -3793,6 +3843,9 @@
                 if (ateIsAdmin && !assignors.length) return ateEditShowErr('Select at least one assignor.');
                 if (!tf.length) return ateEditShowErr('Pick at least one task frequency.');
 
+                var forms = ateFormsUi.value();
+                if (forms) body.forms = forms;
+
                 var $btn = $('#ate-e-save').prop('disabled', true);
                 $.ajax({
                     url: '/ace/' + ateEditing.id,
@@ -3803,8 +3856,9 @@
                     data: JSON.stringify(body)
                 }).done(function (res) {
                     if (res && res.ok === false) { ateEditShowErr(res.message || 'Could not save the rule.'); return; }
+                    ateFormSubmitted = false;
                     bootstrap.Modal.getOrCreateInstance(document.getElementById('ateEditModal')).hide();
-                    loadAteRules(true);
+                    reloadMergedTable();
                 }).fail(function (xhr) {
                     var j = xhr.responseJSON || {};
                     var m = j.message || 'Could not save the rule.';
@@ -3813,7 +3867,10 @@
                 }).always(function () { $btn.prop('disabled', false); });
             }
 
-            $('#ate-table-body').on('click', 'button[data-ate-edit]', function () { ateOpenEdit($(this).data('id')); });
+            $('#tasks-table').on('click', 'button[data-ate-edit]', function (e) {
+                e.stopPropagation();
+                ateOpenEdit($(this).data('id'), $(this).attr('data-ate-form'));
+            });
             $('#ate-e-conds').on('click', '.ate-e-cdel', function () { $(this).closest('.ate-e-cond').remove(); });
             $('#ate-e-amode').on('change', ateEditSyncAssign);
             $(document).on('change', '.ate-e-tf', function () {
@@ -3827,12 +3884,11 @@
                 }
             });
             $('#ate-e-save').on('click', ateEditSave);
-
-            $('#ate-filter-search').on('input', renderAteRules);
-            $('#ate-filter-status').on('change', renderAteRules);
-            $('#ate-refresh-btn').on('click', function () { loadAteRules(true); });
-            // Load once in the background so the tab's count badge is right straight away.
-            loadAteRules(false);
+            var ateFormSubmitted = false;
+            $('#ate-e-forms').on('click', '[data-acef="submit"]', function () { ateFormSubmitted = true; });
+            $('#ateEditModal').on('hidden.bs.modal', function () {
+                if (ateFormSubmitted) { ateFormSubmitted = false; reloadMergedTable(); }
+            });
 
             function restoreAutomatedTasks(ids) {
                 if (!ids || !ids.length) return;
@@ -3874,11 +3930,14 @@
             // Update statistics based on filtered data
             function updateStatistics() {
                 var filteredData = table.getData("active");
+                // The stat cards (and ATE rules watching them) count Automated Task templates.
+                if (activeType !== 'ATE' && activeType !== 'BOT') filteredData = filteredData.filter(function(t) { return !isMergedRow(t); });
                 
                 var total = filteredData.length;
-                var daily = filteredData.filter(t => t.schedule_type === 'daily').length;
-                var weekly = filteredData.filter(t => t.schedule_type === 'weekly').length;
-                var monthly = filteredData.filter(t => t.schedule_type === 'monthly').length;
+                var hasFreq = function(t, f) { return t.freq_list ? t.freq_list.indexOf(f) !== -1 : t.schedule_type === f; };
+                var daily = filteredData.filter(t => hasFreq(t, 'daily')).length;
+                var weekly = filteredData.filter(t => hasFreq(t, 'weekly')).length;
+                var monthly = filteredData.filter(t => hasFreq(t, 'monthly')).length;
                 var active = filteredData.filter(t => t.status === 'Todo').length;
                 var etcMonthlyTotal = filteredData.reduce(function(sum, task) {
                     return sum + calculateEtcMonthly(task);
@@ -3915,6 +3974,16 @@
                 table.clearFilter();
                 
                 var filters = [];
+                var typeOk = function(data) { return !activeType || (data.task_type || 'Auto') === activeType; };
+                if (activeType) filters.push({field:"task_type", type:"=", value:activeType});
+                var customFilters = [];
+                var personFilter = function(field, listField, wanted) {
+                    var w = String(wanted).toLowerCase();
+                    customFilters.push(function(data) {
+                        if (isMergedRow(data)) return (data[listField] || []).some(function(n) { return String(n).toLowerCase() === w; });
+                        return data[field] == wanted;
+                    });
+                };
                 
                 // Specific filters
                 var groupValue = $('#filter-group').val();
@@ -3929,13 +3998,13 @@
                     if (assignorValue === '__NULL__') {
                         // Custom filter for tasks with NO assignor
                         table.setFilter(function(data) {
-                            return !data.assignor_name || data.assignor_name === '-' || data.assignor_name === '';
+                            return typeOk(data) && (!data.assignor_name || data.assignor_name === '-' || data.assignor_name === '');
                         });
                         updateStatistics();
                         persistAutomatedTaskFilters();
                         return; // Skip other filters
                     } else {
-                        filters.push({field:"assignor_name", type:"=", value:assignorValue});
+                        personFilter('assignor_name', 'assignor_list', assignorValue);
                     }
                 }
                 
@@ -3945,13 +4014,13 @@
                     if (assigneeValue === '__NULL__') {
                         // Custom filter for tasks with NO assignee
                         table.setFilter(function(data) {
-                            return !data.assignee_name || data.assignee_name === '-' || data.assignee_name === '';
+                            return typeOk(data) && (!data.assignee_name || data.assignee_name === '-' || data.assignee_name === '');
                         });
                         updateStatistics();
                         persistAutomatedTaskFilters();
                         return; // Skip other filters
                     } else {
-                        filters.push({field:"assignee_name", type:"=", value:assigneeValue});
+                        personFilter('assignee_name', 'assignee_list', assigneeValue);
                     }
                 }
                 
@@ -3961,13 +4030,15 @@
                     if (freqValue === '__NULL__') {
                         // Custom filter for tasks with NO frequency/schedule_type
                         table.setFilter(function(data) {
-                            return !data.schedule_type || data.schedule_type === '' || data.schedule_type === null || data.schedule_type === '-';
+                            return typeOk(data) && (!data.schedule_type || data.schedule_type === '' || data.schedule_type === null || data.schedule_type === '-');
                         });
                         updateStatistics();
                         persistAutomatedTaskFilters();
                         return; // Skip other filters
                     } else {
-                        filters.push({field:"schedule_type", type:"=", value:freqValue});
+                        customFilters.push(function(data) {
+                            return data.freq_list ? data.freq_list.indexOf(freqValue) !== -1 : data.schedule_type == freqValue;
+                        });
                     }
                 }
                 
@@ -3978,12 +4049,18 @@
                         {field:"title", type:"like", value:searchValue},
                         {field:"group", type:"like", value:searchValue},
                         {field:"assignor_name", type:"like", value:searchValue},
-                        {field:"assignee_name", type:"like", value:searchValue}
+                        {field:"assignee_name", type:"like", value:searchValue},
+                        {field:"search_extra", type:"like", value:searchValue}
                     ]);
                 }
                 
                 if (filters.length > 0) {
                     table.setFilter(filters);
+                }
+                if (customFilters.length > 0) {
+                    table.addFilter(function(data) {
+                        return customFilters.every(function(fn) { return fn(data); });
+                    });
                 }
                 
                 // Update statistics after filtering
@@ -3994,6 +4071,20 @@
             }
 
             var taskAutomatedFiltersRestored = false;
+            var mergedHeightTimer = null;
+            function fixMergedRowHeights() {
+                clearTimeout(mergedHeightTimer);
+                mergedHeightTimer = setTimeout(function () {
+                    table.getRows('display').forEach(function (row) {
+                        if (!isMergedRow(row.getData())) return;
+                        var el = row.getElement();
+                        var cell = el && el.isConnected ? el.querySelector('.tabulator-cell[tabulator-field="title"]') : null;
+                        if (cell && cell.scrollHeight > cell.clientHeight + 1) row.normalizeHeight();
+                    });
+                }, 200);
+            }
+            ['renderComplete', 'dataProcessed', 'pageLoaded'].forEach(function (ev) { table.on(ev, fixMergedRowHeights); });
+            if (document.fonts && document.fonts.ready) document.fonts.ready.then(fixMergedRowHeights);
             table.on('dataLoaded', function () {
                 if (taskAutomatedFiltersRestored) return;
                 taskAutomatedFiltersRestored = true;
@@ -4270,7 +4361,8 @@
 
             // Handle Row Selection
             table.on("rowSelectionChanged", function(data, rows) {
-                selectedTasks = data.map(task => task.id);
+                (rows || []).forEach(function(row) { if (isMergedRow(row.getData())) row.deselect(); });
+                selectedTasks = data.filter(task => !isMergedRow(task)).map(task => task.id);
                 var count = selectedTasks.length;
                 
                 console.log('🔵 Row selection changed:', {

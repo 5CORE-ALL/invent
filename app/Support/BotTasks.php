@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Tasks the app creates by itself that are not an Automated Task template and not an ATE rule.
- * They land in the normal task list, so the Automated Tasks page shows them on the Bot Task tab.
+ * They land in the normal task list, so the Automated Tasks page shows them with Type BOT.
  */
 class BotTasks
 {

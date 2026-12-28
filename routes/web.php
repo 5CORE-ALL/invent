@@ -8749,6 +8749,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/ace/preview', [\App\Http\Controllers\AceController::class, 'preview'])->name('ace.preview');
     Route::post('/ace', [\App\Http\Controllers\AceController::class, 'store'])->name('ace.store');
     Route::put('/ace/{id}', [\App\Http\Controllers\AceController::class, 'update'])->whereNumber('id')->name('ace.update');
+    Route::post('/ace/{id}/forms/{kind}/submit', [\App\Http\Controllers\AceController::class, 'submitForm'])->whereNumber('id')->whereIn('kind', ['checklist', 'update'])->name('ace.forms.submit');
+    Route::get('/ace/{id}/update-reports', [\App\Http\Controllers\AceController::class, 'updateReports'])->whereNumber('id')->name('ace.updateReports');
     Route::post('/ace/{id}/toggle', [\App\Http\Controllers\AceController::class, 'toggle'])->whereNumber('id')->name('ace.toggle');
     Route::post('/ace/{id}/run', [\App\Http\Controllers\AceController::class, 'runNow'])->whereNumber('id')->name('ace.run');
     Route::delete('/ace/{id}', [\App\Http\Controllers\AceController::class, 'destroy'])->whereNumber('id')->name('ace.destroy');

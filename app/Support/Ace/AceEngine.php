@@ -67,7 +67,7 @@ class AceEngine
         if ($aceId < 1) {
             return true;
         }
-        if (! self::ready()) {
+        if (AceForms::isHolder($autoTask) || ! self::ready()) {
             return false;
         }
         $ace = AutoChatEvent::query()->find($aceId);
@@ -554,6 +554,13 @@ class AceEngine
                 $taskIds = array_values(array_filter(array_map(fn ($task) => (int) ($task->id ?? 0), $tasks)));
                 if ($taskIds !== []) {
                     DB::table('tasks')->whereIn('id', $taskIds)->update(['ace_run_id' => $run->id]);
+                }
+            }
+            if ($tasks !== []) {
+                try {
+                    AceForms::stampTasks(array_map(fn ($task) => (int) $task->id, $tasks), AceForms::clIdFor((int) $ace->id));
+                } catch (\Throwable $e) {
+                    Log::warning('ACE #'.$ace->id.' could not link its checklist: '.$e->getMessage());
                 }
             }
             $ace->forceFill(['last_run_at' => now()])->save();
