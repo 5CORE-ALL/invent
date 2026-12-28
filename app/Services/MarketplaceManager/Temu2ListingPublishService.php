@@ -2327,6 +2327,7 @@ class Temu2ListingPublishService
     protected function uploadImageMap(array $sourceImages): array
     {
         $map = [];
+        $deadPhoto = '';
         foreach ($sourceImages as $url) {
             if (isset($map[$url])) {
                 continue;
@@ -2348,6 +2349,11 @@ class Temu2ListingPublishService
                 'message' => $msg,
             ]);
 
+            // A photo that is gone from Shopify (and has no copy on our server) cannot be sent: skip it and use the others.
+            if (str_contains($msg, '[photo copy: could not download')) {
+                $deadPhoto = $msg;
+                continue;
+            }
             if ($this->isIpWhitelistMessage($msg)) {
                 return ['map' => [], 'error' => $this->ipWhitelistUserMessage()];
             }
@@ -2358,6 +2364,10 @@ class Temu2ListingPublishService
                     ? $this->shopLabel().' image upload failed: '.$msg
                     : $this->shopLabel().' image upload failed.',
             ];
+        }
+
+        if ($map === [] && $deadPhoto !== '') {
+            return ['map' => [], 'error' => $this->shopLabel().' image upload failed: '.$deadPhoto];
         }
 
         return ['map' => $map, 'error' => null];

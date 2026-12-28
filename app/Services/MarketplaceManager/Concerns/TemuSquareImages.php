@@ -135,8 +135,18 @@ trait TemuSquareImages
             }
             $raw = $this->squareReadBytes($url);
             if ($raw === null) {
-                $note = 'could not download the Shopify photo';
-                Log::warning('Temu publish: could not download a Shopify photo to re-host it', ['url' => $url]);
+                // Gone from Shopify? Image Master may still hold the file on our server.
+                $raw = $this->localBytesForShopifyUrl($url);
+            }
+            if ($raw === null) {
+                $status = '';
+                try {
+                    $status = ' (Shopify answered HTTP '.Http::timeout(20)->withoutVerifying()->get($url)->status().')';
+                } catch (\Throwable $e) {
+                    $status = ' ('.mb_substr($e->getMessage(), 0, 80).')';
+                }
+                $note = 'could not download the Shopify photo'.$status;
+                Log::warning('Temu publish: could not download a Shopify photo to re-host it', ['url' => $url, 'detail' => $status]);
 
                 return $url;
             }
@@ -194,6 +204,40 @@ trait TemuSquareImages
         }
     }
 
+    /** Image Master keeps the file of a Shopify photo (product_images.image_path next to cdn_url): read it from our server. */
+    private function localBytesForShopifyUrl(string $url): ?string
+    {
+        try {
+            if (! \Illuminate\Support\Facades\Schema::hasTable('product_images')
+                || ! \Illuminate\Support\Facades\Schema::hasColumn('product_images', 'cdn_url')) {
+                return null;
+            }
+            $stripped = preg_replace('/\?.*$/', '', $url) ?: $url;
+            $path = \Illuminate\Support\Facades\DB::table('product_images')
+                ->whereIn('cdn_url', array_values(array_unique([$url, $stripped])))
+                ->whereNotNull('image_path')
+                ->where('image_path', '!=', '')
+                ->orderByDesc('id')
+                ->value('image_path');
+            $path = trim((string) $path);
+            if ($path === '' || preg_match('#^https?://#i', $path)) {
+                return null;
+            }
+            $relative = ltrim(str_replace('\\', '/', $path), '/');
+            $relative = preg_replace('#^storage/#', '', $relative) ?: $relative;
+            foreach ([Storage::disk('public')->path($relative), storage_path('app/public/'.$relative), public_path('storage/'.$relative), public_path($relative)] as $file) {
+                if (is_file($file) && is_readable($file)) {
+                    $raw = @file_get_contents($file);
+                    if (is_string($raw) && strlen($raw) > 32) {
+                        return $raw;
+                    }
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        return null;
+    }
     /** The photo's bytes: our own stored copy first, else downloaded. */
     private function squareReadBytes(string $url): ?string
     {
