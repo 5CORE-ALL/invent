@@ -36,26 +36,31 @@
             overflow: hidden;
         }
         .lm-header {
-            /* Two rows: tabs + actions on the first, search/filters/stats on the second. */
-            display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .4rem;
-            margin: 0 0 .45rem; padding: 2px 2px 0;
+            display: flex; flex-wrap: nowrap; align-items: center; gap: .14rem;
+            margin: 0 0 .35rem; padding: 0; min-width: 0; overflow-x: auto;
         }
-        .lm-header h1 { margin: 0; font-size: 1rem; font-weight: 750; letter-spacing: -.02em; color: var(--lc-ink); line-height: 1.2; white-space: nowrap; flex-shrink: 0; }
-        .lm-actions { display: flex; gap: .35rem; align-items: center; flex-wrap: nowrap; flex-shrink: 0; }
-        .lm-header .btn-lc { padding: .18rem .5rem; font-size: .74rem; white-space: nowrap; }
-        .lm-header .lm-page-tab { padding: .22rem .6rem; white-space: nowrap; }
+        .lm-header > div:has(> #lm-page-title.d-none) { display: none; }
+        .lm-header h1 { margin: 0; font-size: .92rem; font-weight: 750; letter-spacing: -.02em; color: var(--lc-ink); line-height: 1.2; white-space: nowrap; flex-shrink: 0; }
+        .lm-actions { display: flex; gap: .14rem; align-items: center; flex-wrap: nowrap; flex-shrink: 0; }
+        .lm-header .btn-lc { padding: .12rem .3rem; font-size: .68rem; white-space: nowrap; }
+        .lm-header .btn-lc .me-1 { margin-right: .2rem !important; }
+        .lm-header .lm-page-tab { padding: .14rem .36rem; font-size: .7rem; white-space: nowrap; }
+        .lm-header .lm-page-tabs { padding: .08rem; flex-shrink: 0; }
         .lm-header .lm-filters {
-            /* No box of its own: search, filters and stats flow on the same two rows as the tabs and buttons. */
             display: contents;
         }
         .lm-header .lm-filters.d-none { display: none; }
         .lm-header .lm-filters .form-control,
-        .lm-header .lm-filters .form-select { width: auto; flex: 0 1 150px; min-width: 110px; height: 28px; min-height: 28px; }
-        .lm-header .lm-filters #lm-product-type { flex: 0 0 130px; min-width: 120px; }
+        .lm-header .lm-filters .form-select { width: auto; flex: 1 1 84px; min-width: 68px; max-width: 118px; height: 26px; min-height: 26px; font-size: .7rem; padding: .12rem .32rem; }
+        .lm-header .lm-filters #lm-product-type { flex: 0 1 112px; min-width: 96px; max-width: 122px; }
         .lm-header .lm-filters .btn-lc,
         .lm-header .lm-filters .dropdown { flex-shrink: 0; }
-        .lm-header .lm-stats { flex-wrap: nowrap; flex-shrink: 0; }
-        .lm-header .lm-selected { font-size: .72rem; white-space: nowrap; flex-shrink: 0; }
+        .lm-header .lm-stats { flex-wrap: nowrap; flex-shrink: 0; gap: .14rem; }
+        .lm-header .lm-stat { padding: .08rem .3rem; font-size: .64rem; }
+        .lm-header .lm-selected { font-size: .66rem; white-space: nowrap; flex-shrink: 0; }
+        @media (max-width: 1100px) {
+            .lm-header { flex-wrap: wrap; overflow-x: visible; }
+        }
         .btn-lc { border-radius: 9px; font-weight: 650; font-size: .8rem; padding: .36rem .75rem; border: 1px solid transparent; }
         .btn-lc-primary { background: var(--lc-blue); border-color: var(--lc-blue-dark); color: #fff !important; }
         .btn-lc-primary:hover { background: var(--lc-blue-dark); color: #fff !important; }
@@ -713,14 +718,14 @@
             <button type="button" class="lm-page-tab" data-panel="drafts">Channel Listings</button>
         </div>
         <div class="lm-actions" id="lm-header-actions-products">
-            <button type="button" class="btn-lc btn-lc-ghost" id="lm-manage-channels-btn"><i class="fas fa-store me-1"></i>Add Marketplaces</button>
-            <button type="button" class="btn-lc btn-lc-primary" id="lm-import-amazon-btn"><i class="fas fa-cloud-download-alt me-1"></i>Import from Amz</button>
-            <button type="button" class="btn-lc btn-lc-primary" id="lm-import-shopify-btn"><i class="fas fa-cloud-download-alt me-1"></i>Import from Shopify</button>
+            <button type="button" class="btn-lc btn-lc-ghost" id="lm-manage-channels-btn" title="Add Marketplaces"><i class="fas fa-store me-1"></i>Add Marketplaces</button>
+            <button type="button" class="btn-lc btn-lc-primary" id="lm-import-amazon-btn" title="Import from Amazon"><i class="fas fa-cloud-download-alt me-1"></i>Import Amz</button>
+            <button type="button" class="btn-lc btn-lc-primary" id="lm-import-shopify-btn" title="Import from Shopify"><i class="fas fa-cloud-download-alt me-1"></i>Import Shopify</button>
         </div>
         <div class="lm-filters" id="lm-header-filters-products" data-tcb-toolbar>
             <input type="text" id="lm-q-name" class="form-control" placeholder="Search products">
             <input type="text" id="lm-q-sku" class="form-control" placeholder="Search SKUs">
-            <select id="lm-product-type" class="form-select"><option value="all">Collection / Type</option></select>
+            <select id="lm-product-type" class="form-select" title="Collection / Type"><option value="all">Collection / Type</option></select>
             <button type="button" class="btn-lc btn-lc-primary" id="lm-search-btn">Search</button>
             <button type="button" class="btn-lc btn-lc-ghost" id="lm-clear-btn">Clear</button>
             <div class="lm-stats">
