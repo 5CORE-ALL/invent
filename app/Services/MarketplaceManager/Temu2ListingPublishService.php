@@ -2411,6 +2411,8 @@ class Temu2ListingPublishService
      */
     protected function uploadImageToTemu2(string $imageUrl): array
     {
+        $copyNote = '';
+        $imageUrl = $this->rehostShopifyPhoto($imageUrl, $copyNote);
         $stripped = preg_replace('/\?.*$/', '', $imageUrl) ?: $imageUrl;
         $candidates = array_values(array_unique(array_filter([$imageUrl, $stripped])));
 
@@ -2446,7 +2448,8 @@ class Temu2ListingPublishService
 
         return [
             'success' => false,
-            'message' => $lastMsg !== '' ? $lastMsg : (string) ($fallback['message'] ?? 'Image upload failed.'),
+            'message' => ($lastMsg !== '' ? $lastMsg : (string) ($fallback['message'] ?? 'Image upload failed.'))
+                .($copyNote !== '' ? ' [photo copy: '.$copyNote.']' : ''),
         ];
     }
 

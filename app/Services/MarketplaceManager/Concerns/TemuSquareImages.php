@@ -114,6 +114,86 @@ trait TemuSquareImages
         }
     }
 
+    /**
+     * Temu cannot fetch cdn.shopify.com links ("The input fileUrl ... is incorrect"). A Shopify photo is downloaded and
+     * saved as a JPEG on our site, and that link is returned. Any other link comes back unchanged.
+     *
+     * @param  string  $note  what happened, for the error message when Temu still refuses
+     */
+    protected function rehostShopifyPhoto(string $url, string &$note = ''): string
+    {
+        $note = '';
+        $host = strtolower((string) (parse_url($url, PHP_URL_HOST) ?? ''));
+        if ($host === '' || ! str_contains($host, 'shopify')) {
+            return $url;
+        }
+        try {
+            if (! function_exists('imagecreatefromstring') || ! function_exists('imagejpeg')) {
+                $note = 'PHP GD missing';
+
+                return $url;
+            }
+            $raw = $this->squareReadBytes($url);
+            if ($raw === null) {
+                $note = 'could not download the Shopify photo';
+                Log::warning('Temu publish: could not download a Shopify photo to re-host it', ['url' => $url]);
+
+                return $url;
+            }
+            $image = @imagecreatefromstring($raw);
+            if ($image === false && function_exists('imagecreatefromwebp') && str_starts_with($raw, 'RIFF')) {
+                $tmp = tempnam(sys_get_temp_dir(), 'temurh');
+                if (is_string($tmp)) {
+                    file_put_contents($tmp, $raw);
+                    $image = @imagecreatefromwebp($tmp);
+                    @unlink($tmp);
+                }
+            }
+            if ($image === false || $image === null) {
+                $note = 'could not decode the Shopify photo';
+                Log::warning('Temu publish: could not decode a Shopify photo', ['url' => $url, 'bytes' => strlen($raw)]);
+
+                return $url;
+            }
+            $w = imagesx($image);
+            $h = imagesy($image);
+            $canvas = imagecreatetruecolor($w, $h);
+            if ($canvas === false) {
+                imagedestroy($image);
+                $note = 'could not build the copy';
+
+                return $url;
+            }
+            imagefilledrectangle($canvas, 0, 0, $w, $h, imagecolorallocate($canvas, 255, 255, 255));
+            imagecopy($canvas, $image, 0, 0, 0, 0, $w, $h);
+            ob_start();
+            imagejpeg($canvas, null, 92);
+            $jpeg = ob_get_clean();
+            imagedestroy($image);
+            imagedestroy($canvas);
+            if (! is_string($jpeg) || ! str_starts_with($jpeg, "\xFF\xD8")) {
+                $note = 'could not encode the copy';
+
+                return $url;
+            }
+            $name = sha1($jpeg).'.jpg';
+            $relative = 'listing-manager/images/'.$name;
+            if (! Storage::disk('public')->exists($relative)) {
+                Storage::disk('public')->put($relative, $jpeg);
+            }
+            $hosted = rtrim((string) config('app.url'), '/').'/listing-manager/media/'.$name;
+            $note = 'copied to '.$hosted;
+            Log::info('Temu publish: re-hosted a Shopify photo', ['source' => $url, 'copy' => $hosted]);
+
+            return $hosted;
+        } catch (\Throwable $e) {
+            $note = 'copy failed: '.$e->getMessage();
+            Log::warning('Temu publish: re-hosting a Shopify photo failed', ['url' => $url, 'error' => $e->getMessage()]);
+
+            return $url;
+        }
+    }
+
     /** The photo's bytes: our own stored copy first, else downloaded. */
     private function squareReadBytes(string $url): ?string
     {

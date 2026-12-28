@@ -2075,6 +2075,8 @@ class Temu3ListingPublishService
      */
     private function uploadImageToTemu3(string $imageUrl): array
     {
+        $copyNote = '';
+        $imageUrl = $this->rehostShopifyPhoto($imageUrl, $copyNote);
         $stripped = preg_replace('/\?.*$/', '', $imageUrl) ?: $imageUrl;
         $candidates = [$imageUrl, $stripped];
         $local = $this->inventoryUrlForShopifyCdn($imageUrl);
@@ -2118,7 +2120,8 @@ class Temu3ListingPublishService
 
         return [
             'success' => false,
-            'message' => $lastMsg !== '' ? $lastMsg : (string) ($fallback['message'] ?? 'Image upload failed.'),
+            'message' => ($lastMsg !== '' ? $lastMsg : (string) ($fallback['message'] ?? 'Image upload failed.'))
+                .($copyNote !== '' ? ' [photo copy: '.$copyNote.']' : ''),
         ];
     }
 
