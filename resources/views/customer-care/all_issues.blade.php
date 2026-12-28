@@ -3294,15 +3294,28 @@
                 });
             }
 
-            // Options come from the loaded rows, so a new marketplace / user / carrier
-            // shows up without any code change. The current choice is kept on reload.
+            // Marketplace, Created By, and Carrier options come from the loaded rows.
+            // Issue and Action stay on the common lists, so the old one-off notes
+            // do not fill those two filters. The current choice is kept on reload.
+            const COMMON_COLUMN_FILTERS = {
+                what_happened: ['Wrong Item Sent', 'Wrong Quantity Sent', '0 Stock', 'Damaged'],
+                action_1: ['Refund', 'Replacement', 'Alternate Sent', 'Other'],
+            };
             function buildColumnFilterOptions() {
                 COLUMN_FILTER_FIELDS.forEach(function(field) {
                     const sel = document.getElementById('ai-f-' + field);
                     if (!sel) return;
                     const labels = new Map();
                     let hasBlank = false;
-                    holdIssueRows.forEach(function(r) {
+                    const common = COMMON_COLUMN_FILTERS[field];
+                    if (common) {
+                        common.forEach(function(raw) {
+                            labels.set(raw.toLowerCase(), raw);
+                        });
+                        holdIssueRows.forEach(function(r) {
+                            if (String(r[field] ?? '').trim() === '') hasBlank = true;
+                        });
+                    } else holdIssueRows.forEach(function(r) {
                         const raw = String(r[field] ?? '').trim();
                         if (raw === '') {
                             hasBlank = true;
