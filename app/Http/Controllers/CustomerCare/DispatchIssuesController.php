@@ -155,6 +155,23 @@ class DispatchIssuesController extends IssueBoardControllerBase
         return 'dispatch_issues';
     }
 
+    /**
+     * All Issues: keep the existing Common / Custom Issue and Action lists.
+     * Staff were saving one-off notes as new dropdown options, so those lists
+     * grew too long. Existing custom values stay selectable; new ones are rejected.
+     */
+    public function dropdownOptionsStore(Request $request): JsonResponse
+    {
+        $fieldType = $this->normalizeFieldType((string) $request->input('field_type', ''));
+        if (in_array($fieldType, ['what_happened', 'action'], true)) {
+            return response()->json([
+                'message' => 'New custom issues and actions cannot be added. Pick an existing option, and put extra detail in the remark.',
+            ], 403);
+        }
+
+        return parent::dropdownOptionsStore($request);
+    }
+
     protected function extraValidationRules(): array
     {
         return [

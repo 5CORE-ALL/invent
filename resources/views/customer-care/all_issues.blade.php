@@ -928,21 +928,14 @@
 
                             <div class="col-md-6">
                                 <label for="hold_issue_what_happened" class="form-label">Issue?</label>
-                                <div class="input-group">
-                                    <select class="form-select" id="hold_issue_what_happened" name="what_happened">
-                                        <option value="">— Select issue —</option>
-                                        <optgroup label="Common issues" id="hold_issue_what_happened_builtin_group">
-                                            <option value="Wrong Item Sent">Wrong Item Sent</option>
-                                            <option value="Wrong Quantity Sent">Wrong Quantity Sent</option>
-                                            <option value="0 Stock">0 Stock</option>
-                                            <option value="Damaged">Damaged</option>
-                                        </optgroup>
-                                        <optgroup label="Custom issues" id="hold_issue_what_happened_custom_group"></optgroup>
-                                    </select>
-                                    <button type="button" class="btn btn-outline-secondary" id="add-what-happened-option" title="Add custom issue"><i class="bi bi-plus-lg"></i></button>
-                                    <button type="button" class="btn btn-outline-danger" id="delete-what-happened-option" title="Delete the selected custom issue"><i class="bi bi-trash"></i></button>
-                                </div>
-                                <div class="form-text">Pick a built-in issue or click + to add your own.</div>
+                                <select class="form-select" id="hold_issue_what_happened" name="what_happened">
+                                    <option value="">— Select issue —</option>
+                                    <option value="Wrong Item Sent">Wrong Item Sent</option>
+                                    <option value="Wrong Quantity Sent">Wrong Quantity Sent</option>
+                                    <option value="0 Stock">0 Stock</option>
+                                    <option value="Damaged">Damaged</option>
+                                </select>
+                                <div class="form-text">Pick one of the common issues. Put extra detail in the notes.</div>
                             </div>
 
                             {{-- ── Issue sub-sections (conditional, mirrors Action sub-section pattern) ── --}}
@@ -1122,21 +1115,14 @@
 
                             <div class="col-md-6">
                                 <label for="hold_issue_action_1" class="form-label">Action</label>
-                                <div class="input-group">
-                                    <select class="form-select" id="hold_issue_action_1" name="action_1">
-                                        <option value="">— Select action —</option>
-                                        <optgroup label="Common actions" id="hold_issue_action_builtin_group">
-                                            <option value="Refund">Refund</option>
-                                            <option value="Replacement">Replacement</option>
-                                            <option value="Alternate Sent">Alternate Sent</option>
-                                            <option value="Other">Other</option>
-                                        </optgroup>
-                                        <optgroup label="Custom actions" id="hold_issue_action_custom_group"></optgroup>
-                                    </select>
-                                    <button type="button" class="btn btn-outline-secondary" id="add-action-option" title="Add custom action"><i class="bi bi-plus-lg"></i></button>
-                                    <button type="button" class="btn btn-outline-danger" id="delete-action-option" title="Delete the selected custom action"><i class="bi bi-trash"></i></button>
-                                </div>
-                                <div class="form-text">Choose a built-in action or click + to add your own. Custom actions are reusable across all issues.</div>
+                                <select class="form-select" id="hold_issue_action_1" name="action_1">
+                                    <option value="">— Select action —</option>
+                                    <option value="Refund">Refund</option>
+                                    <option value="Replacement">Replacement</option>
+                                    <option value="Alternate Sent">Alternate Sent</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                                <div class="form-text">Pick one of the common actions. Put extra detail in Action Remark.</div>
                             </div>
 
                             <div class="col-md-6" id="action1RemarkWrap">
@@ -4130,49 +4116,31 @@
                     'root_cause_found'));
                 rebuildDatalistOptions('hold_issue_root_cause_fixed_datalist', await fetchDropdownOptions(
                     'root_cause_fixed'));
-                await loadActionCustomOptions();
-                await loadWhatHappenedCustomOptions();
                 await loadWrongSentReasonCustomOptions();
             }
 
-            // ── Issue? dropdown: built-in + custom user-added options ──
-            async function loadWhatHappenedCustomOptions() {
-                const sel = document.getElementById('hold_issue_what_happened');
-                const grp = document.getElementById('hold_issue_what_happened_custom_group');
-                if (!sel || !grp) return;
-                const previous = sel.value;
-                let custom = [];
-                try { custom = await fetchDropdownOptions('what_happened'); } catch (e) { custom = []; }
-                const builtIns = new Set(
-                    Array.from(document.querySelectorAll('#hold_issue_what_happened_builtin_group option'))
-                        .map(o => o.value.toLowerCase().trim())
-                );
-                const seen = new Set();
-                grp.innerHTML = (custom || [])
-                    .filter(v => {
-                        const k = String(v).toLowerCase().trim();
-                        if (!k || seen.has(k) || builtIns.has(k)) return false;
-                        seen.add(k); return true;
-                    })
-                    .map(v => '<option value="' + escAttr(v) + '">' + escapeHtml(v) + '</option>')
-                    .join('');
-                if (previous && Array.from(sel.options).some(o => o.value === previous)) {
-                    sel.value = previous;
-                }
-            }
-
+            // Older saved issues may use a value that is no longer in the common list.
+            // Show that one saved value while editing, and leave the dropdown itself
+            // limited to the common issues.
             function ensureWhatHappenedOptionPresent(value) {
                 const v = String(value || '').trim();
                 if (!v) return;
                 const sel = document.getElementById('hold_issue_what_happened');
                 if (!sel) return;
                 if (Array.from(sel.options).some(o => o.value === v)) return;
-                const grp = document.getElementById('hold_issue_what_happened_custom_group');
-                if (!grp) return;
                 const opt = document.createElement('option');
                 opt.value = v;
                 opt.textContent = v;
-                grp.appendChild(opt);
+                opt.dataset.legacy = '1';
+                sel.appendChild(opt);
+            }
+
+            function clearLegacyIssueAndActionOptions() {
+                ['hold_issue_what_happened', 'hold_issue_action_1'].forEach(id => {
+                    const sel = document.getElementById(id);
+                    if (!sel) return;
+                    Array.from(sel.querySelectorAll('option[data-legacy="1"]')).forEach(opt => opt.remove());
+                });
             }
 
             // Preserve legacy / unknown marketplace values when opening an
@@ -4191,62 +4159,6 @@
                 opt.value = v;
                 opt.textContent = v + ' (legacy)';
                 sel.appendChild(opt);
-            }
-
-            async function addWhatHappenedOption() {
-                const value = String(prompt('Enter new issue type') || '').trim();
-                if (!value) return;
-                try {
-                    const { response, data } = await postDropdownOption(dropdownOptionsStoreUrl, {
-                        field_type: 'what_happened',
-                        option_value: value,
-                    });
-                    if (!response.ok) {
-                        showAlert(data?.message || 'Unable to add issue type.');
-                        return;
-                    }
-                    await loadWhatHappenedCustomOptions();
-                    const sel = document.getElementById('hold_issue_what_happened');
-                    if (sel) {
-                        sel.value = value;
-                        sel.dispatchEvent(new Event('change', { bubbles: true }));
-                    }
-                } catch (e) {
-                    showAlert('Unable to add issue type.');
-                }
-            }
-
-            async function deleteWhatHappenedOption() {
-                const sel = document.getElementById('hold_issue_what_happened');
-                if (!sel) return;
-                const selected = sel.value.trim();
-                if (!selected) {
-                    showAlert('Pick the custom issue to delete first.');
-                    return;
-                }
-                const isBuiltIn = !!document.querySelector(
-                    '#hold_issue_what_happened_builtin_group option[value="' + selected.replace(/"/g, '&quot;') + '"]'
-                );
-                if (isBuiltIn) {
-                    showAlert('Built-in issues cannot be deleted. Pick a custom issue.');
-                    return;
-                }
-                if (!confirm('Delete custom issue "' + selected + '"?')) return;
-                try {
-                    const { response, data } = await postDropdownOption(dropdownOptionsDeleteUrl, {
-                        field_type: 'what_happened',
-                        option_value: selected,
-                    });
-                    if (!response.ok) {
-                        showAlert(data?.message || 'Unable to delete issue type.');
-                        return;
-                    }
-                    await loadWhatHappenedCustomOptions();
-                    sel.value = '';
-                    sel.dispatchEvent(new Event('change', { bubbles: true }));
-                } catch (e) {
-                    showAlert('Unable to delete issue type.');
-                }
             }
 
             // ── Issue? sub-sections (Wrong Item Sent / Wrong Quantity Sent / Generic) ──
@@ -4376,110 +4288,19 @@
                 } catch (e) { /* ignore */ }
             }
 
-            // ── Action dropdown: built-in options + custom user-added actions ──
-            // The built-in <optgroup> is already in the HTML; this fills the
-            // "Custom actions" group from customer_care_issue_dropdown_options
-            // (field_type = 'action').
-            async function loadActionCustomOptions() {
-                const sel = document.getElementById('hold_issue_action_1');
-                const grp = document.getElementById('hold_issue_action_custom_group');
-                if (!sel || !grp) return;
-                const previous = sel.value; // preserve current selection across reload
-                let custom = [];
-                try {
-                    custom = await fetchDropdownOptions('action');
-                } catch (e) { custom = []; }
-                // Avoid duplicates with built-ins.
-                const builtIns = new Set(
-                    Array.from(document.querySelectorAll('#hold_issue_action_builtin_group option'))
-                        .map(o => o.value.toLowerCase().trim())
-                );
-                const seen = new Set();
-                grp.innerHTML = (custom || [])
-                    .filter(v => {
-                        const k = String(v).toLowerCase().trim();
-                        if (!k || seen.has(k) || builtIns.has(k)) return false;
-                        seen.add(k); return true;
-                    })
-                    .map(v => '<option value="' + escAttr(v) + '">' + escapeHtml(v) + '</option>')
-                    .join('');
-                // Re-apply previous selection if still present.
-                if (previous && Array.from(sel.options).some(o => o.value === previous)) {
-                    sel.value = previous;
-                }
-            }
-
-            // Append a saved value (e.g. legacy free-text typed before the dropdown
-            // existed) to the Custom group so the edit modal can display it.
+            // Older saved actions may use a value that is no longer in the common list.
+            // Show that one saved value while editing.
             function ensureActionOptionPresent(value) {
                 const v = String(value || '').trim();
                 if (!v) return;
                 const sel = document.getElementById('hold_issue_action_1');
                 if (!sel) return;
                 if (Array.from(sel.options).some(o => o.value === v)) return;
-                const grp = document.getElementById('hold_issue_action_custom_group');
-                if (!grp) return;
                 const opt = document.createElement('option');
                 opt.value = v;
                 opt.textContent = v;
-                grp.appendChild(opt);
-            }
-
-            async function addActionOption() {
-                const value = String(prompt('Enter new action') || '').trim();
-                if (!value) return;
-                try {
-                    const { response, data } = await postDropdownOption(dropdownOptionsStoreUrl, {
-                        field_type: 'action',
-                        option_value: value,
-                    });
-                    if (!response.ok) {
-                        showAlert(data?.message || 'Unable to add action.');
-                        return;
-                    }
-                    await loadActionCustomOptions();
-                    const sel = document.getElementById('hold_issue_action_1');
-                    if (sel) {
-                        sel.value = value;
-                        sel.dispatchEvent(new Event('change', { bubbles: true }));
-                    }
-                } catch (e) {
-                    showAlert('Unable to add action.');
-                }
-            }
-
-            async function deleteActionOption() {
-                const sel = document.getElementById('hold_issue_action_1');
-                if (!sel) return;
-                const selected = sel.value.trim();
-                if (!selected) {
-                    showAlert('Pick the custom action to delete first.');
-                    return;
-                }
-                // Only allow deleting custom actions, not built-ins.
-                const isBuiltIn = !!document.querySelector(
-                    '#hold_issue_action_builtin_group option[value="' + selected.replace(/"/g, '&quot;') + '"]'
-                );
-                if (isBuiltIn) {
-                    showAlert('Built-in actions cannot be deleted. Pick a custom action.');
-                    return;
-                }
-                if (!confirm('Delete custom action "' + selected + '"?')) return;
-                try {
-                    const { response, data } = await postDropdownOption(dropdownOptionsDeleteUrl, {
-                        field_type: 'action',
-                        option_value: selected,
-                    });
-                    if (!response.ok) {
-                        showAlert(data?.message || 'Unable to delete action.');
-                        return;
-                    }
-                    await loadActionCustomOptions();
-                    sel.value = '';
-                    sel.dispatchEvent(new Event('change', { bubbles: true }));
-                } catch (e) {
-                    showAlert('Unable to delete action.');
-                }
+                opt.dataset.legacy = '1';
+                sel.appendChild(opt);
             }
 
             // ── "Why it happened" dropdown (Wrong Item Sent panel) ──────────
@@ -4709,6 +4530,7 @@
             // ── Modal open/reset/edit/archive ──────────────────────────────────
             function resetForm() {
                 form.reset();
+                clearLegacyIssueAndActionOptions();
                 editingIssueId = null;
                 const submitBtn = form.querySelector('button[type="submit"]');
                 if (submitBtn) submitBtn.textContent = 'Save';
@@ -5933,16 +5755,11 @@
                 document.getElementById('delete-root-cause-fixed-option')?.addEventListener('click', () =>
                     deleteRootCauseOption(cAction1Input, 'root_cause_fixed', 'hold_issue_root_cause_fixed_datalist')
                     );
-                document.getElementById('add-action-option')?.addEventListener('click', addActionOption);
-                document.getElementById('delete-action-option')?.addEventListener('click', deleteActionOption);
-
-                // Issue? dropdown wiring (custom add/delete + sub-section toggle).
+                // Issue? dropdown wiring (sub-section toggle). Custom issue and action lists are not shown.
                 const whatHappenedSelect = document.getElementById('hold_issue_what_happened');
                 if (whatHappenedSelect) {
                     whatHappenedSelect.addEventListener('change', toggleWhatHappenedSubsection);
                 }
-                document.getElementById('add-what-happened-option')?.addEventListener('click', addWhatHappenedOption);
-                document.getElementById('delete-what-happened-option')?.addEventListener('click', deleteWhatHappenedOption);
                 // "Why it happened?" dropdown inside the Wrong Item Sent panel.
                 document.getElementById('add-wrong-sent-reason-option')?.addEventListener('click', addWrongSentReasonOption);
                 document.getElementById('delete-wrong-sent-reason-option')?.addEventListener('click', deleteWrongSentReasonOption);
