@@ -1825,7 +1825,7 @@ class NeweggApiService
     public static function buildItemContentFeedXml(string $sellerPartNumber, array $itemFields): string
     {
         $sellerPart = '<SellerPartNumber>'.htmlspecialchars($sellerPartNumber, ENT_XML1 | ENT_COMPAT, 'UTF-8').'</SellerPartNumber>';
-        $cdata = static fn (string $text): string => '<![CDATA['.str_replace(']]>', ']] >', $text).']]>';
+        $cdata = static fn (string $text): string => '<![CDATA['.str_replace(']]>', ']] >', self::asciiForFeed($text)).']]>';
 
         $subcategoryId = trim((string) ($itemFields['SubCategoryID'] ?? $itemFields['subcategory_id'] ?? ''));
         $summary = ($subcategoryId !== '' && preg_match('/^\d+$/', $subcategoryId))
@@ -3375,6 +3375,51 @@ class NeweggApiService
     }
 
     /**
+     * Newegg refuses item text with "illegal characters or Chinese characters". Typographic marks (curly quotes, dashes,
+     * (TM)/(R), degree, multiplication sign ...) become plain ASCII, accented letters lose their accent, and anything else
+     * outside printable ASCII (emoji, CJK, control characters) is dropped.
+     */
+    public static function asciiForFeed(string $text): string
+    {
+        if ($text === '' || ! preg_match('/[^\x09\x0A\x0D\x20-\x7E]/', $text)) {
+            return $text;
+        }
+        $map = [
+            "\u{2018}" => "'", "\u{2019}" => "'", "\u{201A}" => "'", "\u{201B}" => "'", "\u{2032}" => "'",
+            "\u{201C}" => '"', "\u{201D}" => '"', "\u{201E}" => '"', "\u{2033}" => '"',
+            "\u{2013}" => '-', "\u{2014}" => '-', "\u{2212}" => '-', "\u{2010}" => '-', "\u{2011}" => '-',
+            "\u{2026}" => '...', "\u{2022}" => '-', "\u{00B7}" => '-', "\u{2122}" => '', "\u{00AE}" => '', "\u{00A9}" => '',
+            "\u{00B0}" => ' deg', "\u{00D7}" => 'x', "\u{00A0}" => ' ', "\u{2009}" => ' ', "\u{200B}" => '', "\u{FEFF}" => '',
+            "\u{00BD}" => '1/2', "\u{00BC}" => '1/4', "\u{00BE}" => '3/4',
+        ];
+        $text = strtr($text, $map);
+        $out = '';
+        foreach (preg_split('//u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $ch) {
+            if (strlen($ch) === 1) {
+                $o = ord($ch);
+                if ($o === 9 || $o === 10 || $o === 13 || ($o >= 32 && $o <= 126)) {
+                    $out .= $ch;
+                }
+
+                continue;
+            }
+            if (class_exists(\Normalizer::class)) {
+                $plain = preg_replace('/\p{M}+/u', '', (string) \Normalizer::normalize($ch, \Normalizer::FORM_D));
+                if (is_string($plain) && $plain !== '' && preg_match('/^[\x20-\x7E]+$/', $plain)) {
+                    $out .= $plain;
+
+                    continue;
+                }
+            }
+            $ascii = function_exists('iconv') ? @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $ch) : false;
+            if (is_string($ascii) && $ascii !== '' && ! str_contains($ascii, '?') && preg_match('/^[\x20-\x7E]+$/', $ascii)) {
+                $out .= $ascii;
+            }
+        }
+
+        return preg_replace('/ {2,}/', ' ', $out) ?? $out;
+    }
+    /**
      * Newegg rejects item creation when Product Description contains tags outside its allow list.
      * Shopify HTML often includes colgroup, which produces "Item not created".
      */
@@ -3391,7 +3436,7 @@ class NeweggApiService
         $clean = preg_replace('/<\/?colgroup\b[^>]*>/i', '', $clean) ?? $clean;
         $clean = preg_replace('/<\/?col\b[^>]*>/i', '', $clean) ?? $clean;
 
-        return trim($clean);
+        return trim(self::asciiForFeed($clean));
     }
 
     /**
@@ -3410,7 +3455,7 @@ class NeweggApiService
         $subcategoryIdRaw = trim((string) ($fields['subcategory_id'] ?? ''));
         $subcategoryId = htmlspecialchars($subcategoryIdRaw, ENT_XML1 | ENT_COMPAT, 'UTF-8');
         $title = trim((string) ($fields['title'] ?? ''));
-        $safeTitle = str_replace(']]>', ']] >', $title);
+        $safeTitle = str_replace(']]>', ']] >', self::asciiForFeed($title));
         $description = trim((string) ($fields['description'] ?? $title));
         $safeDescription = self::descriptionHtmlForFeed($description);
         if ($safeDescription === '') {
@@ -3420,7 +3465,7 @@ class NeweggApiService
         foreach ((array) ($fields['bullets'] ?? []) as $bullet) {
             $bullet = trim((string) $bullet);
             if ($bullet !== '') {
-                $bullets[] = str_replace(['^^', ']]>'], [' ', ']] >'], $bullet);
+                $bullets[] = str_replace(['^^', ']]>'], [' ', ']] >'], self::asciiForFeed($bullet));
             }
         }
         $bulletXml = $bullets !== []
