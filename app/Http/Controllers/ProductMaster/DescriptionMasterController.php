@@ -719,6 +719,66 @@ class DescriptionMasterController extends Controller
     }
 
     /**
+     * GET /product-description/cj-aplus/inline?sku= — the CJ content with every picture embedded in the HTML itself
+     * (data: URI), so that pasting it into CJ's editor uploads the pictures to CJ instead of keeping links to other websites.
+     */
+    public function cjAplusInline(Request $request)
+    {
+        try {
+            $validated = $request->validate(['sku' => 'required|string']);
+            $sku = $this->normalizeSku($validated['sku']);
+            $data = $sku === '' ? ['success' => false] : \App\Support\Marketplace\CjDropshippingExport::contentFor($sku);
+            if (! ($data['success'] ?? false)) {
+                return response()->json(['success' => false, 'message' => $data['message'] ?? 'Nothing to show.'], 404);
+            }
+            @set_time_limit(300);
+            $urls = array_values((array) ($data['picture_urls'] ?? []));
+            $embedded = [];
+            foreach (array_chunk($urls, 6, true) as $chunk) {
+                $responses = Http::pool(function ($pool) use ($chunk) {
+                    $reqs = [];
+                    foreach ($chunk as $i => $url) {
+                        $reqs[] = $pool->as((string) $i)->timeout(40)->withHeaders(['User-Agent' => 'Mozilla/5.0'])->get($url);
+                    }
+
+                    return $reqs;
+                });
+                foreach ($chunk as $i => $url) {
+                    $res = $responses[(string) $i] ?? null;
+                    if ($res instanceof \Illuminate\Http\Client\Response && $res->successful() && $res->body() !== '') {
+                        $mime = strtolower(trim(explode(';', (string) $res->header('Content-Type'))[0]));
+                        if (! str_starts_with($mime, 'image/')) {
+                            $ext = strtolower(pathinfo((string) parse_url($url, PHP_URL_PATH), PATHINFO_EXTENSION));
+                            $mime = ['png' => 'image/png', 'gif' => 'image/gif', 'webp' => 'image/webp'][$ext] ?? 'image/jpeg';
+                        }
+                        $embedded[$i] = 'data:'.$mime.';base64,'.base64_encode($res->body());
+                    }
+                }
+            }
+            $html = '';
+            $n = 0;
+            $failed = 0;
+            $m = \App\Support\Marketplace\CjDropshippingExport::contentFor($sku);
+            // Rebuild from the shared blocks: reuse the plain HTML and swap every picture link for its embedded copy.
+            $html = (string) $m['html'];
+            foreach ($urls as $i => $url) {
+                $needle = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
+                if (isset($embedded[$i])) {
+                    $html = str_replace('src="'.$needle.'"', 'src="'.$embedded[$i].'"', $html);
+                    $n++;
+                } else {
+                    $failed++;
+                }
+            }
+
+            return response()->json(['success' => true, 'html' => $html, 'text' => $m['text'], 'pictures' => $n, 'failed' => $failed]);
+        } catch (\Throwable $e) {
+            Log::error('DescriptionMaster: cjAplusInline failed', ['error' => $e->getMessage()]);
+
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+    /**
      * GET /product-description/cj-aplus/pictures?sku= — the pictures of the CJ A+ content as one ZIP, numbered in
      * reading order (01, 02, ...). CJ does not accept picture links from other websites in a description, so the
      * pictures are uploaded again in CJ's editor at the [PICTURE n] markers.
