@@ -419,6 +419,31 @@
             color: #cfd4da;
             font-size: 0.72rem;
         }
+
+        @include('customer-care.partials.dispatch-nextgen-modal', ['ngPart' => 'css', 'ngScope' => '#followupModal.ai-ng'])
+        #followupModal.ai-ng .modal-dialog { width: calc(100% - 2rem); max-width: 1100px !important; }
+        #followupModal.ai-ng .ai-ng-grid { align-items: stretch; }
+        #followupModal.ai-ng .invalid-feedback:empty { display: none !important; }
+        #followupModal.ai-ng .invalid-feedback { font-size: 11px; }
+        #followupModal.ai-ng .form-control.is-invalid,
+        #followupModal.ai-ng .form-select.is-invalid { border-color: #dc3545; }
+        #followupModal.ai-ng #formAlert { border-radius: 10px; font-size: 13px; padding: 8px 12px; margin-bottom: 8px; }
+        #followupModal.ai-ng .fu-image-empty {
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+            min-height: 112px; margin-bottom: 0; border: 1.5px dashed #cbd5e1; border-radius: 12px;
+            background: #f8fafc; color: #64748b; font-size: 12px; font-weight: 600; cursor: pointer;
+        }
+        #followupModal.ai-ng .fu-image-empty i { font-size: 26px; color: #db2777; line-height: 1; }
+        #followupModal.ai-ng .fu-image-empty small { font-size: 11px; font-weight: 400; color: #94a3b8; }
+        #followupModal.ai-ng .fu-image-empty:hover { border-color: #2563eb; background: #eef4ff; }
+        #followupModal.ai-ng #followup_image_preview_wrap:not(.d-none) + .fu-image-empty { display: none; }
+        @media (max-width: 991.98px) { #followupModal.ai-ng .fu-image-empty { display: none; } }
+        #followupModal.ai-ng #followup_image_preview_wrap > div { border-color: #e5eaf3 !important; border-radius: 12px !important; background: #f8fafc !important; }
+        #followupModal.ai-ng #followup_image_preview_wrap .btn { border-radius: 999px; font-size: 12px; font-weight: 600; padding: 2px 12px; }
+        #followupModal.ai-ng #followup_image_preview_open { border: 1px solid #c7d7fe; background: #eef4ff; color: #1d4ed8; }
+        #followupModal.ai-ng #followup_image_preview_open:hover { background: #2563eb; border-color: #2563eb; color: #fff; }
+        #followupModal.ai-ng #followup_image_remove_btn { border: 1px solid #fecdd3; background: #fff1f2; color: #e11d48; }
+        #followupModal.ai-ng #followup_image_remove_btn:hover { background: #e11d48; border-color: #e11d48; color: #fff; }
     </style>
 @endsection
 
@@ -535,12 +560,13 @@
     </div>
 
     {{-- Add / Edit modal --}}
-    <div class="modal fade" id="followupModal" tabindex="-1" aria-labelledby="followupModalLabel" aria-hidden="true">
+    <div class="modal fade ai-ng" id="followupModal" tabindex="-1" aria-labelledby="followupModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
             <div class="modal-content">
-                <div class="modal-header">
+                <div class="modal-header ai-ng-header">
+                    <span class="ai-ng-icon"><i class="mdi mdi-clipboard-text-clock-outline"></i></span>
                     <h5 class="modal-title" id="followupModalLabel">Add Followup</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
                     <div id="formAlert" class="alert alert-danger d-none" role="alert"></div>
