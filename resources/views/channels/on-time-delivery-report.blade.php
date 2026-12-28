@@ -198,6 +198,11 @@
                     list('Type', 'type', {
                         hozAlign: 'center',
                         headerTooltip: 'Type from Shipping Master',
+                        // Every Shipping Master type, including ones no uploaded row has.
+                        headerFilterParams: {
+                            values: [{ label: 'All', value: '' }]
+                                .concat(['ENV', 'STD', 'O-Size', 'Pallet', 'OV-Wt'].map(type => ({ label: type, value: type }))),
+                        },
                         formatter: cell => {
                             const value = String(cell.getValue() || '');
                             const badge = document.createElement('span');
