@@ -19,6 +19,7 @@
     'importUrl' => route('customer.care.dispatch.issues.import'),
     'marketplaces' => $marketplaces ?? collect(),
     'showDispatchExtras' => true,
+    'nextGenModal' => true,
     'defaultDepartmentFilter' => 'Dispatch',
     'lockedDepartment' => 'Dispatch',
     'hideDepartmentFieldInModal' => true,

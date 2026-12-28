@@ -177,6 +177,9 @@
         #ordersOnHoldIssueModal .modal-body::-webkit-scrollbar-thumb:hover {
             background-color: #6c757d;
         }
+        @if ($nextGenModal ?? false)
+            @include('customer-care.partials.dispatch-nextgen-modal', ['ngPart' => 'css'])
+        @endif
 
         /* Details column: small teal magnifier button (read-only modal opener). */
         .qc-details-btn {
@@ -2808,19 +2811,31 @@
         </div>
     </div>
 
-    <div class="modal fade" id="ordersOnHoldIssueModal" tabindex="-1" aria-labelledby="ordersOnHoldIssueModalLabel"
+    <div class="modal fade @if ($nextGenModal ?? false) ai-ng @endif" id="ordersOnHoldIssueModal" tabindex="-1" aria-labelledby="ordersOnHoldIssueModalLabel"
         aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
             <div class="modal-content">
+                @if ($nextGenModal ?? false)
+                <div class="modal-header ai-ng-header">
+                    <span class="ai-ng-icon"><i class="bi bi-clipboard2-pulse"></i></span>
+                    <h5 class="modal-title" id="ordersOnHoldIssueModalLabel">{{ $modalTitle ?? 'QC And Packing Issue' }}
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                @else
                 <div class="modal-header">
                     <h5 class="modal-title" id="ordersOnHoldIssueModalLabel">{{ $modalTitle ?? 'QC And Packing Issue' }}
                     </h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
+                @endif
                 <form id="ordersOnHoldIssueForm" autocomplete="off">
                     <div class="modal-body">
                         <div id="ordersOnHoldIssueAlert" class="alert alert-danger d-none mb-3" role="alert"></div>
 
+                        @if ($nextGenModal ?? false)
+                        @include('customer-care.partials.dispatch-nextgen-modal')
+                        @else
                         <div class="row g-3">
                             {{-- ── SKU Row 1 (always shown) ── --}}
                             <div class="col-12" id="sku-rows-wrapper">
@@ -3177,6 +3192,7 @@
                             </div>
 
                         </div>
+                        @endif
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
