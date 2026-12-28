@@ -3140,6 +3140,19 @@ class ListingManagerController extends Controller
                 ->where('status', 'listed')
                 ->first();
             if ($other) {
+                // "Listed" on another draft is only a note in our database. For Newegg ask Newegg itself: when it says the
+                // Seller Part # is not there, the old draft status is stale, so publish for real and show Newegg's own answer.
+                if (ListingManagerEditorProfile::family(ListingChannelCounts::normalize($channelName)) === 'newegg') {
+                    $state = app(NeweggApiService::class)->sellerItemState((string) $draft->seller_sku);
+                    if (($state['state'] ?? '') === 'gone') {
+                        $other->status = 'failed';
+                        $other->notes = trim((string) $other->notes."\nNewegg has no item for this Seller Part #; reset from Active on ".now()->format('Y-m-d H:i').'.');
+                        $other->save();
+
+                        return null;
+                    }
+                }
+
                 return ['id' => trim((string) $other->external_listing_id)];
             }
 

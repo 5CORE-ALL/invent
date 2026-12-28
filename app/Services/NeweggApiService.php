@@ -2986,7 +2986,8 @@ class NeweggApiService
             return [
                 'success' => false,
                 'terminal' => true,
-                'message' => implode(' ', array_slice($report['errors'], 0, 4)),
+                // Newegg's own wording, every error, plus the feed it came from.
+                'message' => implode(' ', array_slice($report['errors'], 0, 12)).($requestId !== '' ? ' (Newegg RequestId '.$requestId.')' : ''),
                 'request_id' => $requestId,
             ];
         }
