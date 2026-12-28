@@ -37,6 +37,7 @@
             <div><label>Category (fills empty rows)</label><input type="text" class="form-control" data-default="category" list="cjx-dl-category" placeholder="e.g. Home, Garden &amp; Furniture - Musical Instruments - Guitars"></div>
             <div><label>HS Code (fills empty rows)</label><input type="text" class="form-control" data-default="hs_code"></div>
             <div><label>Material (fills empty rows)</label><input type="text" class="form-control" data-default="material" placeholder="Metal | Plastic"></div>
+            <div style="grid-column: span 2;"><label>New SPU/SKU suffix (only for products that already exist on CJ)</label><input type="text" class="form-control" id="cjx-suffix" placeholder="e.g. -N  =>  SKU becomes SKU-N, so CJ creates a new product and imports the pictures"></div>
             <div><label>Auto List (Enable / Disable)</label><input type="text" class="form-control" data-default="auto_list"></div>
             <div style="grid-column: span 2;"><label>Shipping Template (all SKUs)</label><input type="text" class="form-control" data-default="shipping_template"></div>
             <div><label>Package</label><input type="text" class="form-control" data-default="package" list="cjx-dl-package"></div>
@@ -181,7 +182,7 @@
             if (r.listed_on_cj) {
                 const w = document.createElement('div');
                 w.className = 'cjx-warn';
-                w.textContent = 'Already marked Listed - CJ rejects a repeated SPU';
+                w.textContent = 'Already marked Listed - CJ rejects a repeated SPU (fill the new SPU/SKU suffix above to create it again)';
                 first.appendChild(w);
             }
             tr.appendChild(first);
@@ -301,7 +302,7 @@
         if (busy || !rows.length) return;
         setBusy(true);
         message('Building the file...', false);
-        post(url.download, { rows: payloadRows(), defaults: defaults(), skip_invalid: skipInvalid ? 1 : 0 })
+        post(url.download, { rows: payloadRows(), defaults: defaults(), skip_invalid: skipInvalid ? 1 : 0, spu_suffix: ($('cjx-suffix').value || '').trim() })
             .then(function (res) {
                 const type = res.headers.get('Content-Type') || '';
                 if (res.ok && type.indexOf('json') === -1) {

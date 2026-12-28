@@ -758,7 +758,7 @@ class CjDropshippingExport
      * @param  list<array<string, mixed>>  $rows
      * @return string path of the new .xlsx
      */
-    public static function build(array $rows): string
+    public static function build(array $rows, string $spuSuffix = ''): string
     {
         $target = tempnam(sys_get_temp_dir(), 'cjx');
         copy(self::templatePath(), $target);
@@ -835,7 +835,7 @@ class CjDropshippingExport
             $values = [
                 'Product Hierarchy' => 'Single SKU Product',
                 'Category' => $row['category'],
-                'SPU Item Number' => $row['sku'],
+                'SPU Item Number' => $row['sku'].$spuSuffix,
                 'Product Name' => $row['title'],
                 'Product Image 1' => $images[0] ?? '',
                 'Product Image 2' => $images[1] ?? '',
@@ -850,7 +850,7 @@ class CjDropshippingExport
                 'Package' => $row['package'],
                 'Logistics attribute' => $row['logistics_attribute'],
                 'Material' => $row['material'],
-                'SKU Item Number' => $row['sku'],
+                'SKU Item Number' => $row['sku'].$spuSuffix,
                 'Sales Attribute/Specification 1' => $row['attr_name'],
                 'Attribute Value / Spec Value 1' => $row['attr_value'],
                 'SKU/Variant Image' => $images[0] ?? '',
