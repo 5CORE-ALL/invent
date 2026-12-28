@@ -61,7 +61,10 @@ class OnTimeDeliveryReportImport
         $notLate = 0;
         $assumedUnits = 0;
         foreach (array_slice($lines, $headerIndex + 1) as $line) {
-            $get = fn (string $field): string => isset($columns[$field]) ? trim((string) ($line[$columns[$field]] ?? '')) : '';
+            // Long numbers such as tracking IDs can be written as ="9334…" so Excel keeps every digit.
+            $get = fn (string $field): string => isset($columns[$field])
+                ? trim((string) preg_replace('/^="(.*)"$/s', '$1', trim((string) ($line[$columns[$field]] ?? ''))))
+                : '';
             if ($get('order_id') === '') {
                 $skipped++;
 

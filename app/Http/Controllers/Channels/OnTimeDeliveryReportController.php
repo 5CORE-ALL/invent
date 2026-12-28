@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Channels;
 
 use App\Http\Controllers\Controller;
+use App\Models\AmazonOtdrSnapshot;
 use App\Models\OnTimeDeliveryRecord;
 use App\Services\OnTimeDeliveryReportImport;
 use Illuminate\Http\JsonResponse;
@@ -14,7 +15,15 @@ class OnTimeDeliveryReportController extends Controller
 {
     public function index()
     {
-        return view('channels.on-time-delivery-report');
+        $history = Schema::hasTable('amazon_otdr_snapshots')
+            ? AmazonOtdrSnapshot::query()
+                ->where('marketplace_id', config('services.amazon_sp.marketplace_id', 'ATVPDKIKX0DER'))
+                ->orderByDesc('snapshot_date')
+                ->limit(30)
+                ->get()
+            : collect();
+
+        return view('channels.on-time-delivery-report', ['history' => $history]);
     }
 
     public function data(): JsonResponse
@@ -43,7 +52,7 @@ class OnTimeDeliveryReportController extends Controller
                     'promised_delivery_extended_date' => $date($r->promised_delivery_extended_date),
                     'actual_delivery_date' => $date($r->actual_delivery_date),
                     'late_with_extension' => $r->late_with_extension === null ? '' : ($r->late_with_extension ? 'Yes' : 'No'),
-                    'carrier_name' => $r->carrier_name,
+                    'carrier_name' => preg_replace('/^\s*gofo([\s,]+inc\.?)?\s*$/i', 'GOFO', (string) $r->carrier_name),
                     'ship_method' => $r->ship_method,
                     'shipping_option' => $r->shipping_option,
                     'tracking_id' => $r->tracking_id,

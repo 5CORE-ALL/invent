@@ -57,6 +57,16 @@ class OnTimeDeliveryReportImportTest extends TestCase
         }
     }
 
+    public function test_removes_the_excel_text_wrapper_from_tracking_ids(): void
+    {
+        $line = $this->line('111-1', 'X', '');
+        $line[15] = '="9334610990370327934039"';
+
+        $result = $this->parse([self::HEADERS, $line]);
+
+        $this->assertSame('9334610990370327934039', $result['rows'][0]['tracking_id']);
+    }
+
     public function test_skips_rows_that_are_not_marked_late_without_extension(): void
     {
         $result = $this->parse([self::HEADERS, $this->line('111-1', 'X', ''), $this->line('111-2', '', '')]);

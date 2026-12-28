@@ -7,6 +7,15 @@
         .otd-stat { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 18px; min-width: 120px; text-align: center; }
         .otd-stat small { display: block; color: #6b7280; font-weight: 600; }
         .otd-stat strong { font-size: 1.4rem; }
+        .otd-order { position: relative; display: inline-flex; }
+        .otd-dot { width: 12px; height: 12px; border-radius: 50%; background: #198754; }
+        .otd-pop { display: none; position: absolute; left: 100%; top: 50%; transform: translateY(-50%); z-index: 50;
+            align-items: center; gap: 8px; white-space: nowrap; padding: 4px 6px 4px 10px; background: #fff;
+            border: 1px solid #cbd5e1; border-radius: 6px; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12); }
+        .otd-order:hover .otd-pop { display: flex; }
+        /* Let the hover box spill out of its cell and sit above the rows below. */
+        #otd-report-table .tabulator-cell[tabulator-field="order_id"] { overflow: visible; }
+        #otd-report-table .tabulator-row:has(.otd-order:hover) { z-index: 12; }
     </style>
 @endsection
 
@@ -18,6 +27,52 @@
 
     <div class="card shadow-sm">
         <div class="card-body">
+            @php
+                $latest = $history->first();
+                $percent = fn ($rate) => $rate === null ? '—' : number_format($rate * 100, 2) . '%';
+            @endphp
+            <div class="mb-3">
+                <h5 class="mb-2">Official Amazon rate</h5>
+                @if ($latest)
+                    <div class="d-flex flex-wrap gap-2">
+                        <div class="otd-stat">
+                            <small>On Time Delivery Rate</small>
+                            <strong class="{{ ['GOOD' => 'text-success', 'BAD' => 'text-danger'][$latest->unit_status] ?? '' }}">{{ $percent($latest->unit_rate) }}</strong>
+                        </div>
+                        <div class="otd-stat">
+                            <small>On-time units</small>
+                            <strong>{{ $latest->unit_on_time_count ?? '—' }} / {{ $latest->unit_total_count ?? '—' }}</strong>
+                        </div>
+                        <div class="otd-stat"><small>Target</small><strong>{{ $percent($latest->unit_target) }}</strong></div>
+                        <div class="otd-stat"><small>By shipment (longer window)</small><strong>{{ $percent($latest->shipment_rate) }}</strong></div>
+                    </div>
+                    <p class="text-muted small mt-2 mb-1">
+                        Units promised {{ $latest->unit_from?->format('j M') ?? '—' }} to {{ $latest->unit_to?->format('j M') ?? '—' }}.
+                        Fetched {{ $latest->snapshot_date->format('j M') }}.
+                    </p>
+                    <details>
+                        <summary class="small">History (last {{ $history->count() }} saved days)</summary>
+                        <table class="table table-sm w-auto mt-2 mb-0">
+                            <thead><tr><th>Fetched</th><th>Rate</th><th>On-time units</th><th>Total units</th><th>By shipment</th></tr></thead>
+                            <tbody>
+                                @foreach ($history as $day)
+                                    <tr>
+                                        <td>{{ $day->snapshot_date->format('j M') }}</td>
+                                        <td>{{ $percent($day->unit_rate) }}</td>
+                                        <td>{{ $day->unit_on_time_count ?? '—' }}</td>
+                                        <td>{{ $day->unit_total_count ?? '—' }}</td>
+                                        <td>{{ $percent($day->shipment_rate) }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </details>
+                @else
+                    <p class="text-muted small mb-0">Not fetched yet. It is collected from Amazon once a day.</p>
+                @endif
+            </div>
+            <hr>
+            <h5 class="mb-2">Late deliveries (uploaded report)</h5>
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <div class="d-flex flex-wrap gap-2">
                     <div class="otd-stat"><small>Late units</small><strong id="otdUnits" class="text-danger">0</strong></div>
@@ -35,8 +90,8 @@
             </div>
             <p class="text-muted small mb-2">
                 Upload Amazon's defect report (Account Health → Shipping Performance → On-time delivery rate →
-                View Details → Download Report). It lists late deliveries only, so the on-time rate itself is shown
-                in Seller Central, not here. Totals cover every uploaded row unless you filter them.
+                View Details → Download Report). It lists late deliveries only. The totals here cover every
+                uploaded row unless you filter them.
             </p>
             <div id="otdMessage" class="alert d-none" role="alert"></div>
             <div id="otd-report-table"></div>
@@ -51,12 +106,60 @@
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const text = (title, field, extra) => Object.assign({ title, field, headerFilter: 'input' }, extra);
-            const date = (title, field) => ({ title, field, headerFilter: 'input', sorter: 'string' });
+            // The data stays as "2027-04-01 21:35" so it sorts correctly; it is shown and searched as "1 Apr 21:35".
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            const shortDate = value => {
+                const [, month, day, time] = String(value || '').match(/^\d{4}-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?/) || [];
+                return month ? [Number(day), months[month - 1], time].filter(Boolean).join(' ') : '';
+            };
+            const date = (title, field) => ({
+                title, field, headerFilter: 'input', sorter: 'string',
+                formatter: cell => shortDate(cell.getValue()),
+                headerFilterFunc: (term, value) => (' ' + shortDate(value).toLowerCase()).includes(' ' + term.trim().toLowerCase()),
+            });
             const list = (title, field, extra) => Object.assign({
                 title, field, headerFilter: 'list',
                 headerFilterParams: { valuesLookup: true, clearable: true },
                 headerFilterFunc: '=',
             }, extra);
+
+            const copyButton = (value, label) => {
+                const button = document.createElement('button');
+                const icon = '<i class="fas fa-copy"></i>';
+                button.type = 'button';
+                button.className = 'btn btn-sm btn-light py-0 px-2';
+                button.title = 'Copy ' + label;
+                button.setAttribute('aria-label', button.title);
+                button.innerHTML = icon;
+                button.addEventListener('click', async () => {
+                    await navigator.clipboard.writeText(value);
+                    button.innerHTML = '<i class="fas fa-check text-success"></i>';
+                    setTimeout(() => button.innerHTML = icon, 1200);
+                });
+                return button;
+            };
+            const trackingId = cell => {
+                const id = String(cell.getValue() || '');
+                const wrap = document.createElement('span');
+                if (!id) return wrap;
+                const number = document.createElement('span');
+                number.className = 'me-2';
+                number.textContent = id;
+                wrap.append(number, copyButton(id, 'Tracking ID'));
+                return wrap;
+            };
+
+            // Order ID is a green dot: hovering it shows the ID with a copy button.
+            const orderDot = cell => {
+                const id = String(cell.getValue() || '');
+                const wrap = document.createElement('span');
+                if (!id) return wrap;
+                wrap.className = 'otd-order';
+                wrap.innerHTML = '<span class="otd-dot"></span><span class="otd-pop"><strong></strong></span>';
+                wrap.querySelector('strong').textContent = id;
+                wrap.querySelector('.otd-pop').append(copyButton(id, 'Order ID'));
+                return wrap;
+            };
 
             const table = new Tabulator('#otd-report-table', {
                 ajaxURL: @json(route('otd.report.data')),
@@ -68,7 +171,7 @@
                 paginationCounter: 'rows',
                 placeholder: 'No data. Upload a report to begin.',
                 columns: [
-                    text('Order ID', 'order_id', { frozen: true }),
+                    text('Order ID', 'order_id', { frozen: true, width: 100, hozAlign: 'center', formatter: orderDot }),
                     text('SKU', 'sku'),
                     { title: 'Unit count', field: 'unit_count', hozAlign: 'right', sorter: 'number' },
                     date('Order date', 'order_date'),
@@ -82,9 +185,9 @@
                     list('Carrier', 'carrier_name'),
                     list('Ship method', 'ship_method'),
                     list('Shipping option', 'shipping_option'),
-                    text('Tracking ID', 'tracking_id'),
-                    list('Origin country', 'origin_country'),
-                    list('Last uploaded', 'last_uploaded'),
+                    text('Tracking ID', 'tracking_id', { formatter: trackingId }),
+                    list('Origin country', 'origin_country', { visible: false }),
+                    date('Last uploaded', 'last_uploaded'),
                 ],
             });
 

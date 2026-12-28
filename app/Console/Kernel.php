@@ -364,6 +364,13 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->name('amazon-sync-returns')
             ->appendOutputTo($log);
+        // Official Amazon On-Time Delivery Rate for /on-time-delivery-rate. Amazon keeps no history, so one a day.
+        $schedule->command('amazon:sync-otdr')
+            ->dailyAt('06:25')
+            ->withoutOverlapping(60)
+            ->runInBackground()
+            ->name('amazon-sync-otdr')
+            ->appendOutputTo($log);
         // eBay 1/2/3 returns (Post-Order API) for the eBay Returns pages; the last 90 days are re-read daily so open returns update.
         $schedule->command('ebay:sync-returns --days=90')
             ->dailyAt('06:40')
