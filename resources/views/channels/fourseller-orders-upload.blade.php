@@ -6,20 +6,25 @@
     @include('partials.tabulator-column-box-css')
     <style>
         .fs-card { border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 2px 12px rgba(44,110,213,.06); }
-        .fs-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-bottom:.5rem; }
+        .fs-card .card-body { padding: .65rem .75rem; }
+        .fs-toolbar { display:flex; flex-wrap:nowrap; align-items:center; gap:.35rem; margin-bottom:.45rem; min-width:0; }
         .fs-toolbar label > input[type=search] { flex:1; min-width:0; }
-        .fs-toolbar label { display:flex; flex-direction:row; align-items:center; gap:.3rem; margin:0; font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#475569; white-space:nowrap; }
-        .fs-toolbar input, .fs-toolbar select { height:28px; font-size:.78rem; padding-top:.1rem; padding-bottom:.1rem; }
+        .fs-toolbar label { display:flex; flex-direction:row; align-items:center; gap:.25rem; margin:0; font-size:.64rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#475569; white-space:nowrap; flex:0 0 auto; }
+        .fs-toolbar label.fs-search { flex:1 1 160px; min-width:140px; }
+        .fs-toolbar input, .fs-toolbar select { height:28px; font-size:.76rem; padding-top:.1rem; padding-bottom:.1rem; }
         .fs-toolbar .btn-sm { white-space:nowrap; padding-top:.15rem; padding-bottom:.15rem; font-size:.78rem; }
-        .fs-toprow { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-bottom:.5rem; }
-        .fs-actions { display:flex; align-items:center; gap:.4rem; margin-left:auto; }
+        .fs-actions { display:flex; align-items:center; gap:.3rem; margin-left:auto; flex:0 0 auto; }
         .fs-actions .btn-sm { white-space:nowrap; padding-top:.15rem; padding-bottom:.15rem; font-size:.78rem; }
-        .fs-badges { display:flex; flex-wrap:wrap; gap:.4rem; }
-        .fs-badge { display:inline-flex; align-items:baseline; gap:.4rem; border-radius:999px; padding:.15rem .65rem; background:#f8fafc; border:1px solid #e2e8f0; }
-        .fs-badge .fs-k { font-size:.64rem; font-weight:700; text-transform:uppercase; color:#64748b; letter-spacing:.03em; }
-        .fs-badge .fs-v { font-size:.86rem; font-weight:700; color:#0f172a; }
+        .fs-badges { display:flex; flex-wrap:nowrap; gap:.2rem; margin-bottom:.4rem; overflow-x:auto; }
+        .fs-badge { display:inline-flex; align-items:baseline; gap:.25rem; border-radius:999px; padding:.1rem .42rem; background:#f8fafc; border:1px solid #e2e8f0; white-space:nowrap; flex:0 0 auto; }
+        .fs-badge .fs-k { font-size:.6rem; font-weight:700; text-transform:uppercase; color:#64748b; letter-spacing:.03em; }
+        .fs-badge .fs-v { font-size:.8rem; font-weight:700; color:#0f172a; }
         .fs-badge.fs-money .fs-v { color:#15803d; }
         .fs-badge.fs-loss .fs-v { color:#b91c1c; }
+        @media (max-width: 1200px) {
+            .fs-toolbar { flex-wrap:wrap; }
+            .fs-badges { flex-wrap:wrap; overflow-x:visible; }
+        }
         #fourseller-table { border:1px solid #e2e8f0; border-radius:10px; overflow:hidden; background:#fff; }
         #fourseller-table .tabulator-header { background:linear-gradient(135deg,#2c6ed5 0%,#1a56b7 100%) !important; }
         #fourseller-table .tabulator-col { background:transparent !important; color:#fff !important; border-right:1px solid rgba(255,255,255,.15); }
@@ -50,8 +55,16 @@
         <div class="col-12">
             <div class="card fs-card">
                 <div class="card-body">
-                    <div class="fs-toprow">
-                        <div class="fs-badges" id="fsBadges"></div>
+                    <div class="fs-badges" id="fsBadges"></div>
+
+                    <div class="fs-toolbar">
+                        <label>From <input type="date" id="fsFrom" class="form-control form-control-sm" style="width:118px;"></label>
+                        <label>To <input type="date" id="fsTo" class="form-control form-control-sm" style="width:118px;"></label>
+                        <label>Shop <select id="fsShop" class="form-select form-select-sm" style="width:108px;"><option value="">All</option></select></label>
+                        <label>Status <select id="fsStatus" class="form-select form-select-sm" style="width:100px;"><option value="">All</option></select></label>
+                        <label class="fs-search">Search
+                            <input type="search" id="fsSearch" class="form-control form-control-sm" placeholder="Order, SKU, tracking, product, buyer…">
+                        </label>
                         <div class="fs-actions">
                             <div class="dropdown">
                                 <button class="btn btn-sm btn-outline-primary" type="button" id="columnVisibilityDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Columns">
@@ -62,16 +75,6 @@
                             <button type="button" class="btn btn-sm btn-primary" id="fsExport" title="Export page" aria-label="Export page"><i class="fas fa-download"></i></button>
                             <button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#fsUploadModal"><i class="fa-solid fa-cloud-arrow-up"></i> Upload orders</button>
                         </div>
-                    </div>
-
-                    <div class="fs-toolbar">
-                        <label>From <input type="date" id="fsFrom" class="form-control form-control-sm" style="width:125px;"></label>
-                        <label>To <input type="date" id="fsTo" class="form-control form-control-sm" style="width:125px;"></label>
-                        <label>Shop <select id="fsShop" class="form-select form-select-sm" style="width:120px;"><option value="">All</option></select></label>
-                        <label>Status <select id="fsStatus" class="form-select form-select-sm" style="width:110px;"><option value="">All</option></select></label>
-                        <label style="min-width:160px;flex:1;">Search
-                            <input type="search" id="fsSearch" class="form-control form-control-sm" placeholder="Order, SKU, tracking, product, buyer…">
-                        </label>
                     </div>
 
                     <div id="fourseller-table"></div>
@@ -364,7 +367,7 @@
                 if (table) table.destroy();
                 table = new Tabulator('#fourseller-table', {
                     layout: 'fitDataStretch',
-                    height: 'calc(100vh - 270px)',
+                    height: 'calc(100vh - 230px)',
                     placeholder: 'No 4Seller orders for these filters yet.',
                     pagination: true,
                     paginationMode: 'remote',
