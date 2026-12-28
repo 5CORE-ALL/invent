@@ -7,8 +7,6 @@ use App\Models\ProductMaster;
 use App\Services\Ai\AiJsonClient;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use PhpOffice\PhpSpreadsheet\IOFactory;
-use PhpOffice\PhpSpreadsheet\Spreadsheet;
 
 /**
  * "Create Product" import file of the CJ Dropshipping seller portal.
@@ -379,89 +377,160 @@ class CjDropshippingExport
 
     // ------------------------------------------------------------------ the file
 
+    /** Shared strings 0-88 of CJ's template are its header, group and rule texts (rows 1-3); they are kept as they are. */
+    private const TEMPLATE_STRINGS = 89;
+
     /**
-     * Fills a copy of CJ's template with the rows and saves it; returns the path of the new .xlsx.
+     * Makes the import file by filling CJ's own template.
+     *
+     * CJ rejects a file that is re-saved by another spreadsheet library ("does not match the template format"), so the
+     * template package is NOT re-written: every part stays byte for byte as CJ made it, and only the product rows
+     * (row 4 down) of the sheet and their texts in the shared-strings part are replaced. Headers, merged group titles,
+     * rules, styles, validations and the workbook settings are exactly CJ's.
      *
      * @param  list<array<string, mixed>>  $rows
+     * @return string path of the new .xlsx
      */
     public static function build(array $rows): string
     {
-        $book = IOFactory::load(self::templatePath());
-        $sheet = $book->getSheetByName('Create Product') ?? $book->getSheet(0);
+        $target = tempnam(sys_get_temp_dir(), 'cjx');
+        copy(self::templatePath(), $target);
 
-        // Column letters come from CJ's own header row, so they follow the template if CJ moves a column.
+        $zip = new \ZipArchive;
+        if ($zip->open($target) !== true) {
+            throw new \RuntimeException('The CJ template could not be opened.');
+        }
+        $sheetXml = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+        $sstXml = (string) $zip->getFromName('xl/sharedStrings.xml');
+        if ($sheetXml === '' || $sstXml === '') {
+            $zip->close();
+            throw new \RuntimeException('The CJ template is missing its sheet.');
+        }
+
+        // The shared strings of the template, to read its header row.
+        preg_match_all('#<si>(.*?)</si>#s', $sstXml, $items);
+        $texts = [];
+        foreach ($items[1] as $inner) {
+            preg_match_all('#<t[^>]*>(.*?)</t>#s', $inner, $parts);
+            $texts[] = html_entity_decode(implode('', $parts[1]), ENT_QUOTES | ENT_XML1, 'UTF-8');
+        }
+
+        // Column letter of every header (row 2), so the rows follow the template if CJ moves a column.
         $col = [];
-        $highestCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($sheet->getHighestDataColumn(2));
-        for ($i = 1; $i <= $highestCol; $i++) {
-            $col[trim((string) $sheet->getCell([$i, 2])->getValue())] = $i;
-        }
-
-        // CJ's sample rows (row 4 down) are removed; headers, merged group titles and rules stay.
-        $last = max($sheet->getHighestRow(), self::FIRST_DATA_ROW);
-        for ($r = self::FIRST_DATA_ROW; $r <= $last; $r++) {
-            for ($i = 1; $i <= $highestCol; $i++) {
-                $sheet->getCell([$i, $r])->setValue(null);
+        if (preg_match('#<row r="2"[^>]*>(.*?)</row>#s', $sheetXml, $row2) === 1) {
+            preg_match_all('#<c r="([A-Z]+)2"[^>]*t="s"[^>]*><v>(\d+)</v>#', $row2[1], $cells, PREG_SET_ORDER);
+            foreach ($cells as $cell) {
+                $col[trim($texts[(int) $cell[2]] ?? '')] = $cell[1];
             }
         }
+        if (! isset($col['SPU Item Number'], $col['Product Name'])) {
+            $zip->close();
+            throw new \RuntimeException('The CJ template headers could not be read.');
+        }
 
-        $put = static function (int $r, string $header, mixed $value, bool $number = false) use ($sheet, $col): void {
-            if (! isset($col[$header]) || $value === '' || $value === null) {
-                return;
+        // Strings after the template's own 89 are replaced by the texts of the new rows.
+        $keep = array_slice($items[0], 0, self::TEMPLATE_STRINGS);
+        $added = [];
+        $refs = 0;
+        $index = static function (string $text) use (&$added): int {
+            if (! isset($added[$text])) {
+                $added[$text] = self::TEMPLATE_STRINGS + count($added);
             }
-            $cell = $sheet->getCell([$col[$header], $r]);
-            if ($number) {
-                $cell->setValueExplicit((float) $value, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_NUMERIC);
-            } else {
-                $cell->setValueExplicit((string) $value, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-            }
+
+            return $added[$text];
         };
+        $clean = static fn (string $v): string => (string) preg_replace('/[^\x{9}\x{A}\x{D}\x{20}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u', '', $v);
 
+        $xmlRows = '';
         $r = self::FIRST_DATA_ROW;
         foreach ($rows as $row) {
             $images = (array) $row['images'];
-            $put($r, 'Product Hierarchy', 'Single SKU Product');
-            $put($r, 'Category', $row['category']);
-            $put($r, 'SPU Item Number', $row['sku']);
-            $put($r, 'Product Name', $row['title']);
-            foreach (range(1, 5) as $n) {
-                $put($r, 'Product Image '.$n, $images[$n - 1] ?? '');
+            $values = [
+                'Product Hierarchy' => 'Single SKU Product',
+                'Category' => $row['category'],
+                'SPU Item Number' => $row['sku'],
+                'Product Name' => $row['title'],
+                'Product Image 1' => $images[0] ?? '',
+                'Product Image 2' => $images[1] ?? '',
+                'Product Image 3' => $images[2] ?? '',
+                'Product Image 4' => $images[3] ?? '',
+                'Product Image 5' => $images[4] ?? '',
+                'Description' => self::descriptionCell($row),
+                'HS Code' => $row['hs_code'],
+                'Declared Name (Chinese)' => $row['declared_cn'],
+                'Declared Name' => $row['declared_en'],
+                'Shipping Template' => $row['shipping_template'],
+                'Package' => $row['package'],
+                'Logistics attribute' => $row['logistics_attribute'],
+                'Material' => $row['material'],
+                'SKU Item Number' => $row['sku'],
+                'Sales Attribute/Specification 1' => $row['attr_name'],
+                'Attribute Value / Spec Value 1' => $row['attr_value'],
+                'SKU/Variant Image' => $images[0] ?? '',
+                'Commodity price ($)' => number_format((float) $row['price'], 2, '.', ''),
+                'Self-pickup Price ($)' => (string) $row['self_pickup'] !== '' ? number_format((float) $row['self_pickup'], 2, '.', '') : '',
+                'Declaration Price ($)' => (string) (int) $row['declaration_price'],
+                'Auto List' => $row['auto_list'],
+                'Shipping Warehouse 1' => $row['warehouse'],
+                'Inventory 1' => (string) (int) $row['inventory'],
+                'Weight(Packaging Included) (g)' => (string) (int) $row['weight_g'],
+                'Length (mm)' => (string) (int) $row['length_mm'],
+                'Width (mm)' => (string) (int) $row['width_mm'],
+                'Height (mm)' => (string) (int) $row['height_mm'],
+            ];
+
+            // Cells go in column order; every value is a text cell, as CJ itself stores the file.
+            $cells = [];
+            foreach ($values as $header => $value) {
+                $value = $clean(trim((string) $value));
+                if ($value === '' || ! isset($col[$header])) {
+                    continue;
+                }
+                $letters = $col[$header];
+                $cells[\PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($letters)] = '<c r="'.$letters.$r.'" t="s"><v>'.$index($value).'</v></c>';
+                $refs++;
             }
-            $put($r, 'Description', self::descriptionCell($row));
-            $put($r, 'HS Code', $row['hs_code']);
-            $put($r, 'Declared Name (Chinese)', $row['declared_cn']);
-            $put($r, 'Declared Name', $row['declared_en']);
-            $put($r, 'Shipping Template', $row['shipping_template']);
-            $put($r, 'Package', $row['package']);
-            $put($r, 'Logistics attribute', $row['logistics_attribute']);
-            $put($r, 'Material', $row['material']);
-            $put($r, 'SKU Item Number', $row['sku']);
-            $put($r, 'Sales Attribute/Specification 1', $row['attr_name']);
-            $put($r, 'Attribute Value / Spec Value 1', $row['attr_value']);
-            $put($r, 'SKU/Variant Image', $images[0] ?? '');
-            $put($r, 'Commodity price ($)', round((float) $row['price'], 2), true);
-            $put($r, 'Self-pickup Price ($)', $row['self_pickup'] !== '' ? round((float) $row['self_pickup'], 2) : '', true);
-            $put($r, 'Declaration Price ($)', (int) $row['declaration_price'], true);
-            $put($r, 'Auto List', $row['auto_list']);
-            $put($r, 'Shipping Warehouse 1', $row['warehouse']);
-            $put($r, 'Inventory 1', (int) $row['inventory'], true);
-            $put($r, 'Weight(Packaging Included) (g)', (int) $row['weight_g'], true);
-            $put($r, 'Length (mm)', (int) $row['length_mm'], true);
-            $put($r, 'Width (mm)', (int) $row['width_mm'], true);
-            $put($r, 'Height (mm)', (int) $row['height_mm'], true);
+            ksort($cells);
+            $xmlRows .= '<row r="'.$r.'">'.implode('', $cells).'</row>';
             $r++;
         }
 
-        $book->setActiveSheetIndex(0);
-        $path = tempnam(sys_get_temp_dir(), 'cjx');
-        $target = $path.'.xlsx';
-        @unlink($path);
-        IOFactory::createWriter($book, 'Xlsx')->save($target);
-        $book->disconnectWorksheets();
-        unset($book);
+        // Sheet: keep everything up to row 4, then the new rows.
+        $start = strpos($sheetXml, '<row r="'.self::FIRST_DATA_ROW.'"');
+        $end = strpos($sheetXml, '</sheetData>');
+        if ($end === false) {
+            $zip->close();
+            throw new \RuntimeException('The CJ template sheet could not be read.');
+        }
+        $start = $start === false ? $end : $start;
+        $sheetXml = substr($sheetXml, 0, $start).$xmlRows.substr($sheetXml, $end);
+        $lastRow = max(41, $r - 1);
+        $sheetXml = (string) preg_replace('#<dimension ref="A1:([A-Z]+)\d+"/>#', '<dimension ref="A1:$1'.$lastRow.'"/>', $sheetXml, 1);
 
-        return $target;
+        // Shared strings: the template's own texts, then the new ones.
+        $headerRefs = 0;
+        preg_match_all('#<row r="[123]".*?</row>#s', $sheetXml, $headRows);
+        foreach ($headRows[0] as $hr) {
+            $headerRefs += preg_match_all('#t="s"#', $hr);
+        }
+        $sst = '';
+        foreach (array_keys($added) as $text) {
+            $sst .= '<si><t xml:space="preserve">'.htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8').'</t></si>';
+        }
+        $sstXml = (string) preg_replace('#<sst[^>]*>.*</sst>#s', '', $sstXml, 1);
+        $head = preg_match('#^(.*?<sst)[^>]*>#s', (string) $zip->getFromName('xl/sharedStrings.xml'), $h) === 1 ? $h[1] : '<?xml version="1.0" encoding="UTF-8"?><sst';
+        $sstXml = $head.' count="'.($headerRefs + $refs).'" uniqueCount="'.(self::TEMPLATE_STRINGS + count($added)).'" xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            .implode('', $keep).$sst.'</sst>';
+
+        $zip->addFromString('xl/worksheets/sheet1.xml', $sheetXml);
+        $zip->addFromString('xl/sharedStrings.xml', $sstXml);
+        $zip->close();
+
+        $final = $target.'.xlsx';
+        rename($target, $final);
+
+        return $final;
     }
-
     // ------------------------------------------------------------------ AI help for the typed fields
 
     /**
