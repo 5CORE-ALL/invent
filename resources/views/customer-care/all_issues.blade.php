@@ -1277,18 +1277,9 @@
 
                             <div class="col-md-6">
                                 <label for="hold_issue_text" class="form-label">Root Cause</label>
-                                <div class="input-group">
-                                    <input type="text" class="form-control" id="hold_issue_text" name="issue"
-                                        list="hold_issue_root_cause_found_datalist"
-                                        placeholder="Type or select root cause..." autocomplete="off">
-                                    <button type="button" class="btn btn-outline-secondary"
-                                        id="add-root-cause-found-option" title="Add option"><i
-                                            class="bi bi-plus-lg"></i></button>
-                                    <button type="button" class="btn btn-outline-danger"
-                                        id="delete-root-cause-found-option" title="Delete option"><i
-                                            class="bi bi-trash"></i></button>
-                                </div>
-                                <datalist id="hold_issue_root_cause_found_datalist"></datalist>
+                                <input type="text" class="form-control" id="hold_issue_text" name="issue"
+                                    placeholder="Type the root cause..." autocomplete="off">
+                                <div class="form-text">Type the root cause for this issue. Extra detail can go in Root Cause Remark when the cause is Other.</div>
                             </div>
 
                             <div class="col-12 d-none" id="rootCauseRemarkWrap">
@@ -1318,18 +1309,9 @@
 
                             <div class="col-md-6">
                                 <label for="hold_issue_c_action_1" class="form-label">Root Cause Fixed</label>
-                                <div class="input-group">
-                                    <input type="text" class="form-control" id="hold_issue_c_action_1"
-                                        name="c_action_1" list="hold_issue_root_cause_fixed_datalist"
-                                        placeholder="Type or select fix..." autocomplete="off">
-                                    <button type="button" class="btn btn-outline-secondary"
-                                        id="add-root-cause-fixed-option" title="Add option"><i
-                                            class="bi bi-plus-lg"></i></button>
-                                    <button type="button" class="btn btn-outline-danger"
-                                        id="delete-root-cause-fixed-option" title="Delete option"><i
-                                            class="bi bi-trash"></i></button>
-                                </div>
-                                <datalist id="hold_issue_root_cause_fixed_datalist"></datalist>
+                                <input type="text" class="form-control" id="hold_issue_c_action_1"
+                                    name="c_action_1" placeholder="Type how the root cause was fixed..." autocomplete="off">
+                                <div class="form-text">Type the fix for this issue. Extra detail can go in Root Cause Fixed Remark when the fix is Other.</div>
                             </div>
 
                             <div class="col-md-6">
@@ -4093,12 +4075,6 @@
                 skuImageWrap.classList.remove('d-none');
             }
 
-            // ── Dropdown option management (root cause found / fixed) ───────────
-            function rebuildDatalistOptions(datalistId, options) {
-                const dl = document.getElementById(datalistId);
-                if (!dl) return;
-                dl.innerHTML = options.map(v => '<option value="' + escAttr(v) + '"></option>').join('');
-            }
             async function fetchDropdownOptions(fieldType) {
                 try {
                     const res = await fetch(dropdownOptionsListUrl + '?field_type=' + encodeURIComponent(
@@ -4125,10 +4101,6 @@
                 };
             }
             async function initializeDynamicRootCauseOptions() {
-                rebuildDatalistOptions('hold_issue_root_cause_found_datalist', await fetchDropdownOptions(
-                    'root_cause_found'));
-                rebuildDatalistOptions('hold_issue_root_cause_fixed_datalist', await fetchDropdownOptions(
-                    'root_cause_fixed'));
                 await loadWrongSentReasonCustomOptions();
             }
 
@@ -4432,68 +4404,6 @@
                     sel.dispatchEvent(new Event('change', { bubbles: true }));
                 } catch (e) {
                     showAlert('Unable to delete reason.');
-                }
-            }
-
-            async function addRootCauseOption(inputEl, fieldType, datalistId) {
-                const value = String(prompt('Enter new option') || '').trim();
-                if (!value) return;
-                try {
-                    const {
-                        response,
-                        data
-                    } = await postDropdownOption(dropdownOptionsStoreUrl, {
-                        field_type: fieldType,
-                        option_value: value
-                    });
-                    if (!response.ok) {
-                        showAlert(data?.message || 'Unable to add option.');
-                        return;
-                    }
-                    const dl = document.getElementById(datalistId);
-                    if (dl && !Array.from(dl.options).some(o => o.value === value)) {
-                        const opt = document.createElement('option');
-                        opt.value = value;
-                        dl.appendChild(opt);
-                    }
-                    inputEl.value = value;
-                    inputEl.dispatchEvent(new Event('input', {
-                        bubbles: true
-                    }));
-                } catch (e) {
-                    showAlert('Unable to add option.');
-                }
-            }
-            async function deleteRootCauseOption(inputEl, fieldType, datalistId) {
-                const selected = String(inputEl?.value || '').trim();
-                if (!selected) {
-                    showAlert('Please type the value to delete first.');
-                    return;
-                }
-                if (!confirm('Delete "' + selected + '" from suggestions?')) return;
-                try {
-                    const {
-                        response,
-                        data
-                    } = await postDropdownOption(dropdownOptionsDeleteUrl, {
-                        field_type: fieldType,
-                        option_value: selected
-                    });
-                    if (!response.ok) {
-                        showAlert(data?.message || 'Unable to delete option.');
-                        return;
-                    }
-                    const dl = document.getElementById(datalistId);
-                    if (dl) {
-                        const opt = Array.from(dl.options).find(o => o.value === selected);
-                        if (opt) opt.remove();
-                    }
-                    inputEl.value = '';
-                    inputEl.dispatchEvent(new Event('input', {
-                        bubbles: true
-                    }));
-                } catch (e) {
-                    showAlert('Unable to delete option.');
                 }
             }
 
@@ -5759,15 +5669,6 @@
                     replSkuInput.addEventListener('blur', fillReplacementSkuDetails);
                 }
 
-                document.getElementById('add-root-cause-found-option')?.addEventListener('click', () =>
-                    addRootCauseOption(issueInput, 'root_cause_found', 'hold_issue_root_cause_found_datalist'));
-                document.getElementById('delete-root-cause-found-option')?.addEventListener('click', () =>
-                    deleteRootCauseOption(issueInput, 'root_cause_found', 'hold_issue_root_cause_found_datalist'));
-                document.getElementById('add-root-cause-fixed-option')?.addEventListener('click', () =>
-                    addRootCauseOption(cAction1Input, 'root_cause_fixed', 'hold_issue_root_cause_fixed_datalist'));
-                document.getElementById('delete-root-cause-fixed-option')?.addEventListener('click', () =>
-                    deleteRootCauseOption(cAction1Input, 'root_cause_fixed', 'hold_issue_root_cause_fixed_datalist')
-                    );
                 // Issue? dropdown wiring (sub-section toggle). Custom issue and action lists are not shown.
                 const whatHappenedSelect = document.getElementById('hold_issue_what_happened');
                 if (whatHappenedSelect) {
@@ -5859,7 +5760,7 @@
                 form.addEventListener('submit', submitIssueForm);
                 modalEl.addEventListener('hidden.bs.modal', resetForm);
 
-                // Dropdown options (Root Cause Found/Fixed) are only needed when the modal opens.
+                // Why-it-happened custom reasons are only needed when the modal opens.
                 let dropdownOptionsLoaded = false;
                 modalEl.addEventListener('show.bs.modal', function() {
                     if (dropdownOptionsLoaded) return;

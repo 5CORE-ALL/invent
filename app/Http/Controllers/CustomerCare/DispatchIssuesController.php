@@ -156,16 +156,15 @@ class DispatchIssuesController extends IssueBoardControllerBase
     }
 
     /**
-     * All Issues: keep the existing Common / Custom Issue and Action lists.
-     * Staff were saving one-off notes as new dropdown options, so those lists
-     * grew too long. Existing custom values stay selectable; new ones are rejected.
+     * All Issues: do not save new Issue, Action, or Root Cause dropdown options.
+     * Staff were saving one-off notes as reusable options, so those lists grew too long.
      */
     public function dropdownOptionsStore(Request $request): JsonResponse
     {
         $fieldType = $this->normalizeFieldType((string) $request->input('field_type', ''));
-        if (in_array($fieldType, ['what_happened', 'action'], true)) {
+        if (in_array($fieldType, ['what_happened', 'action', 'root_cause_found', 'root_cause_fixed'], true)) {
             return response()->json([
-                'message' => 'New custom issues and actions cannot be added. Pick an existing option, and put extra detail in the remark.',
+                'message' => 'New custom issues, actions, and root causes cannot be added. Put extra detail in the remark.',
             ], 403);
         }
 
