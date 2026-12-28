@@ -206,7 +206,15 @@
             background: linear-gradient(180deg, #ffffff 0%, #faf8ff 100%);
             box-shadow: 0 18px 50px -20px rgba(124, 58, 237, .35), 0 2px 10px rgba(30, 27, 75, .05);
         }
-        .ml-genz .ml-hero { padding: 10px 14px; }
+        .ml-genz .ml-hero { padding: 6px 10px; }
+        .ml-topbar { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin:.1rem 0 .4rem; min-height:32px; }
+        .ml-topbar .page-title { margin:0; font-size:1.05rem; line-height:1.2; }
+        .ml-topbar .btn-sm { white-space:nowrap; }
+        .card-body.ml-hero { padding:.4rem .65rem; }
+        .ml-hero .ml-toolbar { display:flex; align-items:center; flex-wrap:nowrap; gap:.4rem; min-width:0; overflow-x:auto; }
+        @media (max-width: 1100px) {
+            .ml-hero .ml-toolbar { flex-wrap:wrap; overflow-x:visible; }
+        }
         .ml-genz #ml-refresh-all-btn { flex-shrink: 0; border-radius: 999px; padding: 3px 12px; font-size: .78rem; white-space: nowrap; }
         /* Same look as the other Tabulator pages: plain badges, buttons, search and table. */
         #ml-refresh-all-btn, #ml-refresh-all-details { white-space: nowrap; flex-shrink: 0; }
@@ -284,26 +292,22 @@
 @endsection
 
 @section('content')
-    @include('layouts.shared.page-title', [
-        'page_title' => $c2c ? 'Missing Listing C2C' : 'Missing Listing',
-        'sub_title'  => '',
-    ])
-
-    {{-- C2C keeps this button in the badge row below, to save space. --}}
-    @unless($c2c)
-        <div class="mb-2">
+    <div class="ml-topbar">
+        <h4 class="page-title">{{ $c2c ? 'Missing Listing C2C' : 'Missing Listing' }}</h4>
+        {{-- C2C keeps this button in the badge row below, to save space. --}}
+        @unless($c2c)
             <a href="{{ route('marketplace.export') }}" class="btn btn-sm btn-success" title="For marketplaces with no API (or an API that does not work): fill the marketplace's own upload sheet from our masters and download it.">
                 <i class="fas fa-file-export"></i> Marketplace Export (upload sheets)
             </a>
-        </div>
-    @endunless
+        @endunless
+    </div>
 
     <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1080;"></div>
 
     <div class="row">
         <div class="card shadow-sm">
             <div class="card-body ml-hero">
-                <div class="d-flex align-items-center flex-nowrap gap-2" style="overflow-x:auto;">
+                <div class="ml-toolbar">
                     @if($c2c)
                         <a href="{{ route('marketplace.export') }}" class="btn btn-sm btn-success text-nowrap flex-shrink-0" title="For marketplaces with no API (or an API that does not work): fill the marketplace's own upload sheet from our masters and download it.">
                             <i class="fas fa-file-export"></i> Marketplace Export (upload sheets)
@@ -338,7 +342,7 @@
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
-                <div id="missing-listing-table" style="height: calc(100vh - 240px);"></div>
+                <div id="missing-listing-table" style="height: calc(100vh - 175px);"></div>
             </div>
         </div>
     </div>
