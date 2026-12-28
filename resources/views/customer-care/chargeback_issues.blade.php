@@ -244,15 +244,15 @@
         /* Keep header + footer pinned; scroll the long form (form wraps those
            sections, so Bootstrap's modal-dialog-scrollable alone is not enough). */
         #cb-issue-modal .modal-dialog {
-            max-height: calc(100vh - 2rem);
-            margin: 1rem auto;
+            width: calc(100% - 2rem);
+            min-height: 0;
         }
 
         #cb-issue-modal .modal-content,
         #cb-issue-modal #cb-issue-form {
             display: flex;
             flex-direction: column;
-            max-height: calc(100vh - 2rem);
+            max-height: calc(100vh - 1.5rem);
             min-height: 0;
             overflow: hidden;
         }
@@ -267,6 +267,37 @@
             min-height: 0;
             overflow-y: auto;
             -webkit-overflow-scrolling: touch;
+        }
+
+        @include('customer-care.partials.dispatch-nextgen-modal', ['ngPart' => 'css', 'ngScope' => '#cb-issue-modal.ai-ng'])
+        #cb-issue-modal.ai-ng .cb-case-block { background: transparent; }
+        #cb-issue-modal.ai-ng .cb-dept { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 11px; font-weight: 600; color: #94a3b8; text-transform: uppercase; }
+        #cb-issue-modal.ai-ng .cb-dept input { width: 92px; border: 1px solid #e2e8f0; border-radius: 999px; background: #eef2f7; color: #475569; font-size: 11px; font-weight: 600; text-align: center; padding: 2px 6px; opacity: 1; }
+        #cb-issue-modal.ai-ng .cb-case-block + .cb-case-block { margin-top: 14px; padding-top: 12px; border-top: 2px dashed #cbd5e1; }
+        #cb-issue-modal.ai-ng .cb-case-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+        #cb-issue-modal.ai-ng #cb-cases-container:has(> .cb-case-block:only-child) .cb-case-head { display: none; }
+        #cb-issue-modal.ai-ng .cb-case-label {
+            margin: 0; padding: 3px 12px; border-radius: 999px; background: #e0e7ff; color: #3730a3;
+            font-size: 12px; font-weight: 700;
+        }
+        #cb-issue-modal.ai-ng .cb-remove-case {
+            border-radius: 999px; font-size: 12px; font-weight: 600; padding: 2px 12px;
+            border: 1px solid #fecdd3; background: #fff1f2; color: #e11d48;
+        }
+        #cb-issue-modal.ai-ng .cb-remove-case:hover { background: #e11d48; border-color: #e11d48; color: #fff; }
+        #cb-issue-modal.ai-ng .cb-image-preview:empty { display: none; }
+        #cb-issue-modal.ai-ng .cb-image-preview:not(:empty) { display: flex; align-items: center; gap: 8px; font-size: 11px; }
+        #cb-issue-modal.ai-ng .cb-image-preview img { max-height: 36px; max-width: 60px; border-radius: 8px; }
+        #cb-issue-modal.ai-ng #cb-add-case {
+            border-radius: 999px; font-size: 12px; padding: 6px 14px;
+            border: 1px solid #c7d7fe; background: #eef4ff; color: #1d4ed8;
+        }
+        #cb-issue-modal.ai-ng #cb-add-case:hover { background: #2563eb; border-color: #2563eb; color: #fff; }
+        #cb-issue-modal.ai-ng #cb-multi-hint { margin: 0 auto 0 4px; font-size: 11px; color: #94a3b8; }
+        @media (max-width: 575.98px) {
+            #cb-issue-modal.ai-ng #cb-multi-hint { display: none; }
+            #cb-issue-modal.ai-ng #cb-add-case { margin-right: auto; padding: 6px 10px; }
+            #cb-issue-modal.ai-ng .modal-footer .btn { padding-left: 12px; padding-right: 12px; }
         }
     </style>
 @endsection
@@ -1140,143 +1171,157 @@
     </div>
 
     {{-- Add / Edit modal --}}
-    <div class="modal fade" id="cb-issue-modal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal fade ai-ng" id="cb-issue-modal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
             <div class="modal-content">
                 <form id="cb-issue-form" novalidate>
-                    <div class="modal-header">
+                    <div class="modal-header ai-ng-header">
+                        <span class="ai-ng-icon"><i class="bi bi-clipboard2-pulse"></i></span>
                         <h5 class="modal-title" id="cb-issue-modal-title">Add Chargeback Issue</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body">
                         <input type="hidden" id="cb-id" name="id">
-                        <p class="small text-muted mb-3" id="cb-multi-hint">
-                            Add one block per chargeback case. Use <strong>Add another case</strong> to save several issues at once.
-                        </p>
                         <div id="cb-cases-container">
-                            <div class="cb-case-block border rounded p-3 mb-3">
-                                <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <h6 class="mb-0 cb-case-label">Case 1</h6>
-                                    <button type="button" class="btn btn-sm btn-link text-danger p-0 cb-remove-case d-none">Remove</button>
+                            <div class="cb-case-block">
+                                <div class="cb-case-head">
+                                    <h6 class="cb-case-label">Case 1</h6>
+                                    <button type="button" class="btn btn-sm cb-remove-case d-none">Remove</button>
                                 </div>
-                                <div class="row g-3">
-                            <div class="col-md-4">
+                        <div class="ai-ng-grid">
+                        <section class="ai-ng-card ai-ng-wide ai-ng-order">
+                            <div class="ai-ng-head"><span><i class="bi bi-box-seam"></i>Order</span><label class="cb-dept" title="Department">Dept <input type="text" value="Chargeback" disabled aria-label="Department"></label></div>
+                            <div class="row g-2">
+                            <div class="col-sm-6 col-lg-4">
                                 <label class="form-label">SKU <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control" id="cb-sku" name="sku" data-field="sku">
                             </div>
-                            <div class="col-md-4">
+                            <div class="col-sm-6 col-lg-4">
                                 <label class="form-label">Parent</label>
                                 <input type="text" class="form-control" id="cb-parent" name="parent" data-field="parent">
                             </div>
-                            <div class="col-md-2">
+                            <div class="col-6 col-lg-2">
                                 <label class="form-label">QTY <span class="text-danger">*</span></label>
                                 <input type="number" step="any" class="form-control" id="cb-qty" name="qty" data-field="qty">
                             </div>
-                            <div class="col-md-2">
+                            <div class="col-6 col-lg-2">
                                 <label class="form-label">Order QTY</label>
-                                <input type="number" step="any" class="form-control" id="cb-order_qty" name="order_qty" data-field="order_qty">
+                                <input type="text" class="form-control" id="cb-order_qty" name="order_qty" data-field="order_qty">
                             </div>
-
-                            <div class="col-md-4">
+                            <div class="col-sm-6 col-lg-4">
                                 <label class="form-label">Order # <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control" id="cb-order_number" name="order_number" data-field="order_number">
                             </div>
-                            <div class="col-md-4">
+                            <div class="col-6 col-sm-3 col-lg-2">
                                 <label class="form-label">Marketplace 1</label>
-                                <input type="text" class="form-control" id="cb-marketplace_1" name="marketplace_1"
-                                    data-field="marketplace_1" list="cb-marketplace-datalist">
+                                <input type="text" class="form-control" id="cb-marketplace_1" name="marketplace_1" data-field="marketplace_1" list="cb-marketplace-datalist">
                             </div>
-                            <div class="col-md-4">
+                            <div class="col-6 col-sm-3 col-lg-2">
                                 <label class="form-label">Marketplace 2</label>
-                                <input type="text" class="form-control" id="cb-marketplace_2" name="marketplace_2"
-                                    data-field="marketplace_2" list="cb-marketplace-datalist">
+                                <input type="text" class="form-control" id="cb-marketplace_2" name="marketplace_2" data-field="marketplace_2" list="cb-marketplace-datalist">
                             </div>
-
-                            <div class="col-md-6">
-                                <label class="form-label">What Happened</label>
-                                <input type="text" class="form-control" id="cb-what_happened" name="what_happened" data-field="what_happened">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label">Root Cause Found</label>
-                                <input type="text" class="form-control" id="cb-issue" name="issue"
-                                    data-field="issue" list="cb-root-cause-found-datalist">
-                            </div>
-
-                            <div class="col-md-6">
-                                <label class="form-label">Issue Remark</label>
-                                <input type="text" class="form-control" id="cb-issue_remark" name="issue_remark" data-field="issue_remark">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label">Action 1</label>
-                                <input type="text" class="form-control" id="cb-action_1" name="action_1" data-field="action_1">
-                            </div>
-
-                            <div class="col-md-6">
-                                <label class="form-label">Action 1 Remark</label>
-                                <input type="text" class="form-control" id="cb-action_1_remark" name="action_1_remark" data-field="action_1_remark">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label">Replacement Tracking</label>
-                                <input type="text" class="form-control" id="cb-replacement_tracking"
-                                    name="replacement_tracking" data-field="replacement_tracking">
-                            </div>
-
-                            <div class="col-md-6">
-                                <label class="form-label">Root Cause Fixed</label>
-                                <input type="text" class="form-control" id="cb-c_action_1" name="c_action_1"
-                                    data-field="c_action_1" list="cb-root-cause-fixed-datalist">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label">Root Cause Fixed Remark</label>
-                                <input type="text" class="form-control" id="cb-c_action_1_remark" name="c_action_1_remark" data-field="c_action_1_remark">
-                            </div>
-
-                            <div class="col-md-4">
-                                <label class="form-label">Tracking #</label>
-                                <input type="text" class="form-control" id="cb-tracking_number" name="tracking_number" data-field="tracking_number">
-                            </div>
-                            <div class="col-md-4">
+                            <div class="col-6 col-sm-6 col-lg-2">
                                 <label class="form-label">Refund Amount</label>
-                                <input type="number" step="any" class="form-control" id="cb-refund_amount"
-                                    name="refund_amount" data-field="refund_amount">
+                                <input type="number" step="any" class="form-control" id="cb-refund_amount" name="refund_amount" data-field="refund_amount">
                             </div>
-                            <div class="col-md-4">
+                            <div class="col-6 col-sm-6 col-lg-2">
                                 <label class="form-label">Total Loss</label>
                                 <input type="number" step="any" class="form-control" id="cb-total_loss" name="total_loss" data-field="total_loss">
                             </div>
-
-                            <div class="col-md-8">
-                                <label class="form-label">Issue Link</label>
-                                <input type="url" class="form-control" id="cb-issue_link" name="issue_link" data-field="issue_link">
                             </div>
-                            <div class="col-md-4">
-                                <label class="form-label">Department</label>
-                                <input type="text" class="form-control" value="Chargeback" disabled>
+                        </section>
+                        <div class="ai-ng-col">
+                        <section class="ai-ng-card ai-ng-issue">
+                            <div class="ai-ng-head"><span><i class="bi bi-exclamation-diamond"></i>Issue</span></div>
+                            <div class="row g-2">
+                            <div class="col-sm-6">
+                                <label class="form-label">What Happened</label>
+                                <input type="text" class="form-control" id="cb-what_happened" name="what_happened" data-field="what_happened">
                             </div>
-
-                            <div class="col-12">
+                            <div class="col-sm-6">
                                 <label class="form-label">Close Note</label>
                                 <input type="text" class="form-control" id="cb-close_note" name="close_note" data-field="close_note">
                             </div>
-
-                            <div class="col-md-6">
+                            </div>
+                        </section>
+                        <section class="ai-ng-card ai-ng-action">
+                            <div class="ai-ng-head"><span><i class="bi bi-lightning-charge"></i>Action</span></div>
+                            <div class="row g-2">
+                            <div class="col-sm-6">
+                                <label class="form-label">Action 1</label>
+                                <input type="text" class="form-control" id="cb-action_1" name="action_1" data-field="action_1">
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label">Action 1 Remark</label>
+                                <input type="text" class="form-control" id="cb-action_1_remark" name="action_1_remark" data-field="action_1_remark">
+                            </div>
+                            </div>
+                        </section>
+                        <section class="ai-ng-card ai-ng-img">
+                            <div class="ai-ng-head"><span><i class="bi bi-images"></i>Images</span></div>
+                            <div class="row g-2">
+                            <div class="col-sm-6">
                                 <label class="form-label">Image 1</label>
                                 <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" class="form-control cb-image-input" data-image="image_1">
                                 <div class="cb-image-preview mt-1 small" data-preview="image_1"></div>
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-sm-6">
                                 <label class="form-label">Image 2</label>
                                 <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" class="form-control cb-image-input" data-image="image_2">
                                 <div class="cb-image-preview mt-1 small" data-preview="image_2"></div>
                             </div>
-                                </div>
+                            </div>
+                        </section>
+                        </div>
+                        <div class="ai-ng-col">
+                        <section class="ai-ng-card ai-ng-cause">
+                            <div class="ai-ng-head"><span><i class="bi bi-search"></i>Root Cause</span></div>
+                            <div class="row g-2">
+                            <div class="col-sm-6">
+                                <label class="form-label">Root Cause Found</label>
+                                <input type="text" class="form-control" id="cb-issue" name="issue" data-field="issue" list="cb-root-cause-found-datalist">
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label">Issue Remark</label>
+                                <input type="text" class="form-control" id="cb-issue_remark" name="issue_remark" data-field="issue_remark">
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label">Root Cause Fixed</label>
+                                <input type="text" class="form-control" id="cb-c_action_1" name="c_action_1" data-field="c_action_1" list="cb-root-cause-fixed-datalist">
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label">Root Cause Fixed Remark</label>
+                                <input type="text" class="form-control" id="cb-c_action_1_remark" name="c_action_1_remark" data-field="c_action_1_remark">
+                            </div>
+                            </div>
+                        </section>
+                        <section class="ai-ng-card ai-ng-ship">
+                            <div class="ai-ng-head"><span><i class="bi bi-truck"></i>Shipping</span></div>
+                            <div class="row g-2">
+                            <div class="col-sm-6">
+                                <label class="form-label">Tracking #</label>
+                                <input type="text" class="form-control" id="cb-tracking_number" name="tracking_number" data-field="tracking_number">
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label">Replacement Tracking</label>
+                                <input type="text" class="form-control" id="cb-replacement_tracking" name="replacement_tracking" data-field="replacement_tracking">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label">Issue Link</label>
+                                <input type="url" class="form-control" id="cb-issue_link" name="issue_link" data-field="issue_link">
+                            </div>
+                            </div>
+                        </section>
+                        </div>
+                        </div>
                             </div>
                         </div>
-                        <button type="button" class="btn btn-sm btn-outline-primary" id="cb-add-case">
-                            <i class="fa-solid fa-plus"></i> Add another case
-                        </button>
                     </div>
                     <div class="modal-footer">
+                        <button type="button" class="btn btn-sm" id="cb-add-case" title="Add one block per chargeback case to save several issues at once.">
+                            <i class="fa-solid fa-plus me-1"></i> Add another case
+                        </button>
+                        <p id="cb-multi-hint">Save several issues at once</p>
                         <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
                         <button type="submit" class="btn btn-primary" id="cb-save-btn">Save</button>
                     </div>

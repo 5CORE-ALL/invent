@@ -1,12 +1,13 @@
 {{-- Next-gen Add / Edit form (opt-in via $nextGenModal). Matches the All Issues form. --}}
 @if (($ngPart ?? 'body') === 'css')
-        #ordersOnHoldIssueModal.ai-ng .modal-dialog {
+        @php($ngScope = $ngScope ?? '#ordersOnHoldIssueModal.ai-ng')
+        {{ $ngScope }} .modal-dialog {
             max-width: 1240px !important;
             max-height: calc(100vh - 1.5rem) !important;
             height: auto !important;
             margin: 0.75rem auto !important;
         }
-        #ordersOnHoldIssueModal.ai-ng .modal-content {
+        {{ $ngScope }} .modal-content {
             max-height: calc(100vh - 1.5rem) !important;
             height: auto !important;
             background: #f3f6fb !important;
@@ -14,136 +15,136 @@
             border-radius: 18px !important;
             box-shadow: 0 24px 60px rgba(15, 23, 42, .28) !important;
         }
-        #ordersOnHoldIssueModal.ai-ng .modal-body {
+        {{ $ngScope }} .modal-body {
             padding: 12px 14px !important;
             scrollbar-width: thin;
             scrollbar-color: #cbd5e1 transparent;
         }
-        #ordersOnHoldIssueModal.ai-ng .modal-body::-webkit-scrollbar { width: 8px; }
-        #ordersOnHoldIssueModal.ai-ng .modal-body::-webkit-scrollbar-track { background: transparent; }
-        #ordersOnHoldIssueModal.ai-ng .modal-body::-webkit-scrollbar-thumb { background-color: #cbd5e1; border: 0; }
-        body.genz-ui #ordersOnHoldIssueModal.ai-ng .modal-body { scrollbar-color: #cbd5e1 transparent; }
-        body.genz-ui #ordersOnHoldIssueModal.ai-ng .modal-body::-webkit-scrollbar-thumb { background-color: #cbd5e1; }
-        body.genz-ui #ordersOnHoldIssueModal.ai-ng .modal-body::-webkit-scrollbar-track { background: transparent; }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-header {
+        {{ $ngScope }} .modal-body::-webkit-scrollbar { width: 8px; }
+        {{ $ngScope }} .modal-body::-webkit-scrollbar-track { background: transparent; }
+        {{ $ngScope }} .modal-body::-webkit-scrollbar-thumb { background-color: #cbd5e1; border: 0; }
+        body.genz-ui {{ $ngScope }} .modal-body { scrollbar-color: #cbd5e1 transparent; }
+        body.genz-ui {{ $ngScope }} .modal-body::-webkit-scrollbar-thumb { background-color: #cbd5e1; }
+        body.genz-ui {{ $ngScope }} .modal-body::-webkit-scrollbar-track { background: transparent; }
+        {{ $ngScope }} .ai-ng-header {
             background: linear-gradient(120deg, #0ea5a4 0%, #2563eb 60%, #6d28d9 100%);
             color: #fff; border: 0; padding: 10px 16px; gap: 10px; align-items: center;
         }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-icon {
+        {{ $ngScope }} .ai-ng-icon {
             width: 32px; height: 32px; border-radius: 10px; background: rgba(255, 255, 255, .2);
             display: inline-flex; align-items: center; justify-content: center; font-size: 16px;
         }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-header .modal-title { color: #fff; font-weight: 700; font-size: 16px; }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-header .btn-close {
+        {{ $ngScope }} .ai-ng-header .modal-title { color: #fff; font-weight: 700; font-size: 16px; }
+        {{ $ngScope }} .ai-ng-header .btn-close {
             margin: 0 0 0 auto; padding: 8px; border-radius: 9px;
             background-color: rgba(255, 255, 255, .18); opacity: .9; box-shadow: none;
         }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-grid {
+        {{ $ngScope }} .ai-ng-grid {
             display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start;
         }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-card {
+        {{ $ngScope }} .ai-ng-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+        {{ $ngScope }} .ai-ng-card {
             background: #fff; border: 1px solid #e5eaf3; border-radius: 14px;
             padding: 10px 12px 12px; box-shadow: 0 2px 10px rgba(30, 41, 90, .05); min-width: 0;
         }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-wide { grid-column: 1 / -1; }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-head {
+        {{ $ngScope }} .ai-ng-wide { grid-column: 1 / -1; }
+        {{ $ngScope }} .ai-ng-head {
             display: flex; align-items: center; justify-content: space-between; gap: 8px;
             margin-bottom: 8px; min-height: 24px;
         }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-head > span {
+        {{ $ngScope }} .ai-ng-head > span {
             display: inline-flex; align-items: center; gap: 7px;
             font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #1e293b;
         }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-head > span i {
+        {{ $ngScope }} .ai-ng-head > span i {
             width: 24px; height: 24px; border-radius: 8px; background: #e8f0ff; color: #2563eb;
             display: inline-flex; align-items: center; justify-content: center; font-size: 12px;
         }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-issue .ai-ng-head > span i { background: #fff1e6; color: #ea580c; }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-action .ai-ng-head > span i { background: #e6f7f1; color: #059669; }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-ship .ai-ng-head > span i { background: #f1ebff; color: #7c3aed; }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-img .ai-ng-head > span i { background: #fde8f3; color: #db2777; }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-cause .ai-ng-head > span i { background: #e0f5f7; color: #0e7490; }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-pack .ai-ng-head > span i { background: #fef9c3; color: #a16207; }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-claim .ai-ng-head > span i { background: #fef3c7; color: #b45309; }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-claim:not(:has(> .row > div:not(.d-none))) { display: none; }
-        #ordersOnHoldIssueModal.ai-ng #hold_issue_claimable_remark_wrap { position: relative; }
-        #ordersOnHoldIssueModal.ai-ng #hold_issue_claimable_remark_count { position: absolute; top: 1px; right: 4px; font-size: 11px; color: #94a3b8 !important; }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-col > .ai-ng-ship { order: 1; }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-col > .ai-ng-claim { order: 2; }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-hint { font-size: 11px; color: #94a3b8; }
-        #ordersOnHoldIssueModal.ai-ng .ai-ng-edit-hint { display: none; font-size: 11px; font-weight: 600; color: #0e7490; }
-        #ordersOnHoldIssueModal.ai-ng[data-root-cause-locked="1"] .ai-ng-edit-hint { display: inline; }
-        #ordersOnHoldIssueModal.ai-ng[data-root-cause-locked="1"] .ai-ng-cause { border-color: #67c3cf; box-shadow: 0 0 0 3px rgba(14, 165, 164, .1); }
-        #ordersOnHoldIssueModal.ai-ng[data-root-cause-locked="1"] .ai-ng-img .ai-ng-hint,
-        #ordersOnHoldIssueModal.ai-ng[data-root-cause-locked="1"] #btn-add-sku-row { display: none; }
-        #ordersOnHoldIssueModal.ai-ng .form-label {
+        {{ $ngScope }} .ai-ng-issue .ai-ng-head > span i { background: #fff1e6; color: #ea580c; }
+        {{ $ngScope }} .ai-ng-action .ai-ng-head > span i { background: #e6f7f1; color: #059669; }
+        {{ $ngScope }} .ai-ng-ship .ai-ng-head > span i { background: #f1ebff; color: #7c3aed; }
+        {{ $ngScope }} .ai-ng-img .ai-ng-head > span i { background: #fde8f3; color: #db2777; }
+        {{ $ngScope }} .ai-ng-cause .ai-ng-head > span i { background: #e0f5f7; color: #0e7490; }
+        {{ $ngScope }} .ai-ng-pack .ai-ng-head > span i { background: #fef9c3; color: #a16207; }
+        {{ $ngScope }} .ai-ng-claim .ai-ng-head > span i { background: #fef3c7; color: #b45309; }
+        {{ $ngScope }} .ai-ng-claim:not(:has(> .row > div:not(.d-none))) { display: none; }
+        {{ $ngScope }} #hold_issue_claimable_remark_wrap { position: relative; }
+        {{ $ngScope }} #hold_issue_claimable_remark_count { position: absolute; top: 1px; right: 4px; font-size: 11px; color: #94a3b8 !important; }
+        {{ $ngScope }} .ai-ng-col > .ai-ng-ship { order: 1; }
+        {{ $ngScope }} .ai-ng-col > .ai-ng-claim { order: 2; }
+        {{ $ngScope }} .ai-ng-hint { font-size: 11px; color: #94a3b8; }
+        {{ $ngScope }} .ai-ng-edit-hint { display: none; font-size: 11px; font-weight: 600; color: #0e7490; }
+        {{ $ngScope }}[data-root-cause-locked="1"] .ai-ng-edit-hint { display: inline; }
+        {{ $ngScope }}[data-root-cause-locked="1"] .ai-ng-cause { border-color: #67c3cf; box-shadow: 0 0 0 3px rgba(14, 165, 164, .1); }
+        {{ $ngScope }}[data-root-cause-locked="1"] .ai-ng-img .ai-ng-hint,
+        {{ $ngScope }}[data-root-cause-locked="1"] #btn-add-sku-row { display: none; }
+        {{ $ngScope }} .form-label {
             font-size: 11px !important; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
             color: #64748b; margin-bottom: 4px !important;
         }
-        #ordersOnHoldIssueModal.ai-ng .form-control,
-        #ordersOnHoldIssueModal.ai-ng .form-select {
+        {{ $ngScope }} .form-control,
+        {{ $ngScope }} .form-select {
             min-height: 34px; font-size: 13px; border: 1px solid #dbe2ee; border-radius: 10px;
             background-color: #f8fafc; color: #0f172a; padding-top: 6px; padding-bottom: 6px;
             transition: border-color .15s, box-shadow .15s, background-color .15s;
         }
-        #ordersOnHoldIssueModal.ai-ng .form-control:focus,
-        #ordersOnHoldIssueModal.ai-ng .form-select:focus {
+        {{ $ngScope }} .form-control:focus,
+        {{ $ngScope }} .form-select:focus {
             background-color: #fff; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, .14);
         }
-        #ordersOnHoldIssueModal.ai-ng .form-control:disabled,
-        #ordersOnHoldIssueModal.ai-ng .form-control[readonly],
-        #ordersOnHoldIssueModal.ai-ng .form-control.rc-locked {
+        {{ $ngScope }} .form-control:disabled,
+        {{ $ngScope }} .form-control[readonly],
+        {{ $ngScope }} .form-control.rc-locked {
             background-color: #eef2f7; color: #475569; box-shadow: none; border-color: #e2e8f0;
         }
-        #ordersOnHoldIssueModal.ai-ng input[type=file].form-control { padding-top: 0; padding-bottom: 0; line-height: 32px; }
-        #ordersOnHoldIssueModal.ai-ng input[type=file].form-control::file-selector-button {
+        {{ $ngScope }} input[type=file].form-control { padding-top: 0; padding-bottom: 0; line-height: 32px; }
+        {{ $ngScope }} input[type=file].form-control::file-selector-button {
             margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; line-height: 32px;
             background: #eef2f7; color: #334155; font-weight: 600; border-right: 1px solid #dbe2ee;
         }
-        #ordersOnHoldIssueModal.ai-ng .row.align-items-end { align-items: flex-start !important; }
-        #ordersOnHoldIssueModal.ai-ng .issue-modal-thumb { max-height: 36px; border-radius: 8px; }
-        #ordersOnHoldIssueModal.ai-ng .sku-image-preview { width: 40px !important; height: 40px !important; border-radius: 8px; padding: 2px; }
-        #ordersOnHoldIssueModal.ai-ng #btn-add-sku-row {
+        {{ $ngScope }} .row.align-items-end { align-items: flex-start !important; }
+        {{ $ngScope }} .issue-modal-thumb { max-height: 36px; border-radius: 8px; }
+        {{ $ngScope }} .sku-image-preview { width: 40px !important; height: 40px !important; border-radius: 8px; padding: 2px; }
+        {{ $ngScope }} #btn-add-sku-row {
             border-radius: 999px; font-size: 12px; font-weight: 600; padding: 3px 12px;
             border: 1px solid #c7d7fe; background: #eef4ff; color: #1d4ed8;
         }
-        #ordersOnHoldIssueModal.ai-ng #btn-add-sku-row:hover { background: #2563eb; border-color: #2563eb; color: #fff; }
-        #ordersOnHoldIssueModal.ai-ng #extra-sku-rows-container:empty { display: none; }
-        #ordersOnHoldIssueModal.ai-ng #extra-sku-rows-container { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 8px; }
-        #ordersOnHoldIssueModal.ai-ng .extra-sku-row {
+        {{ $ngScope }} #btn-add-sku-row:hover { background: #2563eb; border-color: #2563eb; color: #fff; }
+        {{ $ngScope }} #extra-sku-rows-container:empty { display: none; }
+        {{ $ngScope }} #extra-sku-rows-container { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 8px; }
+        {{ $ngScope }} .extra-sku-row {
             border: 1px dashed #cbd5e1 !important; border-radius: 10px !important; background: #fff;
             margin-bottom: 0 !important; padding-right: 28px !important;
         }
-        #ordersOnHoldIssueModal.ai-ng .extra-sku-row .col-md-8 { flex: 0 0 auto; width: 66.6667%; }
-        #ordersOnHoldIssueModal.ai-ng .extra-sku-row .col-md-4 { flex: 0 0 auto; width: 33.3333%; }
-        #ordersOnHoldIssueModal.ai-ng #ordersOnHoldIssueAlert { border-radius: 10px; font-size: 13px; padding: 8px 12px; margin-bottom: 8px !important; }
-        #ordersOnHoldIssueModal.ai-ng .modal-footer {
+        {{ $ngScope }} .extra-sku-row .col-md-8 { flex: 0 0 auto; width: 66.6667%; }
+        {{ $ngScope }} .extra-sku-row .col-md-4 { flex: 0 0 auto; width: 33.3333%; }
+        {{ $ngScope }} #ordersOnHoldIssueAlert { border-radius: 10px; font-size: 13px; padding: 8px 12px; margin-bottom: 8px !important; }
+        {{ $ngScope }} .modal-footer {
             background: #fff; border-top: 1px solid #e5eaf3; padding: 8px 14px; gap: 6px;
         }
-        #ordersOnHoldIssueModal.ai-ng .btn:hover, #ordersOnHoldIssueModal.ai-ng .btn:active { transform: none; filter: none; }
-        #ordersOnHoldIssueModal.ai-ng .modal-footer .btn { border-radius: 10px; font-weight: 600; padding: 7px 20px; margin: 0; }
-        #ordersOnHoldIssueModal.ai-ng .modal-footer .btn-light { background: #f1f5f9; border: 1px solid #e2e8f0; color: #334155; box-shadow: none; }
-        #ordersOnHoldIssueModal.ai-ng .modal-footer .btn-primary {
+        {{ $ngScope }} .btn:hover, {{ $ngScope }} .btn:active { transform: none; filter: none; }
+        {{ $ngScope }} .modal-footer .btn { border-radius: 10px; font-weight: 600; padding: 7px 20px; margin: 0; }
+        {{ $ngScope }} .modal-footer .btn-light { background: #f1f5f9; border: 1px solid #e2e8f0; color: #334155; box-shadow: none; }
+        {{ $ngScope }} .modal-footer .btn-primary {
             border: 0; background: linear-gradient(120deg, #0ea5a4, #2563eb); color: #fff;
             box-shadow: 0 6px 14px rgba(37, 99, 235, .25);
         }
         @media (max-width: 991.98px) {
-            #ordersOnHoldIssueModal.ai-ng .ai-ng-grid { grid-template-columns: minmax(0, 1fr); }
-            #ordersOnHoldIssueModal.ai-ng .ai-ng-col { display: contents; }
-            #ordersOnHoldIssueModal.ai-ng .ai-ng-order { order: 0; }
-            #ordersOnHoldIssueModal.ai-ng .ai-ng-issue { order: 1; }
-            #ordersOnHoldIssueModal.ai-ng .ai-ng-action { order: 2; }
-            #ordersOnHoldIssueModal.ai-ng .ai-ng-col > .ai-ng-claim { order: 3; }
-            #ordersOnHoldIssueModal.ai-ng .ai-ng-cause { order: 3; }
-            #ordersOnHoldIssueModal.ai-ng .ai-ng-col > .ai-ng-ship { order: 4; }
-            #ordersOnHoldIssueModal.ai-ng .ai-ng-pack { order: 5; }
-            #ordersOnHoldIssueModal.ai-ng .ai-ng-img { order: 6; }
+            {{ $ngScope }} .ai-ng-grid { grid-template-columns: minmax(0, 1fr); }
+            {{ $ngScope }} .ai-ng-col { display: contents; }
+            {{ $ngScope }} .ai-ng-order { order: 0; }
+            {{ $ngScope }} .ai-ng-issue { order: 1; }
+            {{ $ngScope }} .ai-ng-action { order: 2; }
+            {{ $ngScope }} .ai-ng-col > .ai-ng-claim { order: 3; }
+            {{ $ngScope }} .ai-ng-cause { order: 3; }
+            {{ $ngScope }} .ai-ng-col > .ai-ng-ship { order: 4; }
+            {{ $ngScope }} .ai-ng-pack { order: 5; }
+            {{ $ngScope }} .ai-ng-img { order: 6; }
         }
         @media (max-width: 575.98px) {
-            #ordersOnHoldIssueModal.ai-ng .modal-dialog { width: calc(100% - .75rem) !important; }
-            #ordersOnHoldIssueModal.ai-ng .modal-body { padding: 10px !important; }
-            #ordersOnHoldIssueModal.ai-ng .ai-ng-card { padding: 10px; }
+            {{ $ngScope }} .modal-dialog { width: calc(100% - .75rem) !important; }
+            {{ $ngScope }} .modal-body { padding: 10px !important; }
+            {{ $ngScope }} .ai-ng-card { padding: 10px; }
         }
 @else
                         @php($ngLinkReadOnly = (bool) (($rootCauseOnlyEdit ?? false) || ($showAllIssuesLinkFields ?? false)))
