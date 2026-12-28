@@ -697,6 +697,28 @@ class DescriptionMasterController extends Controller
     }
 
     /**
+     * GET /product-description/cj-aplus?sku= — the CJ-style content of a SKU (A+ text and pictures in A+ order),
+     * for the "CJ A+" column: copy it and paste it into the description of the existing CJ product.
+     */
+    public function cjAplus(Request $request)
+    {
+        try {
+            $validated = $request->validate(['sku' => 'required|string']);
+            $sku = $this->normalizeSku($validated['sku']);
+            if ($sku === '') {
+                return response()->json(['success' => false, 'message' => 'Invalid SKU'], 422);
+            }
+            $data = \App\Support\Marketplace\CjDropshippingExport::contentFor($sku);
+
+            return response()->json($data, ($data['success'] ?? false) ? 200 : 404);
+        } catch (\Throwable $e) {
+            Log::error('DescriptionMaster: cjAplus failed', ['error' => $e->getMessage()]);
+
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    /**
      * GET /product-description/shopify-aplus — stored Shopify A+ snapshot for one SKU (no Shopify call).
      */
     public function showShopifyAplusContent(Request $request)

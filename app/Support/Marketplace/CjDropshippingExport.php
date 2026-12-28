@@ -244,18 +244,77 @@ class CjDropshippingExport
      */
     public static function descriptionCell(array $row): string
     {
-        $images = (array) ($row['images'] ?? []);
+        $blocks = self::contentBlocks($row);
+
+        return $blocks === [] ? '' : self::fitBlocks($blocks);
+    }
+
+    /**
+     * The ordered text / picture blocks of a SKU's CJ description (A+ order, or description text cut into parts).
+     *
+     * @param  array<string, mixed>  $row  needs images, aplus_html, description_source
+     * @return list<array<string, string>>
+     */
+    public static function contentBlocks(array $row): array
+    {
         $blocks = self::aplusBlocks((string) ($row['aplus_html'] ?? ''));
         $pictures = count(array_filter($blocks, static fn ($b) => isset($b['i'])));
         $texts = count(array_filter($blocks, static fn ($b) => isset($b['t'])));
         if ($pictures === 0 || $texts === 0) {
-            $blocks = self::interleave((string) ($row['description_source'] ?? ''), $images);
-        }
-        if ($blocks === []) {
-            return '';
+            $blocks = self::interleave((string) ($row['description_source'] ?? ''), (array) ($row['images'] ?? []));
         }
 
-        return self::fitBlocks($blocks);
+        return $blocks;
+    }
+
+    /**
+     * CJ-style content of one SKU for the Description Master "CJ A+" column, to paste into the description box of an
+     * existing CJ product (whole content, nothing cut): rich HTML, plain text and the import-file text.
+     *
+     * @return array<string, mixed>
+     */
+    public static function contentFor(string $sku): array
+    {
+        $m = MasterListingDetails::fetch([$sku], false, false)['rows'][0] ?? null;
+        if (! $m) {
+            return ['success' => false, 'message' => 'SKU not found.'];
+        }
+        $aplus = (string) ($m['aplus_html'] ?? '');
+        $row = [
+            'images' => self::images((string) ($m['images'] ?? '')),
+            'aplus_html' => $aplus,
+            'description_source' => (string) ($m['description'] ?? ''),
+        ];
+        $blocks = self::contentBlocks($row);
+        if ($blocks === []) {
+            return ['success' => false, 'message' => 'Nothing to show: this SKU has no A+ content, description or photos yet.'];
+        }
+
+        $usedAplus = self::aplusBlocks($aplus) !== []
+            && count(array_filter(self::aplusBlocks($aplus), static fn ($b) => isset($b['i']))) > 0
+            && count(array_filter(self::aplusBlocks($aplus), static fn ($b) => isset($b['t']))) > 0;
+
+        $html = '';
+        $text = [];
+        foreach ($blocks as $b) {
+            if (isset($b['t'])) {
+                $html .= '<p>'.htmlspecialchars($b['t'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</p>';
+                $text[] = $b['t'];
+            } else {
+                $html .= '<p><img src="'.htmlspecialchars($b['i'], ENT_QUOTES, 'UTF-8').'" alt="" style="max-width:100%;"></p>';
+                $text[] = $b['i'];
+            }
+        }
+
+        return [
+            'success' => true,
+            'source' => $usedAplus ? 'A+ content' : 'Description Master text and photos',
+            'html' => $html,
+            'text' => implode("\n\n", $text),
+            'import_text' => self::fitBlocks($blocks),
+            'pictures' => count(array_filter($blocks, static fn ($b) => isset($b['i']))),
+            'chars' => mb_strlen(implode(' ', array_map(static fn ($b) => $b['t'] ?? '', $blocks))),
+        ];
     }
 
     /**

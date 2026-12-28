@@ -148,6 +148,8 @@
                                         <th title="Macy's, Faire, Alibaba, Newegg, TopDawg, TikTok, Purchasing Power, Shopify B5C — max 600 chars (falls back to 1500 tier).">
                                             <div class="bp-mp-th-title">DESC 600</div>
                                             <div class="bp-mp-th-icons"><span class="bp-mp-th-pill btn-macy">M</span><span class="bp-mp-th-pill btn-faire">F</span><span class="bp-mp-th-pill btn-newegg">NE</span><span class="bp-mp-th-pill btn-tiktok">TT</span></div>
+                                        </th>                                        <th title="CJ Dropshipping description: text, picture, text, picture - in the order of the A+ content. Copy it and paste it into the description of the existing CJ product.">
+                                            <div class="bp-mp-th-title">CJ A+</div>
                                         </th>
                                     </tr>
                                 </thead>
@@ -301,6 +303,27 @@
         </div>
     </div>
 
+    <div class="modal fade" id="cjAplusModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-box-open me-2"></i>CJ A+ &mdash; <span id="cjAplusSku"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="small text-muted mb-2" id="cjAplusMeta"></div>
+                    <div id="cjAplusError" class="alert alert-warning small py-2" style="display:none;"></div>
+                    <div id="cjAplusLoading" class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-1"></i> Loading...</div>
+                    <div class="dm-aplus-preview" id="cjAplusPreview" style="display:none; max-height:none;"></div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-outline-dark" id="cjAplusCopyImportBtn" title="Same content as one line with | between items - the format of CJ's product import file"><i class="fas fa-file-excel me-1"></i> Copy import format</button>
+                    <button type="button" class="btn btn-primary" id="cjAplusCopyBtn"><i class="fas fa-copy me-1"></i> Copy for CJ description</button>
+                </div>
+            </div>
+        </div>
+    </div>
     <div class="modal fade" id="marketplacePushConfirmModal" tabindex="-1" aria-labelledby="marketplacePushConfirmTitle" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
@@ -681,7 +704,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 ${groupCell('g1500', sku, r)}
                 ${groupCell('g1000', sku, r)}
                 ${groupCell('g800', sku, r)}
-                ${groupCell('g600', sku, r)}
+                ${groupCell('g600', sku, r)}                <td class="cj-aplus-cell">
+                    <div class="action-buttons-group">
+                        <button type="button" class="action-btn cj-aplus-btn" data-cj-copy="${esc(sku)}" title="Copy the CJ description (text + pictures) to paste into CJ"><i class="fas fa-copy"></i> Copy</button>
+                        <button type="button" class="action-btn cj-aplus-view" data-cj-view="${esc(sku)}" title="Preview the CJ description"><i class="fas fa-eye"></i></button>
+                    </div>
+                </td>
             </tr>`;
     }
 
@@ -745,7 +773,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 openViewModal(viewRow.getAttribute('data-view-row'));
                 return;
             }
-            const aplusBtn = e.target.closest('[data-aplus-sku]');
+            const cjCopy = e.target.closest('[data-cj-copy]');
+            if (cjCopy) {
+                e.preventDefault();
+                cjAplusCopy(cjCopy.getAttribute('data-cj-copy'), cjCopy);
+                return;
+            }
+            const cjView = e.target.closest('[data-cj-view]');
+            if (cjView) {
+                e.preventDefault();
+                openCjAplusModal(cjView.getAttribute('data-cj-view'));
+                return;
+            }            const aplusBtn = e.target.closest('[data-aplus-sku]');
             if (aplusBtn) {
                 e.preventDefault();
                 openShopifyAplusModal(aplusBtn.getAttribute('data-aplus-sku'));
@@ -803,6 +842,106 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // ── CJ A+ column: CJ-style description (text, picture, text, picture) to paste into an existing CJ product ──
+    const cjAplusCache = new Map();
+    let cjAplusModal = null;
+    let cjAplusCurrent = null;
+
+    function cjAplusFetch(sku) {
+        if (cjAplusCache.has(sku)) return Promise.resolve(cjAplusCache.get(sku));
+        return fetch('{{ route('product.description.cj.aplus') }}?sku=' + encodeURIComponent(sku), { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+            .then((r) => r.json().catch(() => ({})).then((j) => ({ ok: r.ok, j })))
+            .then((x) => {
+                const data = x.ok && x.j && x.j.success ? x.j : { success: false, message: (x.j && x.j.message) || 'Could not load the CJ content.' };
+                if (data.success) cjAplusCache.set(sku, data);
+                return data;
+            })
+            .catch(() => ({ success: false, message: 'Could not load the CJ content.' }));
+    }
+
+    // Rich copy (text + pictures) so it keeps its layout when pasted into CJ's description editor; plain text as fallback.
+    function cjCopyRich(html, text) {
+        const fallback = () => {
+            const box = document.createElement('div');
+            box.contentEditable = 'true';
+            box.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+            box.innerHTML = html;
+            document.body.appendChild(box);
+            const range = document.createRange();
+            range.selectNodeContents(box);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+            let ok = false;
+            try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+            sel.removeAllRanges();
+            box.remove();
+            return ok ? Promise.resolve() : Promise.reject(new Error('copy failed'));
+        };
+        if (navigator.clipboard && window.ClipboardItem) {
+            return navigator.clipboard.write([new ClipboardItem({
+                'text/html': new Blob([html], { type: 'text/html' }),
+                'text/plain': new Blob([text], { type: 'text/plain' }),
+            })]).catch(fallback);
+        }
+        return fallback();
+    }
+
+    function cjCopyPlain(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.cssText = 'position:fixed;left:-9999px;';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return ok ? Promise.resolve() : Promise.reject(new Error('copy failed'));
+    }
+
+    function cjAplusCopy(sku, btn) {
+        if (btn) btn.disabled = true;
+        cjAplusFetch(sku).then((d) => {
+            if (!d.success) { toast(d.message, false); return null; }
+            return cjCopyRich(d.html, d.text).then(() => toast('CJ description copied for ' + sku + ' (' + d.pictures + ' pictures)'));
+        }).catch(() => toast('Copy failed', false)).then(() => { if (btn) btn.disabled = false; });
+    }
+
+    function openCjAplusModal(sku) {
+        const el = document.getElementById('cjAplusModal');
+        if (!el) return;
+        if (!cjAplusModal && window.bootstrap) cjAplusModal = new bootstrap.Modal(el);
+        document.getElementById('cjAplusSku').textContent = sku;
+        document.getElementById('cjAplusMeta').textContent = '';
+        document.getElementById('cjAplusError').style.display = 'none';
+        document.getElementById('cjAplusPreview').style.display = 'none';
+        document.getElementById('cjAplusLoading').style.display = '';
+        cjAplusCurrent = null;
+        if (cjAplusModal) cjAplusModal.show();
+        cjAplusFetch(sku).then((d) => {
+            document.getElementById('cjAplusLoading').style.display = 'none';
+            if (!d.success) {
+                const er = document.getElementById('cjAplusError');
+                er.textContent = d.message;
+                er.style.display = '';
+                return;
+            }
+            cjAplusCurrent = d;
+            document.getElementById('cjAplusMeta').textContent = 'Built from: ' + d.source + ' - ' + d.pictures + ' picture(s), ' + d.chars.toLocaleString('en-US') + ' characters of text.';
+            const pv = document.getElementById('cjAplusPreview');
+            pv.innerHTML = d.html;
+            pv.style.display = '';
+        });
+    }
+
+    document.getElementById('cjAplusCopyBtn')?.addEventListener('click', () => {
+        if (!cjAplusCurrent) return;
+        cjCopyRich(cjAplusCurrent.html, cjAplusCurrent.text).then(() => toast('CJ description copied')).catch(() => toast('Copy failed', false));
+    });
+    document.getElementById('cjAplusCopyImportBtn')?.addEventListener('click', () => {
+        if (!cjAplusCurrent) return;
+        cjCopyPlain(cjAplusCurrent.import_text).then(() => toast('Import-format text copied')).catch(() => toast('Copy failed', false));
+    });
     // ── A+ content (one-time Shopify description snapshot) ───────────────
     let shopifyAplusModal = null;
     let aplusCurrentHtml = '';
@@ -1328,7 +1467,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 showLoadError(msg);
                 toast('Failed to load: ' + msg, false);
                 const tbody = document.getElementById('table-body');
-                if (tbody) tbody.innerHTML = '<tr><td colspan="9" class="text-center text-danger py-3">Load failed. Retry or check console (F12).</td></tr>';
+                if (tbody) tbody.innerHTML = '<tr><td colspan="10" class="text-center text-danger py-3">Load failed. Retry or check console (F12).</td></tr>';
             });
     }
 
@@ -1364,7 +1503,7 @@ document.addEventListener('DOMContentLoaded', () => {
         updateSelectedCount();
         syncSelectAllHeader();
         if (!rows.length) {
-            tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">No matching products</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted">No matching products</td></tr>';
             return;
         }
         tbody.innerHTML = rows.map(buildRowHtml).join('');
