@@ -4891,7 +4891,26 @@
                         }
                     }
                 },
-                { title: 'SKU', field: 'sku', minWidth: 150, formatter: skuWithCopy, cellClick: copySkuClick },
+                {
+                    title: 'Publish Error', field: 'last_error', minWidth: 260, widthGrow: 3, headerSort: false,
+                    headerTooltip: 'The reason the last publish failed (click a message to read all of it)',
+                    formatter: (cell) => {
+                        const row = cell.getRow().getData() || {};
+                        if (row.status === 'listed') return '';
+                        let msg = String(cell.getValue() || '').replace(/^(Publish failed:|Moved back to Drafts:)\s*/i, '').trim();
+                        if (!msg && row.status === 'failed') msg = 'Publish failed. Open the editor for details.';
+                        if (!msg) return '';
+                        return `<span class="lm-err-cell" title="${escapeHtml(msg)}" style="color:#b02a37;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;">${escapeHtml(msg)}</span>`;
+                    },
+                    cellClick: (e, cell) => {
+                        const msg = String(cell.getValue() || '').replace(/^(Publish failed:|Moved back to Drafts:)\s*/i, '').trim();
+                        if (msg) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            toast(msg, 'error');
+                        }
+                    }
+                },                { title: 'SKU', field: 'sku', minWidth: 150, formatter: skuWithCopy, cellClick: copySkuClick },
                 {
                     title: '', field: '_magnify', width: 42, hozAlign: 'center', headerSort: false,
                     formatter: () => '<button type="button" class="btn btn-link btn-sm p-0 lm-sku-magnify" title="Open editor in new tab"><i class="fas fa-search"></i></button>',
