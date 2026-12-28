@@ -153,7 +153,7 @@ class MissingListingDailyAutomatedTask
         try {
             $nextId = ((int) DB::table('tasks')->max('id')) + 1;
 
-            DB::table('tasks')->insert([
+            DB::table('tasks')->insert(TaskCounts::markerInsert(self::MARKER, $copy['count']) + [
                 'id' => $nextId,
                 'task_id' => null,
                 'title' => $copy['title'],

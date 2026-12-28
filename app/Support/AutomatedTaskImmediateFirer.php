@@ -142,6 +142,7 @@ class AutomatedTaskImmediateFirer
             }
 
             $taskData = AutomatedTaskChecklistIds::mergeIntoTaskInsert($taskData, (int) $autoTask->id);
+            $taskData = TaskCounts::forInsert($taskData, $autoTask);
             $taskId = (int) DB::table('tasks')->insertGetId($taskData);
             $taskInstance = Task::find($taskId);
 

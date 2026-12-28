@@ -4796,6 +4796,11 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/lmp-overall/sprice-map', [\App\Http\Controllers\MarketPlace\LmpOverallController::class, 'spriceMap'])->name('lmp.overall.sprice-map');
     Route::post('/lmp-overall/sprice', [\App\Http\Controllers\MarketPlace\LmpOverallController::class, 'saveSprice'])->name('lmp.overall.sprice');
 
+    // Amz Competitor Analysis — Active /product-master rows with the Amazon LMP column
+    Route::get('/amz-competitor-analysis', [\App\Http\Controllers\MarketPlace\AmzCompetitorAnalysisController::class, 'index'])->name('amz.competitor.analysis');
+    Route::get('/amz-competitor-analysis/data', [\App\Http\Controllers\MarketPlace\AmzCompetitorAnalysisController::class, 'data'])->name('amz.competitor.analysis.data');
+    Route::post('/amz-competitor-analysis/default', [\App\Http\Controllers\MarketPlace\AmzCompetitorAnalysisController::class, 'saveDefault'])->name('amz.competitor.analysis.default');
+
     // Std pricing — parent/SKU inventory, ovl30, dil, and Amazon Std Price
     Route::get('/std-pricing', [\App\Http\Controllers\MarketPlace\StdPricingController::class, 'index'])->name('std.pricing');
     Route::get('/std-pricing/data', [\App\Http\Controllers\MarketPlace\StdPricingController::class, 'data'])->name('std.pricing.data');
@@ -8748,6 +8753,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/ace', [\App\Http\Controllers\AceController::class, 'index'])->name('ace.index');
     Route::get('/ace/all', [\App\Http\Controllers\AceController::class, 'all'])->name('ace.all');
     Route::get('/ace/badge-rules', [\App\Http\Controllers\AceController::class, 'badgeRules'])->name('ace.badge.rules');
+    Route::post('/ace/badge-snapshot', [\App\Http\Controllers\AceController::class, 'badgeSnapshot'])->name('ace.badge.snapshot');
     Route::post('/ace/{id}/badge-fire', [\App\Http\Controllers\AceController::class, 'badgeFire'])->whereNumber('id')->name('ace.badge.fire');
     Route::post('/ace/preview', [\App\Http\Controllers\AceController::class, 'preview'])->name('ace.preview');
     Route::post('/ace', [\App\Http\Controllers\AceController::class, 'store'])->name('ace.store');
@@ -8985,6 +8991,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/tasks/bulk-create', [\App\Http\Controllers\TaskController::class, 'bulkCreate'])->name('tasks.bulkCreate');
     Route::post('/tasks/bulk-store', [\App\Http\Controllers\TaskController::class, 'bulkStore'])->name('tasks.bulkStore');
     Route::post('/tasks/bulk-update', [\App\Http\Controllers\TaskController::class, 'bulkUpdate'])->name('tasks.bulkUpdate');
+    Route::post('/tasks/bulk-duplicate', [\App\Http\Controllers\TaskController::class, 'bulkDuplicate'])->name('tasks.bulkDuplicate');
+    Route::post('/tasks/bulk-status', [\App\Http\Controllers\TaskController::class, 'bulkStatus'])->name('tasks.bulkStatus');
     Route::post('/tasks/bulk-complete', [\App\Http\Controllers\TaskController::class, 'bulkComplete'])->name('tasks.bulkComplete');
     Route::get('/tasks/{id}/subtasks', [\App\Http\Controllers\TaskController::class, 'subtasks'])->name('tasks.subtasks');
     Route::post('/tasks/{id}/subtasks', [\App\Http\Controllers\TaskController::class, 'storeSubtask'])->name('tasks.subtasks.store');

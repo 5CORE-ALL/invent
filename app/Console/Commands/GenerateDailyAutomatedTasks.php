@@ -236,6 +236,7 @@ class GenerateDailyAutomatedTasks extends Command
                             ];
 
                             $taskData = AutomatedTaskChecklistIds::mergeIntoTaskInsert($taskData, (int) $autoTask->id);
+                            $taskData = \App\Support\TaskCounts::forInsert($taskData, $autoTask);
 
                             // Insert the task
                             $taskId = DB::table('tasks')->insertGetId($taskData);

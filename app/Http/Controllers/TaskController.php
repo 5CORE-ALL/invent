@@ -2732,6 +2732,7 @@ class TaskController extends Controller
 
     public function getData(Request $request)
     {
+        \App\Support\TaskCounts::ready();
         $this->archiveExactSelfAssignedDoneTasks();
 
         $tasksQuery = $this->taskManagerVisibilityQuery();
@@ -4177,6 +4178,9 @@ class TaskController extends Controller
                 }
                 $clone->report = '';
                 $clone->rework_reason = '';
+                if (array_key_exists('close_count', $clone->getAttributes())) {
+                    $clone->setAttribute('close_count', null);
+                }
                 $clone->save();
                 $splitCount++;
                 try {
@@ -4412,12 +4416,14 @@ class TaskController extends Controller
             $validated = $request->validate([
                 'checklist_answers' => 'required|array',
                 'reference_link' => 'nullable|url|max:2048',
+                'remarks' => 'nullable|string|max:5000',
                 'atc' => 'required|integer|min:1|digits_between:1,10',
             ]);
         } else {
             $validated = $request->validate([
                 'report' => 'nullable|string',
                 'reference_link' => 'nullable|url|max:2048',
+                'remarks' => 'nullable|string|max:5000',
                 'atc' => 'required|integer|min:1|digits_between:1,10',
             ]);
         }
@@ -4468,6 +4474,7 @@ class TaskController extends Controller
             'reference_link' => 'nullable|url|max:2048',
             'atc' => 'required|integer|min:1|digits_between:1,10',
             'report' => 'nullable|string',
+            'remarks' => 'nullable|string|max:5000',
             'checklist_answers' => 'nullable|array',
         ]);
         $partial = $this->partialCompletionInput($request);
@@ -4661,7 +4668,7 @@ class TaskController extends Controller
             }
             AutomateTaskChecklistSubmission::create($submission);
 
-            $task->report = $this->formatChecklistReport($form, $questions, $normalized);
+            $task->report = $this->appendRemarks($this->formatChecklistReport($form, $questions, $normalized), $payload);
             $task->reference_link = $payload['reference_link'] ?? null;
             if (! empty($payload['partial'])) {
                 return $this->markTaskPartial($task, $payload, $atc, true);
@@ -4676,7 +4683,7 @@ class TaskController extends Controller
         }
 
         $report = trim((string) ($payload['report'] ?? ''));
-        $task->report = $report !== '' ? $report : null;
+        $task->report = $this->appendRemarks($report, $payload);
         $task->reference_link = $payload['reference_link'] ?? null;
         if (! empty($payload['partial'])) {
             return $this->markTaskPartial($task, $payload, $atc, false);
@@ -4688,6 +4695,17 @@ class TaskController extends Controller
         $this->notifyTaskDoneSafe($task);
 
         return ['ok' => true, 'used_checklist' => false, 'archived' => $this->archiveSelfAssignedDoneTask($task)];
+    }
+
+    /** Completion report with the optional "Remarks / Details" from the Done modal added. */
+    protected function appendRemarks(string $report, array $payload): ?string
+    {
+        $remarks = trim((string) ($payload['remarks'] ?? ''));
+        if ($remarks !== '') {
+            $report = trim($report."\n\nRemarks / Details: ".$remarks);
+        }
+
+        return $report !== '' ? $report : null;
     }
 
     /**
@@ -4727,6 +4745,9 @@ class TaskController extends Controller
         $note = "Completed fully: No\nReason: ".$payload['partial_reason']."\nSteps Taken To Resolve: ".$payload['partial_steps'];
         $report = trim((string) ($task->report ?? ''));
         $task->report = $report !== '' ? $report."\n\n".$note : $note;
+        if ($task->getOriginal('status') === 'Partial') {
+            \App\Support\TaskCounts::recordClose($task);
+        }
         $task->status = 'Partial';
         if ($atc > 0) {
             $task->etc_done = $atc;
@@ -5204,6 +5225,139 @@ class TaskController extends Controller
             \Log::info('🗑️ Image deleted for completed task:', ['task_id' => $task->id, 'image' => $task->image]);
             $task->image = null;
         }
+    }
+
+    /**
+     * Set one status on every selected task, with the same checks and effects as changing it one by one.
+     * Done and Partial go through bulkComplete() because they need ATC.
+     */
+    public function bulkStatus(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'task_ids' => 'required|array|min:1|max:1000',
+            'task_ids.*' => 'integer',
+            'status' => ['required', Rule::in(array_values(array_diff(Task::STATUSES, ['Done', 'Partial', 'Archived'])))],
+            'rework_reason' => 'required_if:status,Rework,Dependent|nullable|string',
+            'assignee_id' => 'required_if:status,Dependent|nullable|exists:users,id',
+        ]);
+        $data = array_filter(\Illuminate\Support\Arr::only($validated, ['status', 'rework_reason', 'assignee_id']));
+
+        $updated = $denied = $failed = 0;
+        foreach (array_unique($validated['task_ids']) as $id) {
+            $one = Request::create('/tasks/'.$id.'/update-status', 'POST', $data);
+            $one->setUserResolver($request->getUserResolver());
+            try {
+                $this->updateStatus($one, $id)->isSuccessful() ? $updated++ : $failed++;
+            } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
+                $denied++;
+            } catch (\Throwable $e) {
+                $failed++;
+                \Log::warning('Bulk status change failed', ['task_id' => $id, 'error' => $e->getMessage()]);
+            }
+        }
+
+        $message = $updated.' task(s) changed to '.$validated['status'].'.';
+        if ($denied > 0) {
+            $message .= ' '.$denied.' skipped, no permission.';
+        }
+        if ($failed > 0) {
+            $message .= ' '.$failed.' could not be changed.';
+        }
+
+        return response()->json(['success' => $updated > 0, 'message' => $message, 'updated' => $updated], $updated > 0 ? 200 : 422);
+    }
+
+    /**
+     * Copy each selected task into a fresh Todo starting now, with the same time span to its due date.
+     * Like split copies, a duplicate is a one-off: it is not tied to the original's schedule.
+     */
+    public function bulkDuplicate(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'task_ids' => 'required|array|min:1|max:500',
+            'task_ids.*' => 'integer',
+            'assignee_id' => 'nullable|exists:users,id',
+            'assignor_id' => 'nullable|exists:users,id',
+            'group' => 'nullable|string|max:255',
+            'title_suffix' => 'nullable|string|max:200',
+        ]);
+        $user = Auth::user();
+        $assignee = empty($validated['assignee_id']) ? null : User::find($validated['assignee_id']);
+        $assignor = empty($validated['assignor_id']) || ! TaskPolicy::userCanEditAnyTask($user) ? null : User::find($validated['assignor_id']);
+        $group = trim((string) ($validated['group'] ?? ''));
+        $suffix = trim((string) ($validated['title_suffix'] ?? ''));
+
+        $tasks = Task::whereIn('id', $validated['task_ids'])->orderBy('id')->get();
+        $allowed = $tasks->filter(fn (Task $task) => TaskPolicy::userCanEditTask($user, $task));
+        $created = 0;
+
+        foreach ($allowed as $task) {
+            $copy = $task->replicate();
+            $start = now();
+            try {
+                $seconds = \Carbon\Carbon::parse($task->start_date)->diffInSeconds(\Carbon\Carbon::parse($task->due_date ?: $task->getRawOriginal('completion_date')), false);
+            } catch (\Throwable $e) {
+                $seconds = 0;
+            }
+            $due = $seconds > 0 ? $start->copy()->addSeconds((int) $seconds) : $start->copy()->addDays(5);
+
+            $copy->forceFill([
+                'status' => 'Todo',
+                'start_date' => $start->format('Y-m-d H:i:s'),
+                'due_date' => $due->format('Y-m-d H:i:s'),
+                'completion_date' => $due->format('Y-m-d H:i:s'),
+                'completed_at' => null,
+                'etc_done' => 0,
+                'atc' => null,
+                'report' => '',
+                'reference_link' => null,
+                'rework_reason' => '',
+                'delete_rating' => 0,
+                'delete_feedback' => '',
+                'is_missed' => 0,
+                'is_missed_track' => 0,
+                'automate_task_id' => null,
+                'task_id' => '',
+            ]);
+            if ($assignee) {
+                $copy->assign_to = $assignee->email;
+            }
+            if ($assignor) {
+                $copy->assignor = $assignor->email;
+            }
+            if ($group !== '') {
+                $copy->group = $group;
+            }
+            if ($suffix !== '') {
+                $copy->title = $task->title.' '.$suffix;
+            }
+            $aceRunId = \App\Support\AteTaskLinks::runIdFor($task);
+            if ($aceRunId && Schema::hasColumn('tasks', 'ace_run_id')) {
+                $copy->ace_run_id = $aceRunId;
+            }
+            if (array_key_exists('count_source', $task->getAttributes())) {
+                $source = (string) $task->count_source;
+                $copy->setAttribute('open_count', $source !== '' ? (\App\Support\TaskCounts::live($source) ?? $task->open_count) : null);
+                $copy->setAttribute('close_count', null);
+            }
+            // Own screenshot files, so deleting one task does not remove the other's.
+            $files = [];
+            foreach ($task->screenshotFilenames() as $name) {
+                $newName = uniqid().'_'.$name;
+                if (is_file(public_path('uploads/tasks/'.$name)) && @copy(public_path('uploads/tasks/'.$name), public_path('uploads/tasks/'.$newName))) {
+                    $files[$name] = $newName;
+                }
+            }
+            $copy->image = $files[(string) $task->image] ?? null;
+            $copy->screenshots = $files ? array_values($files) : null;
+            $copy->save();
+            $created++;
+        }
+
+        $skipped = count($validated['task_ids']) - $created;
+        $message = $created.' task(s) duplicated.'.($skipped > 0 ? ' '.$skipped.' skipped, you can only duplicate tasks you assigned.' : '');
+
+        return response()->json(['success' => $created > 0, 'message' => $message, 'created' => $created], $created > 0 ? 200 : 403);
     }
 
     public function bulkUpdate(Request $request)

@@ -217,6 +217,7 @@ class AssignMissingMappingDailyTask extends Command
                 }
             }
 
+            $taskData += \App\Support\TaskCounts::markerInsert(self::DEDUP_MARKER, $nmapCount);
             $taskId = DB::table('tasks')->insertGetId($taskData);
             $taskInstance = Task::find($taskId);
 

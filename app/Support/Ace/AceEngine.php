@@ -428,6 +428,7 @@ class AceEngine
      */
     public static function fireBadge(AutoChatEvent $ace, array $values): int
     {
+        \App\Support\TaskCounts::rememberBadges((string) $ace->page, $values);
         if (self::createdToday($ace)) {
             return 0; // max once a day
         }
@@ -555,6 +556,9 @@ class AceEngine
                 if ($taskIds !== []) {
                     DB::table('tasks')->whereIn('id', $taskIds)->update(['ace_run_id' => $run->id]);
                 }
+            }
+            if ($tasks !== [] && $row !== null) {
+                \App\Support\TaskCounts::forAceTasks($ace, array_map(fn ($task) => (int) $task->id, $tasks), $row);
             }
             if ($tasks !== []) {
                 try {

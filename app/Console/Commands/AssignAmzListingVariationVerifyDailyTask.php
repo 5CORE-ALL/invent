@@ -195,6 +195,7 @@ class AssignAmzListingVariationVerifyDailyTask extends Command
                 }
             }
 
+            $taskData += \App\Support\TaskCounts::markerInsert(self::DEDUP_MARKER, $mismatchCount);
             $taskId = DB::table('tasks')->insertGetId($taskData);
             $taskInstance = Task::find($taskId);
 

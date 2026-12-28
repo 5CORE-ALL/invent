@@ -182,6 +182,7 @@ class ExecuteAutomatedTasks extends Command
                 ];
 
                 $taskData = AutomatedTaskChecklistIds::mergeIntoTaskInsert($taskData, (int) $task->id);
+                $taskData = \App\Support\TaskCounts::forInsert($taskData, $task);
 
                 $taskId = DB::table('tasks')->insertGetId($taskData);
                 $taskInstance = Task::find($taskId);

@@ -729,7 +729,8 @@ class AceController extends Controller
             return response()->json(['ok' => true, 'rules' => []]);
         }
 
-        $rules = AutoChatEvent::query()->where('page', $page)->where('trigger_type', 'badge')->where('is_active', true)->get()
+        $all = AutoChatEvent::query()->where('page', $page)->where('trigger_type', 'badge')->where('is_active', true)->get();
+        $rules = $all
             ->filter(fn (AutoChatEvent $r) => AceEngine::badgeDue($r))
             ->map(fn (AutoChatEvent $r) => [
                 'id' => (int) $r->id,
@@ -739,7 +740,31 @@ class AceController extends Controller
                 ], AceEngine::conditionsOf($r)),
             ])->values();
 
-        return response()->json(['ok' => true, 'rules' => $rules]);
+        // Badges whose latest value is kept for the tasks' Close Count.
+        $track = $all->map(fn (AutoChatEvent $r) => AceEngine::conditionsOf($r)[0]['column_key'] ?? null)->filter()->unique()->values();
+
+        return response()->json(['ok' => true, 'rules' => $rules, 'track' => $track]);
+    }
+
+    /** Latest badge numbers read from a page, used as the Close Count of that page's ATE tasks. */
+    public function badgeSnapshot(Request $request): JsonResponse
+    {
+        if (! AceEngine::ready()) {
+            return response()->json(['ok' => true]);
+        }
+        [$page] = $this->resolvePage($request, false);
+        $request->validate([
+            'values' => 'required|array|max:100',
+            'values.*.key' => 'required|string|max:80',
+            'values.*.label' => 'nullable|string|max:160',
+            'values.*.value' => 'required|numeric',
+        ]);
+        $keys = AutoChatEvent::query()->where('page', $page)->where('trigger_type', 'badge')->where('is_active', true)->get()
+            ->map(fn (AutoChatEvent $r) => AceEngine::conditionsOf($r)[0]['column_key'] ?? null)->filter()->all();
+        $values = array_values(array_filter($request->input('values'), fn ($b) => in_array((string) $b['key'], $keys, true)));
+        \App\Support\TaskCounts::rememberBadges($page, $values);
+
+        return response()->json(['ok' => true]);
     }
 
     /**

@@ -98,6 +98,8 @@ class Task extends Model
 
     protected static function booted(): void
     {
+        static::updating(fn (Task $task) => \App\Support\TaskCounts::onStatusChange($task));
+
         static::deleted(function (Task $task) {
             try {
                 \App\Support\ChatWorkspace::deleteTaskChats([$task->id]);

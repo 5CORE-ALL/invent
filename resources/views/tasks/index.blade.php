@@ -2909,11 +2909,11 @@
                 <p id="task-info-title" class="mb-4" style="font-size: 15px; line-height: 1.6;"></p>
                 
                 <h6 class="text-primary mb-3">Description:</h6>
-                <p id="task-info-description" style="font-size: 14px; line-height: 1.6; white-space: pre-wrap;"></p>
+                <p id="task-info-description" style="font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere;"></p>
 
                 <div id="task-info-reason-wrap" class="mt-4" style="display: none;">
                     <h6 class="text-primary mb-3">Note / reason:</h6>
-                    <p id="task-info-reason" style="font-size: 14px; line-height: 1.6; white-space: pre-wrap;"></p>
+                    <p id="task-info-reason" style="font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere;"></p>
                 </div>
             </div>
             <div class="modal-footer">
@@ -3046,6 +3046,10 @@
                     </div>
                 </div>
                 <div class="invalid-feedback d-none" id="task-done-atc-feedback">Please enter ATC in minutes (1–9999999999).</div>
+                <div class="mt-2">
+                    <label for="task-done-remarks" class="dm-label">Remarks / Details <small>(optional)</small></label>
+                    <textarea class="form-control" id="task-done-remarks" rows="2" maxlength="5000" placeholder="Any remarks or details"></textarea>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn dm-cancel" data-bs-dismiss="modal">Cancel</button>
@@ -3097,6 +3101,9 @@
 </div>
 
 <!-- CL Report modal — read-only view of all CL form data (opened from the green dot in the Report column) -->
+<style>
+    #doneNoteViewModal .modal-body, #clReportModal .modal-body, #taskLinksModal .modal-body { overflow-wrap: anywhere; }
+</style>
 <div class="modal fade" id="clReportModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
@@ -3120,7 +3127,7 @@
                 <div id="cl-report-questions" class="vstack gap-3"></div>
                 <div id="cl-report-extra" class="mt-3 d-none">
                     <h6 class="text-success mb-2"><i class="mdi mdi-text-box-check-outline me-1"></i>Completion report</h6>
-                    <div id="cl-report-text" class="p-3 rounded border" style="background:#f8f9fa;white-space:pre-wrap;font-size:14px;line-height:1.6;"></div>
+                    <div id="cl-report-text" class="p-3 rounded border" style="background:#f8f9fa;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6;"></div>
                 </div>
             </div>
             <div class="modal-footer">
@@ -3142,7 +3149,7 @@
             </div>
             <div class="modal-body">
                 <div class="small text-muted mb-1">Task</div>
-                <div id="task-links-title" class="fw-semibold mb-3" style="white-space: pre-wrap;"></div>
+                <div id="task-links-title" class="fw-semibold mb-3" style="white-space: pre-wrap; overflow-wrap: anywhere;"></div>
                 <div id="task-links-list" class="border rounded p-2 small" style="background:#f8f9fa;"></div>
                 <div id="task-links-ref-wrap" class="mt-3 d-none">
                     <div class="fw-semibold mb-1"><i class="mdi mdi-link-variant me-1"></i>Reference link (submitted on Done)</div>
@@ -3163,56 +3170,61 @@
      "Done"), assignee identity, ATC, completion timestamp, the report
      body, and any optional reference link — all without offering any
      editing affordances. -->
+<style>
+    #doneNoteViewModal .modal-dialog { max-width: 520px; }
+    #doneNoteViewModal .modal-content { border: 0; border-radius: 16px; overflow: hidden; box-shadow: 0 24px 60px rgba(15, 23, 42, .28); }
+    #doneNoteViewModal .modal-header { padding: 12px 16px; gap: 10px; border-bottom: 1px solid rgba(148, 163, 184, .25); background: linear-gradient(120deg, rgba(16, 185, 129, .14), rgba(99, 102, 241, .10)); }
+    #doneNoteViewModal .modal-title { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; margin-right: auto; }
+    #doneNoteViewModal .dn-icon { width: 28px; height: 28px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(135deg, #10b981, #059669); font-size: 16px; }
+    #doneNoteViewModal .btn-close { margin: 0; font-size: 11px; }
+    #doneNoteViewModal .modal-body { padding: 12px 16px 16px; }
+    #doneNoteViewModal .dn-task { font-size: 14px; font-weight: 700; line-height: 1.4; white-space: pre-wrap; margin-bottom: 8px; }
+    #doneNoteViewModal .dn-stats { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+    #doneNoteViewModal .dn-stat { min-width: 0; padding: 5px 10px; border-radius: 10px; background: rgba(148, 163, 184, .12); }
+    #doneNoteViewModal .dn-k { display: block; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; opacity: .6; }
+    #doneNoteViewModal .dn-v { display: block; font-size: 13px; font-weight: 600; }
+    #doneNoteViewModal .dn-head { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; opacity: .65; margin: 0 0 4px; }
+    #doneNoteViewModal .dn-box { border: 1px solid rgba(148, 163, 184, .3); border-radius: 12px; padding: 8px 10px; background: rgba(148, 163, 184, .07); font-size: 13px; line-height: 1.5; }
+    #doneNoteViewModal #done-note-report { white-space: pre-wrap; max-height: 260px; overflow-y: auto; }
+    #doneNoteViewModal .dn-part + .dn-part { margin-top: 8px; }
+    #doneNoteViewModal .dn-part-title { display: block; font-size: 11px; font-weight: 700; color: #b45309; }
+    #doneNoteViewModal #done-note-links { font-size: 12px; }
+    #doneNoteViewModal #done-note-links > div:last-child { margin-bottom: 0 !important; }
+</style>
 <div class="modal fade" id="doneNoteViewModal" tabindex="-1" aria-labelledby="doneNoteViewModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
-            <div class="modal-header" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white;">
+            <div class="modal-header">
                 <h5 class="modal-title" id="doneNoteViewModalLabel">
-                    <i class="mdi mdi-clipboard-check-outline me-2"></i>Submission — Done Note
+                    <span class="dn-icon"><i class="mdi mdi-clipboard-check-outline"></i></span>Done Note
                 </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <span id="done-note-status-cell"></span>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <table class="table table-borderless align-middle mb-3">
-                    <tr>
-                        <th width="170" style="color: #6c757d; font-weight: 600;">Status:</th>
-                        <td id="done-note-status-cell"></td>
-                    </tr>
-                    <tr>
-                        <th style="color: #6c757d; font-weight: 600; vertical-align: top;">Task:</th>
-                        <td id="done-note-task-title" style="white-space: pre-wrap;"></td>
-                    </tr>
-                    <tr id="done-note-assignee-row">
-                        <th style="color: #6c757d; font-weight: 600;">Submitted by:</th>
-                        <td id="done-note-assignee"></td>
-                    </tr>
-                    <tr id="done-note-atc-row">
-                        <th style="color: #6c757d; font-weight: 600;">ATC (Actual time):</th>
-                        <td id="done-note-atc"></td>
-                    </tr>
-                    <tr id="done-note-completion-row">
-                        <th style="color: #6c757d; font-weight: 600;">Completed at:</th>
-                        <td id="done-note-completion-at"></td>
-                    </tr>
-                </table>
-                <div id="done-note-checklist-wrap" class="mb-3" style="display: none;">
-                    <h6 class="text-success mb-2"><i class="mdi mdi-checkbox-marked-outline me-1"></i>Checklist ticks</h6>
-                    <div class="small text-muted mb-2">Boxes stay ticked the way they were submitted. The assignor can review them here.</div>
+                <div class="dn-task" id="done-note-task-title"></div>
+                <div class="dn-stats">
+                    <div class="dn-stat" id="done-note-assignee-row"><span class="dn-k">Submitted by</span><span class="dn-v" id="done-note-assignee"></span></div>
+                    <div class="dn-stat" id="done-note-atc-row"><span class="dn-k">ATC</span><span class="dn-v" id="done-note-atc"></span></div>
+                    <div class="dn-stat" id="done-note-completion-row"><span class="dn-k" id="done-note-completion-label">Completed at</span><span class="dn-v" id="done-note-completion-at"></span></div>
+                    <div class="dn-stat done-note-count-row" style="display:none;"><span class="dn-k">Open Count</span><span class="dn-v" id="done-note-open-count"></span></div>
+                    <div class="dn-stat done-note-count-row" style="display:none;"><span class="dn-k">Close Count</span><span class="dn-v" id="done-note-close-count"></span></div>
+                    <div class="dn-stat done-note-count-row" style="display:none;" title="Open Count − Close Count"><span class="dn-k">Difference</span><span class="dn-v" id="done-note-count-diff"></span></div>
+                </div>
+                <div id="done-note-checklist-wrap" class="mb-2" style="display: none;">
+                    <div class="dn-head" title="Boxes stay ticked the way they were submitted."><i class="mdi mdi-checkbox-marked-outline me-1"></i>Checklist ticks</div>
                     <div id="done-note-checklist" class="vstack gap-2"></div>
                 </div>
-                <h6 class="text-success mb-2"><i class="mdi mdi-text-box-check-outline me-1"></i>Completion report</h6>
-                <div id="done-note-report" class="p-3 rounded border" style="background: #f8f9fa; white-space: pre-wrap; font-size: 14px; line-height: 1.6; min-height: 80px; color: #212529;"></div>
-                <div id="done-note-ref-wrap" class="mt-3" style="display: none;">
-                    <h6 class="text-primary mb-2"><i class="mdi mdi-link-variant me-1"></i>Reference link</h6>
-                    <div><a id="done-note-ref-link" href="#" target="_blank" rel="noopener" style="word-break: break-all;"></a></div>
+                <div class="dn-head"><i class="mdi mdi-text-box-check-outline me-1"></i>Completion report</div>
+                <div id="done-note-report" class="dn-box"></div>
+                <div id="done-note-ref-wrap" class="mt-2" style="display: none;">
+                    <div class="dn-head"><i class="mdi mdi-link-variant me-1"></i>Reference link</div>
+                    <div class="dn-box"><a id="done-note-ref-link" href="#" target="_blank" rel="noopener" style="word-break: break-all;"></a></div>
                 </div>
-                <div id="done-note-links-wrap" class="mt-3" style="display: none;">
-                    <h6 class="text-primary mb-2"><i class="mdi mdi-link-variant me-1"></i>Submitted links</h6>
-                    <div id="done-note-links" class="border rounded p-2 small" style="background:#f8f9fa;"></div>
+                <div id="done-note-links-wrap" class="mt-2" style="display: none;">
+                    <div class="dn-head"><i class="mdi mdi-link-variant me-1"></i>Submitted links</div>
+                    <div id="done-note-links" class="dn-box"></div>
                 </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
@@ -3609,6 +3621,16 @@
                         <i class="mdi mdi-check-circle text-success me-2"></i>
                         <strong>Mark Selected as Done</strong>
                         <small class="d-block text-muted">Complete all selected tasks with the same ATC</small>
+                    </a>
+                    <a href="#" class="list-group-item list-group-item-action" id="bulk-status-btn">
+                        <i class="mdi mdi-swap-horizontal text-info me-2"></i>
+                        <strong>Change Status</strong>
+                        <small class="d-block text-muted">Set one status on all selected tasks</small>
+                    </a>
+                    <a href="#" class="list-group-item list-group-item-action" id="bulk-duplicate-btn">
+                        <i class="mdi mdi-content-copy text-primary me-2"></i>
+                        <strong>Duplicate</strong>
+                        <small class="d-block text-muted">Create a new Todo copy of each selected task</small>
                     </a>
                     <a href="#" class="list-group-item list-group-item-action" id="bulk-delete-btn">
                         <i class="mdi mdi-delete text-danger me-2"></i>
@@ -4838,6 +4860,33 @@
             });
             $(document).on('mouseleave', '#tasks-table .task-auto-del-hit', hideAutoDelFloatTip);
 
+            function taskCountValue(v) {
+                if (v === null || v === undefined || v === '') return null;
+                var n = Number(v);
+                return isNaN(n) ? null : n;
+            }
+            function taskCounts(row) {
+                var open = taskCountValue(row && row.open_count);
+                var close = taskCountValue(row && row.close_count);
+                var diff = (open !== null && close !== null) ? Math.round((open - close) * 100) / 100 : null;
+                return { open: open, close: close, diff: diff };
+            }
+            function formatTaskCount(n, signed) {
+                if (n === null) return '<span style="color:#adb5bd;">-</span>';
+                var text = n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+                if (!signed) return text;
+                var color = n > 0 ? '#198754' : (n < 0 ? '#dc3545' : 'inherit');
+                return '<strong style="color:' + color + ';">' + text + '</strong>';
+            }
+            function taskCountRowsHtml(row) {
+                var c = taskCounts(row);
+                if (c.open === null && c.close === null) return '';
+                var th = '<tr><th width="200" style="color: #6c757d; font-weight: 600;">';
+                return th + 'Open Count:</th><td>' + formatTaskCount(c.open) + '</td></tr>' +
+                    th + 'Close Count:</th><td>' + formatTaskCount(c.close) + '</td></tr>' +
+                    th + 'Difference:</th><td title="Open Count − Close Count">' + formatTaskCount(c.diff, true) + '</td></tr>';
+            }
+
             function formatDoneWhen(raw) {
                 if (!raw || raw === '0000-00-00' || raw === '0000-00-00 00:00:00') return '';
                 var s = String(raw).trim();
@@ -5062,6 +5111,10 @@
                                     }
                                     if (task.status === 'Done' || (!isNaN(atcN) && atcN > 0)) {
                                         parts.push('<div><i class="mdi mdi-check-circle-outline"></i> ATC ' + (isNaN(atcN) ? 0 : atcN) + ' min</div>');
+                                    }
+                                    var tc = taskCounts(task);
+                                    if (tc.open !== null || tc.close !== null) {
+                                        parts.push('<div><i class="mdi mdi-counter"></i> Open ' + formatTaskCount(tc.open) + ' · Close ' + formatTaskCount(tc.close) + ' · Diff ' + formatTaskCount(tc.diff, true) + '</div>');
                                     }
                                     return parts.join('');
                                 })()}
@@ -5711,6 +5764,34 @@
                             }
                             return '<span style="color: #adb5bd;">0</span>';
                         }
+                    });
+
+                    [
+                        ['OPEN<br>COUNT', 'open_count', 'open', 'Open Count: count when the task was created'],
+                        ['CLOSE<br>COUNT', 'close_count', 'close', 'Close Count: count when the task was completed'],
+                        ['DIFF', 'count_difference', 'diff', 'Difference: Open Count − Close Count']
+                    ].forEach(function (def) {
+                        cols.push({
+                            title: def[0],
+                            titleFormatter: function () { return '<div style="line-height:1.1;font-size:10px;text-align:center;">' + def[0] + '</div>'; },
+                            field: def[1],
+                            headerTooltip: def[3],
+                            width: 70,
+                            minWidth: 60,
+                            widthGrow: 0,
+                            hozAlign: 'center',
+                            sorter: function (a, b, aRow, bRow) {
+                                var x = taskCounts(aRow.getData())[def[2]], y = taskCounts(bRow.getData())[def[2]];
+                                if (x === y) return 0;
+                                if (x === null) return -1;
+                                if (y === null) return 1;
+                                return x - y;
+                            },
+                            formatter: function (cell) {
+                                var n = taskCounts(cell.getRow().getData())[def[2]];
+                                return '<span style="font-size:11px;">' + formatTaskCount(n, def[2] === 'diff') + '</span>';
+                            }
+                        });
                     });
 
                     // Named link columns (DB link1–link8 + legacy aliases)
@@ -6889,6 +6970,22 @@
                 return escaped;
             }
 
+            // Done Note body: partial reason / steps and remarks get their own labelled blocks.
+            function formatDoneNoteReport(report) {
+                var text = String(report == null ? '' : report);
+                var partial = text.match(/^([\s\S]*?)Completed fully: No\nReason: ([\s\S]*?)\nSteps Taken To Resolve: ([\s\S]*)$/);
+                if (partial) text = partial[1];
+                var remarks = text.match(/(^|\n)Remarks \/ Details: ([\s\S]*)$/);
+                if (remarks) text = text.slice(0, remarks.index);
+                var part = function (title, body) {
+                    return '<div class="dn-part"><span class="dn-part-title">' + title + '</span>' + escapeHtml(body.trim()) + '</div>';
+                };
+                var html = text.trim() ? '<div class="dn-part">' + formatReportWithMissedMarker(text.trim()) + '</div>' : '';
+                if (partial) html += part('Reason', partial[2]) + part('Steps Taken To Resolve', partial[3]);
+                if (remarks) html += part('Remarks / Details', remarks[2]);
+                return html;
+            }
+
             // Transform a flat list of tasks into a Tabulator dataTree where each parent
             // task is followed by its subtasks. Subtasks have their own IDs and behave
             // like normal tasks.
@@ -7561,13 +7658,17 @@
                     'Status',
                     'Priority',
                     'ETC Minutes',
-                    'ATC Minutes'
+                    'ATC Minutes',
+                    'Open Count',
+                    'Close Count',
+                    'Difference'
                 ];
 
                 var lines = [];
                 lines.push(headers.map(escapeCsvCell).join(','));
 
                 selectedRows.forEach(function(row) {
+                    var tc = taskCounts(row);
                     lines.push([
                         row.id || '',
                         row.group || '',
@@ -7579,7 +7680,10 @@
                         row.status || '',
                         row.priority || '',
                         row.eta_time || 0,
-                        row.etc_done || 0
+                        row.etc_done || 0,
+                        tc.open === null ? '' : tc.open,
+                        tc.close === null ? '' : tc.close,
+                        tc.diff === null ? '' : tc.diff
                     ].map(escapeCsvCell).join(','));
                 });
 
@@ -8051,8 +8155,91 @@
                 showBulkUpdateForm('Change Task Title', html);
             });
 
+            // Bulk Change Status
+            $('#bulk-status-btn').on('click', function(e) {
+                e.preventDefault();
+                bulkActionType = 'status';
+                var statuses = ['Todo', 'Working', 'Done', 'Partial', 'Need Help', 'Need Approval', 'Dependent', 'Approved', 'Hold', 'Monitor', 'Rework', 'Not Possible'];
+                var html = '<p class="mb-3"><strong>Change status for ' + selectedTasks.length + ' task(s):</strong></p>' +
+                    '<div class="mb-3"><label for="bulk-status-select" class="form-label">Status:</label>' +
+                    '<select class="form-select" id="bulk-status-select"><option value="">Please Select</option>' +
+                    statuses.map(function (s) { return '<option value="' + s + '">' + s + '</option>'; }).join('') +
+                    '</select><small class="text-muted d-none" id="bulk-status-hint">The next step asks for ATC and the completion details.</small></div>' +
+                    '<div class="mb-3 d-none" id="bulk-status-assignee-wrap"><label for="bulk-status-assignee" class="form-label" id="bulk-status-assignee-label">Assignee</label>' +
+                    '<select class="form-select" id="bulk-status-assignee">' + $('#add-assignee-status-assignee-id').html() + '</select></div>' +
+                    '<div class="mb-0 d-none" id="bulk-status-reason-wrap"><label for="bulk-status-reason" class="form-label" id="bulk-status-reason-label">Reason</label>' +
+                    '<textarea class="form-control" id="bulk-status-reason" rows="2"></textarea></div>';
+                showBulkUpdateForm('Change Status', html);
+                $('#bulk-status-assignee').val('');
+            });
+
+            $(document).on('change', '#bulk-status-select', function() {
+                var status = $(this).val();
+                var cfg = addAssigneeStatusConfig[status];
+                var needsReason = status === 'Rework' || !!(cfg && cfg.requireTaskRequired);
+                $('#bulk-status-hint').toggleClass('d-none', status !== 'Done' && status !== 'Partial');
+                $('#bulk-status-assignee-wrap').toggleClass('d-none', !cfg);
+                $('#bulk-status-assignee-label').text(cfg && cfg.requireAssignee ? 'Assignee to add *' : 'Assignee to add (optional)');
+                $('#bulk-status-reason-wrap').toggleClass('d-none', !needsReason);
+                $('#bulk-status-reason-label').text(status === 'Rework' ? 'Rework reason *' : 'Task Required *');
+            });
+
+            function submitBulkStatus() {
+                var status = $('#bulk-status-select').val();
+                if (!status) {
+                    alert('Please select a status');
+                    return;
+                }
+                if (status === 'Done' || status === 'Partial') {
+                    var ids = collectIncompleteTaskIdsFrom(selectedTasks);
+                    if (!ids.length) {
+                        alert('Select at least one task that is not already Done.');
+                        return;
+                    }
+                    $('#bulkUpdateModal').one('hidden.bs.modal', function () {
+                        openDoneModalForTasks(ids, status === 'Partial' ? 'no' : null);
+                    }).modal('hide');
+                    return;
+                }
+                var cfg = addAssigneeStatusConfig[status];
+                var data = { status: status };
+                if (cfg && $('#bulk-status-assignee').val()) {
+                    data.assignee_id = $('#bulk-status-assignee').val();
+                }
+                if (cfg && cfg.requireAssignee && !data.assignee_id) {
+                    alert('Please select an assignee to add.');
+                    return;
+                }
+                if (status === 'Rework' || (cfg && cfg.requireTaskRequired)) {
+                    data.rework_reason = $('#bulk-status-reason').val().trim();
+                    if (!data.rework_reason) {
+                        alert(status === 'Rework' ? 'Please enter the rework reason.' : 'Please enter Task Required.');
+                        return;
+                    }
+                }
+                bulkUpdate('status', data, '{{ route('tasks.bulkStatus') }}');
+            }
+
+            // Bulk Duplicate
+            $('#bulk-duplicate-btn').on('click', function(e) {
+                e.preventDefault();
+                bulkActionType = 'duplicate';
+                var users = $('#add-assignee-status-assignee-id').html();
+                var field = function (id, label, control) {
+                    return '<div class="mb-2"><label for="' + id + '" class="form-label">' + label + '</label>' + control + '</div>';
+                };
+                var html = '<p class="mb-2"><strong>Duplicate ' + selectedTasks.length + ' task(s):</strong></p>' +
+                    field('bulk-duplicate-assignee', 'Assignee', '<select class="form-select" id="bulk-duplicate-assignee">' + users + '</select>') +
+                    (canDeleteAnyTask ? field('bulk-duplicate-assignor', 'Assignor', '<select class="form-select" id="bulk-duplicate-assignor">' + users + '</select>') : '') +
+                    field('bulk-duplicate-group', 'Group', '<input type="text" class="form-control" id="bulk-duplicate-group" maxlength="255" placeholder="Same as original">') +
+                    field('bulk-duplicate-suffix', 'Add to task name', '<input type="text" class="form-control" id="bulk-duplicate-suffix" maxlength="200" placeholder="Optional, e.g. (Copy)">');
+                showBulkUpdateForm('Duplicate Tasks', html, 'Duplicate');
+                $('#bulk-duplicate-assignee, #bulk-duplicate-assignor').val('').find('option[value=""]').text('Same as original');
+            });
+
             // Show Bulk Update Form
-            function showBulkUpdateForm(title, content) {
+            function showBulkUpdateForm(title, content, buttonLabel) {
+                $('#confirm-bulk-update-btn').html('<i class="mdi mdi-check me-1"></i>' + (buttonLabel || 'Update'));
                 $('#bulkActionsModal').modal('hide');
                 $('#bulkUpdateModalTitle').text(title);
                 $('#bulkUpdateModalBody').html(content);
@@ -8062,6 +8249,21 @@
             // Confirm Bulk Update
             $('#confirm-bulk-update-btn').on('click', function() {
                 var data = {};
+                
+                if (bulkActionType === 'duplicate') {
+                    bulkUpdate('duplicate', {
+                        assignee_id: $('#bulk-duplicate-assignee').val() || '',
+                        assignor_id: $('#bulk-duplicate-assignor').val() || '',
+                        group: $('#bulk-duplicate-group').val().trim(),
+                        title_suffix: $('#bulk-duplicate-suffix').val().trim()
+                    }, '{{ route('tasks.bulkDuplicate') }}');
+                    return;
+                }
+                
+                if (bulkActionType === 'status') {
+                    submitBulkStatus();
+                    return;
+                }
                 
                 switch(bulkActionType) {
                     case 'priority':
@@ -8104,9 +8306,11 @@
             });
 
             // Bulk Update Function
-            function bulkUpdate(action, data) {
+            function bulkUpdate(action, data, url) {
+                var $confirm = $('#confirm-bulk-update-btn').prop('disabled', true);
                 $.ajax({
-                    url: '/tasks/bulk-update',
+                    complete: function () { $confirm.prop('disabled', false); },
+                    url: url || '/tasks/bulk-update',
                     type: 'POST',
                     data: {
                         _token: '{{ csrf_token() }}',
@@ -8662,13 +8866,13 @@
                     var reasonRow = '';
                     var rr = data.rework_reason != null ? String(data.rework_reason).trim() : '';
                     if (rr) {
-                        reasonRow = '<tr><th width="200" style="color: #6c757d; font-weight: 600; vertical-align: top;">Note / reason:</th><td style="white-space: pre-wrap;">' + escapeHtml(rr) + '</td></tr>';
+                        reasonRow = '<tr><th width="200" style="color: #6c757d; font-weight: 600; vertical-align: top;">Note / reason:</th><td style="white-space: pre-wrap; overflow-wrap: anywhere;">' + escapeHtml(rr) + '</td></tr>';
                     }
                     var completionReport = data.report != null ? String(data.report).trim() : '';
                     var completionRef = data.reference_link != null ? String(data.reference_link).trim() : '';
                     var completionReportRow = '';
                     if (completionReport) {
-                        completionReportRow = '<tr><th width="200" style="color: #6c757d; font-weight: 600; vertical-align: top;">Completion report:</th><td style="white-space: pre-wrap;">' + formatReportWithMissedMarker(completionReport) + '</td></tr>';
+                        completionReportRow = '<tr><th width="200" style="color: #6c757d; font-weight: 600; vertical-align: top;">Completion report:</th><td style="white-space: pre-wrap; overflow-wrap: anywhere;">' + formatReportWithMissedMarker(completionReport) + '</td></tr>';
                     }
                     var completionRefRow = '';
                     if (completionRef) {
@@ -8676,11 +8880,12 @@
                     }
                     var descText = data.description != null ? String(data.description).trim() : '';
                     var descRow = descText
-                        ? '<tr><th width="200" style="color: #6c757d; font-weight: 600; vertical-align: top;">Description:</th><td style="white-space: pre-wrap;">' + escapeHtml(descText) + '</td></tr>'
+                        ? '<tr><th width="200" style="color: #6c757d; font-weight: 600; vertical-align: top;">Description:</th><td style="white-space: pre-wrap; overflow-wrap: anywhere;">' + escapeHtml(descText) + '</td></tr>'
                         : '';
                     var html = '<div style="padding: 10px;">' +
                         '<table class="table table-borderless">' +
                         descRow +
+                        taskCountRowsHtml(data) +
                         reasonRow +
                         completionReportRow +
                         completionRefRow +
@@ -8715,13 +8920,13 @@
                             var reasonRowAjax = '';
                             var rrAjax = response.rework_reason != null ? String(response.rework_reason).trim() : '';
                             if (rrAjax) {
-                                reasonRowAjax = '<tr><th width="200" style="color: #6c757d; font-weight: 600; vertical-align: top;">Note / reason:</th><td style="white-space: pre-wrap;">' + escapeHtml(rrAjax) + '</td></tr>';
+                                reasonRowAjax = '<tr><th width="200" style="color: #6c757d; font-weight: 600; vertical-align: top;">Note / reason:</th><td style="white-space: pre-wrap; overflow-wrap: anywhere;">' + escapeHtml(rrAjax) + '</td></tr>';
                             }
                             var completionReportAjax = response.report != null ? String(response.report).trim() : '';
                             var completionRefAjax = response.reference_link != null ? String(response.reference_link).trim() : '';
                             var completionReportRowAjax = '';
                             if (completionReportAjax) {
-                                completionReportRowAjax = '<tr><th width="200" style="color: #6c757d; font-weight: 600; vertical-align: top;">Completion report:</th><td style="white-space: pre-wrap;">' + formatReportWithMissedMarker(completionReportAjax) + '</td></tr>';
+                                completionReportRowAjax = '<tr><th width="200" style="color: #6c757d; font-weight: 600; vertical-align: top;">Completion report:</th><td style="white-space: pre-wrap; overflow-wrap: anywhere;">' + formatReportWithMissedMarker(completionReportAjax) + '</td></tr>';
                             }
                             var completionRefRowAjax = '';
                             if (completionRefAjax) {
@@ -8729,11 +8934,12 @@
                             }
                             var descTextAjax = response.description != null ? String(response.description).trim() : '';
                             var descRowAjax = descTextAjax
-                                ? '<tr><th width="200" style="color: #6c757d; font-weight: 600; vertical-align: top;">Description:</th><td style="white-space: pre-wrap;">' + escapeHtml(descTextAjax) + '</td></tr>'
+                                ? '<tr><th width="200" style="color: #6c757d; font-weight: 600; vertical-align: top;">Description:</th><td style="white-space: pre-wrap; overflow-wrap: anywhere;">' + escapeHtml(descTextAjax) + '</td></tr>'
                                 : '';
                             var html = '<div style="padding: 10px;">' +
                                 '<table class="table table-borderless">' +
                                 descRowAjax +
+                                taskCountRowsHtml(response) +
                                 reasonRowAjax +
                                 completionReportRowAjax +
                                 completionRefRowAjax +
@@ -8807,7 +9013,7 @@
                 var pal = statusPalette[statusVal] || { bg: '#6c757d', text: '#fff' };
                 $('#done-note-status-cell').html(
                     '<span style="background: ' + pal.bg + '; color: ' + pal.text +
-                    '; padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 700; display: inline-block;">' +
+                    '; padding: 3px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; display: inline-block;">' +
                     escapeHtml(statusVal) + '</span>'
                 );
 
@@ -8817,6 +9023,12 @@
                 var title = String(d && d.title || '')
                     .replace(/\s*\[Auto:\s*\d{1,2}-[A-Za-z]{3}-\d{2}\]\s*$/i, '');
                 $('#done-note-task-title').text(title || '-');
+
+                var counts = taskCounts(d);
+                $('#done-note-open-count').html(formatTaskCount(counts.open));
+                $('#done-note-close-count').html(formatTaskCount(counts.close));
+                $('#done-note-count-diff').html(formatTaskCount(counts.diff, true));
+                $('.done-note-count-row').toggle(counts.open !== null || counts.close !== null);
 
                 // Assignee — name (designation) when available.
                 var aName = (d && d.assignee_name) ? d.assignee_name : '';
@@ -8839,11 +9051,13 @@
                     $('#done-note-atc-row').hide();
                 }
 
-                // Completion timestamp — set server-side in
-                // applyTaskDoneEffects() the moment the status flips to Done.
-                var completedAt = d ? d.completion_date : '';
-                if (completedAt && String(completedAt).trim()) {
-                    $('#done-note-completion-at').text(String(completedAt).trim());
+                // completion_date is the completion time only once the task is Done.
+                // Before that (e.g. Partial) it still holds the due date.
+                var isDone = !!d && d.status === 'Done';
+                var shownDate = formatDoneWhen(d ? (isDone ? d.completion_date : d.due_date) : '').split(',')[0];
+                if (shownDate) {
+                    $('#done-note-completion-label').text(isDone ? 'Completed at' : 'Due date');
+                    $('#done-note-completion-at').text(shownDate);
                     $('#done-note-completion-row').show();
                 } else {
                     $('#done-note-completion-row').hide();
@@ -8853,7 +9067,7 @@
                 // auto-generated [MISSED] marker rendered in red).
                 var report = (d && d.report != null) ? String(d.report).trim() : '';
                 if (report) {
-                    $('#done-note-report').html(formatReportWithMissedMarker(report));
+                    $('#done-note-report').html(formatDoneNoteReport(report));
                 } else {
                     $('#done-note-report').html(
                         '<span style="color:#adb5bd; font-style: italic;">No report text submitted.</span>'
@@ -9811,6 +10025,8 @@
                 slots.forEach(function(s) {
                     var v = s[1] == null ? '' : String(s[1]).trim();
                     if (!v) return;
+                    // link8 also carries internal job markers such as "lmp-missing-daily"; those are not links.
+                    if (s[0] === 'PL' && /^[a-z0-9]+([-_][a-z0-9]+)+$/i.test(v)) return;
                     var safe = doneEsc(v);
                     var shown = /^https?:\/\//i.test(v)
                         ? '<a href="' + safe + '" target="_blank" rel="noopener" style="word-break:break-all;">' + safe + '</a>'
@@ -9831,6 +10047,7 @@
                 $('#done-modal-loading').addClass('d-none');
                 $('#task-done-report').val('');
                 $('#task-done-reference-link').val('');
+                $('#task-done-remarks').val('');
                 $('#task-done-atc').val('');
                 $('#done-modal-errors').addClass('d-none').text('');
                 $('#done-bulk-hint').addClass('d-none').text('');
@@ -10035,6 +10252,7 @@
                 $('#done-checklist-form-meta').text('—');
                 $('#task-done-report').val('');
                 $('#task-done-reference-link').val('');
+                $('#task-done-remarks').val('');
                 $('#task-done-atc').val('');
                 $('#done-modal-errors').addClass('d-none').text('');
                 $('#task-done-report').removeClass('is-invalid');
@@ -10291,6 +10509,7 @@
                 var payload = {
                     _token: '{{ csrf_token() }}',
                     reference_link: $('#task-done-reference-link').val().trim() || '',
+                    remarks: $('#task-done-remarks').val().trim(),
                     atc: null
                 };
 

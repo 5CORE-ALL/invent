@@ -271,7 +271,7 @@
     var UID = @json($aceUid);
     var CSRF = @json(csrf_token());
     var URLS = { meta: @json(route('ace.meta')), index: @json(route('ace.index')), preview: @json(route('ace.preview')),
-                 store: @json(route('ace.store')), base: @json(url('/ace')), badgeRules: @json(route('ace.badge.rules')) };
+                 store: @json(route('ace.store')), base: @json(url('/ace')), badgeRules: @json(route('ace.badge.rules')), badgeSnapshot: @json(route('ace.badge.snapshot')) };
     var SERVER_SOURCE = @json($aceSource ?? null);
     var DYNAMIC = /^p_/.test(PAGE);          // analytics / active-channels page: rows come from its data endpoint
     var BADGES = true;                       // the Badges block is available on every page (built-in ones included)
@@ -1086,11 +1086,26 @@
             post(URLS.base + '/' + rule.id + '/badge-fire', { page: PAGE, values: vals.map(function (b) { return { key: b.key, label: b.label, value: b.value }; }) })
                 .catch(function () { delete firedHere[rule.id]; streak[rule.id] = 0; });
         }
+        var track = [], lastSeen = '', lastSent = '', sentAt = 0;
+        // Keep the latest badge numbers on the server for the Close Count of this page's tasks.
+        function remember(vals) {
+            if (!track.length || Date.now() - started < 15000) return;
+            var kept = vals.filter(function (b) { return track.indexOf(b.key) !== -1; })
+                .map(function (b) { return { key: b.key, label: b.label, value: b.value }; });
+            if (!kept.length) return;
+            var sig = JSON.stringify(kept);
+            var stable = sig === lastSeen;
+            lastSeen = sig;
+            if (!stable || (sig === lastSent && Date.now() - sentAt < 300000)) return;
+            lastSent = sig; sentAt = Date.now();
+            post(URLS.badgeSnapshot, { page: PAGE, values: kept }).catch(function () { lastSent = ''; });
+        }
         function tick() {
             if (document.hidden || busy) return;
             var go = function () {
-                if (!pending.length || !tablesLoaded()) return;
+                if ((!pending.length && !track.length) || !tablesLoaded()) return;
                 var vals = readBadges(), map = {};
+                remember(vals);
                 vals.forEach(function (b) { map[b.key] = b.value; });
                 pending.forEach(function (rule) {
                     if (firedHere[rule.id]) return;
@@ -1106,6 +1121,7 @@
                 busy = true; lastFetch = Date.now();
                 api(URLS.badgeRules + '?page=' + encodeURIComponent(PAGE)).then(function (d) {
                     pending = d && d.ok ? d.rules : [];
+                    track = d && d.ok && d.track ? d.track : [];
                 }).catch(function () { /* try again later */ }).finally(function () { busy = false; go(); });
             } else {
                 go();
