@@ -354,12 +354,12 @@ class CjDropshippingExport
         $buffer = '';
         $flush = static function () use (&$blocks, &$buffer): void {
             $t = self::oneLine($buffer);
-            if ($t !== '') {
+            if ($t !== '' && $t !== '•') {
                 $blocks[] = ['t' => $t];
             }
             $buffer = '';
         };
-        $breaks = ['p', 'div', 'li', 'ul', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'tr', 'table', 'section', 'article', 'br'];
+        $breaks = ['p', 'div', 'li', 'ul', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'tr', 'td', 'th', 'table', 'section', 'article', 'br'];
         $walk = static function (\DOMNode $node) use (&$walk, &$buffer, &$blocks, $flush, $breaks): void {
             foreach ($node->childNodes as $child) {
                 if ($child->nodeType === XML_TEXT_NODE) {
@@ -382,13 +382,50 @@ class CjDropshippingExport
 
                     continue;
                 }
+                if ($tag === 'table' && $child->getElementsByTagName('img')->length === 0) {
+                    $flush();
+                    $rowsText = [];
+                    foreach ($child->getElementsByTagName('tr') as $tr) {
+                        $cells = [];
+                        foreach ($tr->childNodes as $cell) {
+                            if ($cell->nodeType === XML_ELEMENT_NODE && in_array(strtolower($cell->nodeName), ['td', 'th'], true)) {
+                                $cells[] = self::oneLine($cell->textContent);
+                            }
+                        }
+                        if (array_filter($cells, static fn ($x) => $x !== '') !== []) {
+                            $rowsText[] = $cells;
+                        }
+                    }
+                    if (count($rowsText) === 2 && count($rowsText[0]) === count($rowsText[1]) && count($rowsText[0]) > 1) {
+                        // Heading row + text row: "HEADING: text" for each column, so the table reads as a list.
+                        foreach ($rowsText[0] as $ci => $head) {
+                            $line = trim(rtrim($head, ':').($head !== '' && $rowsText[1][$ci] !== '' ? ': ' : '').$rowsText[1][$ci]);
+                            if ($line !== '') {
+                                $blocks[] = ['t' => $line];
+                            }
+                        }
+                    } else {
+                        foreach ($rowsText as $cells) {
+                            foreach ($cells as $cellText) {
+                                if ($cellText !== '') {
+                                    $blocks[] = ['t' => $cellText];
+                                }
+                            }
+                        }
+                    }
+
+                    continue;
+                }
                 $isBreak = in_array($tag, $breaks, true);
                 if ($isBreak) {
-                    $buffer .= ' ';
+                    $flush();
+                }
+                if ($tag === 'li') {
+                    $buffer .= '• ';
                 }
                 $walk($child);
                 if ($isBreak) {
-                    $buffer .= ' ';
+                    $flush();
                 }
             }
         };
