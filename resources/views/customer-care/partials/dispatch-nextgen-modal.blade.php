@@ -94,7 +94,9 @@
         }
         {{ $ngScope }} .form-control:disabled,
         {{ $ngScope }} .form-control[readonly],
-        {{ $ngScope }} .form-control.rc-locked {
+        {{ $ngScope }} .form-control.rc-locked,
+        {{ $ngScope }} .form-select:disabled,
+        {{ $ngScope }} .form-select.rc-locked {
             background-color: #eef2f7; color: #475569; box-shadow: none; border-color: #e2e8f0;
         }
         {{ $ngScope }} input[type=file].form-control { padding-top: 0; padding-bottom: 0; line-height: 32px; }
@@ -326,6 +328,7 @@
                         @php($ngRec = ($claimAmountsInModal ?? false) && ($showAmtRecColumn ?? false))
                         @php($ngClaimNote = ($showClaimableRemarkColumn ?? false) && ($claimableRemarkInModal ?? false))
                         @php($ngClaims = $ngAmp || $ngRec || $ngClaimNote)
+                        @php($ngCausePair = $ngClaims || ($ngDept && !$ngShipOnlyRepl))
                         @unless ($ngShipOnlyRepl)
                         <section class="ai-ng-card ai-ng-ship">
                             <div class="ai-ng-head"><span><i class="bi bi-truck"></i>Shipping</span>@if ($ngLinkReadOnly)<small class="ai-ng-hint">Tracking ID &amp; Link from All Issues</small>@endif</div>
@@ -402,7 +405,7 @@
                         @endif
 
                         <section class="ai-ng-card ai-ng-cause {{ $ngClaims ? 'ai-ng-wide' : '' }}">
-                            <div class="ai-ng-head"><span><i class="bi bi-search"></i>{{ $ngDept ? 'Cause & Owner' : 'Root Cause' }}</span><small class="ai-ng-edit-hint">Edit these fields or Loss $</small></div>
+                            <div class="ai-ng-head"><span><i class="bi bi-search"></i>{{ $ngDept ? 'Cause & Owner' : 'Root Cause' }}</span><small class="ai-ng-edit-hint">{{ $ngLoss ? 'Edit these fields or Loss $' : 'Only root cause fields can be edited' }}</small></div>
                             <div class="row g-2">
                             @if (!($hideDepartmentFieldInModal ?? false))
                                 <div class="col-12">
@@ -460,7 +463,7 @@
                                     </div>
                                 </div>
                             @endif
-                            <div class="{{ $ngClaims ? 'col-sm-6' : 'col-12' }}">
+                            <div class="{{ $ngCausePair ? 'col-sm-6' : 'col-12' }}">
                                 <label for="hold_issue_text" class="form-label">Root Cause Found
                                     @if ($requireRootCauseFound ?? true)
                                         <span class="text-danger">*</span>
@@ -471,20 +474,20 @@
                                     autocomplete="off" @if ($requireRootCauseFound ?? true) required @endif>
                                 <datalist id="hold_issue_root_cause_found_datalist"></datalist>
                             </div>
-                            <div class="col-12 d-none {{ $ngClaims ? 'order-1' : '' }}" id="rootCauseRemarkWrap">
+                            <div class="col-12 d-none {{ $ngCausePair ? 'order-1' : '' }}" id="rootCauseRemarkWrap">
                                 <label for="hold_issue_remark" class="form-label">Root Cause Remark <span
                                         class="text-danger">*</span></label>
                                 <input type="text" class="form-control" id="hold_issue_remark" name="issue_remark"
                                     placeholder="Write remark for Other">
                             </div>
-                            <div class="{{ $ngClaims ? 'col-sm-6' : 'col-12' }}">
+                            <div class="{{ $ngCausePair ? 'col-sm-6' : 'col-12' }}">
                                 <label for="hold_issue_c_action_1" class="form-label">Root Cause Fixed</label>
                                 <input type="text" class="form-control" id="hold_issue_c_action_1" name="c_action_1"
                                     list="hold_issue_root_cause_fixed_datalist" placeholder="Type or select fix..."
                                     autocomplete="off">
                                 <datalist id="hold_issue_root_cause_fixed_datalist"></datalist>
                             </div>
-                            <div class="col-12 d-none {{ $ngClaims ? 'order-2' : '' }}" id="cAction1RemarkWrap">
+                            <div class="col-12 d-none {{ $ngCausePair ? 'order-2' : '' }}" id="cAction1RemarkWrap">
                                 <label for="hold_issue_c_action_1_remark" class="form-label">Root Cause Fixed Remark <span
                                         class="text-danger">*</span></label>
                                 <input type="text" class="form-control" id="hold_issue_c_action_1_remark"

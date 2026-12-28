@@ -17,6 +17,7 @@
     'marketplaces' => $marketplaces ?? collect(),
     'hideImportCsv' => true,
     'showOrderIdField' => true,
+    'nextGenModal' => true,
     // Existing rows: only Root Cause Found / Root Cause Fixed are editable; Tracking ID and Link come from All Issues.
     'rootCauseOnlyEdit' => true,
     // Editing an existing row (Root Cause Found / Fixed) is for managers and customercare1@5core.com only.
