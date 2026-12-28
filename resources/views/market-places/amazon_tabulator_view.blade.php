@@ -640,7 +640,39 @@
             height: auto !important;
         }
         #lmpModal #lmpDataList .table-responsive {
-            overflow-x: hidden;
+            overflow-x: auto;
+        }
+        #lmpModal #lmpDataList th.lmp-serp-col,
+        #lmpModal #lmpDataList td.lmp-serp-col {
+            background: #f6fbff;
+            max-width: 220px;
+        }
+        #lmpModal .lmp-text-cell {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            max-width: 220px;
+            text-align: left;
+        }
+        #lmpModal .lmp-text-cell .lmp-text-value {
+            display: inline-block;
+            max-width: 190px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: 13px !important;
+            font-weight: 700 !important;
+        }
+        #lmpModal .lmp-delivery-text,
+        #lmpModal .lmp-rank-text,
+        #lmpModal .lmp-stock-text {
+            display: inline-block;
+            max-width: 180px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: 12px !important;
+            font-weight: 600 !important;
         }
         #lmpModal #lmpDataList table {
             width: 100%;
@@ -657,6 +689,59 @@
             font-size: 14px;
         }
         #lmpModal .lmp-text-preview-btn:hover { color: #0a58ca; }
+        #lmpModal .lmp-asin-link {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            color: #0d6efd;
+            font-weight: 700;
+            font-size: 14px;
+            text-decoration: none;
+            white-space: nowrap;
+            min-width: 16px;
+            min-height: 16px;
+        }
+        #lmpModal .lmp-asin-link:hover {
+            color: #0a58ca;
+            text-decoration: none;
+        }
+        #lmpModal .lmp-asin-text {
+            display: none;
+        }
+        #lmpModal .lmp-asin-link:hover .lmp-asin-text {
+            display: inline;
+            text-decoration: underline;
+        }
+        #lmpModal .lmp-asin-hover-dot {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: #22c55e;
+            box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.28);
+            flex: 0 0 auto;
+            cursor: pointer;
+        }
+        #lmpModal #lmpDataList thead th.lmp-sortable {
+            cursor: pointer;
+            user-select: none;
+            white-space: nowrap;
+        }
+        #lmpModal #lmpDataList thead th.lmp-sortable::after {
+            content: '\2195';
+            opacity: 0.45;
+            font-size: 11px;
+            margin-left: 3px;
+        }
+        #lmpModal #lmpDataList thead th.lmp-sortable.is-asc::after {
+            content: '\2191';
+            opacity: 1;
+        }
+        #lmpModal #lmpDataList thead th.lmp-sortable.is-desc::after {
+            content: '\2193';
+            opacity: 1;
+        }
         .lmp-text-preview-overlay {
             display: none;
             position: fixed;
@@ -3338,10 +3423,6 @@
             const npftHtml = npft === null ? '<span class="text-muted">—</span>' : amazonModalNpftColoredHtml(npft);
             $('#lmpModalStdNroiPct').html(nroiHtml);
             $('#lmpModalStdNpftPct').html(npftHtml);
-            const spText = (isFinite(sp) && sp > 0) ? ('$' + sp.toFixed(2)) : '—';
-            $('.lmp-sp-cell').text(spText === '—' ? '—' : spText);
-            $('.lmp-std-nroi-cell').html(nroiHtml);
-            $('.lmp-std-npft-cell').html(npftHtml);
         }
 
         function initLmpModalSpFromSku(sku) {
@@ -9239,14 +9320,156 @@
                 });
             }
 
+            function lmpDash() {
+                return '<span style="color:#999;">—</span>';
+            }
+            function lmpPlainText(value, maxLen) {
+                const raw = (value == null) ? '' : String(value).trim();
+                if (!raw || raw === '—' || raw === 'N/A') {
+                    return lmpDash();
+                }
+                const short = (maxLen && raw.length > maxLen) ? (raw.substring(0, maxLen) + '…') : raw;
+                return '<span title="' + escAttr(raw) + '">' + escAttr(short) + '</span>';
+            }
+            function lmpMoneyText(value) {
+                const n = parseFloat(value);
+                if (!isFinite(n)) return lmpDash();
+                return '$' + n.toFixed(2);
+            }
+            function lmpSerpColumns(competitors) {
+                const keys = [];
+                const seen = {};
+                (competitors || []).forEach(function(item) {
+                    const raw = item && item.serp_raw && typeof item.serp_raw === 'object' ? item.serp_raw : {};
+                    Object.keys(raw).forEach(function(key) {
+                        if (!seen[key]) {
+                            seen[key] = true;
+                            keys.push(key);
+                        }
+                    });
+                });
+                const rank = function(key) {
+                    if (key.indexOf('serp.') === 0) return 0;
+                    if (key.indexOf('params.') === 0) return 1;
+                    if (key.indexOf('api.') === 0) return 2;
+                    return 3;
+                };
+                keys.sort(function(a, b) {
+                    const d = rank(a) - rank(b);
+                    return d !== 0 ? d : a.localeCompare(b);
+                });
+                return keys;
+            }
+            function lmpSerpCell(value) {
+                if (value === null || value === undefined || value === '') return lmpDash();
+                const raw = String(value);
+                return lmpPlainText(raw, 42);
+            }
             function lmpTextPreviewCell(label, text) {
                 const raw = (text == null) ? '' : String(text).trim();
                 if (!raw || raw === '—' || raw === 'N/A') {
+                    return lmpDash();
+                }
+                return '<span class="lmp-text-cell">'
+                    + '<span class="lmp-text-value" title="' + escAttr(raw) + '">' + escAttr(raw) + '</span>'
+                    + '<button type="button" class="lmp-text-preview-btn" title="View full ' + escAttr(label) + '"'
+                    + ' data-label="' + escAttr(label) + '" data-text="' + escAttr(raw) + '">'
+                    + '<i class="fa fa-search"></i></button>'
+                    + '</span>';
+            }
+            function lmpAsinLinkCell(asin, link) {
+                const raw = (asin == null) ? '' : String(asin).trim();
+                if (!raw || raw === '—' || raw === 'N/A') {
                     return '<span style="color:#999;">—</span>';
                 }
-                return '<button type="button" class="lmp-text-preview-btn" title="View full ' + escAttr(label) + '"'
-                    + ' data-label="' + escAttr(label) + '" data-text="' + escAttr(raw) + '">'
-                    + '<i class="fa fa-search"></i></button>';
+                const href = (link && String(link).trim() && String(link).trim() !== '#')
+                    ? String(link).trim()
+                    : ('https://www.amazon.com/dp/' + raw);
+                return '<a class="lmp-asin-link" href="' + escAttr(href) + '" target="_blank" rel="noopener noreferrer"'
+                    + ' title="' + escAttr(raw) + '" aria-label="' + escAttr(raw) + '">'
+                    + '<i class="lmp-asin-hover-dot" aria-hidden="true"></i>'
+                    + '<span class="lmp-asin-text">' + escAttr(raw) + '</span>'
+                    + '</a>';
+            }
+            function lmpMetricPctHtml(kind, value) {
+                if (value == null || !isFinite(value)) return lmpDash();
+                if (window.MetricPctColors) {
+                    const html = MetricPctColors.htmlFor(kind, value, { decimals: 0, empty: '' });
+                    if (html) return html;
+                }
+                const color = value < 0 ? '#dc3545' : '#198754';
+                return '<span style="font-weight:700;color:' + color + ';">' + Math.round(value) + '%</span>';
+            }
+            function lmpCompetitorMetrics(suggestedPrice) {
+                const rowData = currentLmpData.rowData
+                    || (typeof getAmazonTabulatorRowDataBySku === 'function'
+                        ? getAmazonTabulatorRowDataBySku(currentLmpData.sku)
+                        : null);
+                const price = parseFloat(suggestedPrice);
+                if (!rowData || !(price > 0)) {
+                    return { sgroi: null, sgpft: null, snroi: null, snpft: null };
+                }
+                const sgroi = (typeof amazonComputeGroiAtSp === 'function') ? amazonComputeGroiAtSp(price, rowData) : null;
+                const sgpft = (typeof amazonComputeGpftAt === 'function') ? amazonComputeGpftAt(price, rowData) : null;
+                const snroi = (typeof amazonComputeNroiAtSp === 'function') ? amazonComputeNroiAtSp(price, rowData) : null;
+                const ads = (typeof amazonAdsPctAtPrice === 'function') ? amazonAdsPctAtPrice(price) : 0;
+                const snpft = (sgpft == null || !isFinite(sgpft)) ? null : (sgpft - ads);
+                return { sgroi: sgroi, sgpft: sgpft, snroi: snroi, snpft: snpft };
+            }
+            function bindLmpTableSort() {
+                const table = document.querySelector('#lmpDataList table');
+                if (!table || !table.tHead) return;
+                table.querySelectorAll('thead th').forEach(function(th) {
+                    th.classList.add('lmp-sortable');
+                    const title = th.getAttribute('title') || '';
+                    if (title.indexOf('Click to sort') === -1) {
+                        th.setAttribute('title', (title ? title + ' · ' : '') + 'Click to sort');
+                    }
+                });
+                if (table.dataset.sortBound === '1') return;
+                table.dataset.sortBound = '1';
+                table.tHead.addEventListener('click', function(e) {
+                    const th = e.target.closest('th');
+                    if (!th || !table.contains(th)) return;
+                    sortLmpTable(table, th.cellIndex, th);
+                });
+            }
+            function sortLmpTable(table, colIdx, th) {
+                const tbody = table.tBodies[0];
+                if (!tbody) return;
+                const dir = th.dataset.sortDir === 'asc' ? 'desc' : 'asc';
+                table.querySelectorAll('thead th').forEach(function(header) {
+                    header.dataset.sortDir = '';
+                    header.classList.remove('is-asc', 'is-desc');
+                });
+                th.dataset.sortDir = dir;
+                th.classList.add(dir === 'asc' ? 'is-asc' : 'is-desc');
+                const rows = Array.from(tbody.rows);
+                rows.sort(function(a, b) {
+                    const aCell = a.cells[colIdx];
+                    const bCell = b.cells[colIdx];
+                    const av = aCell ? String(aCell.getAttribute('data-sort') || '').trim() : '';
+                    const bv = bCell ? String(bCell.getAttribute('data-sort') || '').trim() : '';
+                    if (av === '' && bv === '') return 0;
+                    if (av === '') return 1;
+                    if (bv === '') return -1;
+                    const an = Number(av);
+                    const bn = Number(bv);
+                    let cmp;
+                    if (av !== '' && bv !== '' && isFinite(an) && isFinite(bn) && /^-?\d+(\.\d+)?$/.test(av) && /^-?\d+(\.\d+)?$/.test(bv)) {
+                        cmp = an - bn;
+                    } else {
+                        cmp = av.localeCompare(bv, undefined, { sensitivity: 'base' });
+                    }
+                    return dir === 'asc' ? cmp : -cmp;
+                });
+                rows.forEach(function(row, i) {
+                    tbody.appendChild(row);
+                    if (row.cells[0]) {
+                        row.cells[0].setAttribute('data-sort', String(i + 1));
+                        row.cells[0].innerHTML = '<strong>' + (i + 1) + '</strong>';
+                    }
+                });
             }
             function openLmpTextPreview(label, text) {
                 $('#lmpTextPreviewTitle').text(label || 'Details');
@@ -9268,14 +9491,12 @@
                     return;
                 }
                 
-                const modalSp = parseFloat($('#lmpModalSpInput').val());
-                const modalSpText = (isFinite(modalSp) && modalSp > 0) ? ('$' + modalSp.toFixed(2)) : '—';
-                const modalNroi = amazonModalNroiAtStd(modalSp, currentLmpData.rowData);
-                const modalNpft = amazonModalNpftAtStd(modalSp, currentLmpData.rowData);
-                const modalNroiHtml = modalNroi === null ? '<span class="text-muted">—</span>' : amazonModalNroiColoredHtml(modalNroi);
-                const modalNpftHtml = modalNpft === null ? '<span class="text-muted">—</span>' : amazonModalNpftColoredHtml(modalNpft);
                 const l1ValForList = (lowestPrice != null && isFinite(parseFloat(lowestPrice)))
                     ? parseFloat(lowestPrice) : null;
+                const serpCols = lmpSerpColumns(competitors);
+                const serpHead = serpCols.map(function(key) {
+                    return '<th class="lmp-serp-col" style="width: 140px;" title="' + escAttr(key) + ' from SERP API AMZ raw data">' + escAttr(key) + '</th>';
+                }).join('');
 
                 let html = '<div class="table-responsive"><table class="table table-hover table-bordered table-sm">';
                 html += `
@@ -9283,13 +9504,17 @@
                         <tr>
                             <th style="width: 30px;">#</th>
                             <th style="width: 60px;">Image</th>
-                            <th style="width: 100px;">ASIN</th>
-                            <th class="text-center" style="width: 44px;" title="Product Title">Title</th>
-                            <th class="text-center" style="width: 44px;" title="Seller">Seller</th>
-                            <th style="width: 80px;">Price</th>
-                            <th style="width: 70px;" title="Std Prc from top input">Std Prc</th>
-                            <th style="width: 78px;" title="NROI% at Std Price with 70% margin. ((Std Prc × 0.70 − ship − LP) / LP) × 100">Std NROI%</th>
-                            <th style="width: 78px;" title="NPFT% at Std Price with 70% margin. ((Std Prc × 0.70 − ship − LP) / Std Prc) × 100">Std NPFT%</th>
+                            <th style="width: 110px;">SKU</th>
+                            <th style="width: 70px;">Mkt</th>
+                            <th style="width: 120px;" title="Hover to see ASIN. Click the green dot to open the Amz listing">ASIN</th>
+                            <th style="width: 200px;" title="Product Title">Title</th>
+                            <th style="width: 80px;" title="Item price from API">Prc</th>
+                            <th style="width: 80px;" title="Previous / old price from API">Old Prc</th>
+                            <th style="width: 80px;" title="Landed price = item price + paid delivery">Price</th>
+                            <th style="width: 72px;" title="SGROI% if our suggested price equals this competitor price: ((Price × 0.80 − ship − LP) / LP) × 100">SGROI%</th>
+                            <th style="width: 72px;" title="SGPFT% if our suggested price equals this competitor price: ((Price × 0.80 − ship − LP) / Price) × 100">SGPFT%</th>
+                            <th style="width: 72px;" title="SNROI% if our suggested price equals this competitor price: (gross PFT$ − ad spend$) / LP × 100">SNROI%</th>
+                            <th style="width: 72px;" title="SNPFT% if our suggested price equals this competitor price: SGPFT% − Ads%">SNPFT%</th>
                             <th style="width: 90px;">Revenue<br><small>(30d)</small></th>
                             <th style="width: 70px;">Units<br><small>(30d)</small></th>
                             <th style="width: 100px;">Buy Box</th>
@@ -9297,9 +9522,13 @@
                             <th style="width: 70px;">Rating</th>
                             <th style="width: 70px;">Reviews</th>
                             <th style="width: 90px;" title="Amazon Best Sellers Rank">Rank</th>
-                            <th style="width: 140px;">Delivery</th>
-                            <th style="width: 80px;" title="Competitor inventory / stock from Amz (SerpApi)">Inv</th>
-                            <th style="width: 60px;">Link</th>
+                            <th style="width: 110px;" title="Best Sellers Rank category">Rank Cat</th>
+                            <th style="width: 180px;" title="Full Best Sellers Rank text from API">Rank Text</th>
+                            <th style="width: 180px;">Delivery</th>
+                            <th style="width: 140px;" title="Competitor stock text from Amz API">Stock</th>
+                            <th style="width: 60px;" title="Competitor stock quantity from Amz API">Qty</th>
+                            <th style="width: 130px;" title="JungleScout sales data updated at">Updated</th>
+                            ${serpHead}
                             <th class="text-center" style="width: 60px;" title="Ignore for L1">Ignore</th>
                             <th style="width: 80px;">Actions</th>
                         </tr>
@@ -9346,11 +9575,10 @@
                         + (ignored ? ' checked' : '')
                         + ` data-id="${item.id}" data-marketplace="amazon" data-sku="${skuEsc}">`;
                     
-                    const productLink = item.link || item.product_link || '#';
+                    const productLink = item.link || item.product_link || (item.asin ? ('https://www.amazon.com/dp/' + item.asin) : '#');
                     const productTitle = item.title || item.product_title || 'N/A';
-                    const sellerName = item.seller_name || '—';
                     const titleCell = lmpTextPreviewCell('Product Title', productTitle);
-                    const sellerCell = lmpTextPreviewCell('Seller', sellerName);
+                    const asinCell = lmpAsinLinkCell(item.asin, productLink);
                     const imageUrl = item.image || '';
                     const imageHtml = imageUrl ? `<img src="${imageUrl}" style="width: 50px; height: 50px; object-fit: contain;" />` : '<span style="color: #999;">—</span>';
                     
@@ -9367,73 +9595,80 @@
                         ? `<span style="font-weight: 700;" title="${escAttr(rankTip)}">#${rankNum.toLocaleString()}</span>`
                         : '<span style="color: #999;">—</span>';
 
-                    let deliveryHtml = '<span style="color: #999;">—</span>';
+                    let deliveryHtml = lmpDash();
+                    let deliverySort = '';
                     if (item.delivery) {
                         const delText = String(item.delivery);
-                        // Free / FREE for Prime members → show 0
-                        const isFree = /\bfree\b/i.test(delText)
-                            || (/\bprime\b/i.test(delText) && /\bfree\b/i.test(delText));
+                        const isFree = /\bfree\b/i.test(delText);
                         const paidMatch = delText.match(/\$\s*([\d,]+\.?\d*)\s*delivery/i);
-                        if (isFree) {
-                            deliveryHtml = `<span style="color: #28a745; font-weight: 600;" title="${escAttr(delText)}">0</span>`;
-                        } else if (paidMatch) {
-                            deliveryHtml = `<span style="color: #dc3545; font-weight: 600;" title="${escAttr(delText)}">$${paidMatch[1]} ship</span>`;
-                        } else {
-                            deliveryHtml = `<span style="font-size: 13px; font-weight: 700;" title="${escAttr(delText)}">${delText.substring(0, 22)}${delText.length > 22 ? '…' : ''}</span>`;
-                        }
+                        const delColor = isFree ? '#28a745' : (paidMatch ? '#dc3545' : '#334155');
+                        const displayText = isFree ? 'free' : delText;
+                        deliveryHtml = `<span class="lmp-delivery-text" style="color:${delColor};" title="${escAttr(delText)}">${escAttr(displayText)}</span>`;
+                        deliverySort = isFree ? '0' : (paidMatch ? String(parseFloat(paidMatch[1].replace(/,/g, '')) || 0) : delText);
                     }
 
-                    let stockHtml = '<span style="color: #999;">—</span>';
                     const stockText = item.stock != null ? String(item.stock).trim() : '';
                     const stockQty = item.stock_quantity != null && item.stock_quantity !== ''
                         ? parseInt(item.stock_quantity, 10)
                         : NaN;
-                    if (stockText || isFinite(stockQty)) {
-                        const tip = escAttr(stockText || (isFinite(stockQty) ? String(stockQty) : ''));
-                        if (isFinite(stockQty) && stockQty === 0) {
-                            stockHtml = `<span style="color:#dc3545;font-weight:700;" title="${tip}">0</span>`;
-                        } else if (isFinite(stockQty) && stockQty > 0) {
-                            const color = stockQty <= 5 ? '#dc3545' : (stockQty <= 20 ? '#ffc107' : '#28a745');
-                            stockHtml = `<span style="color:${color};font-weight:700;" title="${tip}">${stockQty}</span>`;
-                        } else if (/\bout\s+of\s+stock\b/i.test(stockText)) {
-                            stockHtml = `<span style="color:#dc3545;font-weight:600;" title="${tip}">OOS</span>`;
-                        } else if (/\bin\s+stock\b/i.test(stockText)) {
-                            stockHtml = `<span style="color:#28a745;font-weight:600;" title="${tip}">In Stock</span>`;
-                        } else {
-                            const short = stockText.length > 18 ? stockText.substring(0, 18) + '…' : stockText;
-                            stockHtml = `<span style="font-size:13px;font-weight:700;" title="${tip}">${escAttr(short)}</span>`;
-                        }
+                    let stockHtml = lmpDash();
+                    if (stockText) {
+                        const stockColor = /\bout\s+of\s+stock\b/i.test(stockText) ? '#dc3545'
+                            : (/\bin\s+stock\b/i.test(stockText) ? '#28a745' : '#334155');
+                        stockHtml = `<span class="lmp-stock-text" style="color:${stockColor};" title="${escAttr(stockText)}">${escAttr(stockText)}</span>`;
                     }
+                    let qtyHtml = lmpDash();
+                    let qtySort = '';
+                    if (isFinite(stockQty)) {
+                        const qtyColor = stockQty <= 0 ? '#dc3545' : (stockQty <= 5 ? '#dc3545' : (stockQty <= 20 ? '#ffc107' : '#28a745'));
+                        qtyHtml = `<span style="color:${qtyColor};font-weight:700;">${stockQty}</span>`;
+                        qtySort = String(stockQty);
+                    }
+
+                    const itemPriceNum = parseFloat(item.price);
+                    const oldPriceNum = parseFloat(item.extracted_old_price);
+                    const rankCat = item.sales_rank_category || '';
+                    const rankText = item.sales_rank_text || '';
+                    const updatedAt = item.sales_data_updated_at ? String(item.sales_data_updated_at) : '';
+                    const metrics = lmpCompetitorMetrics(totalPrice);
+                    const serpRaw = item.serp_raw && typeof item.serp_raw === 'object' ? item.serp_raw : {};
+                    const serpCells = serpCols.map(function(key) {
+                        const value = Object.prototype.hasOwnProperty.call(serpRaw, key) ? serpRaw[key] : '';
+                        const sortVal = (value === null || value === undefined) ? '' : String(value);
+                        return '<td class="lmp-serp-col" data-sort="' + escAttr(sortVal) + '">' + lmpSerpCell(value) + '</td>';
+                    }).join('');
                     
                     html += `
                         <tr class="${rowClass}">
-                            <td class="text-center"><strong>${index + 1}</strong></td>
-                            <td class="text-center">${imageHtml}</td>
-                            <td>
-                                <span class="text-primary" style="font-weight: 700; font-size: 14px;">${item.asin || 'N/A'}</span>
-                            </td>
-                            <td class="text-center" style="width: 44px;">${titleCell}</td>
-                            <td class="text-center" style="width: 44px;">${sellerCell}</td>
-                            <td><strong>${priceBadge}</strong></td>
-                            <td class="text-center fw-bold lmp-sp-cell">${modalSpText}</td>
-                            <td class="text-center lmp-std-nroi-cell">${modalNroiHtml}</td>
-                            <td class="text-center lmp-std-npft-cell">${modalNpftHtml}</td>
-                            <td class="text-center">${revenue}</td>
-                            <td class="text-center">${units}</td>
-                            <td style="font-size: 14px; font-weight: 700;">${buyBox}</td>
-                            <td class="text-center">${sellerType}</td>
-                             <td class="text-center">${rating}</td>
-                            <td class="text-center">${reviews}</td>
-                            <td class="text-center">${rank}</td>
-                            <td class="text-center">${deliveryHtml}</td>
-                            <td class="text-center">${stockHtml}</td>
-                            <td class="text-center">
-                                <a href="${productLink}" target="_blank" class="btn btn-sm btn-info" title="View Product on Amz">
-                                    <i class="fa fa-external-link"></i>
-                                </a>
-                            </td>
-                            <td class="text-center lmp-ignore-cell align-middle">${ignoreCb}</td>
-                            <td class="text-center">
+                            <td class="text-center" data-sort="${index + 1}"><strong>${index + 1}</strong></td>
+                            <td class="text-center" data-sort="${escAttr(imageUrl)}">${imageHtml}</td>
+                            <td style="white-space: nowrap;" data-sort="${escAttr(item.sku || '')}">${lmpPlainText(item.sku, 22)}</td>
+                            <td class="text-center" data-sort="${escAttr(item.marketplace || '')}">${lmpPlainText(item.marketplace, 12)}</td>
+                            <td data-sort="${escAttr(item.asin || '')}">${asinCell}</td>
+                            <td data-sort="${escAttr(productTitle)}">${titleCell}</td>
+                            <td class="text-center" data-sort="${isFinite(itemPriceNum) ? itemPriceNum : ''}">${lmpMoneyText(item.price)}</td>
+                            <td class="text-center" data-sort="${isFinite(oldPriceNum) ? oldPriceNum : ''}">${lmpMoneyText(item.extracted_old_price)}</td>
+                            <td data-sort="${totalPrice > 0 ? totalPrice : ''}"><strong>${priceBadge}</strong></td>
+                            <td class="text-center" data-sort="${metrics.sgroi == null ? '' : metrics.sgroi}">${lmpMetricPctHtml('groi', metrics.sgroi)}</td>
+                            <td class="text-center" data-sort="${metrics.sgpft == null ? '' : metrics.sgpft}">${lmpMetricPctHtml('gpft', metrics.sgpft)}</td>
+                            <td class="text-center" data-sort="${metrics.snroi == null ? '' : metrics.snroi}">${lmpMetricPctHtml('nroi', metrics.snroi)}</td>
+                            <td class="text-center" data-sort="${metrics.snpft == null ? '' : metrics.snpft}">${lmpMetricPctHtml('npft', metrics.snpft)}</td>
+                            <td class="text-center" data-sort="${item.monthly_revenue ? parseFloat(item.monthly_revenue) : ''}">${revenue}</td>
+                            <td class="text-center" data-sort="${item.monthly_units_sold ? parseInt(item.monthly_units_sold, 10) : ''}">${units}</td>
+                            <td style="font-size: 14px; font-weight: 700;" data-sort="${escAttr(item.buy_box_owner || '')}">${buyBox}</td>
+                            <td class="text-center" data-sort="${escAttr(item.seller_type || '')}">${sellerType}</td>
+                             <td class="text-center" data-sort="${item.rating ? parseFloat(item.rating) : ''}">${rating}</td>
+                            <td class="text-center" data-sort="${item.reviews ? parseInt(item.reviews, 10) : ''}">${reviews}</td>
+                            <td class="text-center" data-sort="${(isFinite(rankNum) && rankNum > 0) ? rankNum : ''}">${rank}</td>
+                            <td data-sort="${escAttr(rankCat)}">${lmpPlainText(rankCat, 22)}</td>
+                            <td data-sort="${escAttr(rankText)}"><span class="lmp-rank-text" title="${escAttr(rankText)}">${rankText ? escAttr(rankText) : ''}</span>${rankText ? '' : lmpDash()}</td>
+                            <td data-sort="${escAttr(deliverySort)}">${deliveryHtml}</td>
+                            <td data-sort="${escAttr(stockText)}">${stockHtml}</td>
+                            <td class="text-center" data-sort="${escAttr(qtySort)}">${qtyHtml}</td>
+                            <td class="text-center" data-sort="${escAttr(updatedAt)}">${lmpPlainText(updatedAt, 19)}</td>
+                            ${serpCells}
+                            <td class="text-center lmp-ignore-cell align-middle" data-sort="${ignored ? '1' : '0'}">${ignoreCb}</td>
+                            <td class="text-center" data-sort="${escAttr(item.id || '')}">
                                 <button class="btn btn-sm btn-danger delete-lmp-btn" 
                                     data-id="${item.id}" 
                                     data-asin="${item.asin}" 
@@ -9451,6 +9686,7 @@
                     html = `<div class="small text-muted mb-2">L1 (lowest non-ignored): <strong>$${Number(l1ValForList).toFixed(2)}</strong></div>` + html;
                 }
                 $('#lmpDataList').html(html);
+                bindLmpTableSort();
             }
 
             // Live SP → GROI% / NROI% in modal; blur/Enter saves to grid SP column

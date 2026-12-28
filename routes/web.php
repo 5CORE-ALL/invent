@@ -231,6 +231,7 @@ use App\Http\Controllers\MarketPlace\NewTemuoneController;
 use App\Http\Controllers\MarketPlace\TemuActionAlertsController;
 use App\Http\Controllers\MarketPlace\TemuTrafficBoostController;
 use App\Http\Controllers\MarketPlace\Temu1RawDataController;
+use App\Http\Controllers\MarketPlace\AmazonSerpApiRawDataController;
 use App\Http\Controllers\MarketPlace\NewTemutwoController;
 use App\Http\Controllers\MarketPlace\TemuLowVisibilityController;
 use App\Http\Controllers\MarketPlace\TemuZeroController;
@@ -5606,6 +5607,10 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/overallAmazon/saveLowProfit', action: [OverallAmazonController::class, 'saveLowProfit']);
     Route::get('/amazon-pricing-cvr', action: [OverallAmazonController::class, 'amazonPricingCVR'])->name('amazon.pricing.cvr');
     Route::get('/amazon-tabulator-view', action: [OverallAmazonController::class, 'amazonTabulatorView'])->name('amazon.tabulator.view');
+    Route::get('/serp-api-amz-raw-data', [AmazonSerpApiRawDataController::class, 'index'])->name('serp.api.amz.raw.data');
+    Route::get('/serp-api-amz-raw-data/columns', [AmazonSerpApiRawDataController::class, 'columns'])->name('serp.api.amz.raw.data.columns');
+    Route::get('/serp-api-amz-raw-data/data', [AmazonSerpApiRawDataController::class, 'data'])->name('serp.api.amz.raw.data.json');
+    Route::get('/serp-api-amz-raw-data/cell', [AmazonSerpApiRawDataController::class, 'cell'])->name('serp.api.amz.raw.data.cell');
     Route::get('/amz-returns', [\App\Http\Controllers\MarketPlace\AmazonReturnsController::class, 'index'])->name('amz.returns');
     Route::get('/amz-returns/data', [\App\Http\Controllers\MarketPlace\AmazonReturnsController::class, 'data'])->name('amz.returns.data');
     Route::get('/ebay-returns', [\App\Http\Controllers\MarketPlace\EbayReturnsController::class, 'index'])->defaults('account', 'ebay1')->name('ebay.returns');

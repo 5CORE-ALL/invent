@@ -1764,6 +1764,9 @@
                                         </a>
                                     </li>
                                     <li>
+                                        <a href="{{ route('serp.api.amz.raw.data') }}">Raw Data SERP API AMZ</a>
+                                    </li>
+                                    <li>
                                         <a href="{{ route('amz.zero.views.diagnostic') }}">Amazon 0 Views Diagnostic</a>
                                     </li>
                                     <li>

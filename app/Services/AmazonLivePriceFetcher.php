@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\SerpApiRawResponse;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class AmazonLivePriceFetcher
 {
@@ -90,6 +92,7 @@ class AmazonLivePriceFetcher
                 'asin' => $asin,
                 'api_key' => $apiKey,
             ]);
+            $this->storeRawResponse($asin, $amazonDomain, $response);
 
             return $this->parseProductResponse($response, $asin, $amazonDomain);
         } catch (\Throwable $e) {
@@ -165,6 +168,7 @@ class AmazonLivePriceFetcher
                     continue;
                 }
                 try {
+                    $this->storeRawResponse($asin, $item['domain'], $response);
                     $results[$asin] = $this->parseProductResponse($response, $asin, $item['domain']);
                 } catch (\Throwable $e) {
                     Log::warning('AmazonLivePriceFetcher: parse failed', [
@@ -199,6 +203,35 @@ class AmazonLivePriceFetcher
      *     stock_quantity: ?int
      * }|null
      */
+    private function storeRawResponse(string $asin, string $amazonDomain, $response): void
+    {
+        if (! is_object($response) || ! method_exists($response, 'status') || ! Schema::hasTable('serp_api_raw_responses')) {
+            return;
+        }
+
+        try {
+            SerpApiRawResponse::create([
+                'search_query' => $asin,
+                'page' => 1,
+                'marketplace' => 'amazon_product',
+                'request_params' => [
+                    'engine' => 'amazon_product',
+                    'amazon_domain' => $amazonDomain,
+                    'asin' => $asin,
+                    'api_key' => '(stored)',
+                ],
+                'http_status' => $response->status(),
+                'raw_body' => method_exists($response, 'body') ? $response->body() : '',
+                'success' => method_exists($response, 'successful') ? $response->successful() : false,
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('AmazonLivePriceFetcher: raw SerpApi store failed', [
+                'asin' => $asin,
+                'message' => $e->getMessage(),
+            ]);
+        }
+    }
+
     private function parseProductResponse($response, string $asin, string $amazonDomain): ?array
     {
         if (!$response->successful()) {

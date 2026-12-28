@@ -44,6 +44,7 @@ use App\Models\AmazonCompetitorAsin;
 use App\Services\AmazonCvrCpnAutoPushService;
 use App\Services\AmazonDilPrmtAutoPushService;
 use App\Services\AmazonLivePriceFetcher;
+use App\Services\AmazonSerpRawLookup;
 use App\Services\AmazonPushedPricePullService;
 use App\Services\LmpSkuGroupService;
 use App\Support\AmazonDilGroiRule;
@@ -6386,6 +6387,15 @@ class OverallAmazonController extends Controller
             $competitors = AmazonSkuCompetitor::applyIgnoreToSameAsins($competitors);
             $competitors = AmazonSkuCompetitor::sortCollectionByNumericPrice($competitors);
             $mapped = $competitors->map(fn ($comp) => $this->mapAmazonLmpEntry($comp, [], true))->values();
+            $serpByAsin = app(AmazonSerpRawLookup::class)->forAsins(
+                $mapped->pluck('asin')->filter()->map(fn ($asin) => (string) $asin)->all()
+            );
+            $mapped = $mapped->map(function ($row) use ($serpByAsin) {
+                $asin = strtoupper(trim((string) ($row['asin'] ?? '')));
+                $row['serp_raw'] = $serpByAsin[$asin] ?? [];
+
+                return $row;
+            })->values();
             $lowest = null;
             foreach ($mapped as $row) {
                 if (! empty($row['ignored'])) {
