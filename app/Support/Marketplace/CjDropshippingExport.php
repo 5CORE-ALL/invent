@@ -167,7 +167,7 @@ class CjDropshippingExport
                 'height_mm' => self::mm($m['height_cm'] ?? ''),
             ];
 
-            $row = ['sku' => $sku, 'parent' => (string) ($m['parent'] ?? ''), 'images' => $images, 'description_source' => (string) ($m['description'] ?? '')];
+            $row = ['sku' => $sku, 'parent' => (string) ($m['parent'] ?? ''), 'images' => $images, 'description_source' => (string) ($m['description'] ?? ''), 'aplus_html' => (string) ($m['aplus_html'] ?? '')];
             foreach (self::EDITABLE as $field) {
                 $row[$field] = array_key_exists($field, $in) ? trim((string) $in[$field]) : $auto[$field];
             }
@@ -235,32 +235,239 @@ class CjDropshippingExport
     }
 
     /**
-     * Description cell: text, then the detail images after a "|" (CJ needs at least one image, 3000 characters max).
-     * Photos after the first five (the carousel) are used; with fewer, the photos are repeated.
+     * Description cell, laid out like the A+ content: text, picture, text, picture ... (CJ: content items are separated
+     * by "|", picture links must be jpg / jpeg / png / webp, 3000 characters in all, at least one picture).
+     * The order comes from the A+ HTML of the SKU; without A+, the Description Master text is cut into parts
+     * and a picture is put after each part.
      *
      * @param  array<string, mixed>  $row
      */
     public static function descriptionCell(array $row): string
     {
         $images = (array) ($row['images'] ?? []);
-        if ($images === []) {
+        $blocks = self::aplusBlocks((string) ($row['aplus_html'] ?? ''));
+        $pictures = count(array_filter($blocks, static fn ($b) => isset($b['i'])));
+        $texts = count(array_filter($blocks, static fn ($b) => isset($b['t'])));
+        if ($pictures === 0 || $texts === 0) {
+            $blocks = self::interleave((string) ($row['description_source'] ?? ''), $images);
+        }
+        if ($blocks === []) {
             return '';
         }
-        $detail = count($images) > 5 ? array_slice($images, 5, 8) : array_slice($images, 0, 3);
-        $tail = ' | '.implode('|', $detail);
 
-        $text = (string) ($row['description_source'] ?? '');
-        $text = trim((string) preg_replace('/\s+/u', ' ', str_replace(['|', '｜'], '/', $text)));
-        $room = 3000 - mb_strlen($tail);
-        if (mb_strlen($text) > $room) {
-            $cut = mb_substr($text, 0, $room);
-            $space = mb_strrpos($cut, ' ');
-            $text = rtrim($space !== false && $space > $room * 0.6 ? mb_substr($cut, 0, $space) : $cut);
-        }
-
-        return $text.$tail;
+        return self::fitBlocks($blocks);
     }
 
+    /**
+     * The A+ HTML as ordered blocks: ['t' => one line of text] and ['i' => picture link], in reading order.
+     *
+     * @return list<array<string, string>>
+     */
+    private static function aplusBlocks(string $html): array
+    {
+        $html = trim($html);
+        if ($html === '') {
+            return [];
+        }
+        if (preg_match('/<[a-z!\/][^>]*>/i', $html) !== 1) {
+            $t = self::oneLine(html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
+            return $t === '' ? [] : [['t' => $t]];
+        }
+        $html = (string) preg_replace('#<(script|style|noscript|svg|video|iframe)\b[^>]*>.*?</\1>#is', '', $html);
+
+        $dom = new \DOMDocument;
+        $previous = libxml_use_internal_errors(true);
+        $dom->loadHTML('<?xml encoding="UTF-8"><div>'.$html.'</div>', LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        $blocks = [];
+        $buffer = '';
+        $flush = static function () use (&$blocks, &$buffer): void {
+            $t = self::oneLine($buffer);
+            if ($t !== '') {
+                $blocks[] = ['t' => $t];
+            }
+            $buffer = '';
+        };
+        $breaks = ['p', 'div', 'li', 'ul', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'tr', 'table', 'section', 'article', 'br'];
+        $walk = static function (\DOMNode $node) use (&$walk, &$buffer, &$blocks, $flush, $breaks): void {
+            foreach ($node->childNodes as $child) {
+                if ($child->nodeType === XML_TEXT_NODE) {
+                    $buffer .= $child->nodeValue;
+
+                    continue;
+                }
+                if ($child->nodeType !== XML_ELEMENT_NODE) {
+                    continue;
+                }
+                $tag = strtolower($child->nodeName);
+                if ($tag === 'img') {
+                    $src = trim((string) ($child->getAttribute('src') ?: $child->getAttribute('data-src')));
+                    if ($src !== '' && preg_match('#^https?://#i', $src) === 1 && preg_match('#\.(jpe?g|png|webp)(\?|$)#i', $src) === 1) {
+                        $flush();
+                        if ((end($blocks)['i'] ?? '') !== $src) {
+                            $blocks[] = ['i' => $src];
+                        }
+                    }
+
+                    continue;
+                }
+                $isBreak = in_array($tag, $breaks, true);
+                if ($isBreak) {
+                    $buffer .= ' ';
+                }
+                $walk($child);
+                if ($isBreak) {
+                    $buffer .= ' ';
+                }
+            }
+        };
+        $walk($dom->documentElement ?? $dom);
+        $flush();
+
+        return $blocks;
+    }
+
+    private static function oneLine(string $text): string
+    {
+        $text = str_replace(["\u{00a0}", '|', '｜'], [' ', '/', '/'], $text);
+
+        return trim((string) preg_replace('/\s+/u', ' ', $text));
+    }
+
+    /**
+     * No A+ to follow: cut the text into parts and put one picture after each part.
+     *
+     * @param  list<string>  $images
+     * @return list<array<string, string>>
+     */
+    private static function interleave(string $text, array $images): array
+    {
+        if ($images === []) {
+            return [];
+        }
+        // Photos after the carousel's five are the detail ones; with fewer, the first ones are used again.
+        $detail = count($images) > 5 ? array_slice($images, 5, 6) : array_slice($images, 0, 3);
+
+        $pieces = [];
+        foreach (preg_split('/\R+/u', $text) ?: [] as $line) {
+            $line = self::oneLine($line);
+            if ($line === '') {
+                continue;
+            }
+            foreach (preg_split('/(?<=[.!?])\s+(?=[A-Z0-9])/u', $line) ?: [$line] as $sentence) {
+                if (trim($sentence) !== '') {
+                    $pieces[] = trim($sentence);
+                }
+            }
+        }
+        if ($pieces === []) {
+            return array_map(static fn ($u) => ['i' => $u], $detail);
+        }
+
+        $groups = min(count($detail), count($pieces));
+        $target = array_sum(array_map('mb_strlen', $pieces)) / $groups;
+        $blocks = [];
+        $current = '';
+        $used = 0;
+        foreach ($pieces as $i => $piece) {
+            $current .= ($current === '' ? '' : ' ').$piece;
+            $left = count($pieces) - $i - 1;
+            $groupsLeft = $groups - $used - 1;
+            if ($used < $groups && ($left === $groupsLeft || (mb_strlen($current) >= $target && $left >= $groupsLeft)) && $left >= 0) {
+                $blocks[] = ['t' => $current];
+                $blocks[] = ['i' => $detail[$used]];
+                $used++;
+                $current = '';
+            }
+        }
+        if ($current !== '') {
+            $blocks[] = ['t' => $current];
+        }
+
+        return $blocks;
+    }
+
+    /**
+     * Joins the blocks with "|" inside CJ's 3000 characters: pictures (up to 8) are kept first, the texts share what is left.
+     *
+     * @param  list<array<string, string>>  $blocks
+     */
+    private static function fitBlocks(array $blocks): string
+    {
+        // Keep at most 8 pictures (the first ones).
+        $seen = 0;
+        $blocks = array_values(array_filter($blocks, static function ($b) use (&$seen) {
+            if (! isset($b['i'])) {
+                return true;
+            }
+
+            return ++$seen <= 8;
+        }));
+
+        $limit = 3000;
+        $textLen = static fn (array $bs): int => array_sum(array_map(static fn ($b) => isset($b['t']) ? mb_strlen($b['t']) : 0, $bs));
+        $picLen = static fn (array $bs): int => array_sum(array_map(static fn ($b) => isset($b['i']) ? mb_strlen($b['i']) : 0, $bs));
+        $overhead = static fn (array $bs): int => max(0, count($bs) - 1) * 3;
+
+        // Too many pictures for a useful amount of text: drop pictures from the end (never the first one).
+        while (count(array_filter($blocks, static fn ($b) => isset($b['i']))) > 1
+            && $limit - $picLen($blocks) - $overhead($blocks) < min(400, $textLen($blocks))) {
+            for ($k = count($blocks) - 1; $k >= 0; $k--) {
+                if (isset($blocks[$k]['i'])) {
+                    array_splice($blocks, $k, 1);
+                    break;
+                }
+            }
+        }
+
+        $room = $limit - $picLen($blocks) - $overhead($blocks);
+        $total = $textLen($blocks);
+        if ($total > $room) {
+            $ratio = max(0.0, $room / max(1, $total));
+            foreach ($blocks as $k => $b) {
+                if (! isset($b['t'])) {
+                    continue;
+                }
+                $keep = max(30, (int) floor(mb_strlen($b['t']) * $ratio));
+                if (mb_strlen($b['t']) > $keep) {
+                    $cut = mb_substr($b['t'], 0, $keep);
+                    $space = mb_strrpos($cut, ' ');
+                    $blocks[$k]['t'] = rtrim($space !== false && $space > $keep * 0.6 ? mb_substr($cut, 0, $space) : $cut);
+                }
+            }
+        }
+        // Short texts can still push it over after the 30-character minimum: cut from the last text backwards.
+        $join = static function (array $bs): string {
+            $out = '';
+            $prevPic = null;
+            foreach ($bs as $b) {
+                $isPic = isset($b['i']);
+                $piece = $isPic ? $b['i'] : $b['t'];
+                if ($prevPic !== null) {
+                    $out .= ($prevPic && $isPic) ? '|' : ' | ';
+                }
+                $out .= $piece;
+                $prevPic = $isPic;
+            }
+
+            return $out;
+        };
+        $out = $join($blocks);
+        while (mb_strlen($out) > $limit && count($blocks) > 1) {
+            for ($k = count($blocks) - 1; $k >= 0; $k--) {
+                if (isset($blocks[$k]['t'])) {
+                    array_splice($blocks, $k, 1);
+                    break;
+                }
+            }
+            $out = $join($blocks);
+        }
+
+        return $out;
+    }
     // ------------------------------------------------------------------ the template's own lists
 
     /**
