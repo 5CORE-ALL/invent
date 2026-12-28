@@ -245,6 +245,57 @@ class CjDropshippingExport
         return $text.$tail;
     }
 
+    // ------------------------------------------------------------------ the template's own lists
+
+    /**
+     * What CJ lets you choose, read from the template: Category List, Logistics Info (packaging, logistics attribute,
+     * material, shipping template) and Shipping Warehouse. Cached until the template file changes.
+     *
+     * @return array{categories: list<string>, packaging: list<string>, logistics_attributes: list<string>, materials: list<string>, shipping_templates: list<string>, warehouses: list<string>}
+     */
+    public static function options(): array
+    {
+        $path = self::templatePath();
+        $key = 'cj_template_options_'.(is_file($path) ? filemtime($path) : 0);
+
+        return \Illuminate\Support\Facades\Cache::remember($key, 86400, static function () use ($path): array {
+            $out = ['categories' => [], 'packaging' => [], 'logistics_attributes' => [], 'materials' => [], 'shipping_templates' => [], 'warehouses' => []];
+            try {
+                $reader = \PhpOffice\PhpSpreadsheet\IOFactory::createReader('Xlsx');
+                $reader->setReadDataOnly(true);
+                $reader->setLoadSheetsOnly(['Category List', 'Logistics Info', 'Shipping Warehouse']);
+                $book = $reader->load($path);
+                $column = static function ($sheet, string $col, int $from): array {
+                    $values = [];
+                    foreach ($sheet->rangeToArray($col.$from.':'.$col.max($from, $sheet->getHighestRow()), null, true, false) as $r) {
+                        $v = trim((string) ($r[0] ?? ''));
+                        if ($v !== '') {
+                            $values[] = $v;
+                        }
+                    }
+
+                    return array_values(array_unique($values));
+                };
+                if ($sheet = $book->getSheetByName('Category List')) {
+                    $out['categories'] = $column($sheet, 'A', 3);
+                }
+                if ($sheet = $book->getSheetByName('Logistics Info')) {
+                    $out['packaging'] = $column($sheet, 'A', 2);
+                    $out['logistics_attributes'] = $column($sheet, 'B', 2);
+                    $out['materials'] = $column($sheet, 'C', 2);
+                    $out['shipping_templates'] = $column($sheet, 'D', 2);
+                }
+                if ($sheet = $book->getSheetByName('Shipping Warehouse')) {
+                    $out['warehouses'] = $column($sheet, 'A', 2);
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('CJ export: could not read the template lists: '.$e->getMessage());
+            }
+
+            return $out;
+        });
+    }
+
     // ------------------------------------------------------------------ the template's rules
 
     /**
@@ -331,10 +382,38 @@ class CjDropshippingExport
         if (! $whole((string) $row['inventory'], 0, 99999)) {
             $p[] = 'Inventory must be a whole number 0-99999';
         }
-        foreach (['weight_g' => 'Weight (g)', 'length_mm' => 'Length (mm)', 'width_mm' => 'Width (mm)', 'height_mm' => 'Height (mm)'] as $field => $label) {
-            if (! $whole((string) $row[$field], 1, 99999)) {
-                $p[] = $label.' must be a whole number 1-99999 (fill it in Dim/Wt Master)';
+        foreach (['weight_g' => ['Weight (g)', 99999999], 'length_mm' => ['Length (mm)', 999999], 'width_mm' => ['Width (mm)', 999999], 'height_mm' => ['Height (mm)', 999999]] as $field => [$label, $max]) {
+            if (! $whole((string) $row[$field], 1, $max)) {
+                $p[] = $label.' must be a whole number 1-'.$max.' (fill it in Dim/Wt Master)';
             }
+        }
+
+        // Values CJ lets you choose must be in the template's own lists (Category List, Logistics Info, Shipping Warehouse).
+        $opt = self::options();
+        if ($opt['categories'] !== [] && trim((string) $row['category']) !== '' && ! in_array(trim((string) $row['category']), $opt['categories'], true)) {
+            $p[] = 'Category is not in CJ\'s Category List (pick one from the list)';
+        }
+        $notIn = static function (string $value, array $allowed): array {
+            $bad = [];
+            $lower = array_map('mb_strtolower', $allowed);
+            foreach (array_filter(array_map('trim', preg_split('/[|｜]/u', $value) ?: [])) as $part) {
+                if (! in_array(mb_strtolower($part), $lower, true)) {
+                    $bad[] = $part;
+                }
+            }
+
+            return $bad;
+        };
+        foreach ([
+            'package' => ['Package', 'packaging'], 'logistics_attribute' => ['Logistics attribute', 'logistics_attributes'],
+            'material' => ['Material', 'materials'], 'shipping_template' => ['Shipping template', 'shipping_templates'],
+        ] as $field => [$label, $list]) {
+            if ($opt[$list] !== [] && trim((string) $row[$field]) !== '' && ($bad = $notIn((string) $row[$field], $opt[$list])) !== []) {
+                $p[] = $label.' not in the template list: '.implode(', ', $bad);
+            }
+        }
+        if ($opt['warehouses'] !== [] && trim((string) $row['warehouse']) !== '' && ! in_array(trim((string) $row['warehouse']), $opt['warehouses'], true)) {
+            $p[] = 'Shipping warehouse is not in the template\'s Shipping Warehouse list';
         }
 
         return $p;
@@ -377,16 +456,13 @@ class CjDropshippingExport
 
     // ------------------------------------------------------------------ the file
 
-    /** Shared strings 0-88 of CJ's template are its header, group and rule texts (rows 1-3); they are kept as they are. */
-    private const TEMPLATE_STRINGS = 89;
-
     /**
      * Makes the import file by filling CJ's own template.
      *
      * CJ rejects a file that is re-saved by another spreadsheet library ("does not match the template format"), so the
-     * template package is NOT re-written: every part stays byte for byte as CJ made it, and only the product rows
-     * (row 4 down) of the sheet and their texts in the shared-strings part are replaced. Headers, merged group titles,
-     * rules, styles, validations and the workbook settings are exactly CJ's.
+     * template package is NOT re-written: every sheet (Filling Guide, Create Product, Example, Logistics Info, Shipping
+     * Warehouse, Category List) and every other part stays byte for byte as CJ made it. Only the product rows (row 4
+     * down) of the "Create Product" sheet and their texts in the shared-strings part are changed.
      *
      * @param  list<array<string, mixed>>  $rows
      * @return string path of the new .xlsx
@@ -400,20 +476,34 @@ class CjDropshippingExport
         if ($zip->open($target) !== true) {
             throw new \RuntimeException('The CJ template could not be opened.');
         }
-        $sheetXml = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+        $fail = static function (string $message) use ($zip): never {
+            $zip->close();
+            throw new \RuntimeException($message);
+        };
+
+        // Which file is the "Create Product" sheet.
+        $workbook = (string) $zip->getFromName('xl/workbook.xml');
+        $rels = (string) $zip->getFromName('xl/_rels/workbook.xml.rels');
+        if (preg_match('#<sheet [^>]*name="Create Product"[^>]*r:id="([^"]+)"#', $workbook, $sheetRef) !== 1
+            || preg_match('#<Relationship [^>]*Id="'.preg_quote($sheetRef[1], '#').'"[^>]*Target="([^"]+)"#', $rels, $sheetTarget) !== 1
+            && preg_match('#<Relationship [^>]*Target="([^"]+)"[^>]*Id="'.preg_quote($sheetRef[1], '#').'"#', $rels, $sheetTarget) !== 1) {
+            $fail('The "Create Product" sheet was not found in the CJ template.');
+        }
+        $sheetPath = 'xl/'.ltrim($sheetTarget[1], '/');
+        $sheetXml = (string) $zip->getFromName($sheetPath);
         $sstXml = (string) $zip->getFromName('xl/sharedStrings.xml');
         if ($sheetXml === '' || $sstXml === '') {
-            $zip->close();
-            throw new \RuntimeException('The CJ template is missing its sheet.');
+            $fail('The CJ template is missing its sheet.');
         }
 
-        // The shared strings of the template, to read its header row.
+        // The template's shared strings (used by every sheet - all of them stay), to read the header row.
         preg_match_all('#<si>(.*?)</si>#s', $sstXml, $items);
         $texts = [];
         foreach ($items[1] as $inner) {
             preg_match_all('#<t[^>]*>(.*?)</t>#s', $inner, $parts);
             $texts[] = html_entity_decode(implode('', $parts[1]), ENT_QUOTES | ENT_XML1, 'UTF-8');
         }
+        $known = count($texts);
 
         // Column letter of every header (row 2), so the rows follow the template if CJ moves a column.
         $col = [];
@@ -424,24 +514,30 @@ class CjDropshippingExport
             }
         }
         if (! isset($col['SPU Item Number'], $col['Product Name'])) {
-            $zip->close();
-            throw new \RuntimeException('The CJ template headers could not be read.');
+            $fail('The CJ template headers could not be read.');
         }
 
-        // Strings after the template's own 89 are replaced by the texts of the new rows.
-        $keep = array_slice($items[0], 0, self::TEMPLATE_STRINGS);
+        // Row 4 of the template carries the cell style of every column; the new cells use the same.
+        $style = [];
+        if (preg_match('#<row r="'.self::FIRST_DATA_ROW.'"[^>]*>(.*?)</row>#s', $sheetXml, $r4) === 1) {
+            preg_match_all('#<c r="([A-Z]+)'.self::FIRST_DATA_ROW.'"[^>]*?s="(\d+)"#', $r4[1], $styles, PREG_SET_ORDER);
+            foreach ($styles as $st) {
+                $style[$st[1]] = $st[2];
+            }
+        }
+
         $added = [];
         $refs = 0;
-        $index = static function (string $text) use (&$added): int {
+        $index = static function (string $text) use (&$added, $known): int {
             if (! isset($added[$text])) {
-                $added[$text] = self::TEMPLATE_STRINGS + count($added);
+                $added[$text] = $known + count($added);
             }
 
             return $added[$text];
         };
         $clean = static fn (string $v): string => (string) preg_replace('/[^\x{9}\x{A}\x{D}\x{20}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u', '', $v);
 
-        $xmlRows = '';
+        $newRows = [];
         $r = self::FIRST_DATA_ROW;
         foreach ($rows as $row) {
             $images = (array) $row['images'];
@@ -487,42 +583,52 @@ class CjDropshippingExport
                     continue;
                 }
                 $letters = $col[$header];
-                $cells[\PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($letters)] = '<c r="'.$letters.$r.'" t="s"><v>'.$index($value).'</v></c>';
+                $s = isset($style[$letters]) ? ' s="'.$style[$letters].'"' : '';
+                $cells[\PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($letters)] = '<c r="'.$letters.$r.'"'.$s.' t="s"><v>'.$index($value).'</v></c>';
                 $refs++;
             }
             ksort($cells);
-            $xmlRows .= '<row r="'.$r.'">'.implode('', $cells).'</row>';
+            $newRows[$r] = '<row r="'.$r.'">'.implode('', $cells).'</row>';
             $r++;
         }
 
-        // Sheet: keep everything up to row 4, then the new rows.
-        $start = strpos($sheetXml, '<row r="'.self::FIRST_DATA_ROW.'"');
-        $end = strpos($sheetXml, '</sheetData>');
-        if ($end === false) {
-            $zip->close();
-            throw new \RuntimeException('The CJ template sheet could not be read.');
+        // Sheet: rows 1-3 untouched, the new rows from row 4, and any later blank styled rows of the template kept.
+        preg_match('#<sheetData>(.*)</sheetData>#s', $sheetXml, $sd);
+        preg_match_all('#<row r="(\d+)"[^>]*?(?:/>|>.*?</row>)#s', $sd[1] ?? '', $oldRows, PREG_SET_ORDER);
+        $body = '';
+        $last = 3;
+        foreach ($oldRows as $old) {
+            $n = (int) $old[1];
+            if ($n < self::FIRST_DATA_ROW) {
+                $body .= $old[0];
+                $last = max($last, $n);
+            }
         }
-        $start = $start === false ? $end : $start;
-        $sheetXml = substr($sheetXml, 0, $start).$xmlRows.substr($sheetXml, $end);
-        $lastRow = max(41, $r - 1);
-        $sheetXml = (string) preg_replace('#<dimension ref="A1:([A-Z]+)\d+"/>#', '<dimension ref="A1:$1'.$lastRow.'"/>', $sheetXml, 1);
+        $maxNew = $r - 1;
+        for ($n = self::FIRST_DATA_ROW; $n <= $maxNew; $n++) {
+            $body .= $newRows[$n];
+        }
+        foreach ($oldRows as $old) {
+            if ((int) $old[1] > $maxNew) {
+                $body .= $old[0];
+                $last = max($last, (int) $old[1]);
+            }
+        }
+        $last = max($last, $maxNew);
+        $sheetXml = (string) preg_replace_callback('#<sheetData>.*</sheetData>#s', static fn () => '<sheetData>'.$body.'</sheetData>', $sheetXml, 1);
+        $sheetXml = (string) preg_replace('#<dimension ref="A1:([A-Z]+)\d+"/>#', '<dimension ref="A1:$1'.$last.'"/>', $sheetXml, 1);
 
-        // Shared strings: the template's own texts, then the new ones.
-        $headerRefs = 0;
-        preg_match_all('#<row r="[123]".*?</row>#s', $sheetXml, $headRows);
-        foreach ($headRows[0] as $hr) {
-            $headerRefs += preg_match_all('#t="s"#', $hr);
-        }
+        // Shared strings: all of the template's, then the new ones at the end.
         $sst = '';
         foreach (array_keys($added) as $text) {
             $sst .= '<si><t xml:space="preserve">'.htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8').'</t></si>';
         }
-        $sstXml = (string) preg_replace('#<sst[^>]*>.*</sst>#s', '', $sstXml, 1);
-        $head = preg_match('#^(.*?<sst)[^>]*>#s', (string) $zip->getFromName('xl/sharedStrings.xml'), $h) === 1 ? $h[1] : '<?xml version="1.0" encoding="UTF-8"?><sst';
-        $sstXml = $head.' count="'.($headerRefs + $refs).'" uniqueCount="'.(self::TEMPLATE_STRINGS + count($added)).'" xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            .implode('', $keep).$sst.'</sst>';
+        preg_match('#<sst[^>]*\bcount="(\d+)"#', $sstXml, $cnt);
+        $sstXml = (string) preg_replace('#<sst([^>]*)\bcount="\d+"#', '<sst$1count="'.((int) ($cnt[1] ?? 0) + $refs).'"', $sstXml, 1);
+        $sstXml = (string) preg_replace('#uniqueCount="\d+"#', 'uniqueCount="'.($known + count($added)).'"', $sstXml, 1);
+        $sstXml = str_replace('</sst>', $sst.'</sst>', $sstXml);
 
-        $zip->addFromString('xl/worksheets/sheet1.xml', $sheetXml);
+        $zip->addFromString($sheetPath, $sheetXml);
         $zip->addFromString('xl/sharedStrings.xml', $sstXml);
         $zip->close();
 
@@ -549,7 +655,7 @@ class CjDropshippingExport
             .'declared_en: the plain generic product name for customs (max 100 characters, English only, no brand, no marketing words). '
             .'declared_cn: the same name in Simplified Chinese (max 50 characters). '
             .'hs_code: the 10-digit Chinese customs HS code as listed on hsbianma.com. '
-            .'material: only words from Fabric, Plastic, Leather, Metal, joined with " | " (for example "Metal | Plastic"); use the closest ones. '
+            .'material: only words from this list: '.implode(', ', self::options()['materials'] ?: ['Cloth', 'Plastic', 'Metal', 'Leather']).', joined with " | " (for example "Metal | Plastic"); use the closest ones. '
             .'Keep the sku exactly as given. Answer for every sku.';
 
         foreach (array_chunk($rows, 12) as $chunk) {

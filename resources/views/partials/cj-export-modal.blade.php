@@ -26,6 +26,7 @@
 </style>
 
 <div id="cjx" role="dialog" aria-modal="true">
+    <datalist id="cjx-dl-category"></datalist><datalist id="cjx-dl-package"></datalist><datalist id="cjx-dl-logistics_attribute"></datalist><datalist id="cjx-dl-warehouse"></datalist><datalist id="cjx-dl-material"></datalist>
     <div class="cjx-panel">
         <div class="cjx-head">
             <h5>Export CJ Dropshipping template</h5>
@@ -33,14 +34,14 @@
             <button type="button" class="btn btn-sm btn-outline-secondary" id="cjx-close">Close</button>
         </div>
         <div class="cjx-defaults">
-            <div><label>Category (fills empty rows)</label><input type="text" class="form-control" data-default="category" placeholder="e.g. Home, Garden &amp; Furniture - Musical Instruments - Guitars"></div>
+            <div><label>Category (fills empty rows)</label><input type="text" class="form-control" data-default="category" list="cjx-dl-category" placeholder="e.g. Home, Garden &amp; Furniture - Musical Instruments - Guitars"></div>
             <div><label>HS Code (fills empty rows)</label><input type="text" class="form-control" data-default="hs_code"></div>
             <div><label>Material (fills empty rows)</label><input type="text" class="form-control" data-default="material" placeholder="Metal | Plastic"></div>
             <div><label>Auto List (Enable / Disable)</label><input type="text" class="form-control" data-default="auto_list"></div>
             <div style="grid-column: span 2;"><label>Shipping Template (all SKUs)</label><input type="text" class="form-control" data-default="shipping_template"></div>
-            <div><label>Package</label><input type="text" class="form-control" data-default="package"></div>
-            <div><label>Logistics attribute</label><input type="text" class="form-control" data-default="logistics_attribute"></div>
-            <div><label>Shipping Warehouse 1</label><input type="text" class="form-control" data-default="warehouse"></div>
+            <div><label>Package</label><input type="text" class="form-control" data-default="package" list="cjx-dl-package"></div>
+            <div><label>Logistics attribute</label><input type="text" class="form-control" data-default="logistics_attribute" list="cjx-dl-logistics_attribute"></div>
+            <div><label>Shipping Warehouse 1</label><input type="text" class="form-control" data-default="warehouse" list="cjx-dl-warehouse"></div>
             <div style="align-self:end;"><button type="button" class="btn btn-sm btn-outline-primary" id="cjx-apply">Apply to empty rows</button></div>
         </div>
         <div class="cjx-body">
@@ -108,6 +109,23 @@
         return out;
     }
 
+    // CJ's own lists from the template (Category List, Logistics Info, Shipping Warehouse): choices for the boxes.
+    function fillOptions(o) {
+        if (!o) return;
+        const put = function (id, values) {
+            const dl = $('cjx-dl-' + id);
+            if (!dl) return;
+            dl.innerHTML = '';
+            (values || []).forEach(function (v) { const op = document.createElement('option'); op.value = v; dl.appendChild(op); });
+        };
+        put('category', o.categories);
+        put('package', o.packaging);
+        put('logistics_attribute', o.logistics_attributes);
+        put('warehouse', o.warehouses);
+        put('material', o.materials);
+        const mat = root.querySelector('[data-default="material"]');
+        if (mat && o.materials) mat.placeholder = o.materials.join(' | ');
+    }
     function fillDefaults(d) {
         Array.prototype.forEach.call(root.querySelectorAll('[data-default]'), function (i) {
             const k = i.getAttribute('data-default');
@@ -175,6 +193,7 @@
                 input.style.width = c[1] + 'px';
                 input.value = r[c[0]] === undefined || r[c[0]] === null ? '' : r[c[0]];
                 input.title = FIELD_HINT[c[0]] || c[0];
+                if (c[0] === 'category') input.setAttribute('list', 'cjx-dl-category');
                 if (bad[c[0]]) input.classList.add('bad');
                 input.addEventListener('input', function () { rows[idx][c[0]] = input.value; });
                 td.appendChild(input);
@@ -221,6 +240,7 @@
                 if (!x.res.ok || !x.j.success) { message(failText(x.res, x.j), true); return; }
                 rows = x.j.rows;
                 fillDefaults(x.j.defaults);
+                fillOptions(x.j.options);
                 render();
             })
             .catch(function () { message('Could not load the SKUs.', true); })
