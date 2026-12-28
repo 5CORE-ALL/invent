@@ -9,6 +9,7 @@ use App\Models\AmazonCompetitorAsin;
 use App\Models\AmazonDatasheet;
 use App\Models\AmazonDataView;
 use App\Models\AmazonOrder;
+use App\Models\AmazonProductReview;
 use App\Models\AmazonSkuCompetitor;
 use App\Models\ProductMaster;
 use App\Models\SerpApiRawResponse;
@@ -31,6 +32,15 @@ class AmzCompetitorAnalysisController extends Controller
 {
     private const PREFERENCES = 'amz_competitor_analysis_preferences';
 
+    private const LMP_STATUSES = 'amz_competitor_analysis_lmp_statuses';
+
+    /** Choices for an LMP cell that has no competitors. Empty is plain N/A. */
+    public const LMP_STATUS_OPTIONS = [
+        'no_competitor' => 'No Competitor',
+        'pending' => 'Pending',
+        'nr' => 'NR',
+    ];
+
     public function index(Request $request): View
     {
         $default = null;
@@ -41,7 +51,41 @@ class AmzCompetitorAnalysisController extends Controller
             }
         }
 
-        return view('market-places.amz_competitor_analysis', ['defaultSort' => $default]);
+        return view('market-places.amz_competitor_analysis', [
+            'defaultSort' => $default,
+            'lmpStatuses' => self::LMP_STATUS_OPTIONS,
+        ]);
+    }
+
+    public function saveLmpStatus(Request $request): JsonResponse
+    {
+        $input = $request->validate([
+            'sku' => ['required', 'string', 'max:255'],
+            'status' => ['nullable', 'in:'.implode(',', array_keys(self::LMP_STATUS_OPTIONS))],
+        ]);
+        $sku = trim($input['sku']);
+        $key = AmazonSkuCompetitor::normalizeSkuKey($sku);
+        abort_if($key === '', 422, 'SKU is required.');
+        $status = $input['status'] ?? null;
+
+        if ($status === null) {
+            DB::table(self::LMP_STATUSES)->where('sku_norm', $key)->delete();
+        } else {
+            DB::table(self::LMP_STATUSES)->upsert(
+                [[
+                    'sku' => $sku,
+                    'sku_norm' => $key,
+                    'status' => $status,
+                    'updated_by' => $request->user()->id,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]],
+                ['sku_norm'],
+                ['sku', 'status', 'updated_by', 'updated_at']
+            );
+        }
+
+        return response()->json(['success' => true, 'status' => $status]);
     }
 
     public function saveDefault(Request $request): JsonResponse
@@ -125,9 +169,14 @@ class AmzCompetitorAnalysisController extends Controller
         $ownAsins = [];
         $sheetSkus = [];
         $amzPrices = $this->amazonPrices($childSkus, $ownAsins, $sheetSkus);
-        $ownRanks = $this->ownSalesRanks(array_values(array_unique($ownAsins)));
+        $asinReviews = [];
+        $ownRanks = $this->ownSalesRanks(array_values(array_unique($ownAsins)), $asinReviews);
+        $ownReviews = $this->ownReviewCounts($childSkus);
         $ownSold = $this->ownUnitsSold();
         $unitsByAsin = $this->competitorUnitsByAsin();
+        $lmpStatuses = Schema::hasTable(self::LMP_STATUSES)
+            ? DB::table(self::LMP_STATUSES)->pluck('status', 'sku_norm')->all()
+            : [];
 
         $totals = [];
         foreach ($rows as &$row) {
@@ -138,6 +187,7 @@ class AmzCompetitorAnalysisController extends Controller
             $row['dil'] = $this->dil($row['inv'], $row['l30']);
             $row['lmp_price'] = $lmp['price'];
             $row['lmp_entries_total'] = $lmp['count'];
+            $row['lmp_status'] = $lmpStatuses[AmazonSkuCompetitor::normalizeSkuKey($row['sku'])] ?? null;
             $row['price'] = $amzPrices[$row['sku']] ?? 0.0;
 
             $ownAsin = $ownAsins[$row['sku']] ?? '';
@@ -165,10 +215,22 @@ class AmzCompetitorAnalysisController extends Controller
             $row['sold_rank_of'] = $soldRank['of'];
             $row['sold_rank_units'] = $soldRank['units'];
 
+            $reviews = $ownReviews[$row['sku']] ?? null;
+            if (! ($reviews > 0) && isset($asinReviews[$ownAsin])) {
+                $reviews = $asinReviews[$ownAsin];
+            }
+            $reviewRank = $this->fiveCoreReviewRank($ownAsin, $reviews, $lmp['entries']);
+            $row['review_rank'] = $reviewRank['rank'];
+            $row['review_rank_of'] = $reviewRank['of'];
+            $row['review_rank_count'] = $reviewRank['reviews'];
+
             if ($row['parent'] !== '') {
                 $key = $row['parent'];
-                $totals[$key] ??= ['inv' => 0.0, 'l30' => 0.0, 'lmp' => [], 'rank' => [], 'price_rank' => [], 'sold_rank' => []];
+                $totals[$key] ??= ['inv' => 0.0, 'l30' => 0.0, 'lmp' => [], 'rank' => [], 'price_rank' => [], 'sold_rank' => [], 'review_rank' => []];
                 $totals[$key]['inv'] += $row['inv'];
+                if ($reviewRank['rank'] !== null) {
+                    $totals[$key]['review_rank'][] = $reviewRank['rank'];
+                }
                 $totals[$key]['l30'] += $row['l30'];
                 if ($lmp['price'] !== null) {
                     $totals[$key]['lmp'][] = $lmp['price'];
@@ -190,7 +252,9 @@ class AmzCompetitorAnalysisController extends Controller
             if (! $row['is_parent_summary']) {
                 continue;
             }
-            $sum = $totals[$row['parent']] ?? ['inv' => 0.0, 'l30' => 0.0, 'lmp' => [], 'rank' => [], 'price_rank' => [], 'sold_rank' => []];
+            $sum = $totals[$row['parent']] ?? ['inv' => 0.0, 'l30' => 0.0, 'lmp' => [], 'rank' => [], 'price_rank' => [], 'sold_rank' => [], 'review_rank' => []];
+            $row['review_rank'] = $sum['review_rank'] !== [] ? round(array_sum($sum['review_rank']) / count($sum['review_rank']), 1) : null;
+            $row['review_rank_child_count'] = count($sum['review_rank']);
             $row['sold_rank'] = $sum['sold_rank'] !== [] ? round(array_sum($sum['sold_rank']) / count($sum['sold_rank']), 1) : null;
             $row['sold_rank_child_count'] = count($sum['sold_rank']);
             $row['price_rank'] = $sum['price_rank'] !== [] ? round(array_sum($sum['price_rank']) / count($sum['price_rank']), 1) : null;
@@ -468,6 +532,100 @@ class AmzCompetitorAnalysisController extends Controller
     }
 
     /**
+     * Where 5 Core's review count sits among the reviews in the Amazon LMP competitor modal:
+     * 1 is the most reviews, and ties share a place. Products with no review count are left out.
+     *
+     * @param  iterable<object>  $entries
+     * @return array{rank: ?int, of: int, reviews: ?int}
+     */
+    public function fiveCoreReviewRank(string $ownAsin, ?int $ownReviews, iterable $entries): array
+    {
+        $counts = [];
+        $own = null;
+        $listed = false;
+        foreach ($entries as $entry) {
+            $reviews = $entry->reviews ?? null;
+            $reviews = is_numeric($reviews) ? (int) $reviews : null;
+            if ($ownAsin !== '' && strtoupper(trim((string) ($entry->asin ?? ''))) === $ownAsin) {
+                $listed = true;
+                $own = $reviews;
+            }
+            if ($reviews !== null) {
+                $counts[] = $reviews;
+            }
+        }
+        if (! $listed) {
+            $own = $ownReviews;
+            if ($own !== null) {
+                $counts[] = $own;
+            }
+        }
+        if ($own === null) {
+            return ['rank' => null, 'of' => count($counts), 'reviews' => null];
+        }
+
+        $ahead = count(array_filter($counts, fn (int $c) => $c > $own));
+
+        return ['rank' => $ahead + 1, 'of' => count($counts), 'reviews' => $own];
+    }
+
+    /**
+     * 5 Core review counts from amazon:collect-reviews, matched to SKUs as /amazon-tabulator-view does.
+     *
+     * @param  list<string>  $skus
+     * @return array<string, int>
+     */
+    private function ownReviewCounts(array $skus): array
+    {
+        $out = [];
+        try {
+            $bySku = [];
+            $byCompact = [];
+            $rows = AmazonProductReview::query()
+                ->where(fn ($q) => $q->where('channel', 'Amazon')->orWhereNull('channel')->orWhere('channel', ''))
+                ->whereNotNull('sku')
+                ->toBase()
+                ->get(['sku', 'review_count']);
+            foreach ($rows as $row) {
+                $key = strtoupper(trim(str_replace("\xC2\xA0", ' ', (string) $row->sku)));
+                if ($key === '') {
+                    continue;
+                }
+                $bySku[$key] = $row;
+                $compact = AmazonDatasheet::normalizeSkuForLookup($key);
+                if ($compact !== '') {
+                    $byCompact[$compact][] = $row;
+                }
+            }
+
+            foreach ($skus as $sku) {
+                $clean = strtoupper(str_replace("\xC2\xA0", ' ', trim($sku)));
+                $match = $bySku[strtoupper($sku)] ?? $bySku[$clean] ?? null;
+                if ($match === null) {
+                    $candidates = $byCompact[AmazonDatasheet::normalizeSkuForLookup($sku)]
+                        ?? $byCompact[str_replace(' ', '', $clean)]
+                        ?? [];
+                    $match = $candidates[0] ?? null;
+                    $want = AmazonDatasheet::normalizeSkuSpaces($sku);
+                    foreach ($want !== '' ? $candidates : [] as $candidate) {
+                        if (AmazonDatasheet::normalizeSkuSpaces((string) $candidate->sku) === $want) {
+                            $match = $candidate;
+                            break;
+                        }
+                    }
+                }
+                if ($match !== null && is_numeric($match->review_count)) {
+                    $out[$sku] = (int) $match->review_count;
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Amz Competitor Analysis: review lookup failed', ['error' => $e->getMessage()]);
+        }
+
+        return $out;
+    }
+
+    /**
      * Amazon units sold in the last 30 days, the same A L30 the LMP modal shows for 5 Core.
      *
      * @return array<string, int>
@@ -515,9 +673,10 @@ class AmzCompetitorAnalysisController extends Controller
      * the newer of the catalog rank pull and the last live product pull, then the competitor-search cache.
      *
      * @param  list<string>  $asins
+     * @param  array<string, int>  $reviews  Filled with the review count the LMP modal falls back to.
      * @return array<string, int>
      */
-    private function ownSalesRanks(array $asins): array
+    private function ownSalesRanks(array $asins, array &$reviews): array
     {
         $out = [];
         if ($asins === []) {
@@ -541,10 +700,14 @@ class AmzCompetitorAnalysisController extends Controller
                 foreach ($ids->chunk(50) as $batch) {
                     foreach (SerpApiRawResponse::query()->whereIn('id', $batch->all())->get(['search_query', 'raw_body', 'created_at']) as $raw) {
                         $asin = strtoupper(trim((string) $raw->search_query));
+                        $body = is_string($raw->raw_body) ? json_decode($raw->raw_body, true) : $raw->raw_body;
+                        $liveReviews = is_array($body) ? ($body['product_results']['reviews'] ?? null) : null;
+                        if (is_numeric($liveReviews)) {
+                            $reviews[$asin] = (int) $liveReviews;
+                        }
                         if (isset($catalog[$asin]) && $catalog[$asin]->isNewerThan($raw->created_at)) {
                             continue;
                         }
-                        $body = is_string($raw->raw_body) ? json_decode($raw->raw_body, true) : $raw->raw_body;
                         $rank = $fetcher->extractBestSellersRank(is_array($body) ? $body : [])['sales_rank'] ?? null;
                         if ($rank !== null) {
                             $out[$asin] = (int) $rank;
@@ -558,7 +721,7 @@ class AmzCompetitorAnalysisController extends Controller
                     }
                 }
 
-                $missing = array_values(array_diff($chunk, array_keys($out)));
+                $missing = array_values(array_filter($chunk, fn ($asin) => ! isset($out[$asin]) || ! isset($reviews[$asin])));
                 if ($missing === []) {
                     continue;
                 }
@@ -566,7 +729,7 @@ class AmzCompetitorAnalysisController extends Controller
                 $cached = AmazonCompetitorAsin::query()
                     ->whereIn('asin', $missing)
                     ->orderByDesc('updated_at')
-                    ->get(['asin', 'sales_rank']);
+                    ->get(['asin', 'sales_rank', 'reviews']);
                 foreach ($cached as $row) {
                     $asin = strtoupper(trim((string) $row->asin));
                     if (isset($seen[$asin])) {
@@ -574,7 +737,10 @@ class AmzCompetitorAnalysisController extends Controller
                     }
                     $seen[$asin] = true;
                     if ($row->sales_rank !== null) {
-                        $out[$asin] = (int) $row->sales_rank;
+                        $out[$asin] ??= (int) $row->sales_rank;
+                    }
+                    if (is_numeric($row->reviews)) {
+                        $reviews[$asin] ??= (int) $row->reviews;
                     }
                 }
             }

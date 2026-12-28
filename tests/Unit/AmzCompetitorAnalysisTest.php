@@ -72,4 +72,17 @@ class AmzCompetitorAnalysisTest extends TestCase
         $this->assertNull($controller->fiveCorePriceRank('B0OWN00000', 0, $entries)['rank']);
         $this->assertSame(['rank' => 2, 'of' => 3, 'price' => 23.0], $controller->fiveCorePriceRank('B000000002', 5, $entries));
     }
+
+    public function test_review_rank_puts_the_most_reviews_first(): void
+    {
+        $controller = new AmzCompetitorAnalysisController;
+        $entry = fn (string $asin, ?int $reviews) => (object) compact('asin', 'reviews');
+        $entries = [$entry('B000000001', 500), $entry('B000000002', 100), $entry('B000000003', null)];
+
+        $this->assertSame(['rank' => 2, 'of' => 3, 'reviews' => 200], $controller->fiveCoreReviewRank('B0OWN00000', 200, $entries));
+        $this->assertSame(1, $controller->fiveCoreReviewRank('B0OWN00000', 500, $entries)['rank']);
+        $this->assertSame(3, $controller->fiveCoreReviewRank('B0OWN00000', 0, $entries)['rank']);
+        $this->assertNull($controller->fiveCoreReviewRank('B0OWN00000', null, $entries)['rank']);
+        $this->assertSame(['rank' => 2, 'of' => 2, 'reviews' => 100], $controller->fiveCoreReviewRank('B000000002', 900, $entries));
+    }
 }

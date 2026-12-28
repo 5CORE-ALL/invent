@@ -4800,6 +4800,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/amz-competitor-analysis', [\App\Http\Controllers\MarketPlace\AmzCompetitorAnalysisController::class, 'index'])->name('amz.competitor.analysis');
     Route::get('/amz-competitor-analysis/data', [\App\Http\Controllers\MarketPlace\AmzCompetitorAnalysisController::class, 'data'])->name('amz.competitor.analysis.data');
     Route::post('/amz-competitor-analysis/default', [\App\Http\Controllers\MarketPlace\AmzCompetitorAnalysisController::class, 'saveDefault'])->name('amz.competitor.analysis.default');
+Route::post('/amz-competitor-analysis/lmp-status', [\App\Http\Controllers\MarketPlace\AmzCompetitorAnalysisController::class, 'saveLmpStatus'])->name('amz.competitor.analysis.lmp-status');
 
     // Std pricing — parent/SKU inventory, ovl30, dil, and Amazon Std Price
     Route::get('/std-pricing', [\App\Http\Controllers\MarketPlace\StdPricingController::class, 'index'])->name('std.pricing');
