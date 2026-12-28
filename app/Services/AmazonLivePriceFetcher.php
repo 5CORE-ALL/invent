@@ -282,7 +282,36 @@ class AmazonLivePriceFetcher
             'seller_name' => $this->extractSellerFromTitle($title),
             'stock' => $stockInfo['stock'],
             'stock_quantity' => $stockInfo['stock_quantity'],
-        ];
+        ] + $this->extractBuyBox($data);
+    }
+
+    /**
+     * Buy Box seller and fulfilment type from purchase_options. "Shipper / Seller" is one party;
+     * otherwise "Sold by" plus "Ships from" (Amazon shipping a third-party sale = FBA).
+     *
+     * @return array{buy_box_owner: ?string, seller_type: ?string}
+     */
+    public function extractBuyBox(array $data): array
+    {
+        foreach (['buy_new', 'single_offer'] as $option) {
+            $features = $data['purchase_options'][$option]['features'] ?? null;
+            if (! is_array($features)) {
+                continue;
+            }
+            $combined = trim((string) ($features['shipper_seller']['text'] ?? ''));
+            $seller = trim((string) ($features['sold_by']['text'] ?? '')) ?: $combined;
+            if ($seller === '') {
+                continue;
+            }
+            $shipper = trim((string) ($features['ships_from']['text'] ?? '')) ?: $combined;
+            $type = preg_match('/^amazon(\.com)?\b/i', $seller)
+                ? 'AMZ'
+                : ($shipper === '' ? null : (stripos($shipper, 'amazon') === 0 ? 'FBA' : 'FBM'));
+
+            return ['buy_box_owner' => mb_substr($seller, 0, 191), 'seller_type' => $type];
+        }
+
+        return ['buy_box_owner' => null, 'seller_type' => null];
     }
 
     /**
@@ -400,7 +429,7 @@ class AmazonLivePriceFetcher
      *
      * @return array{stock: ?string, stock_quantity: ?int}
      */
-    private function extractStock(array $data, array $product): array
+    public function extractStock(array $data, array $product): array
     {
         $candidates = [];
 

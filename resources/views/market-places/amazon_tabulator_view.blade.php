@@ -614,6 +614,9 @@
         #lmpModal tr.lmp-lowest-row > td {
             background: #fff8c5 !important;
         }
+        #lmpModal tr.lmp-own-row > td {
+            background: #fef08a !important;
+        }
         #lmpModal #lmpDataList thead th {
             background: #334155 !important;
             color: #fff !important;
@@ -701,17 +704,6 @@
             font-size: 13px !important;
             font-weight: 700 !important;
         }
-        #lmpModal .lmp-delivery-text,
-        #lmpModal .lmp-rank-text,
-        #lmpModal .lmp-stock-text {
-            display: inline-block;
-            max-width: 180px;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-            font-size: 12px !important;
-            font-weight: 600 !important;
-        }
         #lmpModal #lmpDataList table {
             width: 100%;
             table-layout: auto;
@@ -721,14 +713,14 @@
         }
         #lmpColumnPicker {
             position: relative;
-            margin-bottom: 8px;
+            margin-left: auto;
         }
         #lmpColumnPickerPanel {
             display: none;
             position: absolute;
             z-index: 30;
             top: calc(100% + 4px);
-            left: 0;
+            right: 0;
             width: min(520px, calc(100vw - 32px));
             max-height: 360px;
             overflow: auto;
@@ -885,6 +877,19 @@
             line-height: 1.5;
             white-space: pre-wrap;
             word-break: break-word;
+        }
+        /* The LMP view hides Bootstrap's backdrop, so this modal dims the page itself. */
+        #addCompModal {
+            z-index: 1065;
+            background: rgba(15, 23, 42, 0.5);
+        }
+        /* Show the whole competitor photo: overrides the site-wide 32px cropped thumbnail. */
+        #lmpDataList table td img.lmp-thumb {
+            width: 56px !important;
+            height: 56px !important;
+            max-width: 56px !important;
+            max-height: 56px !important;
+            object-fit: contain !important;
         }
     </style>
 @endsection
@@ -1404,7 +1409,7 @@
     </div>
 
     <!-- LMP Competitors Modal -->
-    <div class="modal fade" id="lmpModal" tabindex="-1" aria-hidden="true">
+    <div class="modal fade" id="lmpModal" tabindex="-1" aria-hidden="true" data-skip-lmp-sp="1">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header bg-primary text-white">
@@ -1420,78 +1425,32 @@
                     </div>
                 </div>
                 <div class="modal-body">
-                    <!-- What-if SP → GROI% / NROI% (same formulas as Sroi / SNROI) -->
-                    <div class="card mb-3 border-primary">
-                        <div class="card-body py-2">
-                            <div class="row g-2 align-items-end">
-                                <div class="col-auto">
-                                    <label class="form-label mb-0 small fw-bold" for="lmpModalSpInput">Std Prc</label>
-                                    <input type="number" class="form-control form-control-sm text-end fw-bold"
-                                        id="lmpModalSpInput" step="0.01" min="0.01" placeholder="0.00"
-                                        style="width: 7rem;" title="Manual Standard Price — use when LMP cannot be determined. Saves to Std Prc column only.">
+                    <!-- Add competitor and column picker on one line -->
+                    <div class="card mb-2 border-primary">
+                        <div class="card-body p-2 d-flex flex-wrap align-items-end gap-2">
+                            <button type="button" class="btn btn-sm btn-success text-nowrap" id="openAddCompBtn" title="Add Competitor">
+                                <i class="fa fa-plus"></i> Comp
+                            </button>
+                            <div id="lmpColumnPicker" style="display: none;">
+                                <div class="d-flex align-items-center gap-2">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="lmpColumnPickerBtn" aria-expanded="false" title="Columns" aria-label="Columns">
+                                        <i class="fas fa-columns"></i>
+                                    </button>
+                                    <span class="small text-muted" id="lmpColumnPickerCount"></span>
                                 </div>
-                                <div class="col-auto">
-                                    <div class="small text-muted mb-0">Std NROI%</div>
-                                    <div id="lmpModalStdNroiPct" class="fs-5 fw-bold" style="min-width: 3.5rem;" title="((Std Prc × 0.70 − ship − LP) / LP) × 100">—</div>
-                                </div>
-                                <div class="col-auto">
-                                    <div class="small text-muted mb-0">Std NPFT%</div>
-                                    <div id="lmpModalStdNpftPct" class="fs-5 fw-bold" style="min-width: 3.5rem;" title="((Std Prc × 0.70 − ship − LP) / Std Prc) × 100">—</div>
-                                </div>
-                                <div class="col-auto small text-muted pb-1">
-                                    Standard Price (manual). Saves to <strong>Std Prc</strong> for this SKU and all
-                                    <strong>Sku Link LMP</strong> siblings. Use when LMP cannot be determined.
+                                <div id="lmpColumnPickerPanel">
+                                    <div class="d-flex gap-2 mb-2 flex-nowrap">
+                                        <input type="search" class="form-control form-control-sm" id="lmpColumnSearch" placeholder="Find column">
+                                        <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" id="lmpColumnShowAll">Show all</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="lmpColumnHideSerp">Hide SERP</button>
+                                    </div>
+                                    <div id="lmpColumnChecks"></div>
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Add New Competitor Form -->
-                    <div class="card mb-3 border-success">
-                        <div class="card-body">
-                            <form id="addCompetitorForm" class="row g-3">
-                                <div class="col-md-3">
-                                    <label class="form-label"><strong>SKU</strong></label>
-                                    <input type="text" class="form-control" id="addCompSku" readonly>
-                                </div>
-                                <div class="col-md-2">
-                                    <label class="form-label"><strong>ASIN</strong> <span class="text-danger">*</span></label>
-                                    <input type="text" class="form-control" id="addCompAsin" placeholder="B07ABC123" required>
-                                </div>
-                                <div class="col-md-2">
-                                    <label class="form-label"><strong>Price</strong> <span class="text-danger">*</span></label>
-                                    <input type="number" class="form-control" id="addCompPrice" placeholder="29.99" step="0.01" min="0.01" required>
-                                </div>
-                                <div class="col-md-5">
-                                    <label class="form-label"><strong>Product Link</strong></label>
-                                    <input type="url" class="form-control" id="addCompLink" placeholder="https://amazon.com/dp/...">
-                                </div>
-                                <div class="col-12">
-                                    <button type="submit" class="btn btn-success">
-                                        <i class="fa fa-plus"></i> Add Competitor
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                    
                     <div id="lmpSerpHoverTip" role="tooltip"></div>
-                    <div id="lmpColumnPicker" style="display: none;">
-                        <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <button type="button" class="btn btn-sm btn-outline-secondary" id="lmpColumnPickerBtn" aria-expanded="false">
-                                <i class="fas fa-columns"></i> Columns
-                            </button>
-                            <span class="small text-muted" id="lmpColumnPickerCount"></span>
-                        </div>
-                        <div id="lmpColumnPickerPanel">
-                            <div class="d-flex gap-2 mb-2 flex-nowrap">
-                                <input type="search" class="form-control form-control-sm" id="lmpColumnSearch" placeholder="Find column">
-                                <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" id="lmpColumnShowAll">Show all</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="lmpColumnHideSerp">Hide SERP</button>
-                            </div>
-                            <div id="lmpColumnChecks"></div>
-                        </div>
-                    </div>
                     <!-- Competitors List -->
                     <div id="lmpDataList">
                         <div class="text-center py-5">
@@ -1502,6 +1461,46 @@
                         </div>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Competitor modal (opened by "+ Comp" in the LMP view) -->
+    <div class="modal fade" id="addCompModal" tabindex="-1" aria-labelledby="addCompModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="addCompModalLabel">Add Competitor</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form id="addCompetitorForm">
+                    <div class="modal-body">
+                        <div class="mb-2">
+                            <label class="form-label mb-1 small fw-bold" for="addCompSku">SKU</label>
+                            <input type="text" class="form-control" id="addCompSku" readonly>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-7">
+                                <label class="form-label mb-1 small fw-bold" for="addCompAsin">ASIN <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="addCompAsin" placeholder="B07ABC123" required>
+                            </div>
+                            <div class="col-5">
+                                <label class="form-label mb-1 small fw-bold" for="addCompPrice">Price <span class="text-danger">*</span></label>
+                                <input type="number" class="form-control" id="addCompPrice" placeholder="29.99" step="0.01" min="0.01" required>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="form-label mb-1 small fw-bold" for="addCompLink">Product Link</label>
+                            <input type="url" class="form-control" id="addCompLink" placeholder="https://amazon.com/dp/...">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-success">
+                            <i class="fa fa-plus"></i> Add Competitor
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
@@ -3542,28 +3541,9 @@
             return '<span style="font-weight:600;">' + Math.round(p) + '%</span>';
         }
 
-        function refreshLmpModalSpMetrics() {
-            const sp = parseFloat($('#lmpModalSpInput').val());
-            const row = currentLmpData.rowData;
-            const nroi = amazonModalNroiAtStd(sp, row);
-            const npft = amazonModalNpftAtStd(sp, row);
-            const nroiHtml = nroi === null ? '<span class="text-muted">—</span>' : amazonModalNroiColoredHtml(nroi);
-            const npftHtml = npft === null ? '<span class="text-muted">—</span>' : amazonModalNpftColoredHtml(npft);
-            $('#lmpModalStdNroiPct').html(nroiHtml);
-            $('#lmpModalStdNpftPct').html(npftHtml);
-        }
-
         function initLmpModalSpFromSku(sku) {
             const row = getAmazonTabulatorRowDataBySku(sku);
             currentLmpData.rowData = row;
-            // SP = Standard Price only when previously filled manually (not Amazon price / SPRICE)
-            let sp = null;
-            if (row) {
-                const std = parseFloat(row.STANDARD_PRICE);
-                if (isFinite(std) && std > 0) sp = std;
-            }
-            $('#lmpModalSpInput').val(sp != null ? sp.toFixed(2) : '');
-            refreshLmpModalSpMetrics();
         }
 
         /** Apply STANDARD_PRICE to a SKU row + all Sku Link LMP siblings in the grid */
@@ -3796,45 +3776,6 @@
                 error: function() {
                     stdPrcEditState.lastSaved = null;
                     $('#stdPrcEditMsg').text('Failed to save');
-                    if (typeof showToast === 'function') {
-                        showToast('error', 'Failed to save Std Prc');
-                    }
-                }
-            });
-        }
-
-        function saveLmpModalSpToGrid() {
-            const sku = currentLmpData.sku;
-            const sp = parseFloat($('#lmpModalSpInput').val());
-            if (!sku || !isFinite(sp) || sp <= 0) return;
-            if (typeof table === 'undefined' || !table) return;
-            $.ajax({
-                url: '/save-amazon-sprice',
-                method: 'POST',
-                headers: {
-                    'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
-                },
-                data: {
-                    sku: sku,
-                    sprice: sp,
-                    is_standard_price: 1
-                },
-                success: function(response) {
-                    const std = response.data || sp;
-                    const primary = applyStandardPriceToLinkedRows(sku, std, response.applied_skus);
-                    if (primary) currentLmpData.rowData = primary.getData();
-                    else if (currentLmpData.rowData) currentLmpData.rowData.STANDARD_PRICE = std;
-                    if (typeof amzScheduleRuleSpriceSync === 'function') {
-                        amzScheduleRuleSpriceSync({ force: true, delay: 200 });
-                    }
-                    const n = Array.isArray(response.applied_skus) ? response.applied_skus.length : 1;
-                    if (typeof showToast === 'function') {
-                        showToast('success', n > 1
-                            ? ('Std Prc saved for ' + n + ' linked SKUs')
-                            : 'Std Prc saved');
-                    }
-                },
-                error: function() {
                     if (typeof showToast === 'function') {
                         showToast('error', 'Failed to save Std Prc');
                     }
@@ -9275,6 +9216,9 @@
 
                 currentLmpData.sku = sku;
                 currentLmpData.linkedLmpSkus = Array.isArray(linkedLmpSkus) ? linkedLmpSkus : [];
+                if (currentLmpData.ownProduct && currentLmpData.ownProduct.sku !== sku) {
+                    currentLmpData.ownProduct = null;
+                }
                 initLmpModalSpFromSku(sku);
 
                 const cachedEntries = (rowData && Array.isArray(rowData.lmp_entries)) ? rowData.lmp_entries.slice() : [];
@@ -9303,6 +9247,7 @@
                 const reqData = {
                     sku: sku,
                     linked_lmp_skus: currentLmpData.linkedLmpSkus,
+                    own_asin: (rowData && rowData.asin) || '',
                 };
                 if (cachedIds.length) {
                     reqData.ids = cachedIds;
@@ -9325,6 +9270,9 @@
                     // Parallel ASIN pool — usually finishes in one or two rounds
                     timeout: refreshFromApi ? 90000 : 60000,
                     success: function(response) {
+                        if (response.success) {
+                            currentLmpData.ownProduct = response.own_product || null;
+                        }
                         if (response.success && response.competitors && response.competitors.length > 0) {
                             currentLmpData.sku = sku;
                             currentLmpData.competitors = response.competitors;
@@ -9347,11 +9295,17 @@
                                 showToast('Live pull returned no rows; showing saved LMP list', 'warning');
                             }
                         } else {
-                            $('#lmpDataList').html(`
-                                <div class="alert alert-warning">
-                                    <i class="fa fa-info-circle"></i> No competitors found yet. Add your first competitor above!
-                                </div>
-                            `);
+                            if (currentLmpData.ownProduct) {
+                                currentLmpData.competitors = [];
+                                currentLmpData.lowestPrice = null;
+                                renderCompetitorsList([], null);
+                            } else {
+                                $('#lmpDataList').html(`
+                                    <div class="alert alert-warning">
+                                        <i class="fa fa-info-circle"></i> No competitors found yet. Add your first competitor above!
+                                    </div>
+                                `);
+                            }
                             if (refreshFromApi) {
                                 showToast('No competitors found for ' + sku, 'warning');
                             }
@@ -9498,8 +9452,14 @@
                     const d = rank(a) - rank(b);
                     return d !== 0 ? d : a.localeCompare(b);
                 });
+                const hiddenKeys = [
+                    'api.lmp_result.thumbnail',
+                    'serp.created_at', 'serp.http_status', 'serp.id', 'serp.marketplace', 'serp.page',
+                    'params.amazon_domain', 'params.api_key', 'params.engine',
+                    'serp.raw_body', 'serp.request_params', 'serp.search_query', 'serp.success'
+                ];
                 return keys.filter(function(key) {
-                    return key !== 'api.lmp_result.thumbnail';
+                    return hiddenKeys.indexOf(key) === -1;
                 });
             }
             function lmpCompactDate(value) {
@@ -9684,9 +9644,38 @@
                 $('#lmpTextPreviewOverlay').removeClass('is-open').prop('hidden', true);
             }
 
+            function lmpAsinKey(asin) {
+                return String(asin || '').trim().toUpperCase();
+            }
+
+            // Our 5 Core listing, with the grid row's price / image / rating / 30-day sales
+            function lmpOwnProductItem() {
+                const own = currentLmpData.ownProduct;
+                if (!own) return null;
+                const row = currentLmpData.rowData || {};
+                const price = parseFloat(row.price);
+                return Object.assign({}, own, {
+                    is_own: true,
+                    price: price > 0 ? price : 0,
+                    image: row.image_path || own.image,
+                    rating: parseFloat(row.amz_avg_rating) > 0 ? row.amz_avg_rating : own.rating,
+                    reviews: parseInt(row.amz_review_count, 10) > 0 ? row.amz_review_count : own.reviews,
+                    monthly_revenue: parseFloat(row.T_Sale_l30) || null,
+                    monthly_units_sold: parseInt(row.A_L30, 10) || null
+                });
+            }
+
             // Render Competitors List Function
             function renderCompetitorsList(competitors, lowestPrice) {
-                if (!competitors || competitors.length === 0) {
+                competitors = competitors || [];
+                const own = lmpOwnProductItem();
+                const ownAsin = own ? lmpAsinKey(own.asin) : '';
+                // Added only when our ASIN is not already one of the saved entries
+                const ownListed = !!ownAsin && competitors.some(function(c) { return lmpAsinKey(c.asin) === ownAsin; });
+                if (own && !ownListed) {
+                    competitors = [own].concat(competitors);
+                }
+                if (competitors.length === 0) {
                     $('#lmpDataList').html(`
                         <div class="alert alert-info">
                             <i class="fa fa-info-circle"></i> No competitors found for this SKU
@@ -9708,12 +9697,8 @@
                         <tr>
                             <th style="width: 30px;">#</th>
                             <th style="width: 60px;">Image</th>
-                            <th style="width: 110px;">SKU</th>
-                            <th style="width: 70px;">Mkt</th>
                             <th style="width: 120px;" title="Hover to see ASIN. Click the green dot to open the Amz listing">ASIN</th>
                             <th style="width: 200px;" title="Product Title">Title</th>
-                            <th style="width: 80px;" title="Item price from API">Prc</th>
-                            <th style="width: 80px;" title="Previous / old price from API">Old Prc</th>
                             <th style="width: 80px;" title="Landed price = item price + paid delivery">Price</th>
                             <th style="width: 72px;" title="SGROI% if our suggested price equals this competitor price: ((Price × 0.80 − ship − LP) / LP) × 100">SGROI%</th>
                             <th style="width: 72px;" title="SGPFT% if our suggested price equals this competitor price: ((Price × 0.80 − ship − LP) / Price) × 100">SGPFT%</th>
@@ -9727,9 +9712,7 @@
                             <th style="width: 70px;">Reviews</th>
                             <th style="width: 78px;" title="1 is the lowest Rank number among these competitors">Rank/5C</th>
                             <th style="width: 90px;" title="Amazon Best Sellers Rank">Rank</th>
-                            <th style="width: 110px;" title="Best Sellers Rank category">Rank Cat</th>
-                            <th style="width: 180px;" title="Full Best Sellers Rank text from API">Rank Text</th>
-                            <th style="width: 140px;" title="Competitor stock text from Amz API">Stock</th>
+                            <th style="width: 60px;" title="Best Sellers Rank category">Cat</th>
                             <th style="width: 60px;" title="Competitor stock quantity from Amz API">Qty</th>
                             <th style="width: 88px; white-space: nowrap;" title="JungleScout sales data updated at">Updated</th>
                             ${serpHead}
@@ -9780,13 +9763,17 @@
                     const ignored = !!item.ignored;
                     const l1Val = (lowestPrice != null && isFinite(parseFloat(lowestPrice)))
                         ? parseFloat(lowestPrice) : null;
-                    const isLowest = !ignored && l1Val !== null && Math.abs(totalPrice - l1Val) < 0.01;
-                    const rowClass = (ignored ? 'lmp-ignored-row ' : '') + (isLowest ? 'lmp-lowest-row' : '');
+                    const isOwn = !!item.is_own || (!!ownAsin && lmpAsinKey(item.asin) === ownAsin);
+                    const isLowest = !item.is_own && !ignored && l1Val !== null && Math.abs(totalPrice - l1Val) < 0.01;
+                    const rowClass = (ignored ? 'lmp-ignored-row ' : '') + (isLowest ? 'lmp-lowest-row ' : '')
+                        + (isOwn ? 'lmp-own-row' : '');
                     const totalFormatted = '$' + totalPrice.toFixed(2);
                     const priceInner = shipCost > 0
                         ? `${totalFormatted}<br><small style="color:#888;font-weight:400;">$${basePrice.toFixed(2)} + $${shipCost.toFixed(2)} ship</small>`
                         : totalFormatted;
-                    const priceBadge = isLowest
+                    const priceBadge = totalPrice <= 0
+                        ? lmpDash()
+                        : isLowest
                         ? `<span class="badge bg-success">${priceInner} <i class="fa fa-trophy"></i></span>`
                         : (ignored
                             ? `<strong>${priceInner}</strong> <span class="badge bg-secondary">Ignored</span>`
@@ -9798,10 +9785,11 @@
                     
                     const productLink = item.link || item.product_link || (item.asin ? ('https://www.amazon.com/dp/' + item.asin) : '#');
                     const productTitle = item.title || item.product_title || 'N/A';
-                    const titleCell = lmpTextPreviewCell('Product Title', productTitle);
+                    const titleCell = (isOwn ? '<span class="badge bg-primary mb-1">5 Core</span>' : '')
+                        + lmpTextPreviewCell('Product Title', productTitle);
                     const asinCell = lmpAsinLinkCell(item.asin, productLink);
                     const imageUrl = item.image || '';
-                    const imageHtml = imageUrl ? `<img src="${imageUrl}" style="width: 50px; height: 50px; object-fit: contain;" />` : '<span style="color: #999;">—</span>';
+                    const imageHtml = imageUrl ? `<img src="${imageUrl}" class="lmp-thumb" alt="" />` : '<span style="color: #999;">—</span>';
                     
                     const revenue = item.monthly_revenue ? `<span style="color: #28a745; font-weight: 600;">$${parseFloat(item.monthly_revenue).toFixed(0)}</span>` : '<span style="color: #999;">—</span>';
                     const units = item.monthly_units_sold ? `<span style="color: #007bff; font-weight: 600;">${parseInt(item.monthly_units_sold)}</span>` : '<span style="color: #999;">—</span>';
@@ -9820,12 +9808,6 @@
                     const stockQty = item.stock_quantity != null && item.stock_quantity !== ''
                         ? parseInt(item.stock_quantity, 10)
                         : NaN;
-                    let stockHtml = lmpDash();
-                    if (stockText) {
-                        const stockColor = /\bout\s+of\s+stock\b/i.test(stockText) ? '#dc3545'
-                            : (/\bin\s+stock\b/i.test(stockText) ? '#28a745' : '#334155');
-                        stockHtml = `<span class="lmp-stock-text" style="color:${stockColor};" title="${escAttr(stockText)}">${escAttr(stockText)}</span>`;
-                    }
                     let qtyHtml = lmpDash();
                     let qtySort = '';
                     if (isFinite(stockQty)) {
@@ -9840,10 +9822,14 @@
                         qtySort = stockText;
                     }
 
-                    const itemPriceNum = parseFloat(item.price);
-                    const oldPriceNum = parseFloat(item.extracted_old_price);
                     const rankCat = item.sales_rank_category || '';
-                    const rankText = item.sales_rank_text || '';
+                    // Green dot; the category name shows on hover (same as Qty stock)
+                    const rankCatHtml = rankCat
+                        ? '<span class="lmp-qty-stock-hover" title="' + escAttr(rankCat) + '">'
+                            + '<i class="lmp-qty-stock-dot" aria-hidden="true"></i>'
+                            + '<span class="lmp-qty-stock-text">' + escAttr(rankCat) + '</span>'
+                            + '</span>'
+                        : lmpDash();
                     const updatedAt = item.sales_data_updated_at ? String(item.sales_data_updated_at) : '';
                     const metrics = lmpCompetitorMetrics(totalPrice);
                     const serpRaw = item.serp_raw && typeof item.serp_raw === 'object' ? item.serp_raw : {};
@@ -9857,12 +9843,8 @@
                         <tr class="${rowClass}">
                             <td class="text-center" data-sort="${index + 1}"><strong>${index + 1}</strong></td>
                             <td class="text-center" data-sort="${escAttr(imageUrl)}">${imageHtml}</td>
-                            <td style="white-space: nowrap;" data-sort="${escAttr(item.sku || '')}">${lmpPlainText(item.sku, 22)}</td>
-                            <td class="text-center" data-sort="${escAttr(item.marketplace || '')}">${lmpPlainText(item.marketplace, 12)}</td>
                             <td data-sort="${escAttr(item.asin || '')}">${asinCell}</td>
                             <td data-sort="${escAttr(productTitle)}">${titleCell}</td>
-                            <td class="text-center" data-sort="${isFinite(itemPriceNum) ? itemPriceNum : ''}">${lmpMoneyText(item.price)}</td>
-                            <td class="text-center" data-sort="${isFinite(oldPriceNum) ? oldPriceNum : ''}">${lmpMoneyText(item.extracted_old_price)}</td>
                             <td data-sort="${totalPrice > 0 ? totalPrice : ''}"><strong>${priceBadge}</strong></td>
                             <td class="text-center" data-sort="${metrics.sgroi == null ? '' : metrics.sgroi}">${lmpMetricPctHtml('groi', metrics.sgroi)}</td>
                             <td class="text-center" data-sort="${metrics.sgpft == null ? '' : metrics.sgpft}">${lmpMetricPctHtml('gpft', metrics.sgpft)}</td>
@@ -9876,21 +9858,19 @@
                             <td class="text-center" data-sort="${item.reviews ? parseInt(item.reviews, 10) : ''}">${reviews}</td>
                             <td class="text-center" data-sort="${rank5cByIndex[index] || ''}">${rank5cByIndex[index] ? '<strong>' + rank5cByIndex[index] + '</strong>' : lmpDash()}</td>
                             <td class="text-center" data-sort="${(isFinite(rankNum) && rankNum > 0) ? rankNum : ''}">${rank}</td>
-                            <td data-sort="${escAttr(rankCat)}">${lmpPlainText(rankCat, 22)}</td>
-                            <td data-sort="${escAttr(rankText)}"><span class="lmp-rank-text" title="${escAttr(rankText)}">${rankText ? escAttr(rankText) : ''}</span>${rankText ? '' : lmpDash()}</td>
-                            <td data-sort="${escAttr(stockText)}">${stockHtml}</td>
+                            <td class="text-center" data-sort="${escAttr(rankCat)}">${rankCatHtml}</td>
                             <td class="text-center" data-sort="${escAttr(qtySort)}">${qtyHtml}</td>
                             <td class="text-center" style="white-space: nowrap;" data-sort="${escAttr(updatedAt)}" title="${escAttr(updatedAt)}">${updatedAt ? escAttr(lmpCompactDate(updatedAt) || updatedAt) : lmpDash()}</td>
                             ${serpCells}
-                            <td class="text-center lmp-ignore-cell align-middle" data-sort="${ignored ? '1' : '0'}">${ignoreCb}</td>
+                            <td class="text-center lmp-ignore-cell align-middle" data-sort="${ignored ? '1' : '0'}">${item.is_own ? lmpDash() : ignoreCb}</td>
                             <td class="text-center" data-sort="${escAttr(item.id || '')}">
-                                <button class="btn btn-sm btn-danger delete-lmp-btn" 
+                                ${item.is_own ? lmpDash() : `<button class="btn btn-sm btn-danger delete-lmp-btn" 
                                     data-id="${item.id}" 
                                     data-asin="${item.asin}" 
                                     data-price="${item.price}"
                                     title="Delete this competitor">
                                     <i class="fa fa-trash"></i>
-                                </button>
+                                </button>`}
                             </td>
                         </tr>
                     `;
@@ -10136,20 +10116,6 @@
                 });
             });
 
-            $(document).on('input', '#lmpModalSpInput', function() {
-                refreshLmpModalSpMetrics();
-            });
-            $(document).on('keydown', '#lmpModalSpInput', function(e) {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    $(this).blur();
-                }
-            });
-            $(document).on('blur', '#lmpModalSpInput', function() {
-                refreshLmpModalSpMetrics();
-                saveLmpModalSpToGrid();
-            });
-
             // View Competitors Modal Event Listener
             $(document).on('click', '.open-std-prc-modal', function(e) {
                 e.preventDefault();
@@ -10277,6 +10243,14 @@
             });
 
             // Add New Competitor Form Submit
+            // Opened from script: the data-bs-toggle API would try to close the LMP view first.
+            $('#openAddCompBtn').on('click', function() {
+                $('#addCompModal').modal('show');
+            });
+            $('#addCompModal').on('shown.bs.modal', function() {
+                $('#addCompAsin').trigger('focus');
+            });
+
             $('#addCompetitorForm').on('submit', function(e) {
                 e.preventDefault();
                 
@@ -10323,6 +10297,7 @@
                         $('#addCompAsin').val('');
                         $('#addCompPrice').val('');
                         $('#addCompLink').val('');
+                        $('#addCompModal').modal('hide');
                         
                         // Refresh the SKU row and the modal list
                         reloadLmpAfterChange(sku);

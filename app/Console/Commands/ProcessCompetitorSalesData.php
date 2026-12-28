@@ -23,7 +23,7 @@ class ProcessCompetitorSalesData extends Command
 
     protected $signature = 'app:process-competitor-sales-data
                             {--limit= : Limit number of unique ASINs to process for testing}
-                            {--asin= : Test with specific ASIN}';
+                            {--asin= : Only these ASINs (comma separated)}';
 
     protected $description = 'Fetch competitor ASIN sales data from JungleScout API and update amazon_sku_competitors table';
 
@@ -47,8 +47,9 @@ class ProcessCompetitorSalesData extends Command
             ->where('asin', '!=', '');
 
         if ($testAsin) {
-            $query->whereRaw('UPPER(TRIM(asin)) = ?', [strtoupper(trim($testAsin))]);
-            $this->info("TESTING MODE: Processing only ASIN: $testAsin");
+            $only = array_values(array_filter(array_map(fn ($a) => strtoupper(trim($a)), explode(',', $testAsin))));
+            $query->whereIn(DB::raw('UPPER(TRIM(asin))'), $only);
+            $this->info("Processing only ASIN(s): $testAsin");
         }
 
         // Never-pulled ASINs first, then oldest data first, so a partial run still helps.
@@ -147,6 +148,13 @@ class ProcessCompetitorSalesData extends Command
                             $update['sales_rank_text'] = '#'.number_format((int) $rank);
                         }
                     }
+                    // Keep a Buy Box / Type already filled (e.g. by Pull) when JungleScout has none
+                    foreach (['buy_box_owner', 'seller_type_js'] as $column) {
+                        if (empty($update[$column])) {
+                            unset($update[$column]);
+                        }
+                    }
+
                     $updatedCount += AmazonSkuCompetitor::query()
                         ->whereRaw('UPPER(TRIM(asin)) = ?', [$cleanAsin])
                         ->update($update);

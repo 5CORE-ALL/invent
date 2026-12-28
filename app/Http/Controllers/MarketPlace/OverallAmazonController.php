@@ -6274,6 +6274,12 @@ class OverallAmazonController extends Controller
                 $competitors = AmazonSkuCompetitor::dedupeByAsin($competitors->merge($byIds));
             }
 
+            // Our own listing: always shown in the LMP modal, kept apart from competitors (no L1 / count).
+            $ownAsin = strtoupper(trim((string) $request->input('own_asin', '')));
+            if (! preg_match('/^[A-Z0-9]{10}$/', $ownAsin)) {
+                $ownAsin = strtoupper(trim((string) \Illuminate\Support\Facades\DB::table('amazon_datsheets')->where('sku', $sku)->value('asin')));
+            }
+
             // Live SerpApi refresh is opt-in (?refresh=1). Default is DB-only so the modal
             // opens quickly. Background `amazon:update-sku-prices` also keeps prices fresh.
             // Parallel ASIN fetch (Http::pool) — much faster than 1 SerpApi call per row.
@@ -6281,6 +6287,18 @@ class OverallAmazonController extends Controller
                 @set_time_limit(120);
 
                 $fetcher = app(AmazonLivePriceFetcher::class);
+
+                // Rows never filled by the daily JungleScout job (Revenue / Units / Buy Box / Type).
+                // Runs before the live pull so the live Buy Box seller wins.
+                $neverFilled = $competitors->whereNull('sales_data_updated_at')
+                    ->pluck('asin')->filter()->unique()->implode(',');
+                if ($neverFilled !== '') {
+                    try {
+                        \Illuminate\Support\Facades\Artisan::call('app:process-competitor-sales-data', ['--asin' => $neverFilled]);
+                    } catch (\Throwable $e) {
+                        Log::warning('getAmazonCompetitors sales data fill skipped', ['sku' => $sku, 'error' => $e->getMessage()]);
+                    }
+                }
 
                 // Group competitor rows by resolved ASIN (one live fetch per unique ASIN)
                 $asinToCompetitors = [];
@@ -6298,6 +6316,12 @@ class OverallAmazonController extends Controller
                         ];
                     }
                     $asinToCompetitors[$asin][] = $competitor;
+                }
+
+                // Pull our own listing too, so its Rank / Cat / Qty are filled.
+                if ($ownAsin !== '' && ! isset($asinToCompetitors[$ownAsin])) {
+                    $asinToCompetitors[$ownAsin] = [];
+                    $fetchRequests[] = ['asin' => $ownAsin, 'marketplace' => 'US'];
                 }
 
                 $liveByAsin = $fetcher->fetchManyByAsin($fetchRequests, 8);
@@ -6342,6 +6366,8 @@ class OverallAmazonController extends Controller
                                 // Ship / delivery text from SerpApi (FREE or "$X.XX delivery")
                                 'delivery' => $live['delivery'] ?? $competitor->delivery,
                                 'seller_name' => $live['seller_name'] ?? $competitor->seller_name,
+                                'buy_box_owner' => $live['buy_box_owner'] ?? $competitor->buy_box_owner,
+                                'seller_type_js' => $live['seller_type'] ?? $competitor->seller_type_js,
                                 // Competitor inventory / stock status from SerpApi
                                 'stock' => $live['stock'] ?? $competitor->stock,
                                 'stock_quantity' => array_key_exists('stock_quantity', $live)
@@ -6396,9 +6422,12 @@ class OverallAmazonController extends Controller
             $competitors = AmazonSkuCompetitor::applyIgnoreToSameAsins($competitors);
             $competitors = AmazonSkuCompetitor::sortCollectionByNumericPrice($competitors);
             $mapped = $competitors->map(fn ($comp) => $this->mapAmazonLmpEntry($comp, [], true))->values();
+            $mapped = $this->fillSalesDataFromAsinCopies($mapped);
             $serpByAsin = app(AmazonSerpRawLookup::class)->forAsins(
-                $mapped->pluck('asin')->filter()->map(fn ($asin) => (string) $asin)->all()
+                $mapped->pluck('asin')->push($ownAsin)->filter()->map(fn ($asin) => (string) $asin)->all()
             );
+            $ownProduct = $this->amazonOwnLmpProduct($sku, $ownAsin);
+            $ownProduct['serp_raw'] = $serpByAsin[$ownAsin] ?? [];
             $mapped = $mapped->map(function ($row) use ($serpByAsin) {
                 $asin = strtoupper(trim((string) ($row['asin'] ?? '')));
                 $row['serp_raw'] = $serpByAsin[$asin] ?? [];
@@ -6420,6 +6449,7 @@ class OverallAmazonController extends Controller
                 'success' => true,
                 'sku' => $sku,
                 'competitors' => $mapped,
+                'own_product' => $ownProduct,
                 'lowest_price' => is_array($lowest) ? ($lowest['landed_price'] ?? $lowest['price'] ?? null) : null,
                 'lowest_delivery' => is_array($lowest) ? ($lowest['delivery'] ?? null) : null,
                 'total_count' => $mapped->count(),
@@ -6435,6 +6465,95 @@ class OverallAmazonController extends Controller
                 'error' => 'Failed to fetch competitors: ' . $e->getMessage()
             ], 500);
         }
+    }
+
+    /**
+     * Our listing for the LMP modal, from data already stored: the last live product pull
+     * first, then the competitor-search cache. Price, sales and image come from the grid row.
+     *
+     * @return array<string, mixed>
+     */
+    private function amazonOwnLmpProduct(string $sku, string $asin): array
+    {
+        $cached = null;
+        $body = [];
+        if ($asin !== '') {
+            $cached = AmazonCompetitorAsin::where('asin', $asin)->orderByDesc('updated_at')->first();
+            $raw = \App\Models\SerpApiRawResponse::where('marketplace', 'amazon_product')
+                ->where('search_query', $asin)
+                ->where('success', true)
+                ->orderByDesc('id')
+                ->value('raw_body');
+            $decoded = is_string($raw) ? json_decode($raw, true) : $raw;
+            $body = is_array($decoded) ? $decoded : [];
+        }
+
+        $product = is_array($body['product_results'] ?? null) ? $body['product_results'] : [];
+        $fetcher = app(AmazonLivePriceFetcher::class);
+        $rank = $fetcher->extractBestSellersRank($body);
+        $stock = $fetcher->extractStock($body, $product);
+        $title = $product['title'] ?? $cached?->title
+            ?? ProductMaster::where('sku', $sku)->value('title150');
+        $rating = $product['rating'] ?? $cached?->rating;
+        $reviews = $product['reviews'] ?? $cached?->reviews;
+
+        return [
+            'sku' => $sku,
+            'asin' => $asin !== '' ? $asin : null,
+            'title' => $title,
+            'image' => $product['thumbnail'] ?? $cached?->image,
+            'link' => $asin !== '' ? 'https://www.amazon.com/dp/'.$asin : null,
+            'rating' => is_numeric($rating) ? (float) $rating : null,
+            'reviews' => is_numeric($reviews) ? (int) $reviews : null,
+            'sales_rank' => $rank['sales_rank'] ?? $cached?->sales_rank,
+            'sales_rank_category' => $rank['sales_rank_category'] ?? $cached?->sales_rank_category,
+            'sales_rank_text' => $rank['sales_rank_text'] ?? $cached?->sales_rank_text,
+            'stock' => $stock['stock'] ?? $cached?->stock,
+            'stock_quantity' => $stock['stock_quantity'] ?? $cached?->stock_quantity,
+        ] + $fetcher->extractBuyBox($body);
+    }
+
+    /**
+     * The list keeps one row per ASIN, but Revenue / Units / Buy Box / Type may sit on
+     * another SKU's copy of it. Fill the blanks from the newest copy that has them.
+     */
+    private function fillSalesDataFromAsinCopies(\Illuminate\Support\Collection $rows): \Illuminate\Support\Collection
+    {
+        $fields = [
+            'buy_box_owner' => 'buy_box_owner',
+            'seller_type' => 'seller_type_js',
+            'monthly_revenue' => 'monthly_revenue',
+            'monthly_units_sold' => 'monthly_units_sold',
+        ];
+        $asins = $rows->filter(fn ($row) => collect(array_keys($fields))->contains(fn ($f) => ($row[$f] ?? null) === null || $row[$f] === ''))
+            ->pluck('asin')->filter()->unique()->values()->all();
+        if ($asins === []) {
+            return $rows;
+        }
+
+        $copies = AmazonSkuCompetitor::query()
+            ->whereIn('asin', $asins)
+            ->orderByDesc('sales_data_updated_at')
+            ->get(array_merge(['asin'], array_values($fields)))
+            ->groupBy(fn ($c) => strtoupper(trim((string) $c->asin)));
+
+        return $rows->map(function ($row) use ($copies, $fields) {
+            $group = $copies->get(strtoupper(trim((string) ($row['asin'] ?? ''))));
+            if (! $group) {
+                return $row;
+            }
+            foreach ($fields as $key => $column) {
+                if (($row[$key] ?? null) !== null && $row[$key] !== '') {
+                    continue;
+                }
+                $value = $group->first(fn ($c) => $c->{$column} !== null && $c->{$column} !== '')?->{$column};
+                if ($value !== null) {
+                    $row[$key] = in_array($key, ['monthly_revenue', 'monthly_units_sold'], true) ? (float) $value : $value;
+                }
+            }
+
+            return $row;
+        })->values();
     }
 
     /**
