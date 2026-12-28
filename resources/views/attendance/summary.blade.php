@@ -377,6 +377,7 @@
 @section('content')
 <div class="container-fluid" id="employeeSummary"
      data-refresh-url="{{ route('attendance.summary.data') }}"
+     data-kpi-deferred="{{ !empty($kpi_deferred) ? '1' : '0' }}"
      data-avatar-fallback="{{ asset('images/users/avatar-2.jpg') }}">
 
     <div class="row mb-3">
@@ -1087,6 +1088,12 @@
     }
 
     toggleCustomRange();
+
+    // The page was drawn without the L30 badges (another range is open): fetch just those now.
+    if (root?.dataset.kpiDeferred === '1') {
+        kpiOnlyRefresh = true;
+        refreshData().finally(function () { kpiOnlyRefresh = false; });
+    }
 
     searchInput?.addEventListener('input', applyRowFilters);
     statusFilter?.addEventListener('change', applyRowFilters);

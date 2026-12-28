@@ -27,9 +27,11 @@ class AttendanceSummaryController extends Controller
 
         $timezone = $request->input('timezone', AttendanceTimelineService::defaultTimezone());
         $dayReset = $request->input('day_reset', AttendanceTimelineService::defaultDayReset($timezone));
-        $payload = $this->buildSummary($request, $timezone);
+        // The table is what the user waits for: the L30 badges of any other range are filled in by a second request.
+        $payload = $this->buildSummary($request, $timezone, true);
 
         return view('attendance.summary', [
+            'kpi_deferred' => $payload['kpi_deferred'],
             'title' => 'Team Monitoring',
             'from' => $payload['from'],
             'to' => $payload['to'],
@@ -65,8 +67,9 @@ class AttendanceSummaryController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function buildSummary(Request $request, string $timezone): array
+    private function buildSummary(Request $request, string $timezone, bool $deferKpi = false): array
     {
+        $dayReset = (string) $request->input('day_reset', AttendanceTimelineService::defaultDayReset($timezone));
         $team = (string) $request->input('team', 'all');
         $executiveId = (int) $request->input('executive', 0);
         [$from, $to, $rangeKey] = $this->resolveRange($request, $timezone);
@@ -83,7 +86,7 @@ class AttendanceSummaryController extends Controller
 
         $summary = $kpiOnly
             ? ['rows' => [], 'totals' => null, 'not_logged' => 0, 'total_employees' => $tableEmployees->count()]
-            : $this->summaryService->teamSummary($tableEmployees, $from, $to, $timezone);
+            : $this->summaryService->teamSummary($tableEmployees, $from, $to, $timezone, $dayReset);
 
         if (! AttendanceAccess::canSeeFraudAlerts()) {
             $summary['rows'] = array_map(function (array $row) {
@@ -93,16 +96,21 @@ class AttendanceSummaryController extends Controller
             }, $summary['rows']);
         }
 
+        $kpiDeferred = false;
         if (! $kpiOnly && $from === $l30From && $to === $l30To) {
             $l30Totals = $summary['totals'];
+        } elseif (! $kpiOnly && $deferKpi) {
+            $kpiDeferred = true;
+            $l30Totals = ['manual_entry' => '…', 'employees_worked' => '…'];
         } else {
-            $l30Totals = $this->summaryService->kpiTotals($tableEmployees, $l30From, $l30To, $timezone);
+            $l30Totals = $this->summaryService->kpiTotals($tableEmployees, $l30From, $l30To, $timezone, $dayReset);
         }
 
         return [
             'rows' => $summary['rows'],
             'totals' => $summary['totals'] ?? $l30Totals,
             'l30_totals' => $l30Totals,
+            'kpi_deferred' => $kpiDeferred,
             'l30_from' => $l30From,
             'l30_to' => $l30To,
             'not_logged' => $summary['not_logged'],

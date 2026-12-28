@@ -11,6 +11,7 @@ use App\Support\AttendanceFraudAlerts;
 use App\Support\AttendanceShift;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 class AttendanceSummaryService
 {
@@ -27,6 +28,7 @@ class AttendanceSummaryService
         string $from,
         string $to,
         ?string $timezone = null,
+        ?string $dayReset = null,
     ): array {
         $timezone = $timezone ?: AttendanceTimelineService::defaultTimezone();
         $fromAt = Carbon::parse($from, $timezone)->startOfDay();
@@ -67,25 +69,24 @@ class AttendanceSummaryService
                 ->unique('user_id')
                 ->keyBy('user_id');
 
-        $latestLogs = $userIds === []
-            ? collect()
-            : AttendanceActivityLog::query()
-                ->whereIn('id', AttendanceActivityLog::query()
-                    ->selectRaw('MAX(id)')
-                    ->whereIn('user_id', $userIds)
-                    ->groupBy('user_id'))
-                ->get()
-                ->keyBy('user_id');
+        // Latest heartbeat: only people clocked in need it (Absent never reads it), and one indexed lookup each
+        // is far cheaper than a grouped MAX(id) over every activity log of every user.
+        $latestLogs = collect();
+        foreach ($activeSessions->keys() as $activeUserId) {
+            $log = AttendanceActivityLog::query()->where('user_id', $activeUserId)->orderByDesc('id')->first();
+            if ($log) {
+                $latestLogs->put($activeUserId, $log);
+            }
+        }
 
-        $latestShots = $userIds === []
-            ? collect()
-            : AttendanceScreenshot::query()
-                ->whereIn('id', AttendanceScreenshot::query()
-                    ->selectRaw('MAX(id)')
-                    ->whereIn('user_id', $userIds)
-                    ->groupBy('user_id'))
-                ->get()
-                ->keyBy('user_id');
+        // Latest screenshot of every person: one indexed lookup each instead of a grouped MAX(id) scan.
+        $latestShots = collect();
+        foreach ($userIds as $shotUserId) {
+            $shot = AttendanceScreenshot::query()->where('user_id', $shotUserId)->orderByDesc('id')->first();
+            if ($shot) {
+                $latestShots->put($shotUserId, $shot);
+            }
+        }
 
         $fraudAlerts = AttendanceFraudAlerts::forUsers($userIds);
         $joining = $this->joiningInfo($userIds, $to);
@@ -142,7 +143,7 @@ class AttendanceSummaryService
         $monthTo = $now->toDateString();
 
         foreach ($employees as $employee) {
-            $stats = $this->timelineService->employeePeriodStats($employee, $from, $to, $timezone);
+            $stats = $this->timelineService->employeePeriodStats($employee, $from, $to, $timezone, $dayReset);
             $manualSeconds = (int) ($manualByUser->get($employee->id)?->manual_seconds ?? 0);
 
             $active = (int) $stats['active_seconds'];
@@ -154,7 +155,11 @@ class AttendanceSummaryService
             // Range filter is already "this month".
             $monthStats = ($from === $monthFrom && $to === $monthTo)
                 ? $stats
-                : $this->timelineService->employeePeriodStats($employee, $monthFrom, $monthTo, $timezone, null, false);
+                : Cache::remember(
+                    'att-summary-month:'.$employee->id.':'.$monthFrom.':'.$monthTo.':'.$timezone.':'.($dayReset ?? ''),
+                    60,
+                    fn () => $this->timelineService->employeePeriodStats($employee, $monthFrom, $monthTo, $timezone, $dayReset, false)
+                );
             $monthIdle = (int) $monthStats['idle_seconds'];
             $monthLogin = (int) $monthStats['active_seconds'] + $monthIdle;
             $wtCurrent = max(0, $monthLogin - $monthIdle);
@@ -478,9 +483,26 @@ class AttendanceSummaryService
         string $from,
         string $to,
         ?string $timezone = null,
+        ?string $dayReset = null,
     ): array {
         $timezone = $timezone ?: AttendanceTimelineService::defaultTimezone();
         $userIds = $employees->pluck('id')->all();
+
+        // The L30 badges move slowly and cost a full pass over every employee: keep them for two minutes.
+        return Cache::remember(
+            'att-summary-kpi:'.md5(implode(',', $userIds).'|'.$from.'|'.$to.'|'.$timezone.'|'.($dayReset ?? '')),
+            120,
+            fn () => $this->computeKpiTotals($employees, $userIds, $from, $to, $timezone, $dayReset)
+        );
+    }
+
+    /**
+     * @param  Collection<int, User>  $employees
+     * @param  list<int>  $userIds
+     * @return array<string, mixed>
+     */
+    private function computeKpiTotals(Collection $employees, array $userIds, string $from, string $to, string $timezone, ?string $dayReset): array
+    {
 
         $manualByUser = $userIds === []
             ? collect()
@@ -501,7 +523,8 @@ class AttendanceSummaryService
         ];
 
         foreach ($employees as $employee) {
-            $stats = $this->timelineService->employeePeriodStats($employee, $from, $to, $timezone);
+            // Idle episodes are not part of the badges, so skip that per-employee scan of the heartbeats.
+            $stats = $this->timelineService->employeePeriodStats($employee, $from, $to, $timezone, $dayReset, false);
             $manualSeconds = (int) ($manualByUser->get($employee->id)?->manual_seconds ?? 0);
             $active = (int) $stats['active_seconds'];
             $idle = (int) $stats['idle_seconds'];
