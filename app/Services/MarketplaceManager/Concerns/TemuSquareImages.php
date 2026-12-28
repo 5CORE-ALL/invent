@@ -51,7 +51,9 @@ trait TemuSquareImages
             }
             $w = (int) $info[0];
             $h = (int) $info[1];
-            if ($w === $h) {
+            // Temu cannot fetch cdn.shopify.com links ("The input fileUrl ... is incorrect"), so a Shopify photo is always re-hosted
+            // on our site, even when it is already square.
+            if ($w === $h && stripos((string) parse_url($url, PHP_URL_HOST), 'shopify') === false) {
                 return $url;
             }
 
