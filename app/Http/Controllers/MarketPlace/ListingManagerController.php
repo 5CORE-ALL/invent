@@ -4097,6 +4097,16 @@ class ListingManagerController extends Controller
     /**
      * Last publish problem recorded on the draft notes, for the drafts grid / editor.
      */
+    /** A failed draft whose notes have no "Publish failed:" line still shows its newest note instead of nothing. */
+    public static function lastNoteLine(?string $notes): string
+    {
+        if (! is_string($notes) || trim($notes) === '') {
+            return '';
+        }
+        $lines = array_values(array_filter(array_map('trim', preg_split('/\r?\n/', trim($notes)) ?: [])));
+
+        return $lines === [] ? '' : mb_substr((string) end($lines), 0, 600);
+    }
     public static function lastPublishError(?string $notes): string
     {
         if (! is_string($notes) || trim($notes) === '') {
@@ -4414,7 +4424,7 @@ class ListingManagerController extends Controller
             'listed_at' => $d->listed_at?->toDateTimeString(),
             'publish_checked_at' => $d->publish_checked_at?->toDateTimeString(),
             'notes' => $d->notes,
-            'last_error' => self::lastPublishError($d->notes),
+            'last_error' => self::lastPublishError($d->notes) ?: ($d->status === 'failed' ? self::lastNoteLine($d->notes) : ''),
             'missing_attributes' => $d->status === 'failed' ? (array) (Cache::get(self::missingAttributesKey((int) $d->id)) ?: []) : [],
             'updated_at' => $d->updated_at?->toDateTimeString(),
             'amazon_snapshot' => is_array($d->amazon_snapshot) ? $d->amazon_snapshot : [],
