@@ -4142,9 +4142,9 @@
                 if (lb === null) return '-';
                 if (lb < 1) {
                     const oz = itemWeightActOzFromLb(lb);
-                    return oz === null ? '-' : `${formatNumber(oz, 1)} OZ`;
+                    return oz === null ? '-' : `${Math.round(oz)} OZ`;
                 }
-                return `${formatNumber(lb, 1)} LB`;
+                return `${Math.round(lb)} LB`;
             }
 
             /** Dedicated OZ column: fill only when LB < 1; otherwise blank. */
@@ -4311,9 +4311,9 @@
                 if (lb === null) return '-';
                 if (lb < 1) {
                     const oz = itemWeightActOzFromLb(lb);
-                    return oz === null ? '-' : `${formatNumber(oz, 1)} OZ`;
+                    return oz === null ? '-' : `${Math.round(oz)} OZ`;
                 }
-                return `${formatNumber(lb, 1)} LB`;
+                return `${Math.round(lb)} LB`;
             }
 
             function wtActLbBandOzMin(lb) {
