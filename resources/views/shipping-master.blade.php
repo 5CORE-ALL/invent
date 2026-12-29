@@ -5847,6 +5847,74 @@
                 modal.show();
             }
 
+            // Bulk / sibling saves run here, outside the Edit window, so closing the window never stops them.
+            let bulkSaveRunning = false;
+            window.addEventListener('beforeunload', function (e) {
+                if (bulkSaveRunning) { e.preventDefault(); e.returnValue = 'A bulk save is still running.'; }
+            });
+            function bulkSaveBox(done, total, failed) {
+                let el = document.getElementById('bulkSaveProgress');
+                if (!el) {
+                    el = document.createElement('div');
+                    el.id = 'bulkSaveProgress';
+                    el.style.cssText = 'position:fixed;left:20px;bottom:20px;z-index:2100;background:#111827;color:#fff;border-radius:12px;padding:12px 16px;min-width:260px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:13px;';
+                    document.body.appendChild(el);
+                }
+                const pct = total ? Math.round(done / total * 100) : 100;
+                el.innerHTML = '<div style="font-weight:700;margin-bottom:6px"><i class="fas fa-spinner fa-spin me-2"></i>Saving in the background: ' + done + ' / ' + total + (failed ? ' <span style="color:#fca5a5">(' + failed + ' failed)</span>' : '') + '</div>' +
+                    '<div style="height:6px;background:#374151;border-radius:6px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:#34d399"></div></div>' +
+                    '<div style="margin-top:6px;opacity:.75;font-size:12px">You can close the window and keep working. Do not reload the page yet.</div>';
+            }
+            async function runBulkSaveInBackground(targets, payloadFields, changedCount, siblingCopy) {
+                bulkSaveRunning = true;
+                let ok = 0, failed = 0, firstError = '';
+                bulkSaveBox(0, targets.length, 0);
+                for (const product of targets) {
+                    const formData = Object.assign({}, payloadFields, {
+                        product_id: product.id,
+                        sku: product.SKU,
+                        parent: product.Parent || ''
+                    });
+                    try {
+                        const response = await fetch('/dim-wt-master/update', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': csrfToken,
+                                'X-Requested-With': 'XMLHttpRequest'
+                            },
+                            body: JSON.stringify(formData)
+                        });
+                        if (response.ok) {
+                            ok++;
+                        } else {
+                            failed++;
+                            if (!firstError) {
+                                const j = await response.json().catch(() => ({}));
+                                firstError = j.message || ('HTTP ' + response.status);
+                            }
+                        }
+                    } catch (e) {
+                        failed++;
+                        if (!firstError) firstError = String((e && e.message) || e);
+                    }
+                    bulkSaveBox(ok + failed, targets.length, failed);
+                }
+                bulkSaveRunning = false;
+                const box = document.getElementById('bulkSaveProgress');
+                if (box) box.remove();
+                if (failed === 0) {
+                    showToast('success', siblingCopy
+                        ? (ok + ' sibling SKU(s) updated successfully!')
+                        : (ok + ' item(s) updated (' + changedCount + ' field(s) only)!'));
+                } else {
+                    showToast('warning', ok + ' updated, ' + failed + ' failed' + (firstError ? ' (' + firstError + ')' : '') + '.');
+                }
+                loadData();
+                updatePushButtonState();
+            }
+
             // Save Shipping Master (single, bulk, or + siblings when checkbox ticked)
             async function saveDimWt() {
                 const saveBtn = document.getElementById('saveDimWtBtn');
@@ -5979,45 +6047,18 @@
                             return;
                         }
 
-                        let successCount = 0;
-                        let failCount = 0;
-                        for (const product of multiTargets) {
-                            if (isParentSkuItem(product)) continue;
-                            const formData = {
-                                ...payloadFields,
-                                product_id: product.id,
-                                sku: product.SKU,
-                                parent: product.Parent || ''
-                            };
-                            try {
-                                const response = await fetch('/dim-wt-master/update', {
-                                    method: 'POST',
-                                    headers: {
-                                        'Content-Type': 'application/json',
-                                        'X-CSRF-TOKEN': csrfToken
-                                    },
-                                    body: JSON.stringify(formData)
-                                });
-                                if (response.ok) successCount++; else failCount++;
-                            } catch (e) {
-                                failCount++;
-                            }
+                        if (bulkSaveRunning) {
+                            showToast('warning', 'The previous bulk save is still running in the background. Wait for it to finish.');
+                            return;
                         }
+                        // Close the window at once; the saving carries on in the background with a progress box.
+                        const jobTargets = multiTargets.filter(p => !isParentSkuItem(p));
                         bulkEditList = null;
                         bulkEditInitialValues = null;
                         document.getElementById('editDimWtModalLabel').textContent = 'Edit Shipping Master';
-                        if (failCount === 0) {
-                            const msg = applyToSiblings && !isBulkSelection
-                                ? (successCount + ' sibling SKU(s) updated successfully!')
-                                : (successCount + ' item(s) updated (' + changedKeys.length + ' field(s) only)!');
-                            showToast('success', msg);
-                        } else {
-                            showToast('warning', successCount + ' updated, ' + failCount + ' failed.');
-                        }
-                        const modal = bootstrap.Modal.getInstance(document.getElementById('editDimWtModal'));
-                        modal.hide();
-                        loadData();
-                        updatePushButtonState();
+                        const bulkModal = bootstrap.Modal.getInstance(document.getElementById('editDimWtModal'));
+                        if (bulkModal) bulkModal.hide();
+                        runBulkSaveInBackground(jobTargets, payloadFields, changedKeys.length, applyToSiblings && !isBulkSelection);
                         return;
                     }
                     
