@@ -360,6 +360,7 @@
             sel.value = cur;
             applyOrderFilters();
             if (res.stale) setTimeout(() => loadOrders(false), 8000); // the list is rebuilt in the background; pick up the new one
+            else setTimeout(() => fetchAllRates(true), 400); // price every order that has no rate yet, automatically
             $('#lsOrdersNote').textContent = (res.stale ? 'Showing the last list, updating... · ' : '') + (res.message ? res.message + ' · ' : '') + orders.length + ' orders' + (res.merged ? ' (' + res.merged + ' duplicate copies merged)' : '') + ' · updated ' + new Date(res.at || Date.now()).toLocaleTimeString();
         }
         ['input', 'change'].forEach((ev) => ['#lsSearch', '#lsChannel', '#lsNeedsSize', '#lsHideBought'].forEach((s) => $(s).addEventListener(ev, applyOrderFilters)));
@@ -386,12 +387,13 @@
             if (best) set({ best: { amount: best.amount, label: best.carrier_name + ' ' + best.service }, best_err: '' });
             else set({ best: null, best_err: err || 'No carrier returned a rate' });
         }
-        async function fetchAllRates() {
+        // auto = runs by itself after the list loads and only prices orders that have no rate yet; the button re-prices everything.
+        async function fetchAllRates(auto) {
             const btn = $('#lsFetchRates');
-            if (fetchingRates) { stopFetching = true; btn.textContent = 'Stopping...'; return; }
-            if (!(window.LS.providers || []).some((p) => p.configured)) { toast('No shipping API is connected.', 'err'); return; }
-            const todo = ordersTable.getData('active').filter((r) => !r.label_bought);
-            if (!todo.length) { toast('No orders in the list to price.', 'err'); return; }
+            if (fetchingRates) { if (auto !== true) { stopFetching = true; btn.textContent = 'Stopping...'; } return; }
+            if (!(window.LS.providers || []).some((p) => p.configured)) { if (auto !== true) toast('No shipping API is connected.', 'err'); return; }
+            const todo = ordersTable.getData('active').filter((r) => !r.label_bought && (auto !== true || (!r.best && !r.best_err)));
+            if (!todo.length) { if (auto !== true) toast('No orders in the list to price.', 'err'); return; }
             fetchingRates = true; stopFetching = false;
             let done = 0, found = 0, next = 0;
             const tick = () => { btn.textContent = 'Stop (' + done + '/' + todo.length + ')'; };
@@ -407,9 +409,10 @@
             await Promise.all([worker(), worker(), worker()]);
             fetchingRates = false;
             btn.textContent = 'Fetch rates';
+            if (auto === true && !stopFetching && found === done) { return; }
             toast((stopFetching ? 'Stopped. ' : 'Done. ') + found + ' of ' + done + ' orders priced.' + (found < done ? ' Orders showing "no rate" have a hover note with the reason.' : ''), found ? '' : 'err');
         }
-        $('#lsFetchRates').addEventListener('click', fetchAllRates);
+        $('#lsFetchRates').addEventListener('click', () => fetchAllRates(false));
 
         /* ---------- purchased ---------- */
         function buildBought() {
