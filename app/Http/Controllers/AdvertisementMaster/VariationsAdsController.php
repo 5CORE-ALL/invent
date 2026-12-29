@@ -143,13 +143,21 @@ class VariationsAdsController extends Controller
             $totalByDateCol[$d][$row->col_key] = (int) $row->total_count;
         }
 
+        // Green counts only change through save(), which snapshots that day, so the last
+        // snapshot before the window still holds for the days at its start.
+        $before = VariationAdsFlagDaily::where('snapshot_date', '<', $since->toDateString())
+            ->orderByDesc('snapshot_date')
+            ->get()
+            ->unique('col_key')
+            ->keyBy('col_key');
+
         $series = [];
         $seriesUnchecked = [];
         foreach (self::COLS as $col) {
             $green = [];
             $unchecked = [];
-            $lastGreen = null;
-            $lastTotal = null;
+            $lastGreen = isset($before[$col]) ? (int) $before[$col]->green_count : null;
+            $lastTotal = isset($before[$col]) ? (int) $before[$col]->total_count : null;
             foreach ($labels as $d) {
                 if (isset($greenByDateCol[$d][$col])) {
                     $lastGreen = $greenByDateCol[$d][$col];
@@ -205,7 +213,7 @@ class VariationsAdsController extends Controller
      * Recompute and upsert today's green (checked) counts per column. Default is off/cross, so
      * green = number of stored rows explicitly checked; unchecked = universe − green.
      */
-    private function snapshotToday(): void
+    public function snapshotToday(): void
     {
         $total = $this->universeSkuCount();
         $today = Carbon::now()->toDateString();

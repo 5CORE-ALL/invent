@@ -314,6 +314,14 @@ class Kernel extends ConsoleKernel
             ->name('shopify-ads-master-snapshot')
             ->appendOutputTo($log);
 
+        // Variations Ads: daily history point even on days nobody opens /variations-ads.
+        $schedule->command('variations-ads:snapshot')
+            ->everyThreeHours()
+            ->withoutOverlapping(60)
+            ->runInBackground()
+            ->name('variations-ads-snapshot')
+            ->appendOutputTo($log);
+
         // Veeqo Billing: orders updated since the last run (label charges per shipment).
         $schedule->command('veeqo:sync-billing')
             ->everyFifteenMinutes()
