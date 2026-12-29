@@ -361,6 +361,34 @@ class Amz1DataController extends Ebay1DataController
             }
         }
 
+        // A SKU Amazon has no product type for yet takes the product type of its siblings (same parent) when every
+        // typed sibling agrees: the variations of one parent are one kind of product. Types still come from Amazon.
+        $pulled = $this->pulledSpecificsBySku();
+        $typesByParent = [];
+        $untyped = [];
+        foreach ($listing as $item) {
+            $sku = trim((string) ($item->sku ?? ''));
+            $parent = strtoupper(trim((string) ($item->parent ?? '')));
+            if ($sku === '' || $parent === '' || $this->isParentRow($sku, (string) ($item->parent ?? ''))) {
+                continue;
+            }
+            $key = $this->skuKey($sku);
+            $type = $this->typeFromCategory((string) ($pulled[$key]['category_path'] ?? ''));
+            if ($type === '') {
+                $type = $out[$key] ?? '';
+            }
+            if ($type === '') {
+                $untyped[$key] = $parent;
+            } else {
+                $typesByParent[$parent][$type] = true;
+            }
+        }
+        foreach ($untyped as $key => $parent) {
+            if (isset($typesByParent[$parent]) && count($typesByParent[$parent]) === 1) {
+                $out[$key] = (string) array_key_first($typesByParent[$parent]);
+            }
+        }
+
         return $out;
     }
 
