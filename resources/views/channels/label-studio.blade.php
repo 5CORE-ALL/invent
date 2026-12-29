@@ -322,6 +322,7 @@
                 columns: [
                     { title: '', field: 'sel', width: 38, hozAlign: 'center', headerHozAlign: 'center', headerSort: false, titleFormatter: () => '<input type="checkbox" id="lsSelAll" title="Select every listed order">', formatter: (c) => c.getData().label_bought ? '' : '<input type="checkbox" data-sel="1"' + (c.getValue() ? ' checked' : '') + '>' },
                     { title: 'Order', field: 'number', minWidth: 118, formatter: (c) => { const r = c.getData(); const d = r.duplicates || []; return '<div><div class="ls-strong">' + esc(c.getValue()) + '</div><div class="ls-sub">' + esc(r.created_at) + '</div>' + (d.length ? '<div class="ls-sub" style="color:#6d5efc" title="Same order, merged so only one label is bought">+ ' + esc(d.map((x) => x.channel + ' ' + x.number).join(', ')) + ' (merged)</div>' : '') + '</div>'; } },
+                    { title: 'Track', field: 'label_bought', width: 58, hozAlign: 'center', headerHozAlign: 'center', sorter: (a, b) => (a ? 1 : 0) - (b ? 1 : 0), headerTooltip: 'Green = a tracking number exists (label bought or already shipped). Red = no tracking yet, still to ship.', formatter: (c) => { const v = c.getValue(); const tn = v && v !== 'yes' ? String(v) : ''; return '<span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:' + (v ? '#16a34a' : '#dc2626') + ';box-shadow:0 0 0 3px ' + (v ? 'rgba(22,163,74,.18)' : 'rgba(220,38,38,.18)') + '" title="' + esc(v ? ('Tracking: ' + (tn || 'label bought')) : 'No tracking yet') + '"></span>'; } },
                     { title: 'Channel', field: 'channel_display', minWidth: 96, formatter: (c) => { const r = c.getData(); return '<div><span class="ls-pill">' + esc(c.getValue() || r.channel || '-') + '</span>' + (r.via ? '<div class="ls-sub" title="This marketplace order was pushed to Shopify and arrives in Veeqo from there">via ' + esc(r.via) + '</div>' : '') + (r.marketplace_ref ? '<div class="ls-sub">' + esc(r.marketplace_ref) + '</div>' : '') + '</div>'; } },
                     { title: 'Customer / ship to (full address)', field: 'name', minWidth: 230, formatter: destCell },
                     { title: 'Items', field: 'items', hozAlign: 'center', headerHozAlign: 'center', minWidth: 110, formatter: (c) => '<span class="ls-strong" style="color:#000;font-weight:700" title="' + esc(c.getValue()) + '">' + esc((c.getValue() || '-').slice(0, 46)) + '</span>' },
@@ -368,7 +369,8 @@
                 }
                 return true;
             });
-            $('#lsOrdersCount').textContent = ordersTable.getDataCount('active');
+            // Orders to ship = listed orders that still have no tracking (red dot).
+            $('#lsOrdersCount').textContent = ordersTable.getData('active').filter((r) => !r.label_bought).length;
         }
         async function loadOrders(refresh) {
             $('#lsOrdersNote').textContent = 'Loading orders from Veeqo...';

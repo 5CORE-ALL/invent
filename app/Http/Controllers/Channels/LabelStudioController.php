@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class LabelStudioController extends Controller
 {
-    private const ORDERS_CACHE = 'label_studio_orders_v7';
+    private const ORDERS_CACHE = 'label_studio_orders_v8';
 
     public function index(ShippingRateAggregator $aggregator)
     {
@@ -161,6 +161,12 @@ class LabelStudioController extends Controller
             $primary['label_bought'] = null;
             foreach ($members as $m) {
                 $primary['label_bought'] ??= $boughtById[$m['order_id']] ?? null;
+            }
+            foreach ($members as $m) {
+                // an order that already carries a tracking number in Veeqo is not waiting for a label either
+                if (($m['veeqo_tracking'] ?? '') !== '') {
+                    $primary['label_bought'] ??= $m['veeqo_tracking'];
+                }
             }
             $primary['label_bought'] ??= $boughtByKey[$key] ?? null;
             $rows[] = $primary;
@@ -844,6 +850,16 @@ class LabelStudioController extends Controller
             }
         }
         $allocation ??= is_array(($order['allocations'][0] ?? null)) ? $order['allocations'][0] : null;
+        // Tracking number Veeqo already holds for this order (a shipment on any allocation).
+        $veeqoTracking = '';
+        foreach ((array) ($order['allocations'] ?? []) as $al) {
+            $tn = is_array($al) ? ($al['shipment']['tracking_number'] ?? null) : null;
+            $tn = is_array($tn) ? ($tn['tracking_number'] ?? '') : $tn;
+            if (is_scalar($tn) && trim((string) $tn) !== '') {
+                $veeqoTracking = trim((string) $tn);
+                break;
+            }
+        }
         $to = is_array($order['deliver_to'] ?? null) ? $order['deliver_to'] : [];
         if ($to === []) {
             return null;
@@ -924,6 +940,7 @@ class LabelStudioController extends Controller
 
         return [
             'order_id' => (string) ($order['id'] ?? ''),
+            'veeqo_tracking' => $veeqoTracking,
             'number' => (string) ($order['number'] ?? $order['id'] ?? ''),
             'order_key' => self::orderKey((string) ($order['number'] ?? '')),
             'remote_ids' => array_values(array_unique(array_filter(array_map(
