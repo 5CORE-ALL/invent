@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Channels;
 use App\Http\Controllers\Controller;
 use App\Models\ProductMaster;
 use App\Models\ShippingLabelPurchase;
+use App\Models\ShopifySku;
 use App\Services\Shipping\ShippingRateAggregator;
 use App\Services\VeeqoApiService;
 use App\Support\Marketplace\ListingManagerAmazonHydrator;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class LabelStudioController extends Controller
 {
-    private const ORDERS_CACHE = 'label_studio_orders_v3';
+    private const ORDERS_CACHE = 'label_studio_orders_v4';
 
     public function index(ShippingRateAggregator $aggregator)
     {
@@ -725,6 +726,29 @@ class LabelStudioController extends Controller
         return $out;
     }
 
+    /** @var array<string, float|null> */
+    private array $invMemo = [];
+
+    /** Shopify INV for a SKU (shopify_skus.inv, the INV column of /shipping-master); null when the SKU is not there. */
+    private function shopifyInv(string $sku): ?float
+    {
+        $key = strtoupper(trim(str_replace("\u{00a0}", ' ', $sku)));
+        if (array_key_exists($key, $this->invMemo)) {
+            return $this->invMemo[$key];
+        }
+        $val = null;
+        try {
+            if (Schema::hasTable('shopify_skus')) {
+                $raw = ShopifySku::query()->whereIn('sku', array_values(array_unique([$sku, str_replace(' ', "\u{00a0}", $sku), trim($sku)])))->value('inv');
+                $val = $raw === null ? null : (float) $raw;
+            }
+        } catch (\Throwable) {
+            $val = null;
+        }
+
+        return $this->invMemo[$key] = $val;
+    }
+
     private function orderRow(array $order): ?array
     {
         $allocation = null;
@@ -744,6 +768,8 @@ class LabelStudioController extends Controller
         $skus = [];
         $weightOz = 0.0;
         $actualOz = 0.0;
+        $inv = null;
+        $invShort = false;
         $dims = ['length' => 0.0, 'width' => 0.0, 'height' => 0.0];
         $masterMissing = false;
         foreach ((array) ($order['line_items'] ?? []) as $line) {
@@ -763,6 +789,14 @@ class LabelStudioController extends Controller
             $pkg = $this->shippingMasterParcel($sku);
             if ($pkg['decl_oz'] <= 0) {
                 $masterMissing = true;
+            }
+            // INV = the same Shopify inventory /shipping-master shows. The order shows its tightest SKU.
+            $skuInv = $this->shopifyInv($sku);
+            if ($skuInv !== null) {
+                $inv = $inv === null ? $skuInv : min($inv, $skuInv);
+                if ($skuInv < $qty) {
+                    $invShort = true;
+                }
             }
             $weightOz += $pkg['decl_oz'] * $qty;
             $actualOz += $pkg['actual_oz'] * $qty;
@@ -825,6 +859,8 @@ class LabelStudioController extends Controller
             'item_lines' => $items,
             'weight_oz' => round($weightOz, 2),
             'actual_weight_oz' => round($actualOz, 2),
+            'inv' => $inv,
+            'inv_short' => $invShort,
             'length' => round($dims['length'], 2),
             'width' => round($dims['width'], 2),
             'height' => round($dims['height'], 2),
