@@ -331,7 +331,8 @@
                     { title: 'DECL', field: 'weight_oz', cssClass: 'ls-decl', width: 84, hozAlign: 'center', headerHozAlign: 'center', headerTooltip: 'From Shipping Master: Itm wt GW Decl x qty (the ACT weight when Decl is empty), or what you typed in the rate window. Below 1 lb shows in OZ, 1 lb and above in LB. Every carrier is priced on this.', formatter: (c) => c.getValue() > 0 ? '<span class="ls-strong">' + esc(declWt(c.getValue())) + '</span>' : '<span class="ls-pill amber" title="No weight, so no rate can be calculated. Open Rates and type it.">add</span>' },
                     { title: 'DECL L x W x H', field: 'length', cssClass: 'ls-decl', width: 104, hozAlign: 'center', headerHozAlign: 'center', headerTooltip: 'From Shipping Master: Item L / W / H IN Decl (the ACT size when Decl is empty), or what you typed in the rate window. Every carrier is priced on this. A missing side shows 6? and is priced as 6 in.', formatter: (c) => { const r = c.getData(); const l = parseFloat(r.length) || 0, w = parseFloat(r.width) || 0, h = parseFloat(r.height) || 0; if (l <= 0 && w <= 0 && h <= 0) return '<span class="ls-pill amber" title="No size: every side is priced as 6 in">add</span>'; const f = (v) => (v > 0 ? Math.round(v) : '<span style="color:#b45309" title="Missing: priced as 6 in">6?</span>'); return '<span class="ls-strong">' + f(l) + ' x ' + f(w) + ' x ' + f(h) + '</span>'; } },
                     { title: 'Buyer paid', field: 'buyer_paid', hozAlign: 'center', headerHozAlign: 'center', width: 96, formatter: (c) => { const m = c.getData().buyer_method || ''; const rush = /expedit|over\s*-?\s*night|next\s*-?\s*day/i.test(m); return '<div title="' + esc(m) + '"><div class="ls-strong">' + (rush ? '<span style="color:#dc3545;margin-right:4px;font-size:13px" title="Buyer chose ' + esc(m) + ': ship it fast">&#9650;</span>' : '') + money(c.getValue()) + '</div><div class="ls-sub"' + (rush ? ' style="color:#dc3545;font-weight:700"' : '') + '>' + esc(/^standard/i.test(m) ? 'Standard' : m.slice(0, 16)) + '</div></div>'; } },
-                    { title: 'Ship', field: 'ship', width: 66, hozAlign: 'center', headerHozAlign: 'center', sorter: 'number', headerTooltip: 'Ship from Shipping Master (Ship + O-Size charge + PR charge) for the SKUs on this order. Several units or lines are added up.', formatter: (c) => { const v = c.getValue(); return v === null || v === undefined || v === '' ? '<span class="ls-sub">-</span>' : '<span class="ls-strong">' + money(v) + '</span>'; } },
+                    { title: 'Ship', field: 'ship', width: 66, hozAlign: 'center', headerHozAlign: 'center', sorter: 'number', headerTooltip: 'Ship from Shipping Master (slab rate + O-Size + PR charge) for the SKUs on this order. Several units or lines are added up. Red = 20 or more.', formatter: (c) => { const v = c.getValue(); return v === null || v === undefined || v === '' ? '<span class="ls-sub">-</span>' : '<span class="ls-strong"' + (Number(v) >= 20 ? ' style="color:#dc3545"' : '') + '>' + money(v) + '</span>'; } },
+                    { title: 'Temu ship', field: 'temu_ship', width: 70, hozAlign: 'center', headerHozAlign: 'center', sorter: 'number', headerTooltip: 'Temu ship from Shipping Master (slab rate + O-Size charge) for the SKUs on this order. Several units or lines are added up. Red = 20 or more.', formatter: (c) => { const v = c.getValue(); return v === null || v === undefined || v === '' ? '<span class="ls-sub">-</span>' : '<span class="ls-strong"' + (Number(v) >= 20 ? ' style="color:#dc3545"' : '') + '>' + money(v) + '</span>'; } },
                     { title: 'Best rate', field: 'best', hozAlign: 'center', headerHozAlign: 'center', width: 110, formatter: (c) => { const b = c.getValue(); if (b) return '<div><div class="ls-best">' + money(b.amount) + '</div><div class="ls-sub">' + esc(b.label) + '</div></div>'; const e = c.getData().best_err; return e ? '<span class="ls-sub" style="color:#b45309" title="' + esc(e) + '">no rate</span>' : '<span class="ls-sub">-</span>'; } },
                     { title: '', field: 'label_bought', width: 118, hozAlign: 'right', headerSort: false, formatter: (c) => c.getValue() ? '<span class="ls-pill green">Label bought</span>' : '<button type="button" data-compare="1" class="ls-btn pri" style="padding:6px 9px">Rates</button>' },
                 ],
@@ -434,6 +435,14 @@
             };
             draw();
         }
+        // A request that never answers must not freeze the whole run.
+        async function apiLimited(url, opts, ms) {
+            const ctl = new AbortController();
+            const timer = setTimeout(() => ctl.abort(), ms);
+            try { return await api(url, Object.assign({}, opts, { signal: ctl.signal })); }
+            catch (e) { return { ok: false, message: e && e.name === 'AbortError' ? 'Timed out after ' + Math.round(ms / 1000) + 's' : String((e && e.message) || e) }; }
+            finally { clearTimeout(timer); }
+        }
         async function fetchBestRate(o) {
             const row = ordersTable.getRow(o.order_id);
             const set = (u) => { Object.assign(o, u); if (row) row.update(u); };
@@ -446,7 +455,13 @@
                 allocation_id: o.allocation_id, order_id: o.order_id, order_number: o.number, fresh: false,
             };
             const sid = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-            const results = await Promise.all(providers.map((p) => api(window.LS.urls.quote, { method: 'POST', body: JSON.stringify(Object.assign({}, payload, { provider: p.key, session: sid })) })));
+            const ask = async (p) => {
+                const body = JSON.stringify(Object.assign({}, payload, { provider: p.key, session: sid }));
+                let r = await apiLimited(window.LS.urls.quote, { method: 'POST', body }, 60000);
+                if (r._status === 429) { await new Promise((res) => setTimeout(res, 3000)); r = await apiLimited(window.LS.urls.quote, { method: 'POST', body }, 60000); }
+                return r;
+            };
+            const results = await Promise.all(providers.map(ask));
             let top = null, err = '';
             results.forEach((r) => { if (!r.ok) { err = err || r.message || ''; return; } if (!top || (r.done || 0) >= (top.done || 0)) top = r; });
             const best = top && top.rates && top.rates[0];
@@ -454,29 +469,38 @@
             else set({ best: null, best_err: err || 'No carrier returned a rate' });
         }
         // auto = runs by itself after the list loads and only prices orders that have no rate yet; the button re-prices everything.
+        // Clicking the button while a run is going stops it at once (a slow answer can no longer keep it stuck on "Stopping...").
+        let fetchRun = 0;
         async function fetchAllRates(auto) {
             const btn = $('#lsFetchRates');
-            if (fetchingRates) { if (auto !== true) { stopFetching = true; btn.textContent = 'Stopping...'; } return; }
+            if (fetchingRates) {
+                if (auto !== true) { fetchRun++; fetchingRates = false; btn.textContent = 'Fetch rates'; toast('Stopped. Click Fetch rates to continue.'); }
+                return;
+            }
             if (!(window.LS.providers || []).some((p) => p.configured)) { if (auto !== true) toast('No shipping API is connected.', 'err'); return; }
             const todo = ordersTable.getData('active').filter((r) => !r.label_bought && (auto !== true || (!r.best && !r.best_err)));
             if (!todo.length) { if (auto !== true) toast('No orders in the list to price.', 'err'); return; }
-            fetchingRates = true; stopFetching = false;
-            let done = 0, found = 0, next = 0;
+            const run = ++fetchRun;
+            fetchingRates = true;
+            let done = 0, found = 0, next = 0, firstErr = '';
             const tick = () => { btn.textContent = 'Stop (' + done + '/' + todo.length + ')'; };
             tick();
             const worker = async () => {
-                while (!stopFetching && next < todo.length) {
+                while (run === fetchRun && next < todo.length) {
                     const o = orders.find((x) => x.order_id === todo[next++].order_id);
                     if (!o) { done++; continue; }
-                    try { await fetchBestRate(o); if (o.best) found++; } catch (e) { /* keep going */ }
+                    try { await fetchBestRate(o); } catch (e) { o.best_err = String((e && e.message) || e); }
+                    if (run !== fetchRun) return;
+                    if (o.best) found++; else if (!firstErr && o.best_err) firstErr = o.best_err;
                     done++; tick();
                 }
             };
-            await Promise.all([worker(), worker(), worker()]);
+            await Promise.all([worker(), worker()]);
+            if (run !== fetchRun) return; // stopped by the button; it already reset itself
             fetchingRates = false;
             btn.textContent = 'Fetch rates';
-            if (auto === true && !stopFetching && found === done) { return; }
-            toast((stopFetching ? 'Stopped. ' : 'Done. ') + found + ' of ' + done + ' orders priced.' + (found < done ? ' Orders showing "no rate" have a hover note with the reason.' : ''), found ? '' : 'err');
+            if (auto === true && found === done) { return; }
+            toast('Done. ' + found + ' of ' + done + ' orders priced.' + (found < done ? ' Orders showing "no rate" have the reason on hover' + (firstErr ? ' (first one: ' + firstErr + ')' : '') + '.' : ''), found ? '' : 'err');
         }
         $('#lsFetchRates').addEventListener('click', () => fetchAllRates(false));
         $('#lsFetchRules').addEventListener('click', openFetchRules);

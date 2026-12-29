@@ -730,7 +730,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/label-studio', [\App\Http\Controllers\Channels\LabelStudioController::class, 'index'])->name('label.studio');
     Route::get('/label-studio/orders', [\App\Http\Controllers\Channels\LabelStudioController::class, 'orders'])->name('label.studio.orders');
     Route::get('/label-studio/order/{id}', [\App\Http\Controllers\Channels\LabelStudioController::class, 'order'])->whereNumber('id')->name('label.studio.order');
-    Route::post('/label-studio/quote', [\App\Http\Controllers\Channels\LabelStudioController::class, 'quote'])->middleware('throttle:300,1')->name('label.studio.quote');
+    Route::post('/label-studio/quote', [\App\Http\Controllers\Channels\LabelStudioController::class, 'quote'])->middleware('throttle:1500,1')->name('label.studio.quote');
     Route::post('/label-studio/purchase', [\App\Http\Controllers\Channels\LabelStudioController::class, 'purchase'])->middleware('throttle:20,1')->name('label.studio.purchase');
     Route::get('/label-studio/fetch-rules', [\App\Http\Controllers\Channels\LabelStudioController::class, 'fetchRules'])->name('label.studio.fetch-rules');
     Route::post('/label-studio/fetch-rules', [\App\Http\Controllers\Channels\LabelStudioController::class, 'saveFetchRules'])->middleware('throttle:30,1')->name('label.studio.fetch-rules.save');
