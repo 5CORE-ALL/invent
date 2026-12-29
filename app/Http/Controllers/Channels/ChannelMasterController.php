@@ -10947,6 +10947,69 @@ class ChannelMasterController extends Controller
     }
 
     /**
+     * Mercari sales reach the app by sheet upload, often days after the sale, so the number saved in that
+     * day's snapshot stays $0. For the dates the uploaded sheet covers, the Y Sales chart reads the sheet
+     * rows; other dates keep the saved value.
+     *
+     * @param  list<array{date: string, value: float}>  $chartData
+     * @return list<array{date: string, value: float}>
+     */
+    private function overlayMercariSheetYSales(array $chartData, bool $withShip): array
+    {
+        if ($chartData === [] || ! Schema::hasTable('mercari_daily_data')) {
+            return $chartData;
+        }
+
+        $first = DB::table('mercari_daily_data')->min('sold_date');
+        $last = DB::table('mercari_daily_data')->max('sold_date');
+        if (! $first || ! $last) {
+            return $chartData;
+        }
+
+        // Chart labels are "M d" (no year), so never look back a full year.
+        $from = Carbon::parse($first)->startOfDay()->max(Carbon::now('America/Los_Angeles')->subDays(364)->startOfDay()->toDateTimeString());
+        $to = Carbon::parse($last)->startOfDay();
+
+        $q = DB::table('mercari_daily_data')
+            ->whereNotNull('item_id')
+            ->where('item_id', '!=', '')
+            ->whereNull('canceled_date')
+            ->where(function ($q2) {
+                $q2->whereNull('order_status')
+                    ->orWhereRaw('LOWER(order_status) NOT LIKE ?', ['%cancel%']);
+            })
+            ->where('sold_date', '>=', $from->format('Y-m-d H:i:s'));
+
+        if ($withShip) {
+            $q->where(function ($q3) {
+                $q3->whereNull('buyer_shipping_fee')
+                    ->orWhere('buyer_shipping_fee', '=', 0)
+                    ->orWhere('buyer_shipping_fee', '=', '');
+            });
+        } else {
+            $q->where('buyer_shipping_fee', '>', 0);
+        }
+
+        $byDay = $q->selectRaw('DATE(sold_date) as d, COALESCE(SUM(item_price), 0) as revenue')
+            ->groupBy('d')
+            ->pluck('revenue', 'd');
+
+        $byLabel = [];
+        for ($day = $from->copy(); $day->lte($to); $day->addDay()) {
+            $byLabel[$day->format('M d')] = round((float) ($byDay[$day->toDateString()] ?? 0), 2);
+        }
+
+        foreach ($chartData as $i => $point) {
+            $label = (string) ($point['date'] ?? '');
+            if (array_key_exists($label, $byLabel)) {
+                $chartData[$i]['value'] = $byLabel[$label];
+            }
+        }
+
+        return $chartData;
+    }
+
+    /**
      * Mercari: item_price sum on sold_date Y window; withShip = seller-paid shipping (matches L30 job split).
      */
     private function computeMercariYSalesLikeAmazon(bool $withShip): ?float
@@ -20467,6 +20530,9 @@ class ChannelMasterController extends Controller
 
             if ($metric === 'y_sales' && ! $useL7Window) {
                 $chartData = $this->extendYSalesChartThroughYesterday($channel, $chartData, $isAll, $days);
+                if (! $isAll && in_array($channel, ['mercariwship', 'mercariwoship'], true)) {
+                    $chartData = $this->overlayMercariSheetYSales($chartData, $channel === 'mercariwship');
+                }
             }
 
             // Table (channel_master_calculated_data / the grid cell) is the source.
