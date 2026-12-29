@@ -435,6 +435,14 @@
             };
             draw();
         }
+        // A request that never answers must not freeze the whole run.
+        async function apiLimited(url, opts, ms) {
+            const ctl = new AbortController();
+            const timer = setTimeout(() => ctl.abort(), ms);
+            try { return await api(url, Object.assign({}, opts, { signal: ctl.signal })); }
+            catch (e) { return { ok: false, message: e && e.name === 'AbortError' ? 'Timed out after ' + Math.round(ms / 1000) + 's' : String((e && e.message) || e) }; }
+            finally { clearTimeout(timer); }
+        }
         async function fetchBestRate(o) {
             const row = ordersTable.getRow(o.order_id);
             const set = (u) => { Object.assign(o, u); if (row) row.update(u); };
@@ -447,7 +455,13 @@
                 allocation_id: o.allocation_id, order_id: o.order_id, order_number: o.number, fresh: false,
             };
             const sid = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-            const results = await Promise.all(providers.map((p) => api(window.LS.urls.quote, { method: 'POST', body: JSON.stringify(Object.assign({}, payload, { provider: p.key, session: sid })) })));
+            const ask = async (p) => {
+                const body = JSON.stringify(Object.assign({}, payload, { provider: p.key, session: sid }));
+                let r = await apiLimited(window.LS.urls.quote, { method: 'POST', body }, 60000);
+                if (r._status === 429) { await new Promise((res) => setTimeout(res, 3000)); r = await apiLimited(window.LS.urls.quote, { method: 'POST', body }, 60000); }
+                return r;
+            };
+            const results = await Promise.all(providers.map(ask));
             let top = null, err = '';
             results.forEach((r) => { if (!r.ok) { err = err || r.message || ''; return; } if (!top || (r.done || 0) >= (top.done || 0)) top = r; });
             const best = top && top.rates && top.rates[0];
@@ -455,29 +469,38 @@
             else set({ best: null, best_err: err || 'No carrier returned a rate' });
         }
         // auto = runs by itself after the list loads and only prices orders that have no rate yet; the button re-prices everything.
+        // Clicking the button while a run is going stops it at once (a slow answer can no longer keep it stuck on "Stopping...").
+        let fetchRun = 0;
         async function fetchAllRates(auto) {
             const btn = $('#lsFetchRates');
-            if (fetchingRates) { if (auto !== true) { stopFetching = true; btn.textContent = 'Stopping...'; } return; }
+            if (fetchingRates) {
+                if (auto !== true) { fetchRun++; fetchingRates = false; btn.textContent = 'Fetch rates'; toast('Stopped. Click Fetch rates to continue.'); }
+                return;
+            }
             if (!(window.LS.providers || []).some((p) => p.configured)) { if (auto !== true) toast('No shipping API is connected.', 'err'); return; }
             const todo = ordersTable.getData('active').filter((r) => !r.label_bought && (auto !== true || (!r.best && !r.best_err)));
             if (!todo.length) { if (auto !== true) toast('No orders in the list to price.', 'err'); return; }
-            fetchingRates = true; stopFetching = false;
-            let done = 0, found = 0, next = 0;
+            const run = ++fetchRun;
+            fetchingRates = true;
+            let done = 0, found = 0, next = 0, firstErr = '';
             const tick = () => { btn.textContent = 'Stop (' + done + '/' + todo.length + ')'; };
             tick();
             const worker = async () => {
-                while (!stopFetching && next < todo.length) {
+                while (run === fetchRun && next < todo.length) {
                     const o = orders.find((x) => x.order_id === todo[next++].order_id);
                     if (!o) { done++; continue; }
-                    try { await fetchBestRate(o); if (o.best) found++; } catch (e) { /* keep going */ }
+                    try { await fetchBestRate(o); } catch (e) { o.best_err = String((e && e.message) || e); }
+                    if (run !== fetchRun) return;
+                    if (o.best) found++; else if (!firstErr && o.best_err) firstErr = o.best_err;
                     done++; tick();
                 }
             };
-            await Promise.all([worker(), worker(), worker()]);
+            await Promise.all([worker(), worker()]);
+            if (run !== fetchRun) return; // stopped by the button; it already reset itself
             fetchingRates = false;
             btn.textContent = 'Fetch rates';
-            if (auto === true && !stopFetching && found === done) { return; }
-            toast((stopFetching ? 'Stopped. ' : 'Done. ') + found + ' of ' + done + ' orders priced.' + (found < done ? ' Orders showing "no rate" have a hover note with the reason.' : ''), found ? '' : 'err');
+            if (auto === true && found === done) { return; }
+            toast('Done. ' + found + ' of ' + done + ' orders priced.' + (found < done ? ' Orders showing "no rate" have the reason on hover' + (firstErr ? ' (first one: ' + firstErr + ')' : '') + '.' : ''), found ? '' : 'err');
         }
         $('#lsFetchRates').addEventListener('click', () => fetchAllRates(false));
         $('#lsFetchRules').addEventListener('click', openFetchRules);
