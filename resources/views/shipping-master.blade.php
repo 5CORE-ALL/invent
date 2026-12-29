@@ -3989,7 +3989,21 @@
                 entry.td.style.color = style.color;
             }
 
+            /** Any carrier rate of 20 or more is red, whatever its rank among the other carriers. */
+            const CARRIER_SHIP_RED_FROM = 20;
+
             function highlightCarrierShipMinMax(entries) {
+                highlightCarrierShipRanks(entries);
+                (entries || []).forEach(e => {
+                    if (e.value >= CARRIER_SHIP_RED_FROM) {
+                        e.td.classList.remove('shipping-rate-low', 'shipping-rate-low-2', 'shipping-rate-low-3');
+                        e.td.classList.add('shipping-rate-high');
+                        e.td.style.color = '#dc3545';
+                    }
+                });
+            }
+
+            function highlightCarrierShipRanks(entries) {
                 if (!entries || entries.length === 0) return;
                 if (entries.length === 1) {
                     applyCarrierShipRankStyle(entries[0], { cls: 'shipping-rate-high', color: '#dc3545' });
