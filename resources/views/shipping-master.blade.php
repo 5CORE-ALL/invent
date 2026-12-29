@@ -7,6 +7,29 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
     <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
+    {{-- Only Shreya, Pankti and the president change Shipping Master data; everyone else gets a read-only page (the server refuses their saves too). --}}
+    @if (empty($canEditShipping))
+        <style>
+            html.shipping-readonly .edit-btn,
+            html.shipping-readonly .delete-btn,
+            html.shipping-readonly #pushDataBtn,
+            html.shipping-readonly #slabRatesApplyBtn,
+            html.shipping-readonly #slabRatesClearBtn,
+            html.shipping-readonly #slabRatesFillRowBtn,
+            html.shipping-readonly #slabRatesFillRow,
+            html.shipping-readonly #slabRatesFillRowTarget,
+            html.shipping-readonly #slabRatesScope { display: none !important; }
+            html.shipping-readonly select.label-type-dropdown,
+            html.shipping-readonly input.o-size-charge-input,
+            html.shipping-readonly select.verified-data-dropdown,
+            html.shipping-readonly #slabRatesTable .slab-rate-input { pointer-events: none; }
+            html.shipping-readonly #slabRatesModal .modal-title::after { content: " (view only)"; font-weight: 400; font-size: 12px; opacity: .8; }
+        </style>
+        <script>
+            document.documentElement.classList.add('shipping-readonly');
+            window.SHIPPING_CAN_EDIT = false;
+        </script>
+    @endif
 
     <style>
         .table-responsive {
@@ -7178,6 +7201,15 @@
                     else if (maj !== '') oldValue = maj;
                     else if (isMixed) oldValue = 'mixed';
                     const newValue = formatSlabRate(rate);
+                    // Apply also changes SKUs whose value differs from the one shown in the cell (a mixed cell shows the
+                    // majority, a cell can have blank SKUs). Those writes were never recorded because the shown value
+                    // equalled the new one: record what the SKUs really had.
+                    if (isMixed) {
+                        oldValue = 'mixed';
+                    } else {
+                        const blankSkus = items.filter(it => isCarrierValueMissing(it, carrierKey)).length;
+                        if (oldValue === newValue && blankSkus > 0) oldValue = blankSkus + ' SKU(s) blank';
+                    }
                     if (oldValue !== newValue) {
                         historyChanges.push({
                             slab_key: slabKey,
