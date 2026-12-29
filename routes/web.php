@@ -8880,6 +8880,8 @@ Route::post('/amz-competitor-analysis/lmp-status', [\App\Http\Controllers\Market
     Route::get('/tasks/today-deleted/data', [\App\Http\Controllers\TaskController::class, 'todayDeletedData'])->name('tasks.todayDeleted.data');
     Route::post('/tasks/today-deleted/{id}/revert', [\App\Http\Controllers\TaskController::class, 'revertTodayDeletedTask'])->name('tasks.todayDeleted.revert');
     Route::post('/tasks/today-deleted/bulk-revert', [\App\Http\Controllers\TaskController::class, 'bulkRevertTodayDeleted'])->name('tasks.todayDeleted.bulkRevert');
+    Route::get('/tasks/missed', [\App\Http\Controllers\TaskController::class, 'missedIndex'])->name('tasks.missed');
+    Route::get('/tasks/missed/data', [\App\Http\Controllers\TaskController::class, 'missedData'])->name('tasks.missedData');
     Route::get('/tasks/deleted', [\App\Http\Controllers\TaskController::class, 'deletedIndex'])->name('tasks.deleted');
     Route::get('/tasks/deleted/data', [\App\Http\Controllers\TaskController::class, 'deletedData'])->name('tasks.deletedData');
     Route::post('/tasks/deleted/{id}/revive', [\App\Http\Controllers\TaskController::class, 'reviveDeletedTask'])->name('tasks.deleted.revive');

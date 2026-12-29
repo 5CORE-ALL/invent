@@ -4149,7 +4149,7 @@
             /** Set from session (e.g. Task Summary dot); OR filter assignor/assignee; cleared when assignee dropdown changes away from this name */
             var taskManagerSessionUserFocus = @json(trim((string) ($selectedUserName ?? '')));
             var taskBusinessToday = @json($taskBusinessToday ?? '');
-            // Auto-deleted missed tasks are listed on /tasks/deleted, not in this table.
+            // Auto-deleted missed tasks are listed on /tasks/missed, not in this table.
             // They are kept here only for the MISSED badge count.
             var autoDeletedRows = [];
             var sundayWorkKeys = @json(array_keys(\App\Support\AutomatedTaskSundayRule::exemptUsers()));
@@ -10787,12 +10787,12 @@
                     return;
                 }
                 if (this.getAttribute('data-metric') === 'missed') {
-                    const query = new URLSearchParams({ status: 'missed' });
+                    const query = new URLSearchParams();
                     ['assignee', 'assignor'].forEach(function (key) {
                         const name = String($('#filter-' + key).val() || '').trim();
                         if (name && name !== '__NULL__') query.set(key, name);
                     });
-                    window.location.href = "{{ route('tasks.deleted') }}?" + query.toString();
+                    window.location.href = "{{ route('tasks.missed') }}?" + query.toString();
                     return;
                 }
                 currentTaskMetric = this.getAttribute('data-metric');

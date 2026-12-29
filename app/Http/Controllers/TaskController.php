@@ -4264,7 +4264,23 @@ class TaskController extends Controller
     }
 
     /**
-     * Remove an auto-deleted missed row from /tasks. These rows are already in deleted_tasks.
+     * Auto-deleted missed tasks of the last 30 days, on their own page.
+     */
+    public function missedIndex()
+    {
+        return view('tasks.missed');
+    }
+
+    public function missedData(): JsonResponse
+    {
+        $liveIds = Task::query()->pluck('id', 'id')->all();
+
+        return response()->json($this->recentMissedGridRows(null, $liveIds))
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    }
+
+    /**
+     * Remove an auto-deleted missed row from /tasks/missed. These rows are already in deleted_tasks.
      */
     public function destroyMissed($id)
     {
