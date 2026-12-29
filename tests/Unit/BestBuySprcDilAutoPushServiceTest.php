@@ -133,6 +133,34 @@ class BestBuySprcDilAutoPushServiceTest extends TestCase
         $this->assertNull($svc->computeTarget($this->row(['standard_price' => 0]), $this->pricer()));
     }
 
+    public function test_saved_target_keeps_the_hand_set_price(): void
+    {
+        // Std 100 would price this by rule. The saved 120.00 is pushed as it is, above A Price 90.
+        $out = $this->service()->savedTarget($this->row(['sprice' => 120, 'amz' => 90]));
+
+        $this->assertNotNull($out);
+        $this->assertSame(120.0, $out['sprice']);
+        $this->assertFalse($out['amz_capped']);
+    }
+
+    public function test_saved_target_below_a_price_is_raised_to_a_price_like_the_page(): void
+    {
+        $out = $this->service()->savedTarget($this->row(['sprice' => 80, 'amz' => 90, 'amz_capped' => true]));
+
+        $this->assertNotNull($out);
+        $this->assertSame(90.0, $out['sprice']);
+        // The stored flag is carried over, so the run does not treat it as stale.
+        $this->assertTrue($out['amz_capped']);
+    }
+
+    public function test_saved_target_needs_stock_and_a_saved_price(): void
+    {
+        $svc = $this->service();
+
+        $this->assertNull($svc->savedTarget($this->row(['sprice' => 0, 'amz' => 90])));
+        $this->assertNull($svc->savedTarget($this->row(['sprice' => 80, 'inv' => 0])));
+    }
+
     public function test_margin_given_as_percent_is_normalised(): void
     {
         $out = $this->service()->computeTarget($this->row(['margin' => 80]), $this->pricer());

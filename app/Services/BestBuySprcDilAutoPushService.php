@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Http\Controllers\MarketPlace\BestBuyPricingController;
 use App\Models\BestbuyUSADataView;
 use App\Models\ChannelTabulatorColumnSetting;
+use App\Services\Support\ManualSpriceFlag;
 use App\Support\AmazonDilGroiRule;
 use App\Support\EbayRuleSprice;
 use App\Support\NegativeSnroiPushGuard;
@@ -36,6 +37,7 @@ use Throwable;
  *  - Blue catch-up run (bestbuy:push-blue-prices): SKUs whose BB Price ≠ S PRC are pushed again once the
  *    cooldown has passed. BB Price itself is refreshed by the MCM OF21 sync, so a pushed price shows in the
  *    Price column after the next sync, not right away.
+ *  - Hand-set S PRC (SPRICE_MANUAL): the blue catch-up pushes it as saved. No rule reprices it.
  *
  * Rows come from BestBuyPricingController::getViewBestBuyData(), the same rows /bestbuy-pricing shows.
  */
@@ -100,12 +102,18 @@ class BestBuySprcDilAutoPushService
             'errors' => [],
         ];
 
+        $manual = [];
         try {
             $rows = $this->loadCandidates($limit, $onlySkus);
-            // Prices set by hand in the Price Increase modal are not recomputed / overwritten by this run
-                if (empty($onlySkus) && ! $rulesOff) {
-                    $rows = \App\Services\Support\ManualSpriceFlag::withoutManual($rows, \App\Models\BestbuyUSADataView::class, 'value');
+            // Prices set by hand are never recomputed / overwritten by the rules. The blue catch-up still sends them
+            // to Best Buy as saved (the page does not push them), the other runs leave them out.
+            if (empty($onlySkus) && ! $rulesOff) {
+                if ($blueCatchUp) {
+                    $manual = ManualSpriceFlag::skus(BestbuyUSADataView::class);
+                } else {
+                    $rows = ManualSpriceFlag::withoutManual($rows, BestbuyUSADataView::class);
                 }
+            }
         } catch (Throwable $e) {
             $stats['errors'][] = 'load: '.$e->getMessage();
             $this->log($logger, '✗ Load failed: '.$e->getMessage());
@@ -151,8 +159,10 @@ class BestBuySprcDilAutoPushService
         try {
             foreach ($rows as $i => $row) {
                 try {
-                    $computed = $rulesOff
-                        ? SpriceActiveRule::savedPushTarget($row)
+                    // Saved price only (hand-set, or both rules OFF): push it, never rewrite the saved S PRC.
+                    $keepSaved = $rulesOff || isset($manual[strtoupper(trim((string) ($row['sku'] ?? '')))]);
+                    $computed = $keepSaved
+                        ? $this->savedTarget($row)
                         : $this->computeTarget($row, $pricer, $dilContext);
                     if ($onlySkus !== null && $onlySkus !== []) {
                         // Single-SKU run: show the inputs and the result, so a row that looks wrong can be traced.
@@ -166,7 +176,7 @@ class BestBuySprcDilAutoPushService
 
                     if (PushedListingPrice::same($row['price'] ?? 0, $sprice)) {
                         // Live BB Price already equals the target. Keep the saved S PRC in step, no push.
-                        if (! $dryRun && (! PushedListingPrice::same($row['sprice'] ?? 0, $sprice) || ! empty($row['amz_capped']) !== ! empty($computed['amz_capped']))) {
+                        if (! $dryRun && ! $keepSaved && (! PushedListingPrice::same($row['sprice'] ?? 0, $sprice) || ! empty($row['amz_capped']) !== ! empty($computed['amz_capped']))) {
                             $this->saveSprice($row, $computed, 'pushed');
                             $stats['applied']++;
                         }
@@ -177,7 +187,7 @@ class BestBuySprcDilAutoPushService
                     // Blue run: keep the saved S PRC (and SGPFT / SNPFT) on the current rule every 10 min, even for a SKU
                     // that is still inside the push cooldown. Without this a stale S PRC stays on the page until the cooldown ends.
                     $amzFlagStale = ! empty($row['amz_capped']) !== ! empty($computed['amz_capped']);
-                    if ($blueCatchUp && ! $dryRun && (! PushedListingPrice::same($row['sprice'] ?? 0, $sprice) || $amzFlagStale)) {
+                    if ($blueCatchUp && ! $dryRun && ! $keepSaved && (! PushedListingPrice::same($row['sprice'] ?? 0, $sprice) || $amzFlagStale)) {
                         $this->saveSprice($row, $computed, 'applied');
                         $row['sprice'] = $sprice;
                         $stats['refreshed'] = ($stats['refreshed'] ?? 0) + 1;
@@ -215,7 +225,7 @@ class BestBuySprcDilAutoPushService
                     }
 
                     // The blue catch-up runs every 10 min: only rewrite the saved S PRC when it changed.
-                    if (! $dryRun && (! $blueCatchUp || ! PushedListingPrice::same($row['sprice'] ?? 0, $sprice))) {
+                    if (! $dryRun && ! $keepSaved && (! $blueCatchUp || ! PushedListingPrice::same($row['sprice'] ?? 0, $sprice))) {
                         $this->saveSprice($row, $computed, 'applied');
                     }
                     $stats['applied']++;
@@ -405,6 +415,28 @@ class BestBuySprcDilAutoPushService
             'lp' => $lp,
             'ship' => $ship,
         ];
+    }
+
+    /**
+     * The saved S PRC as the page shows it: raised to A Price when it is below A Price, no other rule applied.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>|null  null without stock or a saved price
+     */
+    public function savedTarget(array $row): ?array
+    {
+        $saved = round((float) ($row['sprice'] ?? 0), 2);
+        if (! ($saved >= 0.01)) {
+            return null;
+        }
+        $amz = round((float) ($row['amz'] ?? 0), 2);
+        $target = SpriceActiveRule::savedPushTarget(array_merge($row, ['sprice' => max($saved, $amz)]));
+        if ($target === null) {
+            return null;
+        }
+        $target['amz_capped'] = ! empty($row['amz_capped']);
+
+        return $target;
     }
 
     /**
