@@ -286,7 +286,7 @@
             const r = c.getData();
             const street = [r.street1, r.street2].filter(Boolean).join(', ');
             const line2 = esc(r.city) + (r.state ? ', ' + esc(r.state) : '') + ' ' + esc(r.zip) + (r.country && r.country !== 'US' ? ' · ' + esc(r.country) : '');
-            return '<div title="' + esc(r.address_full || '') + '"><div class="ls-strong">' + (street ? esc(street) : '<span class="ls-pill amber">street missing</span>') + '</div><div class="ls-sub">' + line2 + '</div></div>';
+            return '<div title="' + esc(r.address_full || '') + '"><div class="ls-strong" style="font-size:13px">' + esc(r.name || '-') + '</div><div>' + (street ? esc(street) : '<span class="ls-pill amber">street missing</span>') + '</div><div class="ls-sub">' + line2 + '</div></div>';
         }
         // The parcel size the rate engine really prices: a side that is missing is priced as 6 in (see ShippingRateAggregator::normalize).
         // Shipping Master style: below 1 lb in OZ, 1 lb and above in LB, one decimal.
@@ -305,8 +305,7 @@
                 columns: [
                     { title: 'Order', field: 'number', minWidth: 150, formatter: (c) => { const r = c.getData(); const d = r.duplicates || []; return '<div><div class="ls-strong">' + esc(c.getValue()) + '</div><div class="ls-sub">' + esc(r.created_at) + '</div>' + (d.length ? '<div class="ls-sub" style="color:#6d5efc" title="Same order, merged so only one label is bought">+ ' + esc(d.map((x) => x.channel + ' ' + x.number).join(', ')) + ' (merged)</div>' : '') + '</div>'; } },
                     { title: 'Channel', field: 'channel_display', minWidth: 120, formatter: (c) => { const r = c.getData(); return '<div><span class="ls-pill">' + esc(c.getValue() || r.channel || '-') + '</span>' + (r.via ? '<div class="ls-sub" title="This marketplace order was pushed to Shopify and arrives in Veeqo from there">via ' + esc(r.via) + '</div>' : '') + (r.marketplace_ref ? '<div class="ls-sub">' + esc(r.marketplace_ref) + '</div>' : '') + '</div>'; } },
-                    { title: 'Customer', field: 'name', minWidth: 140, formatter: (c) => '<span class="ls-strong">' + esc(c.getValue() || '-') + '</span>' },
-                    { title: 'Ship to (full address)', field: 'address_full', minWidth: 290, formatter: destCell },
+                    { title: 'Customer / ship to (full address)', field: 'name', minWidth: 330, formatter: destCell },
                     { title: 'Items', field: 'items', minWidth: 170, formatter: (c) => '<span class="ls-sub" title="' + esc(c.getValue()) + '">' + esc((c.getValue() || '-').slice(0, 46)) + '</span>' },
                     { title: 'QTY', field: 'qty', width: 70, hozAlign: 'center', sorter: 'number', headerTooltip: 'Total units on the order (all lines added up).', formatter: (c) => { const q = parseInt(c.getValue(), 10) || 0; return q > 0 ? '<span class="ls-strong"' + (q > 1 ? ' style="color:#6d5efc"' : '') + '>' + q + '</span>' : '<span class="ls-sub">-</span>'; } },
                     { title: 'Actual weight', field: 'actual_weight_oz', width: 110, headerTooltip: 'Real weight of the items: Itm wt ACT from Shipping Master x qty.', formatter: (c) => c.getValue() > 0 ? esc(wt(c.getValue())) : '<span class="ls-sub">-</span>' },
