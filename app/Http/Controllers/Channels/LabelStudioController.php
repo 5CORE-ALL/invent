@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class LabelStudioController extends Controller
 {
-    private const ORDERS_CACHE = 'label_studio_orders_v6';
+    private const ORDERS_CACHE = 'label_studio_orders_v7';
 
     public function index(ShippingRateAggregator $aggregator)
     {
@@ -735,7 +735,7 @@ class LabelStudioController extends Controller
      * Weight and size of one SKU exactly as /shipping-master shows them (product_master Values):
      * actual = Itm wt ACT; declared weight / L / W / H = the Decl field, or the ACT field when Decl is empty.
      *
-     * @return array{actual_oz: float, decl_oz: float, length: float, width: float, height: float, act_length: float, act_width: float, act_height: float, ship: float}
+     * @return array{actual_oz: float, decl_oz: float, length: float, width: float, height: float, act_length: float, act_width: float, act_height: float, ship: float, temu_ship: float}
      */
     private function shippingMasterParcel(string $sku): array
     {
@@ -767,9 +767,22 @@ class LabelStudioController extends Controller
         if ($declLb <= 0) {
             $declLb = $actLb;
         }
-        // Ship as /shipping-master shows it: Ship + O-Size charge + PR charge.
-        $shipTotal = $num('ship') + $num('o_size_charge') + $num('pr_charge');
-        $out = ['ship' => $shipTotal, 'actual_oz' => $actLb * 16, 'decl_oz' => $declLb * 16, 'length' => 0.0, 'width' => 0.0, 'height' => 0.0, 'act_length' => 0.0, 'act_width' => 0.0, 'act_height' => 0.0];
+        // Ship / Temu ship as /shipping-master shows them. The stored values already include the O-Size / PR charges
+        // (they are written as slab base + charges), so only rebuild the total when the slab base is stored separately.
+        $oSize = $num('o_size_charge');
+        $pr = $num('pr_charge');
+        $shipBase = $num('ship_base');
+        $shipTotal = $shipBase > 0 ? $shipBase + $oSize + $pr : $num('ship');
+        $temuBase = $num('temu_ship_base');
+        if ($temuBase > 0) {
+            $temuTotal = $temuBase + $oSize;
+        } else {
+            $temuRaw = $num('temu_ship');
+            $labelType = strtolower((string) preg_replace('/[\s_-]+/', '', (string) ($values['label_type'] ?? '')));
+            $half = $labelType === 'osize' ? round($oSize * 0.5, 2) : 0.0;
+            $temuTotal = $temuRaw > 0 ? ($temuRaw - $half) + $oSize : 0.0;
+        }
+        $out = ['ship' => $shipTotal, 'temu_ship' => $temuTotal, 'actual_oz' => $actLb * 16, 'decl_oz' => $declLb * 16, 'length' => 0.0, 'width' => 0.0, 'height' => 0.0, 'act_length' => 0.0, 'act_width' => 0.0, 'act_height' => 0.0];
         foreach (['length' => 'l', 'width' => 'w', 'height' => 'h'] as $name => $key) {
             $d = $num($key.'_decl');
             $out[$name] = $d > 0 ? $d : $num($key);
@@ -844,6 +857,7 @@ class LabelStudioController extends Controller
         $invShort = false;
         $actDims = ['length' => 0.0, 'width' => 0.0, 'height' => 0.0];
         $shipSum = 0.0;
+        $temuSum = 0.0;
         $dims = ['length' => 0.0, 'width' => 0.0, 'height' => 0.0];
         $masterMissing = false;
         foreach ((array) ($order['line_items'] ?? []) as $line) {
@@ -873,6 +887,7 @@ class LabelStudioController extends Controller
                 }
             }
             $shipSum += $pkg['ship'] * $qty;
+            $temuSum += $pkg['temu_ship'] * $qty;
             $weightOz += $pkg['decl_oz'] * $qty;
             $actualOz += $pkg['actual_oz'] * $qty;
             foreach (['length', 'width', 'height'] as $k) {
@@ -939,6 +954,7 @@ class LabelStudioController extends Controller
             'act_width' => round($actDims['width'], 2),
             'act_height' => round($actDims['height'], 2),
             'ship' => $shipSum > 0 ? round($shipSum, 2) : null,
+            'temu_ship' => $temuSum > 0 ? round($temuSum, 2) : null,
             'inv' => $inv,
             'inv_short' => $invShort,
             'length' => round($dims['length'], 2),
