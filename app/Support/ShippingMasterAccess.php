@@ -8,14 +8,14 @@ use Illuminate\Contracts\Auth\Authenticatable;
  * Who may change data on /shipping-master (rates, slab rates, label type / qty, charges, verified flag, delete).
  * Everyone else can view the page and read the histories.
  *
- * Allowed: the president, and the users named Shreya and Pankti (first name of the account, or the part of the
+ * Allowed: the president, and the users named Shreya, Pankti and Titas (first name of the account, or the part of the
  * e-mail before the @). Edit the lists below to change the group.
  */
 class ShippingMasterAccess
 {
     public const EDITOR_EMAILS = ['president@5core.com'];
 
-    public const EDITOR_FIRST_NAMES = ['shreya', 'pankti'];
+    public const EDITOR_FIRST_NAMES = ['shreya', 'pankti', 'titas'];
 
     /** Fields of /dim-wt-master/update that are shipping rates or label settings, not dimensions or weights. */
     public const RATE_FIELDS = [
