@@ -319,8 +319,8 @@
                     },
                     list('Ext', 'late_with_extension', { headerTooltip: 'Late with extension too' }),
                     list('Carrier', 'carrier_name'),
-                    // Half the width of the longest method; the full text shows on hover.
-                    list('Ship method', 'ship_method', { width: 145, tooltip: plainTooltip }),
+                    // Narrower than the longest method; the full text shows on hover.
+                    list('Ship method', 'ship_method', { width: 116, tooltip: plainTooltip }),
                     list('Shipping option', 'shipping_option'),
                     text('Track', 'tracking_id', { width: 110, hozAlign: 'center', formatter: idDot('Tracking ID', (number, row) => trackingUrl(number, row.carrier_name)) }),
                     text('Remarks', 'remark', {
