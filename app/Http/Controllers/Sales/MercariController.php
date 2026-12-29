@@ -42,13 +42,6 @@ class MercariController extends Controller
             // Move uploaded file on first chunk
             if ($chunk == 0) {
                 $file->move($tempPath, $fileName);
-                
-                // Truncate the table on first chunk
-                DB::statement('SET FOREIGN_KEY_CHECKS=0;');
-                MercariDailyData::truncate();
-                DB::statement('SET FOREIGN_KEY_CHECKS=1;');
-                
-                Log::info('Mercari daily data table truncated before import');
             }
 
             // Load and process the spreadsheet
@@ -72,6 +65,12 @@ class MercariController extends Controller
 
             DB::beginTransaction();
             try {
+                // The new file replaces the old data. Delete inside the transaction (truncate cannot be rolled back),
+                // so a file that fails to import leaves the old data in place.
+                if ($chunk == 0) {
+                    MercariDailyData::query()->delete();
+                }
+
                 foreach ($chunkRows as $index => $row) {
                     // Skip if Item Id is empty or if it's a totals/report row
                     if (empty($row[0]) || 
@@ -112,6 +111,16 @@ class MercariController extends Controller
 
                     MercariDailyData::create($insertData);
                     $imported++;
+                }
+
+                if ($chunk == 0 && $imported === 0) {
+                    DB::rollBack();
+                    @unlink($filePath);
+
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'No orders found in this file, so the old data was kept. Upload the Mercari sales report.',
+                    ], 422);
                 }
 
                 DB::commit();
@@ -353,15 +362,7 @@ class MercariController extends Controller
                 ->orderBy('sold_date', 'desc')
                 ->get();
             
-            // Fetch all ProductMaster records and create lookup maps
-            $productMastersBySku = ProductMaster::all()->mapWithKeys(function($pm) {
-                $sku = strtoupper(trim($pm->sku));
-                $skuNoSpaces = str_replace([' ', '-', '_'], '', $sku);
-                return [
-                    $sku => $pm,
-                    $skuNoSpaces => $pm, // Also index by SKU without spaces/dashes
-                ];
-            });
+            $productMastersBySku = $this->productMastersBySku();
             
             // Enhance data with LP, Ship, and matched SKU from ProductMaster
             $data = $data->map(function($item) use ($productMastersBySku) {
@@ -633,20 +634,29 @@ class MercariController extends Controller
     }
 
     /**
-     * Format Mercari data with LP and Ship from ProductMaster.
-     * With-ship orders also get the weight-slab COGS Ship, once per order.
+     * ProductMaster lookup by SKU, with and without spaces/dashes. Only the columns the sales rows read: loading
+     * every column (descriptions, A+ content) ran past PHP's 128 MB limit and the page showed no data.
      */
-    private function formatMercariData($data, bool $withCogsShip = false)
+    private function productMastersBySku()
     {
-        // Fetch all ProductMaster records and create lookup maps
-        $productMastersBySku = ProductMaster::all()->mapWithKeys(function($pm) {
+        return ProductMaster::query()->get(['sku', 'parent', 'Values'])->mapWithKeys(function ($pm) {
             $sku = strtoupper(trim($pm->sku));
             $skuNoSpaces = str_replace([' ', '-', '_'], '', $sku);
+
             return [
                 $sku => $pm,
                 $skuNoSpaces => $pm,
             ];
         });
+    }
+
+    /**
+     * Format Mercari data with LP and Ship from ProductMaster.
+     * With-ship orders also get the weight-slab COGS Ship, once per order.
+     */
+    private function formatMercariData($data, bool $withCogsShip = false)
+    {
+        $productMastersBySku = $this->productMastersBySku();
         [$slabService, $shipSlabRates] = $withCogsShip
             ? EbaySalesController::shipSlabLookup()
             : [null, []];
