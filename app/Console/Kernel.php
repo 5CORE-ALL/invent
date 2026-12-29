@@ -4814,6 +4814,14 @@ class Kernel extends ConsoleKernel
 
         // /dim-wt-master verified history: end-of-day count of verified SKUs (California day).
         // The same point is also refreshed whenever a Verified flag changes.
+        // /sales-loss-order loss modal: keep the /price-increase rows (INV, L30, Dil%, LMP, SPRICE) warm.
+        $schedule->command('sales-loss:warm-products')
+            ->hourly()
+            ->name('sales-loss-warm-products')
+            ->withoutOverlapping(30)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         // /image-master "Missing images" badge history: end-of-day count (California day).
         $schedule->command('image-master:snapshot-missing')
             ->dailyAt('23:56')
