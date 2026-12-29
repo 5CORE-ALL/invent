@@ -1257,7 +1257,7 @@
                         
                         if (samePriceModeActive) {
                             // The ONE price the user typed, applied to every selected SKU.
-                            newSprice = Math.max(0.99, discountValue);
+                            newSprice = Math.max(0.99, +discountValue.toFixed(2));
                         } else if (discountType === 'percentage') {
                             if (increaseModeActive) {
                                 newSprice = currentPrice * (1 + discountValue / 100);
@@ -1283,8 +1283,12 @@
                         // Update SPRICE in table
                         row.update({
                             SPRICE: newSprice,
+                            has_custom_sprice: true,
                             sprice_manual: true
                         });
+                        const metrics = bestbuySMetrics(row.getData());
+                        row.update({ SGPFT: metrics.sgpft, SPFT: metrics.sgpft, SROI: metrics.sroi });
+                        row.reformat();
                         
                         // Store update for backend saving
                         updates.push({
@@ -1297,9 +1301,11 @@
                 }
             });
             
-            // Save to backend if there are updates
+            // Save to backend if there are updates.
+            // Same Price saves the typed price exactly, like /macys-pricing: clearFirst:false skips the
+            // LMP / Std Prc rule caps, which would give each SKU a different price. A Price stays the floor.
             if (updates.length > 0) {
-                saveSpriceUpdates(updates);
+                saveSpriceUpdates(updates, samePriceModeActive ? { clearFirst: false } : {});
             }
             
             showToast(samePriceModeActive

@@ -898,7 +898,10 @@ class YesterdayMarketplaceMetricsService
             $qty += $quantity;
             $orders[(string) ($order->order_no ?: $order->id)] = true;
             $cogs += $pm['lp'] * $quantity;
-            $pft += (($itemPrice * $margin) - $pm['ship'] - $pm['lp']) * $quantity;
+            // Pickup with a prepaid label: the buyer sends the label, so there is no ship cost.
+            $isPrepaidLabel = strtolower(trim((string) $order->order_type)) === 'pickup with a prepaid label';
+            $ship = $isPrepaidLabel ? 0.0 : $pm['ship'];
+            $pft += (($itemPrice * $margin) - $ship - $pm['lp']) * $quantity;
         }
 
         return $this->pack($sales, $sales, $pft, $cogs, 0.0, count($orders), $qty, $sales);
