@@ -2200,11 +2200,15 @@
                 };
             }
 
-            function obProfitCol(title, key) {
+            // priceField 'sprice' = the S columns; 'ebay_price' = profit at the current price.
+            // The cell class differs so editing SPRICE never overwrites the current-price cells.
+            function obProfitCol(title, key, priceField = 'sprice') {
+                const name = priceField === 'sprice' ? key : 'cur-' + key;
+                const value = d => { const p = calcProfits(d, d[priceField]); return p ? p[key] : null; };
                 return {
-                    title: title, field: 'pf_' + key, headerSort: true,
-                    sorter: obSorter(d => { const p = calcProfits(d, d.sprice); return p ? p[key] : null; }),
-                    formatter: c => { const d = c.getData(); const p = calcProfits(d, d.sprice); return profitCellHtml(p ? p[key] : null, key); }
+                    title: title, field: 'pf_' + name, headerSort: true,
+                    sorter: obSorter(value),
+                    formatter: c => profitCellHtml(value(c.getData()), name)
                 };
             }
 
@@ -2259,6 +2263,8 @@
                             title: 'EBAY PRC', field: 'ebay_price', minWidth: 64, sorter: obSorter(d => obNum(d.ebay_price)),
                             formatter: c => c.getValue() != null ? '$' + Number(c.getValue()).toFixed(2) : '-'
                         },
+                        obProfitCol('PFT', 'pft', 'ebay_price'),
+                        obProfitCol('ROI', 'roi', 'ebay_price'),
                         {
                             title: 'SPRICE', field: 'sprice', minWidth: 84, widthGrow: 1.5, sorter: obSorter(d => obNum(d.sprice)),
                             formatter: c => {
