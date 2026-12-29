@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class LabelStudioController extends Controller
 {
-    private const ORDERS_CACHE = 'label_studio_orders_v4';
+    private const ORDERS_CACHE = 'label_studio_orders_v5';
 
     public function index(ShippingRateAggregator $aggregator)
     {
@@ -735,7 +735,7 @@ class LabelStudioController extends Controller
      * Weight and size of one SKU exactly as /shipping-master shows them (product_master Values):
      * actual = Itm wt ACT; declared weight / L / W / H = the Decl field, or the ACT field when Decl is empty.
      *
-     * @return array{actual_oz: float, decl_oz: float, length: float, width: float, height: float}
+     * @return array{actual_oz: float, decl_oz: float, length: float, width: float, height: float, act_length: float, act_width: float, act_height: float}
      */
     private function shippingMasterParcel(string $sku): array
     {
@@ -767,10 +767,11 @@ class LabelStudioController extends Controller
         if ($declLb <= 0) {
             $declLb = $actLb;
         }
-        $out = ['actual_oz' => $actLb * 16, 'decl_oz' => $declLb * 16, 'length' => 0.0, 'width' => 0.0, 'height' => 0.0];
+        $out = ['actual_oz' => $actLb * 16, 'decl_oz' => $declLb * 16, 'length' => 0.0, 'width' => 0.0, 'height' => 0.0, 'act_length' => 0.0, 'act_width' => 0.0, 'act_height' => 0.0];
         foreach (['length' => 'l', 'width' => 'w', 'height' => 'h'] as $name => $key) {
             $d = $num($key.'_decl');
             $out[$name] = $d > 0 ? $d : $num($key);
+            $out['act_'.$name] = $num($key); // the item size as measured (Item L / W / H IN), no Decl fallback
         }
 
         // Nothing on the SKU itself (for example a combo SKU): use the same fallback Dim/Wt Master uses.
@@ -839,6 +840,7 @@ class LabelStudioController extends Controller
         $actualOz = 0.0;
         $inv = null;
         $invShort = false;
+        $actDims = ['length' => 0.0, 'width' => 0.0, 'height' => 0.0];
         $dims = ['length' => 0.0, 'width' => 0.0, 'height' => 0.0];
         $masterMissing = false;
         foreach ((array) ($order['line_items'] ?? []) as $line) {
@@ -871,6 +873,7 @@ class LabelStudioController extends Controller
             $actualOz += $pkg['actual_oz'] * $qty;
             foreach (['length', 'width', 'height'] as $k) {
                 $dims[$k] = max($dims[$k], $pkg[$k]);
+                $actDims[$k] = max($actDims[$k], $pkg['act_'.$k]);
             }
         }
         if ($weightOz <= 0 && $allocation) {
@@ -928,6 +931,9 @@ class LabelStudioController extends Controller
             'item_lines' => $items,
             'weight_oz' => round($weightOz, 2),
             'actual_weight_oz' => round($actualOz, 2),
+            'act_length' => round($actDims['length'], 2),
+            'act_width' => round($actDims['width'], 2),
+            'act_height' => round($actDims['height'], 2),
             'inv' => $inv,
             'inv_short' => $invShort,
             'length' => round($dims['length'], 2),
