@@ -3,6 +3,7 @@
 @section('css')
 <link href="{{ URL::asset('build/assets/app-C9T8gcC6.css') }}" rel="stylesheet" type="text/type" />
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet" />
 <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
 <style>
     .search-container {
@@ -12,121 +13,16 @@
         box-shadow: 0 2px 10px rgba(0,0,0,0.1);
     }
     
-    .product-card {
-        border: 1px solid #e0e0e0;
-        border-radius: 6px;
-        background: #fff;
-        transition: all 0.2s ease;
-        height: 100%;
-        display: flex;
-        flex-direction: column;
-        position: relative;
-        overflow: hidden;
-    }
-    
-    .product-card:hover {
-        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-        transform: translateY(-2px);
-        border-color: #0066c0;
-    }
-    
-    .product-checkbox {
-        position: absolute;
-        top: 8px;
-        left: 8px;
-        width: 20px;
-        height: 20px;
-        cursor: pointer;
-        z-index: 10;
-    }
-    
-    .product-image-container {
-        position: relative;
-        padding: 10px;
-        background: #fafafa;
-        text-align: center;
-        height: 140px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-    
-    .product-image {
-        max-width: 100%;
-        max-height: 120px;
+    /* Results table */
+    #resultsContent .tabulator-row .tabulator-cell { white-space: normal; vertical-align: middle; }
+    #resultsContent .result-thumb {
+        width: 56px;
+        height: 56px;
         object-fit: contain;
         cursor: pointer;
-        transition: transform 0.2s ease;
     }
-    
-    .product-image:hover {
-        transform: scale(1.05);
-    }
-    
-    .product-body {
-        padding: 10px;
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-    }
-    
-    .product-title {
-        font-weight: 500;
-        color: #0066c0;
-        margin-bottom: 8px;
-        font-size: 13px;
-        line-height: 1.3;
-        height: 50px;
-        display: -webkit-box;
-        -webkit-line-clamp: 3;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-        text-decoration: none;
-        cursor: pointer;
-    }
-    
-    .product-title:hover {
-        text-decoration: underline;
-        color: #004d99;
-    }
-    
-    .product-meta {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 5px;
-        margin-bottom: 8px;
-    }
-    
-    .meta-badge {
-        display: inline-block;
-        padding: 3px 8px;
-        border-radius: 3px;
-        font-size: 11px;
-        font-weight: 600;
-    }
-    
-    .price-badge {
-        background: #FFF3E0;
-        color: #E65100;
-        font-size: 14px;
-        font-weight: 700;
-        padding: 4px 10px;
-    }
-    
-    .rating-badge {
-        background: #FFF8E1;
-        color: #F57C00;
-        font-size: 11px;
-        font-weight: 600;
-    }
-    
-    .asin-badge {
-        background: #E8F5E9;
-        color: #2E7D32;
-        font-family: monospace;
-        font-size: 10px;
-    }
-    
+    #resultsContent a { color: #0066c0; }
+
     .search-history {
         display: flex;
         gap: 10px;
@@ -395,7 +291,7 @@
                         </div>
                     </div>
                     
-                    <div class="row g-3" id="resultsContent"></div>
+                    <div id="resultsContent"></div>
                 </div>
             </div>
         </div>
@@ -425,11 +321,13 @@
 
 @section('script')
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
 <script>
 $(document).ready(function() {
     let availableSkus = [];
     let currentSearchQuery = '';
     let currentMarketplace = 'amazon';
+    let resultsTable = null;
 
     // Escape a value so it is safe inside an HTML attribute / text node.
     // Without this, SKUs containing a double quote (e.g. WF 8"-890 1PC) would
@@ -515,8 +413,12 @@ $(document).ready(function() {
     
     // Select all checkbox
     $('#selectAllCheckbox').on('change', function() {
-        const isChecked = $(this).prop('checked');
-        $('.competitor-checkbox').prop('checked', isChecked);
+        if (!resultsTable) return;
+        if ($(this).prop('checked')) {
+            resultsTable.selectRow();
+        } else {
+            resultsTable.deselectRow();
+        }
     });
     
     // Toggle SKU list
@@ -676,16 +578,20 @@ $(document).ready(function() {
         `);
         
         // Display results
-        let html = '';
-        
+        if (resultsTable) {
+            resultsTable.destroy();
+            resultsTable = null;
+        }
+        $('#resultsContainer').show(); // must be visible before the table measures its width
+
         if (results.length === 0) {
-            html = '<p class="text-muted">No results found for this query.</p>';
+            $('#resultsContent').html('<p class="text-muted">No results found for this query.</p>');
             $('#bulkActionsContainer').hide();
         } else {
             $('#bulkActionsContainer').show();
             
             // Populate bulk SKU dropdown (exclude parent SKUs)
-            let bulkSkuOptions = '<option value="">Select SKU for all checked rows</option>';
+            let bulkSkuOptions = '<option value="">Select SKU for all checked products</option>';
             availableSkus.forEach(function(sku) {
                 // Skip parent SKUs (SKUs with "PARENT" prefix)
                 if (!sku.toUpperCase().startsWith('PARENT')) {
@@ -696,69 +602,87 @@ $(document).ready(function() {
             
             // Reset select all checkbox
             $('#selectAllCheckbox').prop('checked', false);
-            
-            results.forEach(function(item) {
-                const price = item.price ? `$${parseFloat(item.price).toFixed(2)}` : 'N/A';
-                const rating = item.rating ? `${parseFloat(item.rating).toFixed(1)} ★` : '';
-                const reviews = item.reviews ? `(${item.reviews.toLocaleString()})` : '';
-                const image = item.image || 'https://via.placeholder.com/100';
-                const delivery = Array.isArray(item.delivery) ? item.delivery : [];
-                const deliveryJson = delivery.length ? JSON.stringify(delivery).replace(/"/g, '&quot;') : '';
-                
-                const productLink = `https://www.amazon.com/dp/${item.asin}`;
-                const priceValue = item.price || 0;
-                
-                html += `
-                    <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
-                        <div class="product-card">
-                            <input type="checkbox" class="competitor-checkbox product-checkbox form-check-input" 
-                                   data-asin="${item.asin}" 
-                                   data-marketplace="${item.marketplace}"
-                                   data-title="${(item.title || '').replace(/"/g, '&quot;')}"
-                                   data-price="${priceValue}"
-                                   data-link="${productLink}"
-                                   data-image="${(item.image || '').replace(/"/g, '&quot;')}"
-                                   data-rating="${item.rating != null ? item.rating : ''}"
-                                   data-reviews="${item.reviews != null ? item.reviews : ''}"
-                                   data-extracted-old-price="${item.extracted_old_price != null ? item.extracted_old_price : ''}"
-                                   data-delivery="${deliveryJson}">
-                            
-                            <div class="product-image-container">
-                                <img src="${image}" 
-                                     alt="${item.title || 'Product'}" 
-                                     class="product-image"
-                                     onclick="window.open('${productLink}', '_blank')">
-                            </div>
-                            
-                            <div class="product-body">
-                                <a href="${productLink}" 
-                                   target="_blank" 
-                                   class="product-title text-decoration-none">
-                                    ${item.title || 'No title'}
-                                </a>
-                                
-                                <div class="product-meta">
-                                    <span class="meta-badge price-badge">${price}</span>
-                                    ${rating ? `<span class="meta-badge rating-badge">${rating} ${reviews}</span>` : ''}
-                                </div>
-                                
-                                <div class="product-meta">
-                                    <span class="meta-badge asin-badge">${item.asin}</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                `;
-            });
+
+            renderResultsTable(results);
         }
-        
-        $('#resultsContent').html(html);
-        $('#resultsContainer').show();
         
         // Initialize Select2 after rendering
         setTimeout(function() {
             initializeSelect2();
         }, 100);
+    }
+
+    function productLink(item) {
+        return `https://www.amazon.com/dp/${item.asin}`;
+    }
+
+    function renderResultsTable(results) {
+        $('#resultsContent').empty();
+        resultsTable = new Tabulator('#resultsContent', {
+            data: results,
+            layout: 'fitColumns',
+            maxHeight: '75vh',
+            selectableRows: true,
+            columns: [
+                {
+                    formatter: 'rowSelection',
+                    titleFormatter: 'rowSelection',
+                    hozAlign: 'center',
+                    headerHozAlign: 'center',
+                    headerSort: false,
+                    width: 50
+                },
+                {
+                    title: 'Image', field: 'image', width: 80, hozAlign: 'center', headerSort: false,
+                    formatter: function(cell) {
+                        const url = cell.getValue();
+                        return url ? `<img class="result-thumb" src="${escapeHtml(url)}" alt="" loading="lazy">` : '—';
+                    },
+                    cellClick: function(e, cell) {
+                        e.stopPropagation();
+                        window.open(productLink(cell.getData()), '_blank');
+                    }
+                },
+                {
+                    title: 'Title', field: 'title', minWidth: 260, widthGrow: 4,
+                    formatter: function(cell) {
+                        return `<a href="${escapeHtml(productLink(cell.getData()))}" target="_blank" rel="noopener">${escapeHtml(cell.getValue() || 'No title')}</a>`;
+                    }
+                },
+                {
+                    title: 'ASIN', field: 'asin', width: 130,
+                    formatter: function(cell) {
+                        return `<a href="${escapeHtml(productLink(cell.getData()))}" target="_blank" rel="noopener">${escapeHtml(cell.getValue())}</a>`;
+                    }
+                },
+                {
+                    title: 'Price', field: 'price', width: 110, hozAlign: 'right', sorter: 'number',
+                    formatter: function(cell) {
+                        const value = parseFloat(cell.getValue());
+                        return value ? `<strong>$${value.toFixed(2)}</strong>` : 'N/A';
+                    }
+                },
+                {
+                    title: 'Rating', field: 'rating', width: 100, hozAlign: 'center', sorter: 'number',
+                    formatter: function(cell) {
+                        const value = parseFloat(cell.getValue());
+                        return value ? `${value.toFixed(1)} ★` : '—';
+                    }
+                },
+                {
+                    title: 'Reviews', field: 'reviews', width: 110, hozAlign: 'right', sorter: 'number',
+                    formatter: function(cell) {
+                        const value = cell.getValue();
+                        return value != null ? Number(value).toLocaleString() : '—';
+                    }
+                },
+                { title: 'Position', field: 'position', width: 100, hozAlign: 'center', sorter: 'number' }
+            ]
+        });
+
+        resultsTable.on('rowSelectionChanged', function(data) {
+            $('#selectAllCheckbox').prop('checked', data.length > 0 && data.length === results.length);
+        });
     }
     
     // Load search history
@@ -863,35 +787,26 @@ $(document).ready(function() {
         }
         
         // Get selected competitors
-        const checkedCompetitors = $('.competitor-checkbox:checked');
+        const checkedCompetitors = resultsTable ? resultsTable.getSelectedData() : [];
         if (checkedCompetitors.length === 0) {
-            alert('Please select at least one competitor (check the product boxes)');
+            alert('Please select at least one competitor (tick the rows in the table)');
             return;
         }
         
         // Build competitors array for all SKU combinations
         const competitors = [];
         
-        checkedCompetitors.each(function() {
-            const checkbox = $(this);
-            const asin = checkbox.data('asin');
-            const marketplace = checkbox.data('marketplace');
-            const productTitle = checkbox.data('title');
-            const productLink = checkbox.data('link');
-            const image = checkbox.data('image');
-            const price = checkbox.data('price');
-            const rating = checkbox.data('rating');
-            const reviews = checkbox.data('reviews');
-            const extractedOldPrice = checkbox.attr('data-extracted-old-price');
-            let delivery = null;
-            const deliveryRaw = checkbox.attr('data-delivery');
-            if (deliveryRaw) {
-                try { delivery = JSON.parse(deliveryRaw.replace(/&quot;/g, '"')); } catch (e) { delivery = null; }
-            }
-            if (!Array.isArray(delivery)) delivery = null;
-            if (typeof delivery === 'string' && delivery) {
-                try { delivery = JSON.parse(delivery); } catch (e) { delivery = null; }
-            }
+        checkedCompetitors.forEach(function(item) {
+            const asin = item.asin;
+            const marketplace = item.marketplace;
+            const productTitle = item.title;
+            const image = item.image;
+            const price = item.price;
+            const rating = item.rating;
+            const reviews = item.reviews;
+            const extractedOldPrice = item.extracted_old_price;
+            const delivery = Array.isArray(item.delivery) && item.delivery.length ? item.delivery : null;
+            const link = productLink(item);
             
             // Create a competitor entry for EACH selected SKU
             selectedSkus.forEach(function(sku) {
@@ -900,7 +815,7 @@ $(document).ready(function() {
                     sku: String(sku || '').trim(),
                     marketplace: marketplace || 'amazon',
                     product_title: productTitle || null,
-                    product_link: productLink || null,
+                    product_link: link,
                     image: image || null,
                     price: parseFloat(price) || 0,
                     rating: rating !== '' && rating != null ? parseFloat(rating) : null,
@@ -950,7 +865,7 @@ $(document).ready(function() {
                     alert(`✅ Success!\n\n${response.message}\n\nMappings created: ${totalMappings}`);
                     
                     // Uncheck saved items
-                    $('.competitor-checkbox:checked').prop('checked', false);
+                    if (resultsTable) resultsTable.deselectRow();
                     $('#selectAllCheckbox').prop('checked', false);
                     
                     // Optionally clear SKU selections
