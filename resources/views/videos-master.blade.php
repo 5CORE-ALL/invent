@@ -1659,6 +1659,9 @@
             const LABELS = MPCFG.labels || {};
             const GROUPS = MPCFG.groups || { gChannels: [], gShopify: [] };
             const ADD_MODE = ['shopify_main', 'shopify_pls', 'reverb'];
+            // Marketplaces whose API has no product-video field (Alibaba has none in the app; Best Buy, Purchasing Power and
+            // Macy's run on Mirakl, which accepts and ignores video attributes). They stay listed but cannot be ticked.
+            const NO_VIDEO_API = ['alibaba', 'bestbuy', 'purchasing_power', 'macy'];
             const csrf = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
             let pushModal = null;
             let pushing = false;
@@ -1711,9 +1714,11 @@
                     if (!keys.length) return '';
                     return '<div class="fw-semibold small text-muted mb-1">' + esc(title) + '</div><div class="row g-1 mb-2">' +
                         keys.map(function (mp) {
-                            const ok = configured(mp);
-                            return '<div class="col-6 col-md-3 col-lg-2"><label class="form-check small d-flex align-items-center gap-1 mb-0' + (ok ? '' : ' text-muted') + '" title="' + (ok ? '' : 'API not configured') + '">' +
-                                '<input type="checkbox" class="form-check-input vp-mp-chk mt-0" value="' + esc(mp) + '"' + (ok ? '' : ' disabled') + '> ' + esc(LABELS[mp] || mp) + (ok ? '' : ' <em>(no API)</em>') + '</label></div>';
+                            const noVideo = NO_VIDEO_API.indexOf(mp) !== -1;
+                            const ok = configured(mp) && !noVideo;
+                            const why = noVideo ? 'This marketplace has no video API; add the video in its seller portal' : 'API not configured';
+                            return '<div class="col-6 col-md-3 col-lg-2"><label class="form-check small d-flex align-items-center gap-1 mb-0' + (ok ? '' : ' text-muted') + '" title="' + (ok ? '' : why) + '">' +
+                                '<input type="checkbox" class="form-check-input vp-mp-chk mt-0" value="' + esc(mp) + '"' + (ok ? '' : ' disabled') + '> ' + esc(LABELS[mp] || mp) + (ok ? '' : (noVideo ? ' <em>(no video API)</em>' : ' <em>(no API)</em>')) + '</label></div>';
                         }).join('') + '</div>';
                 };
                 // Business 5Core is its own marketplace, not one of the Shopify stores.
