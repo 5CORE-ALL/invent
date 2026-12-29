@@ -66,7 +66,7 @@
         #tvSearch:focus { border-color: #6d5dfc; box-shadow: 0 0 0 4px rgba(109, 93, 252, .15); }
         #tvSearchBtn { border-radius: 999px; border: 0; background: linear-gradient(135deg, #6d5dfc, #3b82f6); box-shadow: 0 4px 12px rgba(99, 102, 241, .35); transition: transform .15s; }
         #tvSearchBtn:hover { transform: translateY(-1px); }
-        #tvSearchReset { border-radius: 999px; }
+        #tvSearchReset, #tvSearchForm #columnVisibilityDropdown { border-radius: 999px; }
 
         /* ---------- Table ---------- */
         #team-table { border: 0; border-radius: 14px; overflow: hidden; background: transparent; }
@@ -192,7 +192,8 @@
                         <span><i style="background:#3b7ddd"></i>Manager</span>
                         <span><i style="background:#20c997"></i>Executive</span>
                     </div>
-                    <form id="tvSearchForm" class="d-flex gap-1" onsubmit="return false;">
+                    {{-- data-tcb-toolbar: the Columns button is added at the end of this row, after Reset --}}
+                    <form id="tvSearchForm" class="d-flex gap-1" onsubmit="return false;" data-tcb-toolbar>
                         <input type="search" id="tvSearch" class="form-control form-control-sm" style="width:300px"
                                placeholder="Name, Designation, R&R, Contact For">
                         <button type="submit" id="tvSearchBtn" class="btn btn-sm btn-primary"><i class="ri-search-line"></i> Search</button>
