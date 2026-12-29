@@ -386,10 +386,71 @@ class Amz1DataController extends Ebay1DataController
         foreach ($untyped as $key => $parent) {
             if (isset($typesByParent[$parent]) && count($typesByParent[$parent]) === 1) {
                 $out[$key] = (string) array_key_first($typesByParent[$parent]);
+                $this->inferredTypeKeys[$key] = true;
             }
         }
 
         return $out;
+    }
+
+    /** @var array<string, true> SKUs whose tab comes from their siblings, not from Amazon (see categoriesBySku) */
+    private array $inferredTypeKeys = [];
+
+    /**
+     * A SKU put in a tab through its siblings (no product type from Amazon yet) brings every field Amazon defines for the
+     * type as a blank column, and the tab shows the union of the columns of its SKUs: one such SKU added dozens of blank
+     * columns to every row of the tab (Missing specifics 1,314 -> 9,743 with seven SKUs). It keeps only the columns its tab
+     * already has, plus any column it has a real value for, until it is pulled from Amazon.
+     */
+    public function rows(Request $request)
+    {
+        $response = parent::rows($request);
+        if ($this->inferredTypeKeys === []) {
+            return $response;
+        }
+        try {
+            $payload = $response->getData(true);
+            if (! is_array($payload) || ! is_array($payload['data'] ?? null)) {
+                return $response;
+            }
+            $columnsByCategory = [];
+            foreach ($payload['data'] as $row) {
+                if (isset($this->inferredTypeKeys[$this->skuKey((string) ($row['sku'] ?? ''))])) {
+                    continue;
+                }
+                foreach (is_array($row['specifics'] ?? null) ? $row['specifics'] : [] as $name => $value) {
+                    $columnsByCategory[(string) ($row['category'] ?? '')][$this->aspectKey((string) $name)] = true;
+                }
+            }
+            foreach ($payload['data'] as $i => $row) {
+                if (! isset($this->inferredTypeKeys[$this->skuKey((string) ($row['sku'] ?? ''))])) {
+                    continue;
+                }
+                $allowed = $columnsByCategory[(string) ($row['category'] ?? '')] ?? null;
+                if ($allowed === null || ! is_array($row['specifics'] ?? null)) {
+                    continue;
+                }
+                $kept = [];
+                foreach ($row['specifics'] as $name => $value) {
+                    $blank = $value === null || $value === '' || (is_string($value) && trim($value) === '');
+                    if (! $blank || isset($allowed[$this->aspectKey((string) $name)])) {
+                        $kept[$name] = $value;
+                    }
+                }
+                $payload['data'][$i]['specifics'] = $kept;
+                $payload['data'][$i]['push_cols'] = array_values(array_filter(
+                    (array) ($row['push_cols'] ?? []),
+                    static fn ($col) => array_key_exists($col, $kept)
+                ));
+            }
+            $payload['cell_styles'] = (object) ($payload['cell_styles'] ?? []);
+
+            return response()->json($payload);
+        } catch (\Throwable $e) {
+            Log::warning('AmzData: could not trim the columns of sibling-typed SKUs', ['error' => $e->getMessage()]);
+
+            return $response;
+        }
     }
 
     /** The product type a stored category stands for ('' when it is not a product type). */
