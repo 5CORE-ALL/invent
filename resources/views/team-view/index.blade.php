@@ -76,15 +76,26 @@
         #team-table .tabulator-row { border-bottom: 1px solid #eef1f8; transition: background .18s ease, transform .18s ease, box-shadow .18s ease; animation: tvRise .45s ease both; }
         #team-table .tabulator-row.tabulator-row-even { background: #fafbff; }
         #team-table .tabulator-row:hover { background: #f1efff; box-shadow: inset 4px 0 0 #6d5dfc; }
-        #team-table .tabulator-row .tabulator-cell { vertical-align: middle; border-right: 0; padding: 10px 12px; }
-        .tv-person { display: flex; align-items: center; justify-content: center; gap: 12px; }
-        .tv-avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; flex-shrink: 0; border: 2px solid #fff; box-shadow: 0 0 0 2px var(--tv-ring, #cbd5e1); transition: transform .2s ease; }
+        #team-table .tabulator-row .tabulator-cell { vertical-align: middle; border-right: 0; padding: 8px 6px; }
+        /* Fit all columns in the page width: text and headers wrap instead of forcing a left-right scroll. */
+        #team-table .tabulator-row .tabulator-cell { white-space: normal; overflow-wrap: anywhere; }
+        #team-table .tabulator-col-title { white-space: normal; font-size: .68rem; letter-spacing: 0; }
+        #team-table .tabulator-header .tabulator-col .tabulator-col-content { padding: 6px 2px; }
+        #team-table .tabulator-header .tabulator-col.tabulator-sortable .tabulator-col-title { padding-right: 12px; }
+        #team-table .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-sorter { right: 0; }
+        #team-table .tv-stars { font-size: 13px; letter-spacing: 0; }
+        #team-table .tv-rate-row { gap: 4px; font-size: .72rem; }
+        #team-table .tv-rate-label { width: 52px; flex-shrink: 0; }
+        #team-table .tv-rate-num { min-width: 20px; }
+        #team-table .tv-contact-line .tv-link { font-size: .76rem; }
+        .tv-person { display: flex; align-items: center; justify-content: center; gap: 8px; }
+        .tv-avatar { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; flex-shrink: 0; border: 2px solid #fff; box-shadow: 0 0 0 2px var(--tv-ring, #cbd5e1); transition: transform .2s ease; }
         .tabulator-row:hover .tv-avatar { transform: scale(1.12) rotate(-3deg); }
         .tv-ring-director { --tv-ring: #7c3aed; }
         .tv-ring-mgr { --tv-ring: #3b7ddd; }
         .tv-ring-exec { --tv-ring: #20c997; }
-        .tv-name { font-weight: 700; color: #0f172a; }
-        .tv-badge { font-size: 11px; font-weight: 700; color: #fff; border-radius: 999px; padding: 3px 11px; display: inline-block; box-shadow: 0 2px 6px rgba(0, 0, 0, .15); }
+        .tv-name { font-weight: 700; color: #0f172a; min-width: 0; }
+        .tv-badge { font-size: 11px; font-weight: 700; color: #fff; border-radius: 999px; padding: 3px 8px; display: inline-block; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, .15); }
         .tv-badge-director { background: linear-gradient(135deg, #7c3aed, #a855f7); }
         .tv-badge-mgr { background: linear-gradient(135deg, #2563eb, #60a5fa); }
         .tv-badge-exec { background: linear-gradient(135deg, #10b981, #34d399); }
@@ -291,7 +302,7 @@
                 columnDefaults: { hozAlign: 'center', headerHozAlign: 'center' },
                 columns: [
                     {
-                        title: 'Name', field: 'name', minWidth: 280, widthGrow: 2, headerSort: true, hozAlign: 'left', cssClass: 'tv-left-cell',
+                        title: 'Name', field: 'name', minWidth: 130, widthGrow: 2, headerSort: true, hozAlign: 'left', cssClass: 'tv-left-cell',
                         formatter: function (cell) {
                             var d = cell.getRow().getData();
                             return '<div class="tv-person"><img class="tv-avatar tv-ring-' + esc(d.level) + '" loading="lazy" src="' + esc(d.avatar) + '" alt="" onerror="tvAvatarFallback(this)">' +
@@ -299,25 +310,25 @@
                         }
                     },
                     {
-                        title: 'Role', field: 'level', width: 110, hozAlign: 'center',
+                        title: 'Role', field: 'level', width: 90, hozAlign: 'center',
                         formatter: function (cell) {
                             var v = cell.getValue();
                             return levelLabels[v] ? '<span class="tv-badge tv-badge-' + esc(v) + '">' + levelLabels[v] + '</span>' : '';
                         }
                     },
                     {
-                        title: 'Designation', field: 'designation', minWidth: 160, widthGrow: 1,
+                        title: 'Designation', field: 'designation', minWidth: 115, widthGrow: 1,
                         formatter: function (cell) { return esc(cell.getValue() || '—'); }
                     },
                     {
-                        title: 'Contact', field: 'email', minWidth: 230, widthGrow: 1, hozAlign: 'left', cssClass: 'tv-left-cell',
+                        title: 'Contact', field: 'email', minWidth: 165, widthGrow: 2, hozAlign: 'left', cssClass: 'tv-left-cell',
                         formatter: function (cell) {
                             var d = cell.getRow().getData();
                             var out = '';
                             if (d.email || d.id !== meId) {
                                 out += '<div class="tv-contact-line">';
                                 if (d.email) {
-                                    out += '<a class="tv-link" href="mailto:' + esc(d.email) + '">' + esc(d.email) + '</a>' +
+                                    out += '<a class="tv-link" href="mailto:' + esc(d.email) + '">' + esc(d.email).replace('@', '<wbr>@') + '</a>' +
                                         '<a class="tv-icon-btn tv-icon-mail" href="mailto:' + esc(d.email) + '" title="Send email to ' + esc(d.name) + '"><i class="ri-mail-send-line"></i></a>';
                                 }
                                 if (d.id !== meId) {
@@ -330,7 +341,7 @@
                         }
                     },
                     {
-                        title: 'Contact For:', field: 'contact_for', minWidth: 220, widthGrow: 2, headerSort: false,
+                        title: 'Contact For:', field: 'contact_for', minWidth: 100, widthGrow: 2, headerSort: false,
                         formatter: function (cell) {
                             var items = cell.getValue() || [];
                             if (!items.length) return '<span class="text-muted">—</span>';
@@ -338,7 +349,7 @@
                         }
                     },
                     {
-                        title: 'Review', field: 'id', width: 80, hozAlign: 'center', headerSort: false,
+                        title: 'Review', field: 'id', width: 68, hozAlign: 'center', headerSort: false,
                         formatter: function (cell) {
                             var id = cell.getValue();
                             if (id === meId) return '<button type="button" class="tv-review-btn" disabled title="You can\'t review yourself">+<i class="ri-star-line"></i></button>';
@@ -350,11 +361,11 @@
                         }
                     },
                     {
-                        title: 'Ratings', field: 'ratings', minWidth: 230, widthGrow: 2, headerSort: false,
+                        title: 'Ratings', field: 'ratings', minWidth: 185, widthGrow: 1, headerSort: false,
                         formatter: function (cell) { return ratingsHtml(cell.getValue()); }
                     },
                     {
-                        title: 'Overall Rating', field: 'overall_avg', width: 150, sorter: nullLast,
+                        title: 'Overall Rating', field: 'overall_avg', width: 112, sorter: nullLast,
                         formatter: function (cell) {
                             var v = cell.getValue();
                             if (v == null) return '<span class="text-muted">No ratings</span>';
@@ -363,7 +374,7 @@
                         }
                     },
                     {
-                        title: 'Reviews', field: 'reviewers', width: 100, sorter: 'number',
+                        title: 'Reviews', field: 'reviewers', width: 90, sorter: 'number',
                         formatter: function (cell) {
                             var n = cell.getValue() || 0;
                             return n
@@ -372,7 +383,7 @@
                         }
                     },
                     {
-                        title: 'R&R', field: 'rr', minWidth: 200, widthGrow: 2, headerSort: false,
+                        title: 'R&R', field: 'rr', minWidth: 110, widthGrow: 1, headerSort: false,
                         formatter: function (cell) {
                             var rr = cell.getValue() || [];
                             if (!rr.length) return '<span class="text-muted">Not defined</span>';
