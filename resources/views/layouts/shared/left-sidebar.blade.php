@@ -59,7 +59,7 @@
             @endforeach
 
             {{-- Tasks --}}
-            @php $tasksMenuOpen = request()->routeIs('incentives.*') || request()->routeIs('meetings.*') || request()->routeIs('tasks.overdueRules'); @endphp
+            @php $tasksMenuOpen = request()->routeIs('incentives.*') || request()->routeIs('meetings.*') || request()->routeIs('tasks.overdueRules') || request()->routeIs('tasks.missed'); @endphp
             <li class="side-nav-item">
                 <a data-bs-toggle="collapse" href="#actionManager" aria-expanded="{{ $tasksMenuOpen ? 'true' : 'false' }}" aria-controls="actionManager"
                     class="side-nav-link {{ $tasksMenuOpen ? 'active' : '' }}">
@@ -121,6 +121,11 @@
                         <li>
                             <a href="{{ url('tasks/deleted') }}">
                                 <i class="ri-delete-bin-line me-2"></i>Tasks Archived
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('tasks.missed') }}" class="{{ request()->routeIs('tasks.missed') ? 'active' : '' }}">
+                                <i class="ri-close-circle-line me-2"></i>Missed Tasks
                             </a>
                         </li>
                         <li>
