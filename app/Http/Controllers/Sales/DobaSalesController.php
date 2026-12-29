@@ -145,8 +145,12 @@ class DobaSalesController extends Controller
             $tWeight = $weightAct * $quantity;
             $cogs = $lp * $quantity;
 
-            // Every order uses the weight slab, including pickup with a prepaid label.
-            $shipCost = EbaySalesController::cogsShipForSku($slabService, $shipSlabRates, (string) ($item->sku ?? ''), $values, $quantity, (string) ($pm?->parent ?? ''));
+            // Pickup with a prepaid label: the buyer sends the label, so there is no ship cost.
+            // All other orders use the weight slab.
+            $isPrepaidLabel = strtolower(trim((string) $item->order_type)) === 'pickup with a prepaid label';
+            $shipCost = $isPrepaidLabel
+                ? 0.0
+                : EbaySalesController::cogsShipForSku($slabService, $shipSlabRates, (string) ($item->sku ?? ''), $values, $quantity, (string) ($pm?->parent ?? ''));
 
             // GPFT$ = (Sales AMT × Doba %) − COGS − COGS Ship. Doba % is the Marketplace % page value. COGS Ship is subtracted once.
             $pft = ($lineRevenue * $dobaMargin) - $cogs - $shipCost;
@@ -193,7 +197,7 @@ class DobaSalesController extends Controller
 
     /**
      * Same integers the /doba/daily-sales badges paint.
-     * Sales is item price × qty once. Ship is one weight slab. Prepaid-label orders stay in.
+     * Sales is item price × qty once. Ship is one weight slab. Prepaid-label orders stay in, with no ship.
      *
      * @return array{l30: int, l60: int, orders: int, qty: int, pft: int, cogs: int, ship: int, gpft: int, groi: int}
      */
