@@ -248,7 +248,7 @@
         const $$ = (s, r = document) => [...r.querySelectorAll(s)];
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const money = (n) => (n === null || n === undefined || n === '' || isNaN(n)) ? '-' : '$' + Number(n).toFixed(2);
-        const wt = (oz) => { oz = Number(oz || 0); if (oz <= 0) return '-'; const lb = Math.floor(oz / 16); const o = Math.round((oz - lb * 16) * 10) / 10; return (lb ? lb + ' lb ' : '') + (o ? o + ' oz' : '').trim(); };
+        const wt = (oz) => { oz = Number(oz || 0); if (oz <= 0) return '-'; oz = Math.max(1, Math.round(oz)); const lb = Math.floor(oz / 16); const o = oz - lb * 16; return (lb ? lb + ' lb ' : '') + (o ? o + ' oz' : '').trim(); };
         const CARRIER = {
             usps: ['USPS', '#334eac'], ups: ['UPS', '#7a4a1e'], fedex: ['FedEx', '#5b2d90'], dhl: ['DHL', '#d99e00'],
             gofo: ['GOFO', '#0891b2'], ontrac: ['OnTrac', '#15803d'], amazon: ['AMZ', '#0f172a'], other: ['SHIP', '#64748b'],
@@ -287,6 +287,13 @@
             const line2 = esc(r.city) + (r.state ? ', ' + esc(r.state) : '') + ' ' + esc(r.zip) + (r.country && r.country !== 'US' ? ' · ' + esc(r.country) : '');
             return '<div title="' + esc(r.address_full || '') + '"><div class="ls-strong">' + (street ? esc(street) : '<span class="ls-pill amber">street missing</span>') + '</div><div class="ls-sub">' + line2 + '</div></div>';
         }
+        // The parcel size the rate engine really prices: a side that is missing is priced as 6 in (see ShippingRateAggregator::normalize).
+        function declaredDims(r) {
+            const l = parseFloat(r.length) || 0, w = parseFloat(r.width) || 0, h = parseFloat(r.height) || 0;
+            if (l <= 0 && w <= 0 && h <= 0) return { text: '', assumed: false };
+            const f = (v) => (v > 0 ? v : 6);
+            return { text: f(l) + 'x' + f(w) + 'x' + f(h), assumed: l <= 0 || w <= 0 || h <= 0 };
+        }
         function buildOrders() {
             ordersTable = new Tabulator('#lsOrdersTable', {
                 data: [], layout: 'fitColumns', height: '62vh', placeholder: 'No orders waiting for a label.',
@@ -298,8 +305,8 @@
                     { title: 'Customer', field: 'name', minWidth: 140, formatter: (c) => '<span class="ls-strong">' + esc(c.getValue() || '-') + '</span>' },
                     { title: 'Ship to (full address)', field: 'address_full', minWidth: 290, formatter: destCell },
                     { title: 'Items', field: 'items', minWidth: 170, formatter: (c) => '<span class="ls-sub" title="' + esc(c.getValue()) + '">' + esc((c.getValue() || '-').slice(0, 46)) + '</span>' },
-                    { title: 'Weight', field: 'weight_oz', width: 100, formatter: (c) => c.getValue() > 0 ? esc(wt(c.getValue())) : '<span class="ls-pill amber">add</span>' },
-                    { title: 'Size (in)', field: 'length', width: 110, formatter: (c) => { const r = c.getData(); return r.length > 0 ? esc(r.length + 'x' + r.width + 'x' + r.height) : '<span class="ls-pill amber">add</span>'; } },
+                    { title: 'Declared weight', field: 'weight_oz', width: 120, headerTooltip: 'The weight sent to every carrier API to price this order (Dim/Wt Master x qty, or what you typed in the rate window).', formatter: (c) => c.getValue() > 0 ? '<span class="ls-strong">' + esc(wt(c.getValue())) + '</span>' : '<span class="ls-pill amber" title="No weight, so no rate can be calculated. Open Compare rates and type it.">add</span>' },
+                    { title: 'Declared size (in)', field: 'length', width: 140, headerTooltip: 'The L x W x H sent to every carrier API to price this order. A missing side is priced as 6 in.', formatter: (c) => { const r = c.getData(); const d = declaredDims(r); return d.text ? '<div><span class="ls-strong">' + esc(d.text) + '</span>' + (d.assumed ? '<div class="ls-sub" style="color:#b45309" title="Size missing in Dim/Wt Master: a missing side is priced as 6 in.">6 in assumed</div>' : '') + '</div>' : '<span class="ls-pill amber">add</span>'; } },
                     { title: 'Buyer paid', field: 'buyer_paid', width: 100, formatter: (c) => '<div><div class="ls-strong">' + money(c.getValue()) + '</div><div class="ls-sub">' + esc((c.getData().buyer_method || '').slice(0, 16)) + '</div></div>' },
                     { title: 'Best rate', field: 'best', width: 140, formatter: (c) => { const b = c.getValue(); return b ? '<div><div class="ls-best">' + money(b.amount) + '</div><div class="ls-sub">' + esc(b.label) + '</div></div>' : '<span class="ls-sub">-</span>'; } },
                     { title: '', field: 'label_bought', width: 130, hozAlign: 'right', headerSort: false, formatter: (c) => c.getValue() ? '<span class="ls-pill green">Label bought</span>' : '<button type="button" data-compare="1" class="ls-btn pri" style="padding:6px 12px">Compare rates</button>' },
@@ -466,6 +473,17 @@
             openDrawer();
             body.innerHTML = addressEditor() + parcelEditor() + '<div id="lsRates">' + '<div class="ls-skel"></div>'.repeat(5) + '</div>';
             $('#pGo').addEventListener('click', () => { readParcel(); startQuote(true); });
+            // Show the parcel the rates are priced on in the orders table. If it changed, the old best rate no longer applies.
+            if (ctx.order_id && typeof ordersTable !== 'undefined' && ordersTable) {
+                const same = (a, b) => Math.abs((parseFloat(a) || 0) - (parseFloat(b) || 0)) < 0.005;
+                const o0 = orders.find((x) => x.order_id === ctx.order_id);
+                const row0 = ordersTable.getRow(ctx.order_id);
+                if (o0 && !(same(o0.weight_oz, ctx.weight_oz) && same(o0.length, ctx.length) && same(o0.width, ctx.width) && same(o0.height, ctx.height))) {
+                    const upd = { weight_oz: ctx.weight_oz, length: ctx.length, width: ctx.width, height: ctx.height, best: null };
+                    Object.assign(o0, upd);
+                    if (row0) row0.update(upd);
+                }
+            }
             const payload = {
                 to: ctx.to, from: ctx.from_zip ? { zip: ctx.from_zip } : {}, weight_oz: ctx.weight_oz, length: ctx.length, width: ctx.width, height: ctx.height,
                 allocation_id: ctx.allocation_id, order_id: ctx.order_id, order_number: ctx.order_number, fresh: !!fresh,

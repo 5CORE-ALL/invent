@@ -42,28 +42,42 @@ class UspsRateProvider extends RateProvider
         $from = substr(preg_replace('/\D/', '', (string) $spec['from']['zip']), 0, 5);
         $dest = substr(preg_replace('/\D/', '', (string) $to['zip']), 0, 5);
 
-        $responses = Http::pool(function ($pool) use ($base, $token, $spec, $lb, $from, $dest, $priceType) {
+        $category = self::processingCategory($spec);
+        $body = static fn (string $class, string $indicator, string $cat) => [
+            'originZIPCode' => $from,
+            'destinationZIPCode' => $dest,
+            'weight' => $lb,
+            'length' => (float) $spec['length'],
+            'width' => (float) $spec['width'],
+            'height' => (float) $spec['height'],
+            'mailClass' => $class,
+            'processingCategory' => $cat,
+            'rateIndicator' => $indicator,
+            'destinationEntryFacilityType' => 'NONE',
+            'priceType' => $priceType,
+        ];
+
+        $responses = Http::pool(function ($pool) use ($base, $token, $body, $category) {
             foreach (self::SERVICES as $class => [$name, $indicator, $days]) {
-                $pool->as($class)->withToken($token)->timeout(40)->acceptJson()->post($base.'/prices/v3/base-rates/search', [
-                    'originZIPCode' => $from,
-                    'destinationZIPCode' => $dest,
-                    'weight' => $lb,
-                    'length' => (float) $spec['length'],
-                    'width' => (float) $spec['width'],
-                    'height' => (float) $spec['height'],
-                    'mailClass' => $class,
-                    'processingCategory' => 'MACHINABLE',
-                    'rateIndicator' => $indicator,
-                    'destinationEntryFacilityType' => 'NONE',
-                    'priceType' => $priceType,
-                ]);
+                $pool->as($class)->withToken($token)->timeout(40)->acceptJson()->post($base.'/prices/v3/base-rates/search', $body($class, $indicator, $category));
             }
         });
 
         $out = [];
         $errors = [];
         foreach (self::SERVICES as $class => [$name, $indicator, $days]) {
+            unset($usedCategory);
             $response = $responses[$class] ?? null;
+            // Big parcels are not machinable. If USPS words the category differently, retry once with the other spelling.
+            if ($category !== 'MACHINABLE' && $response instanceof \Illuminate\Http\Client\Response && ! $response->successful()
+                && preg_match('/processing.?category|machinable|nonstandard/i', (string) $response->body()) === 1) {
+                $alt = $category === 'NONSTANDARD' ? 'NON_MACHINABLE' : 'NONSTANDARD';
+                $retry = Http::withToken($token)->timeout(40)->acceptJson()->post($base.'/prices/v3/base-rates/search', $body($class, $indicator, $alt));
+                if ($retry->successful()) {
+                    $response = $retry;
+                    $usedCategory = $alt;
+                }
+            }
             if (! $response instanceof \Illuminate\Http\Client\Response || ! $response->successful()) {
                 $errors[] = $name.': '.($response instanceof \Illuminate\Http\Client\Response ? mb_substr((string) ($response->json('error.message') ?? $response->json('message') ?? 'HTTP '.$response->status()), 0, 90) : 'no answer');
 
@@ -77,7 +91,7 @@ class UspsRateProvider extends RateProvider
                 'service_code' => $class,
                 'days' => $days,
                 'can_buy' => $this->canBuy(),
-                'ref' => ['mailClass' => $class, 'rateIndicator' => $indicator],
+                'ref' => ['mailClass' => $class, 'rateIndicator' => $indicator, 'processingCategory' => $usedCategory ?? $category],
             ]);
         }
         if ($out === [] && $errors !== []) {
@@ -85,6 +99,21 @@ class UspsRateProvider extends RateProvider
         }
 
         return $out;
+    }
+
+    /**
+     * USPS only treats a parcel as machinable up to 22 x 18 x 15 in and 25 lb. Anything bigger must be priced as non-machinable,
+     * otherwise USPS answers "Package was marked as machinable, but is nonstandard".
+     *
+     * @param  array<string, mixed>  $spec
+     */
+    private static function processingCategory(array $spec): string
+    {
+        $sides = [(float) $spec['length'], (float) $spec['width'], (float) $spec['height']];
+        rsort($sides);
+        $nonstandard = $sides[0] > 22 || $sides[1] > 18 || $sides[2] > 15 || self::lb($spec) > 25;
+
+        return $nonstandard ? 'NONSTANDARD' : 'MACHINABLE';
     }
 
     /** Labels need the USPS payment account (EPS) ids from the USPS Business Customer Gateway. */
@@ -205,7 +234,7 @@ class UspsRateProvider extends RateProvider
                 'weightUOM' => 'lb', 'weight' => self::lb($spec), 'dimensionsUOM' => 'in',
                 'length' => (float) $spec['length'], 'width' => (float) $spec['width'], 'height' => (float) $spec['height'],
                 'mailClass' => $ref['mailClass'], 'rateIndicator' => $ref['rateIndicator'] ?? 'SP',
-                'processingCategory' => 'MACHINABLE', 'destinationEntryFacilityType' => 'NONE',
+                'processingCategory' => (string) ($ref['processingCategory'] ?? self::processingCategory($spec)), 'destinationEntryFacilityType' => 'NONE',
                 'mailingDate' => now()->toDateString(),
             ], static fn ($v) => $v !== '' && $v !== null),
         ];

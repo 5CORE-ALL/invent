@@ -27,6 +27,7 @@ class GofoRateProvider extends RateProvider
     public function quote(array $spec): array
     {
         $to = $spec['to'];
+        $from = $spec['from'];
         $res = $this->api->costEstimation([
             'orderConsignee' => [
                 'consigneeCountry' => $to['country'] ?: 'US',
@@ -34,6 +35,14 @@ class GofoRateProvider extends RateProvider
                 'consigneeCity' => (string) $to['city'],
                 'consigneeCode' => (string) $to['zip'],
                 'consigneeStreet' => (string) $to['street1'],
+            ],
+            // The price depends on the zone, so GOFO needs the origin as well.
+            'orderShipper' => [
+                'shipperCountry' => $from['country'] ?: 'US',
+                'shipperState' => (string) $from['state'],
+                'shipperCity' => (string) $from['city'],
+                'shipperCode' => (string) $from['zip'],
+                'shipperStreet' => (string) $from['street1'],
             ],
             'weight' => round(self::lb($spec), 2),
             'weightUnit' => 'LB',
@@ -43,7 +52,7 @@ class GofoRateProvider extends RateProvider
             'sizeUnit' => 'IN',
         ]);
         if ((int) ($res['code'] ?? 0) !== 200) {
-            throw new \RuntimeException('GOFO: '.($res['msgEn'] ?? $res['msg'] ?? $res['error'] ?? 'cost estimate failed'));
+            throw new \RuntimeException(self::describeFailure($res, 'cost estimate failed'));
         }
         $data = $res['data'] ?? null;
         $amount = null;
@@ -74,6 +83,24 @@ class GofoRateProvider extends RateProvider
         ])];
     }
 
+    /** @param array<string, mixed> $res */
+    private static function describeFailure(array $res, string $fallback): string
+    {
+        $msg = '';
+        foreach (['msgEn', 'msg', 'error'] as $k) {
+            if (trim((string) ($res[$k] ?? '')) !== '') {
+                $msg = trim((string) $res[$k]);
+                break;
+            }
+        }
+        if ($msg === '') {
+            $raw = trim((string) ($res['raw'] ?? ''));
+            $msg = $raw !== '' ? mb_substr($raw, 0, 160) : $fallback;
+        }
+
+        return 'refused ('.$msg.') [code '.($res['code'] ?? '?').', HTTP '.($res['http_status'] ?? '?').']';
+    }
+
     public function canBuy(): bool
     {
         return (bool) config('services.label_studio.gofo_label', true);
@@ -100,7 +127,7 @@ class GofoRateProvider extends RateProvider
             'length' => (float) $spec['length'], 'width' => (float) $spec['width'], 'height' => (float) $spec['height'], 'sizeUnit' => 'IN',
         ]);
         if ((int) ($res['code'] ?? 0) !== 200) {
-            throw new \RuntimeException('GOFO: '.($res['msgEn'] ?? $res['msg'] ?? $res['error'] ?? 'order was refused'));
+            throw new \RuntimeException(self::describeFailure($res, 'order was refused'));
         }
         $orderNo = (string) (self::firstValue($res['data'] ?? [], ['orderNo', 'gofoOrderNo', 'trackingNo', 'trackingNumber']) ?? (is_scalar($res['data'] ?? null) ? $res['data'] : ''));
         if ($orderNo === '') {
