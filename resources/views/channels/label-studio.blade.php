@@ -307,6 +307,7 @@
                     { title: 'Customer', field: 'name', minWidth: 140, formatter: (c) => '<span class="ls-strong">' + esc(c.getValue() || '-') + '</span>' },
                     { title: 'Ship to (full address)', field: 'address_full', minWidth: 290, formatter: destCell },
                     { title: 'Items', field: 'items', minWidth: 170, formatter: (c) => '<span class="ls-sub" title="' + esc(c.getValue()) + '">' + esc((c.getValue() || '-').slice(0, 46)) + '</span>' },
+                    { title: 'QTY', field: 'qty', width: 70, hozAlign: 'center', sorter: 'number', headerTooltip: 'Total units on the order (all lines added up).', formatter: (c) => { const q = parseInt(c.getValue(), 10) || 0; return q > 0 ? '<span class="ls-strong"' + (q > 1 ? ' style="color:#6d5efc"' : '') + '>' + q + '</span>' : '<span class="ls-sub">-</span>'; } },
                     { title: 'Actual weight', field: 'actual_weight_oz', width: 110, headerTooltip: 'Real weight of the items: Itm wt ACT from Shipping Master x qty.', formatter: (c) => c.getValue() > 0 ? esc(wt(c.getValue())) : '<span class="ls-sub">-</span>' },
                     { title: 'Itm wt GW Decl', field: 'weight_oz', width: 110, hozAlign: 'center', headerTooltip: 'From Shipping Master: Itm wt GW Decl x qty (the ACT weight when Decl is empty), or what you typed in the rate window. Below 1 lb shows in OZ, 1 lb and above in LB. Every carrier is priced on this.', formatter: (c) => c.getValue() > 0 ? '<span class="ls-strong">' + esc(declWt(c.getValue())) + '</span>' : '<span class="ls-pill amber" title="No weight, so no rate can be calculated. Open Compare rates and type it.">add</span>' },
                     { title: 'Item L IN Decl', field: 'length', width: 84, hozAlign: 'center', headerTooltip: 'From Shipping Master: Item L IN Decl (the ACT value when Decl is empty), or what you typed in the rate window. Every carrier is priced on this. A missing side is priced as 6 in.', formatter: (c) => { const v = parseFloat(c.getValue()) || 0; return v > 0 ? '<span class="ls-strong">' + Math.round(v) + '</span>' : '<span class="ls-pill amber" title="Missing: priced as 6 in">6?</span>'; } },
@@ -346,7 +347,7 @@
             if (!res.ok) { $('#lsOrdersNote').textContent = res.message || 'Could not load orders.'; toast(res.message || 'Could not load orders', 'err'); return; }
             const keep = {};
             orders.forEach((o) => { if (o.best) keep[o.order_id] = o.best; });
-            orders = (res.data || []).map((o) => Object.assign(o, { best: keep[o.order_id] || null }));
+            orders = (res.data || []).map((o) => Object.assign(o, { best: keep[o.order_id] || null, qty: (o.item_lines || []).reduce((s, l) => s + (parseInt(l.qty, 10) || 0), 0) }));
             ordersTable.setData(orders);
             const channels = res.channels || [...new Set(orders.map((o) => o.channel_display || o.channel).filter(Boolean))].map((n) => ({ name: n, count: 0 }));
             const sel = $('#lsChannel'); const cur = sel.value;
