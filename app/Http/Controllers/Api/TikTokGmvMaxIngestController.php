@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\TikTokDashboardBadges;
 use App\Services\TikTokGmvAdsSyncService;
 use App\Services\TikTok2GmvMaxCampaignStore;
 use App\Services\TikTokGmvMaxCampaignStore;
@@ -11,6 +12,7 @@ use App\Services\TikTokGmvMaxPushService;
 use App\Services\TikTokGmvMaxReportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Receives GMV Max spend per TikTok product from a job that runs outside India
@@ -63,7 +65,21 @@ class TikTokGmvMaxIngestController extends Controller
      */
     public function campaigns(Request $request): JsonResponse
     {
-        return $this->storeCampaigns($request, TikTokGmvMaxCampaignStore::class);
+        $response = $this->storeCampaigns($request, TikTokGmvMaxCampaignStore::class);
+        if ($response->isSuccessful()) {
+            // Save badge history as data arrives, so each data day keeps its own last value.
+            rescue(fn () => TikTokDashboardBadges::snapshot());
+            // Tells the sync job to also pull Lifetime (heavy) when it has not arrived for a day.
+            $response->setData(array_merge($response->getData(true), [
+                'lifetime_due' => rescue(fn () => ! DB::table(TikTokGmvMaxCampaignStore::SYNC_TABLE)
+                    ->where('store', TikTokGmvMaxCampaignStore::TABLE)
+                    ->where('report_range', 'LT')
+                    ->where('fetched_at', '>=', now()->subHours(20))
+                    ->exists(), false),
+            ]));
+        }
+
+        return $response;
     }
 
     /**
@@ -88,6 +104,8 @@ class TikTokGmvMaxIngestController extends Controller
             $data['end_date'] ?? null,
             $data['rows']
         );
+        // Impressions / clicks / CTR / CVR badges come from the creative rows.
+        rescue(fn () => TikTokDashboardBadges::snapshot());
 
         return response()->json(['ok' => true, 'range' => $data['range'], 'creatives_saved' => $saved]);
     }

@@ -22,7 +22,7 @@ class SnapshotTiktokDashboardBadges extends Command
         $saved = TikTokDashboardBadges::snapshot();
         $pruned = TikTokDashboardBadges::prune((int) $this->option('keep'));
         $n = array_sum(array_map('count', $saved));
-        $msg = "saved {$n} badge values for " . now()->toDateString() . ", pruned {$pruned}";
+        $msg = "saved {$n} badge values for " . TikTokDashboardBadges::dataDate() . ", pruned {$pruned}";
         $this->info($msg);
         Log::info('tiktok:snapshot-dashboard-badges ' . $msg);
 

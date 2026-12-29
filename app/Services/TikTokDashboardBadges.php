@@ -146,17 +146,35 @@ class TikTokDashboardBadges
         return $out;
     }
 
-    /** Upsert today's values (the last write of the day wins). Returns the values saved. */
+    /**
+     * The day the current data belongs to: the last day of the synced L30 window (TikTok ad account
+     * timezone). History is keyed by this, not by the clock, so two history points never show the
+     * same sync window and a window is never saved under the previous day. Today when nothing is synced.
+     */
+    public static function dataDate(): string
+    {
+        $end = null;
+        if (Schema::hasTable(TikTokGmvMaxCampaignStore::SYNC_TABLE)) {
+            $end = DB::table(TikTokGmvMaxCampaignStore::SYNC_TABLE)
+                ->where('store', TikTokGmvMaxCampaignStore::TABLE)
+                ->where('report_range', 'L30')
+                ->value('period_end');
+        }
+
+        return $end ? substr((string) $end, 0, 10) : now()->toDateString();
+    }
+
+    /** Upsert the values of the current data day (the last write of that day wins). Returns the values saved. */
     public static function snapshot(?array $values = null): array
     {
         self::ensureTable();
         $values ??= self::compute();
-        $today = now()->toDateString();
+        $day = self::dataDate();
         $now = now();
         $rows = [];
         foreach ($values as $card => $metrics) {
             foreach ($metrics as $m => $v) {
-                $rows[] = ['snapshot_date' => $today, 'card' => $card, 'metric' => $m, 'value' => $v,
+                $rows[] = ['snapshot_date' => $day, 'card' => $card, 'metric' => $m, 'value' => $v,
                            'created_at' => $now, 'updated_at' => $now];
             }
         }
@@ -166,7 +184,7 @@ class TikTokDashboardBadges
     }
 
     /**
-     * The newest value of every badge BEFORE today (what the dot compares against).
+     * The newest value of every badge BEFORE the current data day (what the dot compares against).
      *
      * @return array{date: ?string, values: array<string, array<string, float|null>>}
      */
@@ -175,7 +193,7 @@ class TikTokDashboardBadges
         if (! Schema::hasTable(self::TABLE)) {
             return ['date' => null, 'values' => []];
         }
-        $date = DB::table(self::TABLE)->where('snapshot_date', '<', now()->toDateString())->max('snapshot_date');
+        $date = DB::table(self::TABLE)->where('snapshot_date', '<', self::dataDate())->max('snapshot_date');
         if (! $date) {
             return ['date' => null, 'values' => []];
         }
