@@ -28,7 +28,76 @@ class LabelStudioController extends Controller
             'providers' => $aggregator->providerStatus(),
             'canBuy' => Schema::hasTable('shipping_label_purchases'),
             'shipFromZip' => (string) config('services.label_studio.ship_from.zip', ''),
+            'fetchRules' => $this->loadFetchRules(),
         ]);
+    }
+
+    private const FETCH_RULES_FILE = 'label-studio/fetch-rules.json';
+
+    /**
+     * Fetch rules: for each weight slab, which shipping APIs the automatic "best rate" fetch asks.
+     * A parcel that matches no slab is priced by every connected API.
+     *
+     * @return array{slabs: list<array{min_lb: float, max_lb: float|null, providers: list<string>}>, updated_by: string|null, updated_at: string|null}
+     */
+    private function loadFetchRules(): array
+    {
+        $empty = ['slabs' => [], 'updated_by' => null, 'updated_at' => null];
+        try {
+            if (! Storage::disk('local')->exists(self::FETCH_RULES_FILE)) {
+                return $empty;
+            }
+            $data = json_decode((string) Storage::disk('local')->get(self::FETCH_RULES_FILE), true);
+        } catch (\Throwable) {
+            return $empty;
+        }
+        if (! is_array($data) || ! is_array($data['slabs'] ?? null)) {
+            return $empty;
+        }
+
+        return [
+            'slabs' => array_values($data['slabs']),
+            'updated_by' => isset($data['updated_by']) ? (string) $data['updated_by'] : null,
+            'updated_at' => isset($data['updated_at']) ? (string) $data['updated_at'] : null,
+        ];
+    }
+
+    public function fetchRules()
+    {
+        return response()->json(['ok' => true] + $this->loadFetchRules());
+    }
+
+    public function saveFetchRules(Request $request, ShippingRateAggregator $aggregator)
+    {
+        $data = $request->validate([
+            'slabs' => 'present|array|max:20',
+            'slabs.*.min_lb' => 'required|numeric|min:0|max:1000',
+            'slabs.*.max_lb' => 'nullable|numeric|min:0|max:1000',
+            'slabs.*.providers' => 'required|array|min:1',
+            'slabs.*.providers.*' => 'string|max:30',
+        ]);
+        $known = array_map(static fn ($p) => $p->key(), $aggregator->providers());
+        $slabs = [];
+        foreach ($data['slabs'] as $i => $slab) {
+            $min = round((float) $slab['min_lb'], 3);
+            $max = isset($slab['max_lb']) && $slab['max_lb'] !== '' ? round((float) $slab['max_lb'], 3) : null;
+            if ($max !== null && $max <= $min) {
+                return response()->json(['ok' => false, 'message' => 'Slab '.($i + 1).': "To" must be larger than "From".'], 422);
+            }
+            $providers = array_values(array_unique(array_filter(
+                array_map('strval', $slab['providers']),
+                static fn ($k) => in_array($k, $known, true)
+            )));
+            if ($providers === []) {
+                return response()->json(['ok' => false, 'message' => 'Slab '.($i + 1).': pick at least one carrier.'], 422);
+            }
+            $slabs[] = ['min_lb' => $min, 'max_lb' => $max, 'providers' => $providers];
+        }
+        usort($slabs, static fn ($a, $b) => $a['min_lb'] <=> $b['min_lb']);
+        $payload = ['slabs' => $slabs, 'updated_by' => (string) (Auth::user()->name ?? ''), 'updated_at' => now()->toDateTimeString()];
+        Storage::disk('local')->put(self::FETCH_RULES_FILE, json_encode($payload, JSON_PRETTY_PRINT));
+
+        return response()->json(['ok' => true, 'message' => count($slabs) ? 'Fetch rules saved.' : 'Fetch rules cleared: every connected API is asked again.'] + $payload);
     }
 
     /** Orders waiting for a label (Veeqo is where every channel's orders land). */

@@ -124,6 +124,12 @@
         /* modal + toast */
         .ls-modal-wrap { position:fixed; inset:0; z-index:2100; display:none; align-items:center; justify-content:center; background:rgba(15,23,42,.55); backdrop-filter:blur(4px); }
         .ls-modal-wrap.open { display:flex; }
+        .ls-modal.wide { width:min(860px,95vw); max-height:90vh; overflow:auto; }
+        .ls-rules { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+        .ls-rules th { text-align:left; font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; color:#64748b; padding:6px 6px; }
+        .ls-rules td { padding:7px 6px; border-top:1px solid #eef0f6; vertical-align:middle; }
+        .ls-rules .ls-input { width:84px; }
+        .ls-rules label { display:inline-flex; align-items:center; gap:4px; margin:0 12px 4px 0; white-space:nowrap; font-weight:600; }
         .ls-modal { width:min(440px,92vw); background:#fff; border-radius:22px; padding:22px; box-shadow:0 30px 70px -20px rgba(0,0,0,.5); animation: lsfade .2s ease; }
         .ls-modal h4 { margin:0 0 4px; font-weight:800; font-size:18px; }
         .ls-modal .ls-sum { background:#f6f7fc; border-radius:14px; padding:12px 14px; margin:12px 0; font-size:13px; }
@@ -176,6 +182,7 @@
                     <select class="ls-select" id="lsChannel"><option value="">All channels</option></select>
                     <label class="ls-switch"><input type="checkbox" id="lsNeedsSize"> Missing weight / size</label>
                     <label class="ls-switch"><input type="checkbox" id="lsHideBought" checked> Hide label bought</label>
+                    <button type="button" class="ls-btn" id="lsFetchRules" title="Choose which carriers are asked for each weight slab, so the automatic fetch is faster">Fetch Rules</button>
                     <button type="button" class="ls-btn pri" id="lsFetchRates" title="Get the cheapest rate for every order in the list from all connected carrier APIs">Fetch rates</button>
                     <span class="ls-spacer"></span>
                     <span class="ls-sub" id="lsOrdersNote"></span>
@@ -243,6 +250,8 @@
             canBuy: @json($canBuy),
             providers: @json($providers),
             shipFromZip: @json($shipFromZip),
+            fetchRules: @json($fetchRules),
+            urls_rules: @json(route('label.studio.fetch-rules.save')),
         };
     </script>
     @verbatim
@@ -368,12 +377,65 @@
 
         /* ---------- fetch the best rate for every order ---------- */
         let fetchingRates = false, stopFetching = false;
+        // The weight slab rule that applies to an order decides which APIs are asked. No matching slab = every connected API.
+        function ruleFor(o) {
+            const lb = (Number(o.weight_oz) || 0) / 16;
+            return ((window.LS.fetchRules || {}).slabs || []).find((s) => lb >= Number(s.min_lb) && (s.max_lb === null || s.max_lb === undefined || lb <= Number(s.max_lb))) || null;
+        }
+        function providersFor(o) {
+            const all = (window.LS.providers || []).filter((p) => p.configured);
+            const rule = ruleFor(o);
+            if (!rule) return all;
+            const picked = all.filter((p) => rule.providers.includes(p.key));
+            return picked.length ? picked : all;
+        }
+        function openFetchRules() {
+            const provs = window.LS.providers || [];
+            const slabs = JSON.parse(JSON.stringify(((window.LS.fetchRules || {}).slabs) || []));
+            const rowHtml = (s, i) => '<tr data-i="' + i + '"><td><input class="ls-input" data-f="min" type="number" step="0.01" min="0" value="' + (s.min_lb ?? '') + '"></td>' +
+                '<td><input class="ls-input" data-f="max" type="number" step="0.01" min="0" value="' + (s.max_lb ?? '') + '" placeholder="and up"></td>' +
+                '<td>' + provs.map((p) => '<label' + (p.configured ? '' : ' style="opacity:.45" title="Not connected"') + '><input type="checkbox" data-p="' + esc(p.key) + '"' + ((s.providers || []).includes(p.key) ? ' checked' : '') + '> ' + esc(p.label) + '</label>').join('') + '</td>' +
+                '<td><button type="button" class="ls-btn ghost" data-del="1" title="Remove this slab" style="padding:4px 9px">&#10005;</button></td></tr>';
+            const draw = () => {
+                $('#lsModal').classList.add('wide');
+                const meta = (window.LS.fetchRules || {}).updated_at ? 'Last saved by ' + esc(window.LS.fetchRules.updated_by || '?') + ' on ' + esc(window.LS.fetchRules.updated_at) : 'No rules saved yet: every connected API is asked for every order.';
+                $('#lsModal').innerHTML = '<h4>Fetch rules</h4><div class="ls-sub">Pick the carriers to ask for each weight slab (declared weight, in lb). Fewer carriers means a faster automatic fetch. An order that matches no slab is priced by every connected API. The Compare rates window always shows every carrier.</div>' +
+                    '<table class="ls-rules"><thead><tr><th>From lb</th><th>To lb</th><th>Ask these carriers</th><th></th></tr></thead><tbody>' + (slabs.length ? slabs.map(rowHtml).join('') : '<tr><td colspan="4" class="ls-sub">No slabs yet. Click "Add slab".</td></tr>') + '</tbody></table>' +
+                    '<div class="ls-sub" style="margin-bottom:10px">From is included, To is included. If slabs overlap, the first one (lowest From) wins. ' + meta + '</div>' +
+                    '<div style="display:flex;gap:8px;justify-content:space-between;margin-top:6px"><button class="ls-btn ghost" id="frAdd">+ Add slab</button><div style="display:flex;gap:8px"><button class="ls-btn ghost" id="frNo">Cancel</button><button class="ls-btn pri" id="frSave">Save rules</button></div></div>';
+                $('#lsModalWrap').classList.add('open');
+                $('#frNo').onclick = () => { closeModal(); $('#lsModal').classList.remove('wide'); };
+                $('#frAdd').onclick = () => { read(); const last = slabs[slabs.length - 1]; slabs.push({ min_lb: last && last.max_lb != null ? last.max_lb : (last ? Number(last.min_lb) + 1 : 0), max_lb: null, providers: provs.filter((p) => p.configured).map((p) => p.key) }); draw(); };
+                $$('#lsModal [data-del]').forEach((b) => { b.onclick = () => { read(); slabs.splice(Number(b.closest('tr').dataset.i), 1); draw(); }; });
+                $('#frSave').onclick = save;
+            };
+            const read = () => {
+                $$('#lsModal tbody tr[data-i]').forEach((tr) => {
+                    const s = slabs[Number(tr.dataset.i)]; if (!s) return;
+                    s.min_lb = tr.querySelector('[data-f=min]').value === '' ? 0 : Number(tr.querySelector('[data-f=min]').value);
+                    s.max_lb = tr.querySelector('[data-f=max]').value === '' ? null : Number(tr.querySelector('[data-f=max]').value);
+                    s.providers = $$('[data-p]', tr).filter((x) => x.checked).map((x) => x.dataset.p);
+                });
+            };
+            const save = async () => {
+                read();
+                const bad = slabs.findIndex((s) => !s.providers.length || (s.max_lb !== null && s.max_lb <= s.min_lb));
+                if (bad >= 0) { toast('Slab ' + (bad + 1) + ': pick at least one carrier, and make "To" larger than "From".', 'err'); return; }
+                const btn = $('#frSave'); btn.disabled = true; btn.textContent = 'Saving...';
+                const res = await api(window.LS.urls_rules, { method: 'POST', body: JSON.stringify({ slabs }) });
+                if (!res.ok) { btn.disabled = false; btn.textContent = 'Save rules'; toast(res.message || 'Could not save the rules', 'err'); return; }
+                window.LS.fetchRules = { slabs: res.slabs, updated_by: res.updated_by, updated_at: res.updated_at };
+                closeModal(); $('#lsModal').classList.remove('wide');
+                toast(res.message + ' Click Fetch rates to re-price with them.', 'ok');
+            };
+            draw();
+        }
         async function fetchBestRate(o) {
             const row = ordersTable.getRow(o.order_id);
             const set = (u) => { Object.assign(o, u); if (row) row.update(u); };
             if (!(o.weight_oz > 0)) { set({ best: null, best_err: 'No declared weight: add it in Shipping Master' }); return; }
             if (!o.zip) { set({ best: null, best_err: 'No destination ZIP' }); return; }
-            const providers = (window.LS.providers || []).filter((p) => p.configured);
+            const providers = providersFor(o);
             const payload = {
                 to: { name: o.name, company: o.company, street1: o.street1, street2: o.street2, city: o.city, state: o.state, zip: o.zip, country: o.country, phone: o.phone, email: o.email, residential: o.residential },
                 from: {}, weight_oz: o.weight_oz, length: o.length, width: o.width, height: o.height,
@@ -413,6 +475,7 @@
             toast((stopFetching ? 'Stopped. ' : 'Done. ') + found + ' of ' + done + ' orders priced.' + (found < done ? ' Orders showing "no rate" have a hover note with the reason.' : ''), found ? '' : 'err');
         }
         $('#lsFetchRates').addEventListener('click', () => fetchAllRates(false));
+        $('#lsFetchRules').addEventListener('click', openFetchRules);
 
         /* ---------- purchased ---------- */
         function buildBought() {
@@ -657,7 +720,7 @@
         }
 
         /* ---------- buy ---------- */
-        function closeModal() { $('#lsModalWrap').classList.remove('open'); }
+        function closeModal() { $('#lsModalWrap').classList.remove('open'); $('#lsModal').classList.remove('wide'); }
         function confirmBuy(rateId, dup) {
             if (pending.length) { toast('Still checking ' + pending.join(', ') + '. Wait a moment so you buy the cheapest.', 'err'); return; }
             const r = last.rates.find((x) => x.id === rateId); if (!r) return;
