@@ -500,6 +500,8 @@ return [
         'api_base'      => env('GOFO_API_BASE', 'https://dmsapi.gofoexpress.com'),
         'product_code'  => env('GOFO_PRODUCT_CODE', 'GOFO Parcel Pickup'),
         'http_timeout'  => (int) env('GOFO_HTTP_TIMEOUT', 30),
+        // GOFO entry port (3-letter hub the parcels are tendered to, e.g. LAX). Blank = the hub nearest the ship-from state.
+        'entry_port'    => env('GOFO_ENTRY_PORT', ''),
     ],
 
     /*

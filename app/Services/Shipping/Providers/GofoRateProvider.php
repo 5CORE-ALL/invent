@@ -29,6 +29,7 @@ class GofoRateProvider extends RateProvider
         $to = $spec['to'];
         $from = $spec['from'];
         $res = $this->api->costEstimation([
+            'entryPort' => $this->api->entryPort($from),
             'orderConsignee' => [
                 'consigneeCountry' => $to['country'] ?: 'US',
                 'consigneeState' => (string) $to['state'],
@@ -111,6 +112,7 @@ class GofoRateProvider extends RateProvider
         $to = $spec['to'];
         $from = $spec['from'];
         $res = $this->api->createOrder([
+            'entryPort' => $this->api->entryPort($from),
             'productCode' => (string) ($rate['ref']['productCode'] ?? $this->api->productCode()),
             'customerOrderNo' => ($spec['order_number'] ?? '') !== '' ? (string) $spec['order_number'] : 'LS-'.now()->format('ymdHis'),
             'orderConsignee' => [

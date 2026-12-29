@@ -47,6 +47,39 @@ class GofoExpressService
         return $this->productCode;
     }
 
+    /** Hubs GOFO accepts parcels at (the "entry port"). */
+    public const ENTRY_PORTS = ['ATL', 'CLT', 'DEN', 'DFW', 'EWR', 'IAH', 'JFK', 'LAX', 'MIA', 'ORD', 'SEA', 'SFO', 'SLC'];
+
+    /**
+     * GOFO refuses estimates and orders without an entry port. GOFO_ENTRY_PORT in .env wins; otherwise the hub
+     * nearest the ship-from state is used.
+     *
+     * @param  array<string, mixed>  $from  warehouse address (needs 'state')
+     */
+    public function entryPort(array $from = []): string
+    {
+        $set = strtoupper(trim((string) config('services.gofo.entry_port', '')));
+        if ($set !== '') {
+            return $set;
+        }
+        $names = ['ALABAMA' => 'AL', 'ALASKA' => 'AK', 'ARIZONA' => 'AZ', 'ARKANSAS' => 'AR', 'CALIFORNIA' => 'CA', 'COLORADO' => 'CO', 'CONNECTICUT' => 'CT', 'DELAWARE' => 'DE', 'FLORIDA' => 'FL', 'GEORGIA' => 'GA', 'HAWAII' => 'HI', 'IDAHO' => 'ID', 'ILLINOIS' => 'IL', 'INDIANA' => 'IN', 'IOWA' => 'IA', 'KANSAS' => 'KS', 'KENTUCKY' => 'KY', 'LOUISIANA' => 'LA', 'MAINE' => 'ME', 'MARYLAND' => 'MD', 'MASSACHUSETTS' => 'MA', 'MICHIGAN' => 'MI', 'MINNESOTA' => 'MN', 'MISSISSIPPI' => 'MS', 'MISSOURI' => 'MO', 'MONTANA' => 'MT', 'NEBRASKA' => 'NE', 'NEVADA' => 'NV', 'NEW HAMPSHIRE' => 'NH', 'NEW JERSEY' => 'NJ', 'NEW MEXICO' => 'NM', 'NEW YORK' => 'NY', 'NORTH CAROLINA' => 'NC', 'NORTH DAKOTA' => 'ND', 'OHIO' => 'OH', 'OKLAHOMA' => 'OK', 'OREGON' => 'OR', 'PENNSYLVANIA' => 'PA', 'RHODE ISLAND' => 'RI', 'SOUTH CAROLINA' => 'SC', 'SOUTH DAKOTA' => 'SD', 'TENNESSEE' => 'TN', 'TEXAS' => 'TX', 'UTAH' => 'UT', 'VERMONT' => 'VT', 'VIRGINIA' => 'VA', 'WASHINGTON' => 'WA', 'WEST VIRGINIA' => 'WV', 'WISCONSIN' => 'WI', 'WYOMING' => 'WY'];
+        $state = strtoupper(trim((string) ($from['state'] ?? '')));
+        $state = $names[$state] ?? $state;
+        $byState = [
+            'CA' => 'LAX', 'NV' => 'LAX', 'AZ' => 'LAX', 'HI' => 'LAX', 'NM' => 'LAX',
+            'OR' => 'SEA', 'WA' => 'SEA', 'ID' => 'SEA', 'AK' => 'SEA', 'MT' => 'SEA',
+            'UT' => 'SLC', 'WY' => 'SLC', 'CO' => 'DEN', 'NE' => 'DEN', 'KS' => 'DEN', 'SD' => 'DEN', 'ND' => 'DEN',
+            'TX' => 'DFW', 'OK' => 'DFW', 'AR' => 'DFW', 'LA' => 'IAH',
+            'IL' => 'ORD', 'IN' => 'ORD', 'WI' => 'ORD', 'MN' => 'ORD', 'IA' => 'ORD', 'MO' => 'ORD', 'MI' => 'ORD', 'OH' => 'ORD', 'KY' => 'ORD',
+            'GA' => 'ATL', 'AL' => 'ATL', 'MS' => 'ATL', 'TN' => 'ATL', 'SC' => 'CLT', 'NC' => 'CLT', 'VA' => 'CLT', 'WV' => 'CLT',
+            'FL' => 'MIA',
+            'NJ' => 'EWR', 'PA' => 'EWR', 'DE' => 'EWR', 'MD' => 'EWR', 'DC' => 'EWR',
+            'NY' => 'JFK', 'CT' => 'JFK', 'RI' => 'JFK', 'MA' => 'JFK', 'VT' => 'JFK', 'NH' => 'JFK', 'ME' => 'JFK',
+        ];
+
+        return $byState[$state] ?? 'LAX';
+    }
+
     /**
      * Lightweight connectivity check (auth + delivery zip probe).
      *
