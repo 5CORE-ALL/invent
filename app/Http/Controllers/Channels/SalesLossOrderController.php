@@ -47,7 +47,7 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
     private const PI_ROWS_CACHE_KEY = 'slo_price_increase_rows_v3';
 
     /** Per SKU and day: orders / units / amount-weighted NROI% and NPFT% (for the sibling rows of the loss modal). */
-    private const SKU_DAYS_CACHE_KEY = 'slo_sku_days_v1';
+    private const SKU_DAYS_CACHE_KEY = 'slo_sku_days_v2';
 
     public function index(GofoExpressService $gofo, VeeqoApiService $veeqo): View
     {
@@ -226,10 +226,10 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
 
             $payload = request()->boolean('refresh')
                 ? null
-                : \Illuminate\Support\Facades\Cache::get('slo_loss_summary_v5');
+                : \Illuminate\Support\Facades\Cache::get('slo_loss_summary_v6');
             if (! is_array($payload)) {
                 $payload = $this->buildLossSummary();
-                \Illuminate\Support\Facades\Cache::put('slo_loss_summary_v5', $payload, 180);
+                \Illuminate\Support\Facades\Cache::put('slo_loss_summary_v6', $payload, 180);
             }
 
             return response()->json(['success' => true] + $payload);
@@ -285,7 +285,7 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
             $loss = ($isLoss && $pct !== null && $pct < 0 && $amount > 0) ? round($amount * $pct / 100, 2) : 0.0;
             // Multi-SKU orders carry a label like "RTRO MIC CH BLU +1" — not a real SKU, so the
             // /price-increase lookup (image, LMP, SPRICE, INV, L30, Dil%) found nothing. Use the first SKU.
-            $sku = trim((string) preg_replace('/\s*\+\d+$/', '', trim((string) ($row['sku'] ?? ''))));
+            $sku = trim((string) preg_replace('/\s+\+\d+$/', '', trim((string) ($row['sku'] ?? ''))));
 
             // Every sold SKU, per day — the sibling rows of the loss modal show their own sales from this
             if ($sku !== '') {
