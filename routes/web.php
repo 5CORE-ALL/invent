@@ -723,6 +723,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/on-time-delivery-rate', [\App\Http\Controllers\Channels\OnTimeDeliveryReportController::class, 'index'])->name('otd.report');
     Route::get('/on-time-delivery-rate/data', [\App\Http\Controllers\Channels\OnTimeDeliveryReportController::class, 'data'])->name('otd.report.data');
     Route::post('/on-time-delivery-rate/upload', [\App\Http\Controllers\Channels\OnTimeDeliveryReportController::class, 'upload'])->name('otd.report.upload');
+    Route::post('/on-time-delivery-rate/{record}/remark', [\App\Http\Controllers\Channels\OnTimeDeliveryReportController::class, 'saveRemark'])->whereNumber('record')->name('otd.report.remark');
     Route::get('/cancelled-orders', [SalesCancelledOrderController::class, 'index'])->name('sales.cancelled.order');
     Route::get('/cancelled-orders/data', [SalesCancelledOrderController::class, 'data'])->name('sales.cancelled.order.data');
     // Label Studio: price every shipping API side by side (cheapest first) and buy the label

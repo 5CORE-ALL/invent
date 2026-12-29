@@ -171,17 +171,84 @@
                 });
                 return button;
             };
+            // The carrier's public tracking page, worked out from the number, then the carrier name.
+            const trackingUrl = (number, carrier) => {
+                const id = encodeURIComponent(number);
+                const name = String(carrier || '').toUpperCase();
+                if (/^(GFUS|CIUS)/i.test(number) || name.startsWith('GOFO')) return 'https://www.gofo.com/us/track?searchID=' + id;
+                if (/^1Z/i.test(number) || name.startsWith('UPS')) return 'https://www.ups.com/track?tracknum=' + id;
+                if (name.startsWith('FEDEX')) return 'https://www.fedex.com/fedextrack/?trknbr=' + id;
+                if (name.startsWith('USPS') || /^9[1-5]\d{18,20}$/.test(number)) {
+                    return 'https://tools.usps.com/go/TrackConfirmAction?tLabels=' + id;
+                }
+                return null;
+            };
+
             // IDs show as a green dot: hovering it shows the ID with a copy button.
-            const idDot = label => cell => {
+            // With urlFor, the ID is also a link that opens in a new tab.
+            const idDot = (label, urlFor) => cell => {
                 const id = String(cell.getValue() || '');
                 const wrap = document.createElement('span');
                 if (!id) return wrap;
                 wrap.className = 'otd-id';
                 wrap.innerHTML = '<span class="otd-dot"></span><span class="otd-pop"><strong></strong></span>';
-                wrap.querySelector('strong').textContent = id;
+                const url = urlFor?.(id, cell.getData());
+                const shown = document.createElement(url ? 'a' : 'span');
+                shown.textContent = id;
+                if (url) {
+                    Object.assign(shown, { href: url, target: '_blank', rel: 'noopener noreferrer', title: 'Track this shipment' });
+                    shown.className = 'text-decoration-underline';
+                }
+                wrap.querySelector('strong').append(shown);
                 wrap.querySelector('.otd-pop').append(copyButton(id, label));
                 return wrap;
             };
+
+            // Tabulator puts tooltip text into the page as HTML, so escape what people typed or uploaded.
+            function plainTooltip(event, cell) {
+                const holder = document.createElement('span');
+                holder.textContent = cell.getValue() ?? '';
+                return holder.innerHTML;
+            }
+
+            async function saveRemark(cell) {
+                const remark = String(cell.getValue() ?? '').trim();
+                try {
+                    const response = await fetch(@json(url('/on-time-delivery-rate')) + '/' + cell.getData().id + '/remark', {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                        },
+                        body: JSON.stringify({ remark }),
+                    });
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    await cell.getRow().update(await response.json());
+                } catch (error) {
+                    cell.restoreOldValue();
+                    say('danger', 'Remark not saved (' + error.message + '). Reload the page and try again.');
+                }
+            }
+
+            // Every saved remark of a row, newest first.
+            function remarkHistory(entries) {
+                const box = document.createElement('div');
+                box.style.cssText = 'max-width: 340px; max-height: 260px; overflow-y: auto; padding: 4px 8px;';
+                if (!entries.length) box.textContent = 'No history yet.';
+                entries.forEach(entry => {
+                    const item = document.createElement('div');
+                    item.className = 'border-bottom py-1';
+                    const meta = document.createElement('small');
+                    meta.className = 'd-block text-muted';
+                    meta.textContent = shortDate(entry.at) + (entry.user ? ' · ' + entry.user : '');
+                    const body = document.createElement('div');
+                    body.textContent = entry.remark || '(cleared)';
+                    item.append(meta, body);
+                    box.append(item);
+                });
+                return box;
+            }
 
             const table = new Tabulator('#otd-report-table', {
                 ajaxURL: @json(route('otd.report.data')),
@@ -211,6 +278,13 @@
                             return value ? badge : '';
                         },
                     }),
+                    {
+                        title: 'GE', field: 'gofo_exception', hozAlign: 'center', sorter: 'boolean',
+                        headerTooltip: 'GOFO exceptions Issues',
+                        formatter: cell => cell.getValue()
+                            ? '<i class="fas fa-triangle-exclamation text-danger" title="This order is on the GOFO Exceptions page"></i>'
+                            : '',
+                    },
                     { title: 'Unit', field: 'unit_count', hozAlign: 'right', sorter: 'number' },
                     date('Order date', 'order_date'),
                     date('Promised', 'promised_ship_date'),
@@ -234,9 +308,20 @@
                     list('Ext', 'late_with_extension', { headerTooltip: 'Late with extension too' }),
                     list('Carrier', 'carrier_name'),
                     // Half the width of the longest method; the full text shows on hover.
-                    list('Ship method', 'ship_method', { width: 145, tooltip: true }),
+                    list('Ship method', 'ship_method', { width: 145, tooltip: plainTooltip }),
                     list('Shipping option', 'shipping_option'),
-                    text('Tracking ID', 'tracking_id', { width: 110, hozAlign: 'center', formatter: idDot('Tracking ID') }),
+                    text('Track', 'tracking_id', { width: 110, hozAlign: 'center', formatter: idDot('Tracking ID', (number, row) => trackingUrl(number, row.carrier_name)) }),
+                    text('Remarks', 'remark', {
+                        width: 220, editor: 'input', editorParams: { elementAttributes: { maxlength: '1000' } },
+                        tooltip: plainTooltip, formatter: 'plaintext', cellEdited: saveRemark,
+                    }),
+                    {
+                        title: 'History', field: 'remark_history', hozAlign: 'center', headerSort: false,
+                        formatter: cell => (cell.getValue() || []).length
+                            ? '<i class="fas fa-clock-rotate-left text-primary" title="Show history"></i> ' + cell.getValue().length
+                            : '',
+                        clickPopup: (event, cell) => remarkHistory(cell.getValue() || []),
+                    },
                     list('Origin country', 'origin_country', { visible: false }),
                     date('Last uploaded', 'last_uploaded'),
                 ],

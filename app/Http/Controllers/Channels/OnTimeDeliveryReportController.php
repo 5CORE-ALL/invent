@@ -4,12 +4,15 @@ namespace App\Http\Controllers\Channels;
 
 use App\Http\Controllers\Controller;
 use App\Models\AmazonOtdrSnapshot;
+use App\Models\GofoException;
 use App\Models\OnTimeDeliveryRecord;
+use App\Models\OnTimeDeliveryRemark;
 use App\Models\ProductMaster;
 use App\Models\ShopifySku;
 use App\Services\OnTimeDeliveryReportImport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -36,6 +39,8 @@ class OnTimeDeliveryReportController extends Controller
 
         $date = fn ($value) => $value?->format('Y-m-d H:i');
         $types = $this->shippingMasterTypes();
+        $remarks = $this->remarkHistory()->groupBy('record_id');
+        $gofoOrders = $this->gofoExceptionOrders();
 
         return response()->json(
             OnTimeDeliveryRecord::query()
@@ -47,6 +52,7 @@ class OnTimeDeliveryReportController extends Controller
                     'order_id' => $r->order_id,
                     'sku' => $r->sku,
                     'type' => $types[ShopifySku::normalizeSkuForShopifyLookup($r->sku)] ?? '',
+                    'gofo_exception' => isset($gofoOrders[strtoupper(trim($r->order_id))]),
                     'unit_count' => $r->unit_count,
                     'order_date' => $date($r->order_date),
                     'promised_ship_date' => $date($r->promised_ship_date),
@@ -57,13 +63,76 @@ class OnTimeDeliveryReportController extends Controller
                     'actual_delivery_date' => $date($r->actual_delivery_date),
                     'late_with_extension' => $r->late_with_extension === null ? '' : ($r->late_with_extension ? 'Yes' : 'No'),
                     'carrier_name' => preg_replace('/^\s*gofo([\s,]+inc\.?)?\s*$/i', 'GOFO', (string) $r->carrier_name),
-                    'ship_method' => $r->ship_method,
+                    'ship_method' => match (strtoupper(trim((string) $r->ship_method))) {
+                        'USPS_PTP_GAC' => 'USPS',
+                        'STANDARD' => 'STD',
+                        default => $r->ship_method,
+                    },
                     'shipping_option' => $r->shipping_option,
                     'tracking_id' => $r->tracking_id,
+                    ...$this->remarkFields($remarks->get($r->id, collect())),
                     'origin_country' => $r->origin_country,
                     'last_uploaded' => $r->updated_at?->format('Y-m-d'),
                 ])
         );
+    }
+
+    /** @return array<string, int> order numbers listed on the GOFO Exceptions page, as keys */
+    private function gofoExceptionOrders(): array
+    {
+        if (! Schema::hasTable('gofo_exceptions')) {
+            return [];
+        }
+
+        return GofoException::query()->whereNotNull('order_id')->pluck('order_id')
+            ->map(fn ($id) => strtoupper(trim($id)))->filter()->flip()->all();
+    }
+
+    /** Saves a row's remark. Earlier remarks are kept as its history. */
+    public function saveRemark(Request $request, OnTimeDeliveryRecord $record): JsonResponse
+    {
+        $request->validate(['remark' => ['present', 'nullable', 'string', 'max:1000']]);
+        $remark = (string) $request->input('remark');
+
+        if ($remark !== (string) $this->remarkHistory($record->id)->first()?->remark) {
+            OnTimeDeliveryRemark::create([
+                'record_id' => $record->id,
+                'remark' => $remark,
+                'user_id' => $request->user()?->id,
+            ]);
+        }
+
+        return response()->json($this->remarkFields($this->remarkHistory($record->id)));
+    }
+
+    /** @return Collection<int, OnTimeDeliveryRemark> newest first, for one row or for all */
+    private function remarkHistory(?int $recordId = null): Collection
+    {
+        if (! Schema::hasTable('on_time_delivery_remarks')) {
+            return collect();
+        }
+
+        return OnTimeDeliveryRemark::query()
+            ->with('user:id,name')
+            ->when($recordId, fn ($query) => $query->where('record_id', $recordId))
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    /**
+     * @param  Collection<int, OnTimeDeliveryRemark>  $history  one row's remarks, newest first
+     * @return array{remark: string, remark_history: array<int, array<string, ?string>>}
+     */
+    private function remarkFields(Collection $history): array
+    {
+        return [
+            'remark' => (string) $history->first()?->remark,
+            'remark_history' => $history->map(fn (OnTimeDeliveryRemark $h) => [
+                'remark' => $h->remark,
+                'user' => $h->user?->name,
+                'at' => $h->created_at?->format('Y-m-d H:i'),
+            ])->values()->all(),
+        ];
     }
 
     /**
