@@ -248,7 +248,7 @@
         const $$ = (s, r = document) => [...r.querySelectorAll(s)];
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const money = (n) => (n === null || n === undefined || n === '' || isNaN(n)) ? '-' : '$' + Number(n).toFixed(2);
-        const wt = (oz) => { oz = Number(oz || 0); if (oz <= 0) return '-'; const lb = Math.floor(oz / 16); const o = Math.round((oz - lb * 16) * 10) / 10; return (lb ? lb + ' lb ' : '') + (o ? o + ' oz' : '').trim(); };
+        const wt = (oz) => { oz = Number(oz || 0); if (oz <= 0) return '-'; oz = Math.max(1, Math.round(oz)); const lb = Math.floor(oz / 16); const o = oz - lb * 16; return (lb ? lb + ' lb ' : '') + (o ? o + ' oz' : '').trim(); };
         const CARRIER = {
             usps: ['USPS', '#334eac'], ups: ['UPS', '#7a4a1e'], fedex: ['FedEx', '#5b2d90'], dhl: ['DHL', '#d99e00'],
             gofo: ['GOFO', '#0891b2'], ontrac: ['OnTrac', '#15803d'], amazon: ['AMZ', '#0f172a'], other: ['SHIP', '#64748b'],
