@@ -2173,6 +2173,14 @@ class CategoryController extends Controller
 
     public function updateDimWtMaster(Request $request)
     {
+        // Rates, label qty / type and charges are Shipping Master data. Dimensions and weights stay open to Dim/Wt Master users.
+        if ($request->hasAny(\App\Support\ShippingMasterAccess::RATE_FIELDS) && ! \App\Support\ShippingMasterAccess::canEdit(Auth::user())) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only Shreya, Pankti and the president can change Shipping Master rates.',
+            ], 403);
+        }
+
         try {
             $validated = $request->validate([
                 'product_id' => 'required|integer',
@@ -2695,6 +2703,12 @@ class CategoryController extends Controller
      */
     public function storeShippingSlabRateHistory(Request $request)
     {
+        if (! \App\Support\ShippingMasterAccess::canEdit(Auth::user())) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only Shreya, Pankti and the president can change Shipping Master data.',
+            ], 403);
+        }
         $validated = $request->validate([
             'changes' => 'required|array|min:1',
             'changes.*.slab_key' => 'required|string|max:64',
@@ -3093,7 +3107,9 @@ class CategoryController extends Controller
 
     public function shippingMaster()
     {
-        return view('shipping-master');
+        return view('shipping-master', [
+            'canEditShipping' => \App\Support\ShippingMasterAccess::canEdit(Auth::user()),
+        ]);
     }
 
     public function getShippingMasterData(Request $request)
@@ -3321,6 +3337,12 @@ class CategoryController extends Controller
     public function updateShippingMaster(Request $request)
     {
         $request->headers->set('Accept', 'application/json');
+        if (! \App\Support\ShippingMasterAccess::canEdit(Auth::user())) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only Shreya, Pankti and the president can change Shipping Master data.',
+            ], 403);
+        }
 
         $validated = $request->validate([
             'sku' => 'required|string',
@@ -3427,6 +3449,12 @@ class CategoryController extends Controller
     public function storeShippingMaster(Request $request)
     {
         $request->headers->set('Accept', 'application/json');
+        if (! \App\Support\ShippingMasterAccess::canEdit(Auth::user())) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only Shreya, Pankti and the president can change Shipping Master data.',
+            ], 403);
+        }
 
         $validated = $request->validate([
             'sku' => 'required|string',
