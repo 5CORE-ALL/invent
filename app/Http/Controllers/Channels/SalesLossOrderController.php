@@ -47,7 +47,7 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
     private const PI_ROWS_CACHE_KEY = 'slo_price_increase_rows_v3';
 
     /** Per SKU and day: orders / units / amount-weighted NROI% and NPFT% (for the sibling rows of the loss modal). */
-    private const SKU_DAYS_CACHE_KEY = 'slo_sku_days_v1';
+    private const SKU_DAYS_CACHE_KEY = 'slo_sku_days_v2';
 
     public function index(GofoExpressService $gofo, VeeqoApiService $veeqo): View
     {
@@ -226,10 +226,10 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
 
             $payload = request()->boolean('refresh')
                 ? null
-                : \Illuminate\Support\Facades\Cache::get('slo_loss_summary_v5');
+                : \Illuminate\Support\Facades\Cache::get('slo_loss_summary_v6');
             if (! is_array($payload)) {
                 $payload = $this->buildLossSummary();
-                \Illuminate\Support\Facades\Cache::put('slo_loss_summary_v5', $payload, 180);
+                \Illuminate\Support\Facades\Cache::put('slo_loss_summary_v6', $payload, 180);
             }
 
             return response()->json(['success' => true] + $payload);
@@ -285,7 +285,7 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
             $loss = ($isLoss && $pct !== null && $pct < 0 && $amount > 0) ? round($amount * $pct / 100, 2) : 0.0;
             // Multi-SKU orders carry a label like "RTRO MIC CH BLU +1" — not a real SKU, so the
             // /price-increase lookup (image, LMP, SPRICE, INV, L30, Dil%) found nothing. Use the first SKU.
-            $sku = trim((string) preg_replace('/\s*\+\d+$/', '', trim((string) ($row['sku'] ?? ''))));
+            $sku = trim((string) preg_replace('/\s+\+\d+$/', '', trim((string) ($row['sku'] ?? ''))));
 
             // Every sold SKU, per day — the sibling rows of the loss modal show their own sales from this
             if ($sku !== '') {
@@ -627,8 +627,34 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
         }
 
         if ($map !== []) {
-            \Illuminate\Support\Facades\Cache::put(self::PI_ROWS_CACHE_KEY, $map, now()->addMinutes(30));
+            // Kept for hours (the table takes a minute or more to build, so a cold cache made the loss modal's
+            // INV / L30 / Dil% / LMP / SPRICE columns come back empty); sales-loss:warm-products refreshes it.
+            \Illuminate\Support\Facades\Cache::put(self::PI_ROWS_CACHE_KEY, $map, now()->addHours(3));
         }
+    }
+
+    /**
+     * Build the /price-increase rows now (when nobody opened that table lately) so the loss modal never starts cold.
+     * Returns how many SKUs are cached.
+     */
+    public function warmPriceIncreaseRows(): int
+    {
+        @ini_set('memory_limit', '1024M');
+        @set_time_limit(0);
+        app(\App\Http\Controllers\MarketPlace\CvrMasterController::class)
+            ->getCvrDataJson(\Illuminate\Http\Request::create('/cvr-master-data-json', 'GET'));
+        $cached = \Illuminate\Support\Facades\Cache::get(self::PI_ROWS_CACHE_KEY);
+
+        return is_array($cached) ? count($cached) : 0;
+    }
+
+    /** SKU compared the way the /price-increase table matches Amazon SKUs: no spaces, PCS = PC, any case. */
+    protected static function sloSkuNorm(string $sku): string
+    {
+        $s = strtoupper(str_replace("\xc2\xa0", ' ', $sku));
+        $s = (string) preg_replace('/\s+/', '', $s);
+
+        return (string) preg_replace('/PCS$/', 'PC', $s);
     }
 
     /**
@@ -701,13 +727,18 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
                 $r = $pi[$k] ?? null;
                 if ($r === null) {
                     // SKU spelled differently in the orders (spaces / PCS vs PC)
-                    $compact = str_replace(' ', '', $k);
-                    foreach ($pi as $pk => $pr) {
-                        if (str_replace(' ', '', $pk) === $compact) {
-                            $k = $pk;
-                            $r = $pr;
-                            break;
+                    $normIndex ??= (function () use ($pi) {
+                        $idx = [];
+                        foreach ($pi as $pk => $pr) {
+                            $idx[self::sloSkuNorm((string) $pk)] ??= $pk;
                         }
+
+                        return $idx;
+                    })();
+                    $pk = $normIndex[self::sloSkuNorm($k)] ?? null;
+                    if ($pk !== null) {
+                        $k = $pk;
+                        $r = $pi[$pk];
                     }
                 }
                 if ($r === null) {
