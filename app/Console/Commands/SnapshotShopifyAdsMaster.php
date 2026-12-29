@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Http\Controllers\MarketPlace\ShopifyAdsMasterController;
+use App\Http\Controllers\MarketPlace\ShopifyAdsMasterDuplicateController;
 use Illuminate\Console\Command;
 
 /**
@@ -18,11 +19,15 @@ class SnapshotShopifyAdsMaster extends Command
 
     public function handle(): int
     {
-        $controller = app(ShopifyAdsMasterController::class);
+        // /shopify-ads-master-duplicate also has the TikTok rows, which the main dashboard
+        // hides. TikTok has no per-day source, so a day not saved here stays empty.
+        foreach ([ShopifyAdsMasterController::class, ShopifyAdsMasterDuplicateController::class] as $class) {
+            $controller = app($class);
 
-        // data() writes today's snapshot; history() stores any calculated gap days.
-        $controller->data();
-        $controller->history(request()->duplicate(['days' => 32]));
+            // data() writes today's snapshot; history() stores any calculated gap days.
+            $controller->data();
+            $controller->history(request()->duplicate(['days' => 32]));
+        }
 
         $this->info('Shopify Ads Master snapshot saved.');
 

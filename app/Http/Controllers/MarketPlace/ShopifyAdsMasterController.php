@@ -790,8 +790,8 @@ class ShopifyAdsMasterController extends Controller
         ];
     }
 
-    /** Days of chart series read to colour the table's trend dots. */
-    private const TREND_WINDOW_DAYS = 8;
+    /** Days of chart series read to colour the table's trend dots. Same as the chart's default L30 window. */
+    private const TREND_WINDOW_DAYS = 30;
 
     /** Pseudo-channel key used to store the store-level S Sales snapshot. */
     private const SSALES_CHANNEL = '__ssales__';
