@@ -2575,9 +2575,15 @@ class TaskController extends Controller
 
         $rows = $this->taskGridRows($tasks->map(fn ($task) => [$task, true, 'Missed'])->all());
 
+        // Event (ATE) tasks are pink on the grid. Their links point at the original task id.
+        $ate = \App\Support\AteTaskLinks::forGrid(
+            $tasks->map(fn ($task) => (object) array_merge($task->getAttributes(), ['id' => (int) $task->original_task_id]))
+        )['ate'];
+
         foreach ($rows as $i => $row) {
             $task = $tasks[$i];
             $rows[$i] = array_merge($row, [
+                'is_ate_task' => isset($ate[(int) $task->original_task_id]) ? 1 : 0,
                 'id' => -1 * (int) $task->id,
                 'missed_archived' => 1,
                 'parent_task_id' => null,

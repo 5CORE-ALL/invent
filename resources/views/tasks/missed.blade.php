@@ -2,6 +2,29 @@
 
 @section('css')
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
+    <style>
+        /* Same colours as Task Manager (tasks/index) */
+        #missed-table.tabulator .tabulator-header,
+        #missed-table.tabulator .tabulator-header .tabulator-col {
+            background-color: #f8f9fa;
+            color: #495057;
+            text-transform: uppercase;
+        }
+        #missed-table .tabulator-row { background: #fff; border-bottom: 1px solid #e9ecef; }
+        #missed-table .tabulator-row.automated-task,
+        #missed-table .tabulator-row.automated-task .tabulator-cell { background-color: #fffbea; }
+        #missed-table .tabulator-row.automated-task.tabulator-row-even,
+        #missed-table .tabulator-row.automated-task.tabulator-row-even .tabulator-cell { background-color: #fff7cc; }
+        #missed-table .tabulator-row.automated-task:hover,
+        #missed-table .tabulator-row.automated-task:hover .tabulator-cell { background-color: #fef3c7; }
+        /* Event (ATE) tasks - light pink */
+        #missed-table .tabulator-row.ate-task,
+        #missed-table .tabulator-row.ate-task .tabulator-cell { background-color: #ffe4ef; }
+        #missed-table .tabulator-row.ate-task.tabulator-row-even,
+        #missed-table .tabulator-row.ate-task.tabulator-row-even .tabulator-cell { background-color: #ffd9e8; }
+        #missed-table .tabulator-row.ate-task:hover,
+        #missed-table .tabulator-row.ate-task:hover .tabulator-cell { background-color: #ffc9de; }
+    </style>
 @endsection
 
 @section('content')
@@ -47,6 +70,23 @@
                 return isNaN(date) ? '-' : date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
             }
 
+            // Red warning + round D / W / M badge, as in the Task Manager TASK column.
+            var scheduleBadges = { daily: ['D', 'Daily', '#0d6efd'], weekly: ['W', 'Weekly', '#6f42c1'], monthly: ['M', 'Monthly', '#0f766e'] };
+
+            function formatTask(cell) {
+                var data = cell.getData();
+                var html = '<i class="mdi mdi-alert" title="Missed" style="color:#dc3545;font-size:16px;margin-right:4px;vertical-align:middle;"></i>';
+                var badge = Number(data.is_ate_task) === 1
+                    ? ['ATE', 'Auto Task Event', '#ec4899']
+                    : Number(data.is_automate_task) === 1 && scheduleBadges[String(data.schedule_type || '').toLowerCase()];
+                if (badge) {
+                    html += '<span title="' + badge[1] + '" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:' + badge[2] + ';color:#fff;font-weight:700;font-size:' + (badge[0].length > 1 ? '8px' : '11px') + ';margin-right:6px;vertical-align:middle;">' + badge[0] + '</span>';
+                }
+                var title = document.createElement('strong');
+                title.textContent = String(data.title || '').replace(/\s*\[Auto:\s*\d{1,2}-[A-Za-z]{3}-\d{2}\]\s*$/i, '');
+                return html + title.outerHTML;
+            }
+
             var table = new Tabulator('#missed-table', {
                 ajaxURL: "{{ route('tasks.missedData') }}",
                 layout: 'fitColumns',
@@ -56,13 +96,19 @@
                 paginationSizeSelector: [25, 50, 100, 200],
                 placeholder: 'No missed tasks',
                 initialSort: [{ column: 'start_date', dir: 'desc' }],
+                rowFormatter: function (row) {
+                    var ate = Number(row.getData().is_ate_task) === 1;
+                    var automated = !ate && Number(row.getData().is_automate_task) === 1;
+                    row.getElement().classList.toggle('ate-task', ate);
+                    row.getElement().classList.toggle('automated-task', automated);
+                    row.getElement().style.borderLeft = ate ? '4px solid #ec4899' : (automated ? '4px solid #ffc107' : '');
+                },
                 columns: [
                     { title: 'Date', field: 'start_date', width: 120, formatter: formatDate },
-                    { title: 'Task', field: 'title', minWidth: 260, widthGrow: 3, formatter: 'plaintext', tooltip: true },
+                    { title: 'Task', field: 'title', minWidth: 260, widthGrow: 3, formatter: formatTask, tooltip: function (e, cell) { return cell.getElement().textContent; } },
                     { title: 'Group', field: 'group', formatter: 'plaintext' },
                     { title: 'Assignor', field: 'assignor_name', formatter: 'plaintext' },
                     { title: 'Assignee', field: 'assignee_name', formatter: 'plaintext' },
-                    { title: 'Schedule', field: 'schedule_type', width: 110, formatter: 'plaintext' },
                     {
                         title: '', width: 60, headerSort: false, hozAlign: 'center',
                         formatter: function () {
