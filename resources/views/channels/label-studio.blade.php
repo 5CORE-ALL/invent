@@ -172,6 +172,7 @@
                     <select class="ls-select" id="lsChannel"><option value="">All channels</option></select>
                     <label class="ls-switch"><input type="checkbox" id="lsNeedsSize"> Missing weight / size</label>
                     <label class="ls-switch"><input type="checkbox" id="lsHideBought" checked> Hide label bought</label>
+                    <button type="button" class="ls-btn pri" id="lsFetchRates" title="Get the cheapest rate for every order in the list from all connected carrier APIs">Fetch rates</button>
                     <span class="ls-spacer"></span>
                     <span class="ls-sub" id="lsOrdersNote"></span>
                 </div>
@@ -314,7 +315,7 @@
                     { title: 'Item W IN Decl', field: 'width', width: 84, hozAlign: 'center', headerTooltip: 'From Shipping Master: Item W IN Decl (the ACT value when Decl is empty), or what you typed in the rate window. Every carrier is priced on this. A missing side is priced as 6 in.', formatter: (c) => { const v = parseFloat(c.getValue()) || 0; return v > 0 ? '<span class="ls-strong">' + Math.round(v) + '</span>' : '<span class="ls-pill amber" title="Missing: priced as 6 in">6?</span>'; } },
                     { title: 'Item H IN Decl', field: 'height', width: 84, hozAlign: 'center', headerTooltip: 'From Shipping Master: Item H IN Decl (the ACT value when Decl is empty), or what you typed in the rate window. Every carrier is priced on this. A missing side is priced as 6 in.', formatter: (c) => { const v = parseFloat(c.getValue()) || 0; return v > 0 ? '<span class="ls-strong">' + Math.round(v) + '</span>' : '<span class="ls-pill amber" title="Missing: priced as 6 in">6?</span>'; } },
                     { title: 'Buyer paid', field: 'buyer_paid', width: 100, formatter: (c) => '<div><div class="ls-strong">' + money(c.getValue()) + '</div><div class="ls-sub">' + esc((c.getData().buyer_method || '').slice(0, 16)) + '</div></div>' },
-                    { title: 'Best rate', field: 'best', width: 140, formatter: (c) => { const b = c.getValue(); return b ? '<div><div class="ls-best">' + money(b.amount) + '</div><div class="ls-sub">' + esc(b.label) + '</div></div>' : '<span class="ls-sub">-</span>'; } },
+                    { title: 'Best rate', field: 'best', width: 140, formatter: (c) => { const b = c.getValue(); if (b) return '<div><div class="ls-best">' + money(b.amount) + '</div><div class="ls-sub">' + esc(b.label) + '</div></div>'; const e = c.getData().best_err; return e ? '<span class="ls-sub" style="color:#b45309" title="' + esc(e) + '">no rate</span>' : '<span class="ls-sub">-</span>'; } },
                     { title: '', field: 'label_bought', width: 130, hozAlign: 'right', headerSort: false, formatter: (c) => c.getValue() ? '<span class="ls-pill green">Label bought</span>' : '<button type="button" data-compare="1" class="ls-btn pri" style="padding:6px 12px">Compare rates</button>' },
                 ],
             });
@@ -359,6 +360,52 @@
         }
         ['input', 'change'].forEach((ev) => ['#lsSearch', '#lsChannel', '#lsNeedsSize', '#lsHideBought'].forEach((s) => $(s).addEventListener(ev, applyOrderFilters)));
         $('#lsRefresh').addEventListener('click', () => loadOrders(true));
+
+        /* ---------- fetch the best rate for every order ---------- */
+        let fetchingRates = false, stopFetching = false;
+        async function fetchBestRate(o) {
+            const row = ordersTable.getRow(o.order_id);
+            const set = (u) => { Object.assign(o, u); if (row) row.update(u); };
+            if (!(o.weight_oz > 0)) { set({ best: null, best_err: 'No declared weight: add it in Shipping Master' }); return; }
+            if (!o.zip) { set({ best: null, best_err: 'No destination ZIP' }); return; }
+            const providers = (window.LS.providers || []).filter((p) => p.configured);
+            const payload = {
+                to: { name: o.name, company: o.company, street1: o.street1, street2: o.street2, city: o.city, state: o.state, zip: o.zip, country: o.country, phone: o.phone, email: o.email, residential: o.residential },
+                from: {}, weight_oz: o.weight_oz, length: o.length, width: o.width, height: o.height,
+                allocation_id: o.allocation_id, order_id: o.order_id, order_number: o.number, fresh: false,
+            };
+            const sid = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+            const results = await Promise.all(providers.map((p) => api(window.LS.urls.quote, { method: 'POST', body: JSON.stringify(Object.assign({}, payload, { provider: p.key, session: sid })) })));
+            let top = null, err = '';
+            results.forEach((r) => { if (!r.ok) { err = err || r.message || ''; return; } if (!top || (r.done || 0) >= (top.done || 0)) top = r; });
+            const best = top && top.rates && top.rates[0];
+            if (best) set({ best: { amount: best.amount, label: best.carrier_name + ' ' + best.service }, best_err: '' });
+            else set({ best: null, best_err: err || 'No carrier returned a rate' });
+        }
+        async function fetchAllRates() {
+            const btn = $('#lsFetchRates');
+            if (fetchingRates) { stopFetching = true; btn.textContent = 'Stopping...'; return; }
+            if (!(window.LS.providers || []).some((p) => p.configured)) { toast('No shipping API is connected.', 'err'); return; }
+            const todo = ordersTable.getData('active').filter((r) => !r.label_bought);
+            if (!todo.length) { toast('No orders in the list to price.', 'err'); return; }
+            fetchingRates = true; stopFetching = false;
+            let done = 0, found = 0, next = 0;
+            const tick = () => { btn.textContent = 'Stop (' + done + '/' + todo.length + ')'; };
+            tick();
+            const worker = async () => {
+                while (!stopFetching && next < todo.length) {
+                    const o = orders.find((x) => x.order_id === todo[next++].order_id);
+                    if (!o) { done++; continue; }
+                    try { await fetchBestRate(o); if (o.best) found++; } catch (e) { /* keep going */ }
+                    done++; tick();
+                }
+            };
+            await Promise.all([worker(), worker(), worker()]);
+            fetchingRates = false;
+            btn.textContent = 'Fetch rates';
+            toast((stopFetching ? 'Stopped. ' : 'Done. ') + found + ' of ' + done + ' orders priced.' + (found < done ? ' Orders showing "no rate" have a hover note with the reason.' : ''), found ? '' : 'err');
+        }
+        $('#lsFetchRates').addEventListener('click', fetchAllRates);
 
         /* ---------- purchased ---------- */
         function buildBought() {
