@@ -12,128 +12,6 @@
         box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
     }
 
-    .product-card {
-        border: 1px solid #e0e0e0;
-        border-radius: 6px;
-        background: #fff;
-        transition: all 0.2s ease;
-        height: 100%;
-        display: flex;
-        flex-direction: column;
-        position: relative;
-        overflow: hidden;
-    }
-
-    .product-card:hover {
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-        transform: translateY(-2px);
-        border-color: #ff0050;
-    }
-
-    .product-checkbox {
-        position: absolute;
-        top: 8px;
-        left: 8px;
-        width: 20px;
-        height: 20px;
-        cursor: pointer;
-        z-index: 10;
-    }
-
-    .product-image-container {
-        position: relative;
-        padding: 10px;
-        background: #fafafa;
-        text-align: center;
-        height: 140px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-
-    .product-image {
-        max-width: 100%;
-        max-height: 120px;
-        object-fit: contain;
-        cursor: pointer;
-        transition: transform 0.2s ease;
-    }
-
-    .product-image:hover {
-        transform: scale(1.05);
-    }
-
-    .product-body {
-        padding: 10px;
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-    }
-
-    .product-title {
-        font-weight: 500;
-        color: #ff0050;
-        margin-bottom: 8px;
-        font-size: 13px;
-        line-height: 1.3;
-        height: 50px;
-        display: -webkit-box;
-        -webkit-line-clamp: 3;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-        text-decoration: none;
-        cursor: pointer;
-    }
-
-    .product-title:hover {
-        text-decoration: underline;
-        color: #cc003f;
-    }
-
-    .product-meta {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 5px;
-        margin-bottom: 8px;
-    }
-
-    .meta-badge {
-        display: inline-block;
-        padding: 3px 8px;
-        border-radius: 3px;
-        font-size: 11px;
-        font-weight: 600;
-    }
-
-    .price-badge {
-        background: #FFE7EF;
-        color: #ff0050;
-        font-size: 14px;
-        font-weight: 700;
-        padding: 4px 10px;
-    }
-
-    .rating-badge {
-        background: #FFF8E1;
-        color: #F57C00;
-        font-size: 11px;
-        font-weight: 600;
-    }
-
-    .sold-badge {
-        background: #E0F2F1;
-        color: #00796B;
-        font-size: 11px;
-        font-weight: 600;
-    }
-
-    .pid-badge {
-        background: #E3F2FD;
-        color: #1565C0;
-        font-family: monospace;
-        font-size: 10px;
-    }
-
     .search-history {
         display: flex;
         gap: 10px;
@@ -421,7 +299,7 @@
                         </div>
                     </div>
 
-                    <div class="row g-3" id="resultsContent"></div>
+                    <div id="resultsContent"></div>
                 </div>
             </div>
         </div>
@@ -451,6 +329,7 @@
 @endsection
 
 @section('script')
+@include('repricer.partials.results-table')
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
 $(document).ready(function () {
@@ -521,7 +400,7 @@ $(document).ready(function () {
     $('#saveCompetitorsBtn').on('click', saveSelectedCompetitors);
 
     $('#selectAllCheckbox').on('change', function () {
-        $('.competitor-checkbox').prop('checked', $(this).prop('checked'));
+        RepricerTable.selectAll($(this).prop('checked'));
     });
 
     $('#toggleSkuList').on('click', function () {
@@ -641,84 +520,47 @@ $(document).ready(function () {
             </div>
         `);
 
-        let html = '';
+        // Display results
+        RepricerTable.destroy();
+        $('#resultsContainer').show(); // must be visible before the table measures its width
+
         if (results.length === 0) {
-            html = '<p class="text-muted">No results found for this query.</p>';
+            $('#resultsContent').html('<p class="text-muted">No results found for this query.</p>');
             $('#bulkActionsContainer').hide();
         } else {
             $('#bulkActionsContainer').show();
-
-            let bulkSkuOptions = '<option value="">Select SKU for all checked rows</option>';
-            availableSkus.forEach(function (sku) {
+            
+            // Populate bulk SKU dropdown (exclude parent SKUs)
+            let bulkSkuOptions = '<option value="">Select SKU for all checked products</option>';
+            availableSkus.forEach(function(sku) {
                 if (!sku.toUpperCase().startsWith('PARENT')) {
-                    bulkSkuOptions += `<option value="${escapeHtml(sku)}">${escapeHtml(sku)}</option>`;
+                    bulkSkuOptions += `<option value="${RepricerTable.esc(sku)}">${RepricerTable.esc(sku)}</option>`;
                 }
             });
             $('#bulkSkuSelect').html(bulkSkuOptions);
             $('#selectAllCheckbox').prop('checked', false);
 
-            results.forEach(function (item) {
-                const price = item.price ? `$${parseFloat(item.price).toFixed(2)}` : 'N/A';
-                const rating = item.rating ? `${parseFloat(item.rating).toFixed(1)} ★` : '';
-                const reviews = item.reviews ? `(${Number(item.reviews).toLocaleString()})` : '';
-                const sold = item.sold_count ? `${Number(item.sold_count).toLocaleString()} sold` : '';
-                const image = item.image || 'https://via.placeholder.com/100';
-                const productLink = item.product_link || '#';
-                const priceValue = item.price || 0;
-
-                html += `
-                    <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
-                        <div class="product-card">
-                            <input type="checkbox" class="competitor-checkbox product-checkbox form-check-input"
-                                data-product-id="${escapeHtml(item.product_id || '')}"
-                                data-marketplace="${escapeHtml(item.marketplace || 'tiktok')}"
-                                data-region="${escapeHtml(item.region || 'US')}"
-                                data-title="${escapeHtml(item.title || '')}"
-                                data-brand="${escapeHtml(item.brand_name || '')}"
-                                data-seller="${escapeHtml(item.seller_name || '')}"
-                                data-price="${priceValue}"
-                                data-min-price="${item.min_price ?? ''}"
-                                data-max-price="${item.max_price ?? ''}"
-                                data-link="${escapeHtml(productLink)}"
-                                data-image="${escapeHtml(item.image || '')}"
-                                data-rating="${item.rating != null ? item.rating : ''}"
-                                data-reviews="${item.reviews != null ? item.reviews : ''}"
-                                data-sold-count="${item.sold_count != null ? item.sold_count : ''}">
-
-                            <div class="product-image-container">
-                                <img src="${image}" alt="${escapeHtml(item.title || 'Product')}"
-                                    class="product-image"
-                                    onclick="window.open('${escapeHtml(productLink)}', '_blank')">
-                            </div>
-
-                            <div class="product-body">
-                                <a href="${escapeHtml(productLink)}" target="_blank" class="product-title text-decoration-none">
-                                    ${escapeHtml(item.title || 'No title')}
-                                </a>
-
-                                <div class="product-meta">
-                                    <span class="meta-badge price-badge">${price}</span>
-                                    ${rating ? `<span class="meta-badge rating-badge">${rating} ${reviews}</span>` : ''}
-                                    ${sold ? `<span class="meta-badge sold-badge">${sold}</span>` : ''}
-                                </div>
-
-                                <div class="product-meta">
-                                    <span class="meta-badge pid-badge">${escapeHtml(item.product_id || '')}</span>
-                                    ${item.seller_name ? `<span class="meta-badge" style="background:#F3E5F5;color:#6A1B9A;">${escapeHtml(item.seller_name)}</span>` : ''}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                `;
-            });
+            const col = RepricerTable.col;
+            RepricerTable.render(results, [
+                col.image(productLink),
+                col.link('title', 'Title', productLink, { minWidth: 200, widthGrow: 4 }),
+                col.link('product_id', 'Product ID', productLink, { width: 160 }),
+                col.money('price', 'Price'),
+                col.rating(),
+                col.count('reviews', 'Reviews'),
+                col.count('sold_count', 'Sold'),
+                col.text('seller_name', 'Seller', { width: 140 }),
+                { title: 'Position', field: 'position', width: 100, hozAlign: 'center', sorter: 'number' }
+            ]);
         }
-
-        $('#resultsContent').html(html);
-        $('#resultsContainer').show();
-
+        
         setTimeout(initializeSelect2, 100);
     }
-
+    
+    function productLink(item) {
+        return item.product_link || '#';
+    }
+    
     function loadSearchHistory() {
         $.ajax({
             url: '/repricer/tiktok-search/history',
@@ -792,30 +634,31 @@ $(document).ready(function () {
             return;
         }
 
-        const checkedCompetitors = $('.competitor-checkbox:checked');
+        const checkedCompetitors = RepricerTable.selected();
         if (checkedCompetitors.length === 0) {
             alert('Please select at least one competitor product.');
             return;
         }
 
         const competitors = [];
-        checkedCompetitors.each(function () {
-            const cb = $(this);
+        const toNumber = (value, parse) => value !== null && value !== undefined && value !== '' ? parse(value) : null;
+        const toInt = value => parseInt(value, 10);
+        checkedCompetitors.forEach(function (item) {
             const payload = {
-                product_id: String(cb.data('product-id') || ''),
-                marketplace: cb.data('marketplace') || 'tiktok',
-                region: cb.data('region') || 'US',
-                product_title: cb.data('title') || null,
-                brand_name: cb.data('brand') || null,
-                seller_name: cb.data('seller') || null,
-                product_link: cb.data('link') || null,
-                image: cb.data('image') || null,
-                price: parseFloat(cb.data('price')) || 0,
-                min_price: cb.attr('data-min-price') !== '' && cb.attr('data-min-price') != null ? parseFloat(cb.attr('data-min-price')) : null,
-                max_price: cb.attr('data-max-price') !== '' && cb.attr('data-max-price') != null ? parseFloat(cb.attr('data-max-price')) : null,
-                rating: cb.attr('data-rating') !== '' && cb.attr('data-rating') != null ? parseFloat(cb.attr('data-rating')) : null,
-                reviews: cb.attr('data-reviews') !== '' && cb.attr('data-reviews') != null ? parseInt(cb.attr('data-reviews'), 10) : null,
-                sold_count: cb.attr('data-sold-count') !== '' && cb.attr('data-sold-count') != null ? parseInt(cb.attr('data-sold-count'), 10) : null
+                product_id: String(item.product_id || ''),
+                marketplace: item.marketplace || 'tiktok',
+                region: item.region || 'US',
+                product_title: item.title || null,
+                brand_name: item.brand_name || null,
+                seller_name: item.seller_name || null,
+                product_link: productLink(item),
+                image: item.image || null,
+                price: parseFloat(item.price) || 0,
+                min_price: toNumber(item.min_price, parseFloat),
+                max_price: toNumber(item.max_price, parseFloat),
+                rating: toNumber(item.rating, parseFloat),
+                reviews: toNumber(item.reviews, toInt),
+                sold_count: toNumber(item.sold_count, toInt)
             };
             selectedSkus.forEach(function (sku) {
                 competitors.push(Object.assign({}, payload, { sku: String(sku).trim() }));
@@ -846,7 +689,7 @@ $(document).ready(function () {
             success: function (response) {
                 if (response.success) {
                     alert(`✅ Success!\n\n${response.message}\n\nMappings created: ${totalMappings}`);
-                    $('.competitor-checkbox:checked').prop('checked', false);
+                    RepricerTable.selectAll(false);
                     $('#selectAllCheckbox').prop('checked', false);
                     $('#bulkSkuSelect').val('').trigger('change');
                     $('.sku-checkbox').prop('checked', false);

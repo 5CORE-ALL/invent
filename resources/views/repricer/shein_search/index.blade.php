@@ -21,138 +21,6 @@
         margin-bottom: 16px;
     }
 
-    .product-card {
-        border: 1px solid #e0e0e0;
-        border-radius: 6px;
-        background: #fff;
-        transition: all 0.2s ease;
-        height: 100%;
-        display: flex;
-        flex-direction: column;
-        position: relative;
-        overflow: hidden;
-    }
-
-    .product-card:hover {
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-        transform: translateY(-2px);
-        border-color: #000;
-    }
-
-    .product-checkbox {
-        position: absolute;
-        top: 8px;
-        left: 8px;
-        width: 20px;
-        height: 20px;
-        cursor: pointer;
-        z-index: 10;
-    }
-
-    .product-image-container {
-        position: relative;
-        padding: 10px;
-        background: #fafafa;
-        text-align: center;
-        height: 140px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-
-    .product-image {
-        max-width: 100%;
-        max-height: 120px;
-        object-fit: contain;
-        cursor: pointer;
-        transition: transform 0.2s ease;
-    }
-
-    .product-image:hover {
-        transform: scale(1.05);
-    }
-
-    .product-body {
-        padding: 10px;
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-    }
-
-    .product-title {
-        font-weight: 500;
-        color: #000;
-        margin-bottom: 8px;
-        font-size: 13px;
-        line-height: 1.3;
-        height: 50px;
-        display: -webkit-box;
-        -webkit-line-clamp: 3;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-        text-decoration: none;
-        cursor: pointer;
-    }
-
-    .product-title:hover {
-        text-decoration: underline;
-        color: #c2185b;
-    }
-
-    .product-meta {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 5px;
-        margin-bottom: 8px;
-    }
-
-    .meta-badge {
-        display: inline-block;
-        padding: 3px 8px;
-        border-radius: 3px;
-        font-size: 11px;
-        font-weight: 600;
-    }
-
-    .price-badge {
-        background: #fce4ec;
-        color: #ad1457;
-        font-size: 14px;
-        font-weight: 700;
-        padding: 4px 10px;
-    }
-
-    .old-price-badge {
-        background: #f5f5f5;
-        color: #757575;
-        text-decoration: line-through;
-        font-size: 11px;
-    }
-
-    .rating-badge {
-        background: #FFF8E1;
-        color: #F57C00;
-        font-size: 11px;
-        font-weight: 600;
-    }
-
-    .pid-badge {
-        background: #E8F5E9;
-        color: #2E7D32;
-        font-family: monospace;
-        font-size: 10px;
-        max-width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .source-badge {
-        background: #f3e5f5;
-        color: #6a1b9a;
-        font-size: 11px;
-    }
-
     .search-history {
         display: flex;
         gap: 10px;
@@ -454,7 +322,7 @@
                         </div>
                     </div>
 
-                    <div class="row g-3" id="resultsContent"></div>
+                    <div id="resultsContent"></div>
                 </div>
             </div>
         </div>
@@ -482,6 +350,7 @@
 @endsection
 
 @section('script')
+@include('repricer.partials.results-table')
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
 $(document).ready(function() {
@@ -542,7 +411,7 @@ $(document).ready(function() {
     $('#saveCompetitorsBtn').on('click', saveSelectedCompetitors);
 
     $('#selectAllCheckbox').on('change', function() {
-        $('.competitor-checkbox').prop('checked', $(this).prop('checked'));
+        RepricerTable.selectAll($(this).prop('checked'));
     });
 
     $('#toggleSkuList').on('click', function() {
@@ -668,88 +537,47 @@ $(document).ready(function() {
             </div>
         `);
 
-        let html = '';
+        // Display results
+        RepricerTable.destroy();
+        $('#resultsContainer').show(); // must be visible before the table measures its width
 
         if (results.length === 0) {
-            html = '<div class="alert alert-warning">No Shein products found for this query. Try a broader keyword, or check the Raw Response — Google Shopping may not have indexed Shein for this term in the selected country.</div>';
+            $('#resultsContent').html('<div class="alert alert-warning">No Shein products found for this query. Try a broader keyword, or check the Raw Response — Google Shopping may not have indexed Shein for this term in the selected country.</div>');
             $('#bulkActionsContainer').hide();
         } else {
             $('#bulkActionsContainer').show();
-
-            let bulkSkuOptions = '<option value="">Select SKU for all checked rows</option>';
+            
+            // Populate bulk SKU dropdown (exclude parent SKUs)
+            let bulkSkuOptions = '<option value="">Select SKU for all checked products</option>';
             availableSkus.forEach(function(sku) {
                 if (!sku.toUpperCase().startsWith('PARENT')) {
-                    bulkSkuOptions += `<option value="${escapeHtml(sku)}">${escapeHtml(sku)}</option>`;
+                    bulkSkuOptions += `<option value="${RepricerTable.esc(sku)}">${RepricerTable.esc(sku)}</option>`;
                 }
             });
             $('#bulkSkuSelect').html(bulkSkuOptions);
             $('#selectAllCheckbox').prop('checked', false);
 
-            results.forEach(function(item) {
-                const price = item.price ? `$${parseFloat(item.price).toFixed(2)}` : 'N/A';
-                const oldPrice = item.extracted_old_price && parseFloat(item.extracted_old_price) > 0
-                    ? `$${parseFloat(item.extracted_old_price).toFixed(2)}` : '';
-                const rating = item.rating ? `${parseFloat(item.rating).toFixed(1)} ★` : '';
-                const reviews = item.reviews ? `(${parseInt(item.reviews, 10).toLocaleString()})` : '';
-                const image = item.image || 'https://via.placeholder.com/100';
-                const delivery = Array.isArray(item.delivery) ? item.delivery : [];
-                const deliveryJson = delivery.length ? JSON.stringify(delivery).replace(/"/g, '&quot;') : '';
-
-                const productLink = item.product_link || '#';
-                const priceValue = item.price || 0;
-                const sourceLabel = item.source || 'Shein';
-
-                html += `
-                    <div class="col-xl-3 col-lg-4 col-md-6 col-sm-12 mb-3">
-                        <div class="product-card">
-                            <input type="checkbox" class="competitor-checkbox product-checkbox form-check-input"
-                                   data-product-id="${escapeHtml(item.product_id)}"
-                                   data-marketplace="${escapeHtml(item.marketplace || 'shein')}"
-                                   data-title="${escapeHtml(item.title || '')}"
-                                   data-source="${escapeHtml(sourceLabel)}"
-                                   data-price="${priceValue}"
-                                   data-link="${escapeHtml(productLink)}"
-                                   data-image="${escapeHtml(item.image || '')}"
-                                   data-rating="${item.rating != null ? item.rating : ''}"
-                                   data-reviews="${item.reviews != null ? item.reviews : ''}"
-                                   data-extracted-old-price="${item.extracted_old_price != null ? item.extracted_old_price : ''}"
-                                   data-delivery="${deliveryJson}">
-
-                            <div class="product-image-container">
-                                <img src="${image}"
-                                     alt="${escapeHtml(item.title || 'Product')}"
-                                     class="product-image"
-                                     onclick="window.open('${productLink}', '_blank')">
-                            </div>
-
-                            <div class="product-body">
-                                <a href="${productLink}" target="_blank" rel="noopener" class="product-title text-decoration-none">
-                                    ${escapeHtml(item.title || 'No title')}
-                                </a>
-
-                                <div class="product-meta">
-                                    <span class="meta-badge price-badge">${price}</span>
-                                    ${oldPrice ? `<span class="meta-badge old-price-badge">${oldPrice}</span>` : ''}
-                                    ${rating ? `<span class="meta-badge rating-badge">${rating} ${reviews}</span>` : ''}
-                                </div>
-
-                                <div class="product-meta">
-                                    <span class="meta-badge source-badge">${escapeHtml(sourceLabel)}</span>
-                                    <span class="meta-badge pid-badge" title="${escapeHtml(item.product_id)}">${escapeHtml(item.product_id)}</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                `;
-            });
+            const col = RepricerTable.col;
+            RepricerTable.render(results, [
+                col.image(productLink),
+                col.link('title', 'Title', productLink, { minWidth: 220, widthGrow: 4 }),
+                col.link('product_id', 'Product ID', productLink, { width: 140 }),
+                col.money('price', 'Price'),
+                col.money('extracted_old_price', 'Old Price'),
+                col.rating(),
+                col.count('reviews', 'Reviews'),
+                col.text('source', 'Source', { width: 130 }, 'Shein'),
+                { title: 'Position', field: 'position', width: 100, hozAlign: 'center', sorter: 'number' }
+            ]);
         }
-
-        $('#resultsContent').html(html);
-        $('#resultsContainer').show();
-
+        
         setTimeout(initializeSelect2, 100);
     }
-
+    
+    function productLink(item) {
+        return item.product_link || '#';
+    }
+    
     function loadSearchHistory() {
         $.ajax({
             url: '/repricer/shein-search/history',
@@ -822,32 +650,26 @@ $(document).ready(function() {
             return;
         }
 
-        const checkedCompetitors = $('.competitor-checkbox:checked');
+        const checkedCompetitors = RepricerTable.selected();
         if (checkedCompetitors.length === 0) {
-            alert('Please select at least one competitor (check the product boxes)');
+            alert('Please select at least one competitor (tick the rows in the table)');
             return;
         }
 
         const competitors = [];
 
-        checkedCompetitors.each(function() {
-            const cb = $(this);
-            const productId = cb.data('product-id');
-            const marketplace = cb.data('marketplace');
-            const productTitle = cb.data('title');
-            const productLink = cb.data('link');
-            const image = cb.data('image');
-            const price = cb.data('price');
-            const rating = cb.data('rating');
-            const reviews = cb.data('reviews');
-            const sellerName = cb.data('source');
-            const extractedOldPrice = cb.attr('data-extracted-old-price');
-            let delivery = null;
-            const deliveryRaw = cb.attr('data-delivery');
-            if (deliveryRaw) {
-                try { delivery = JSON.parse(deliveryRaw.replace(/&quot;/g, '"')); } catch (e) { delivery = null; }
-            }
-            if (!Array.isArray(delivery)) delivery = null;
+        checkedCompetitors.forEach(function(item) {
+            const productId = item.product_id;
+            const marketplace = item.marketplace;
+            const productTitle = item.title;
+            const link = productLink(item);
+            const image = item.image;
+            const price = item.price;
+            const rating = item.rating;
+            const reviews = item.reviews;
+            const sellerName = item.source || 'Shein';
+            const extractedOldPrice = item.extracted_old_price;
+            const delivery = Array.isArray(item.delivery) && item.delivery.length ? item.delivery : null;
 
             selectedSkus.forEach(function(sku) {
                 competitors.push({
@@ -855,7 +677,7 @@ $(document).ready(function() {
                     sku: String(sku || '').trim(),
                     marketplace: marketplace || 'shein',
                     product_title: productTitle || null,
-                    product_link: productLink || null,
+                    product_link: link,
                     image: image || null,
                     seller_name: sellerName || null,
                     price: parseFloat(price) || 0,
@@ -897,7 +719,7 @@ $(document).ready(function() {
             success: function(response) {
                 if (response.success) {
                     alert(`Success!\n\n${response.message}\n\nMappings created: ${totalMappings}`);
-                    $('.competitor-checkbox:checked').prop('checked', false);
+                    RepricerTable.selectAll(false);
                     $('#selectAllCheckbox').prop('checked', false);
                     $('#bulkSkuSelect').val('').trigger('change');
                     $('.sku-checkbox').prop('checked', false);

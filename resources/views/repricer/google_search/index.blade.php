@@ -5,16 +5,6 @@
 <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
 <style>
     .search-container { background: #fff; border-radius: 8px; padding: 30px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
-    .product-card { border: 1px solid #e0e0e0; border-radius: 6px; background: #fff; transition: all 0.2s ease; height: 100%; display: flex; flex-direction: column; position: relative; overflow: hidden; }
-    .product-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.1); transform: translateY(-2px); border-color: #34a853; }
-    .product-checkbox { position: absolute; top: 8px; left: 8px; width: 20px; height: 20px; cursor: pointer; z-index: 10; }
-    .product-image-container { padding: 10px; background: #fafafa; text-align: center; height: 140px; display: flex; align-items: center; justify-content: center; }
-    .product-image { max-width: 100%; max-height: 120px; object-fit: contain; cursor: pointer; }
-    .product-body { padding: 10px; flex: 1; display: flex; flex-direction: column; }
-    .product-title { font-weight: 500; color: #1a73e8; margin-bottom: 8px; font-size: 13px; line-height: 1.3; height: 50px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-    .meta-badge { display: inline-block; padding: 3px 8px; border-radius: 3px; font-size: 11px; font-weight: 600; margin-right: 4px; margin-bottom: 4px; }
-    .price-badge { background: #E8F5E9; color: #2E7D32; font-size: 14px; font-weight: 700; }
-    .source-badge { background: #E3F2FD; color: #1565C0; }
     .loading-spinner { display: none; text-align: center; padding: 40px; }
     .stat-card { display: inline-block; min-width: 160px; margin-right: 12px; margin-bottom: 12px; padding: 16px 20px; border-radius: 8px; background: linear-gradient(135deg, #34a853 0%, #0d652d 100%); color: #fff; }
     .stat-value { font-size: 24px; font-weight: 700; }
@@ -188,7 +178,7 @@
                         </div>
                     </div>
 
-                    <div class="row g-3" id="resultsContent"></div>
+                    <div id="resultsContent"></div>
                 </div>
             </div>
         </div>
@@ -197,6 +187,7 @@
 @endsection
 
 @section('script')
+@include('repricer.partials.results-table')
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
 $(function() {
@@ -216,7 +207,7 @@ $(function() {
     $('#loadHistoryBtn').on('click', loadSearchHistory);
     $('#saveCompetitorsBtn').on('click', saveSelectedCompetitors);
     $('#selectAllCheckbox').on('change', function() {
-        $('.competitor-checkbox').prop('checked', $(this).prop('checked'));
+        RepricerTable.selectAll($(this).prop('checked'));
     });
     $('#applyFiltersBtn').on('click', applyFiltersAndSort);
     $('#selectAllSkus').on('click', function() {
@@ -273,6 +264,7 @@ $(function() {
         const isQuota = code === 'quota_exceeded'
             || /quota|run out of searches|429/i.test(msg);
 
+        RepricerTable.destroy();
         $('#resultsContainer').show();
         $('#statsContainer').html('');
         $('#bulkActionsContainer').hide();
@@ -328,6 +320,9 @@ $(function() {
             (response.unique_sources && response.unique_sources.length ? '<div class="mt-2"><small class="text-muted">Sources: ' + response.unique_sources.slice(0, 15).join(', ') + (response.unique_sources.length > 15 ? '…' : '') + '</small></div>' : '')
         );
 
+        RepricerTable.destroy();
+        $('#resultsContainer').show(); // must be visible before the table measures its width
+
         if (!results.length) {
             $('#resultsContent').html('<p class="text-muted">No results found.</p>');
             $('#bulkActionsContainer').hide();
@@ -335,37 +330,26 @@ $(function() {
             $('#bulkActionsContainer').show();
             let bulkSkuOptions = '<option value="">Choose a SKU...</option>';
             availableSkus.filter(s => !s.toUpperCase().startsWith('PARENT')).forEach(function(sku) {
-                bulkSkuOptions += '<option value="' + sku + '">' + sku + '</option>';
+                bulkSkuOptions += '<option value="' + RepricerTable.esc(sku) + '">' + RepricerTable.esc(sku) + '</option>';
             });
             $('#bulkSkuSelect').html(bulkSkuOptions).select2({ theme: 'bootstrap-5', width: '100%' });
+            $('#selectAllCheckbox').prop('checked', false);
 
-            let html = '';
-            results.forEach(function(item) {
-                const price = item.price ? '$' + parseFloat(item.price).toFixed(2) : 'N/A';
-                const image = item.image || 'https://via.placeholder.com/100';
-                const link = item.link || '#';
-                html += '<div class="col-xl-3 col-lg-4 col-md-6 mb-3">' +
-                    '<div class="product-card">' +
-                    '<input type="checkbox" class="competitor-checkbox product-checkbox form-check-input" ' +
-                    'data-product-id="' + (item.product_id || '') + '" ' +
-                    'data-source="' + (item.source || '').replace(/"/g, '&quot;') + '" ' +
-                    'data-title="' + (item.title || '').replace(/"/g, '&quot;') + '" ' +
-                    'data-price="' + (item.price || 0) + '" ' +
-                    'data-link="' + link.replace(/"/g, '&quot;') + '" ' +
-                    'data-image="' + (item.image || '').replace(/"/g, '&quot;') + '" ' +
-                    'data-rating="' + (item.rating || '') + '" ' +
-                    'data-reviews="' + (item.reviews || '') + '">' +
-                    '<div class="product-image-container"><img src="' + image + '" class="product-image" alt="" onclick="window.open(\'' + link.replace(/'/g, "\\'") + '\', \'_blank\')"></div>' +
-                    '<div class="product-body">' +
-                    '<a href="' + link + '" target="_blank" class="product-title text-decoration-none">' + (item.title || 'No title') + '</a>' +
-                    '<div><span class="meta-badge price-badge">' + price + '</span>' +
-                    (item.source ? '<span class="meta-badge source-badge">' + item.source + '</span>' : '') +
-                    (item.rating ? '<span class="meta-badge">★ ' + item.rating + '</span>' : '') +
-                    '</div></div></div></div></div>';
-            });
-            $('#resultsContent').html(html);
+            const col = RepricerTable.col;
+            RepricerTable.render(results, [
+                col.image(productLink),
+                col.link('title', 'Title', productLink, { minWidth: 240, widthGrow: 4 }),
+                col.money('price', 'Price'),
+                col.text('source', 'Source', { width: 170 }),
+                col.rating(),
+                col.count('reviews', 'Reviews'),
+                { title: 'Position', field: 'position', width: 100, hozAlign: 'center', sorter: 'number' }
+            ]);
         }
-        $('#resultsContainer').show();
+    }
+
+    function productLink(item) {
+        return item.link || '#';
     }
 
     function loadSearchHistory() {
@@ -454,24 +438,23 @@ $(function() {
         });
         if (!selectedSkus.length) return alert('Select at least one SKU');
 
-        const checked = $('.competitor-checkbox:checked');
+        const checked = RepricerTable.selected();
         if (!checked.length) return alert('Select at least one product');
 
         const competitors = [];
-        checked.each(function() {
-            const $cb = $(this);
+        checked.forEach(function(item) {
             selectedSkus.forEach(function(sku) {
                 competitors.push({
-                    product_id: String($cb.data('product-id') || ''),
-                    source: $cb.data('source') || null,
+                    product_id: String(item.product_id || ''),
+                    source: item.source || null,
                     sku: sku,
                     search_query: currentSearchQuery,
-                    product_title: $cb.data('title') || null,
-                    product_link: $cb.data('link') || null,
-                    image: $cb.data('image') || null,
-                    price: parseFloat($cb.data('price')) || 0,
-                    rating: $cb.data('rating') || null,
-                    reviews: $cb.data('reviews') || null,
+                    product_title: item.title || null,
+                    product_link: productLink(item),
+                    image: item.image || null,
+                    price: parseFloat(item.price) || 0,
+                    rating: item.rating || null,
+                    reviews: item.reviews || null,
                 });
             });
         });
@@ -491,7 +474,7 @@ $(function() {
             data: JSON.stringify({ competitors: competitors, _token: '{{ csrf_token() }}' }),
             success: function(response) {
                 alert(response.success ? response.message : (response.message || 'Save failed'));
-                if (response.success) $('.competitor-checkbox:checked').prop('checked', false);
+                if (response.success) RepricerTable.selectAll(false);
             },
             error: function(xhr) {
                 alert((xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Save failed');
