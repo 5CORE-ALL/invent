@@ -141,6 +141,17 @@ class GofoExpressService
     }
 
     /**
+     * Raw call to any GOFO path (used by the gofo:probe diagnostic).
+     *
+     * @param  array<string, mixed>|null  $queryOrBody
+     * @return array<string, mixed>
+     */
+    public function call(string $method, string $path, ?array $queryOrBody = null): array
+    {
+        return $this->request($method, $path, $queryOrBody);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function cancelOrder(string $orderNo, string $remarks = ''): array
@@ -482,6 +493,8 @@ class GofoExpressService
             'msgEn' => (string) ($json['msgEn'] ?? $json['msg'] ?? ''),
             'data' => $json['data'] ?? null,
             'http_status' => $response->status(),
+            // Keep the raw body when GOFO refuses, so the real reason is never lost.
+            'raw' => $code === 200 ? null : mb_substr($response->body(), 0, 600),
         ];
     }
 }
