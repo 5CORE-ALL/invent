@@ -57,6 +57,17 @@ class GofoProbeCommand extends Command
         foreach (['/open-api/v2/product/list', '/open-api/v2/order/productList', '/open-api/v2/order/getProductList', '/open-api/v2/product/getProducts', '/open-api/v2/order/products'] as $path) {
             $show('G: GET '.$path, $api->call('GET', $path));
         }
+        // "GOFO Parcel Pickup" is the only product code GOFO accepts, yet the estimate says "maintenance".
+        // Ask the estimate with the order-style fields too, and send deliberately INCOMPLETE create-order requests:
+        // GOFO refuses them with a validation message that names the fields it expects. No order or label can result.
+        $show('I1: costEstimation with order-style fields', $api->call('POST', '/open-api/v2/order/costEstimation', [
+            'productCode' => $api->productCode(), 'customerOrderNo' => 'PROBE-'.now()->format('His'),
+            'orderConsignee' => $consignee + ['consigneeName' => 'Test Buyer', 'consigneePhone' => '3105550100', 'consigneeEmail' => 'test@example.com'],
+            'orderShipper' => $shipper + ['shipperName' => 'Warehouse', 'shipperPhone' => '3105550101'],
+            'orderParcels' => [['weight' => 2.5, 'length' => 10, 'width' => 8, 'height' => 6]],
+        ] + $parcel));
+        $show('I2: INCOMPLETE create (only product code) - schema probe, cannot create an order', $api->call('POST', '/open-api/v2/order/create', ['productCode' => $api->productCode()]));
+        $show('I3: INCOMPLETE create (consignee only) - schema probe, cannot create an order', $api->call('POST', '/open-api/v2/order/create', ['productCode' => $api->productCode(), 'orderConsignee' => ['consigneeCountry' => 'US', 'consigneeCode' => $to]]));
         $show('H: verifyDelivery with a real-looking address (does the ZIP check still pass?)', $api->verifyDelivery($consignee + ['consigneeArea' => '']));
 
         $this->line('');
