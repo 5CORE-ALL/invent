@@ -152,6 +152,21 @@
             min-width: 10em;
             max-width: 16em;
         }
+        .wt-ms-btn {
+            display: block; width: 12em; min-width: 10em; max-width: 16em; margin-top: 4px; padding: 2px 18px 2px 4px;
+            font-size: 9px; line-height: 1.5; text-align: left; background: #fff; color: #333; border: 1px solid #ced4da;
+            border-radius: 4px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative;
+        }
+        .wt-ms-btn::after { content: '\25BE'; position: absolute; right: 5px; top: 1px; }
+        .wt-ms-btn.has-sel { border-color: #1a56b7; background: #eef4ff; font-weight: 600; }
+        .wt-ms-panel {
+            position: fixed; z-index: 3000; min-width: 230px; max-height: 340px; overflow-y: auto; background: #fff;
+            border: 1px solid #b6c2d9; border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.2); padding: 4px 0; font-size: 12px;
+        }
+        .wt-ms-panel label { display: flex; align-items: center; gap: 8px; margin: 0; padding: 4px 12px; cursor: pointer; font-weight: 400; color: #222; }
+        .wt-ms-panel label:hover { background: #eef4ff; }
+        .wt-ms-panel label.is-on { background: #dbe8ff; font-weight: 600; }
+        .wt-ms-panel .wt-ms-clear { border-bottom: 1px solid #e3e8f0; font-weight: 600; color: #1a56b7; }
         .table-responsive thead th.th-wt-act-lb-filter,
         .table-responsive thead th.item-dim-decl-header[data-col-key="wt_decl"] {
             min-width: 10em;
@@ -4356,6 +4371,90 @@
             function populateWtActLbFilterOptions() {
                 populateWeightSlabFilterSelect(document.getElementById('filterWtAct'));
                 populateWeightSlabFilterSelect(document.getElementById('filterWtDecl'));
+                makeWtSlabMultiSelect(document.getElementById('filterWtAct'));
+                makeWtSlabMultiSelect(document.getElementById('filterWtDecl'));
+            }
+
+            /** Selected slab values of a weight filter ([] = All). */
+            function getWtSlabFilterValues(id) {
+                const el = document.getElementById(id);
+                if (!el) return [];
+                return Array.from(el.options).filter(o => o.selected && o.value !== 'all').map(o => o.value);
+            }
+
+            /** Turns the weight slab <select> into a tick-box (multi-select) dropdown; the select stays as the data holder. */
+            function makeWtSlabMultiSelect(sel) {
+                if (!sel || sel.dataset.ms === '1') return;
+                sel.dataset.ms = '1';
+                sel.multiple = true;
+                Array.from(sel.options).forEach(o => { o.selected = false; });
+                sel.style.display = 'none';
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'wt-ms-btn';
+                sel.insertAdjacentElement('afterend', btn);
+                let panel = null;
+
+                const label = () => {
+                    const on = Array.from(sel.options).filter(o => o.selected && o.value !== 'all');
+                    btn.classList.toggle('has-sel', on.length > 0);
+                    btn.textContent = on.length === 0 ? 'All' : (on.length === 1 ? on[0].textContent : on.length + ' selected');
+                    btn.title = on.length ? on.map(o => o.title || o.textContent).join('\n') : (sel.title || '');
+                };
+                const close = () => {
+                    if (panel) { panel.remove(); panel = null; }
+                    document.removeEventListener('mousedown', outside, true);
+                    window.removeEventListener('resize', close);
+                    window.removeEventListener('scroll', onScroll, true);
+                };
+                const onScroll = e => { if (panel && !panel.contains(e.target)) close(); };
+                const outside = e => { if (panel && !panel.contains(e.target) && e.target !== btn) close(); };
+                const changed = () => { label(); sel.dispatchEvent(new Event('change', { bubbles: true })); };
+                const open = () => {
+                    if (panel) { close(); return; }
+                    panel = document.createElement('div');
+                    panel.className = 'wt-ms-panel';
+                    const clear = document.createElement('label');
+                    clear.className = 'wt-ms-clear';
+                    clear.textContent = 'All (clear selection)';
+                    clear.addEventListener('click', e => {
+                        e.preventDefault();
+                        Array.from(sel.options).forEach(o => { o.selected = false; });
+                        panel.querySelectorAll('input').forEach(i => { i.checked = false; });
+                        panel.querySelectorAll('label.is-on').forEach(l => l.classList.remove('is-on'));
+                        changed();
+                    });
+                    panel.appendChild(clear);
+                    Array.from(sel.options).forEach(o => {
+                        if (o.value === 'all') return;
+                        const l = document.createElement('label');
+                        const cb = document.createElement('input');
+                        cb.type = 'checkbox';
+                        cb.checked = o.selected;
+                        l.classList.toggle('is-on', o.selected);
+                        l.appendChild(cb);
+                        l.appendChild(document.createTextNode(o.textContent));
+                        l.title = o.title || '';
+                        cb.addEventListener('change', () => {
+                            o.selected = cb.checked;
+                            l.classList.toggle('is-on', cb.checked);
+                            changed();
+                        });
+                        panel.appendChild(l);
+                    });
+                    document.body.appendChild(panel);
+                    const r = btn.getBoundingClientRect();
+                    const ph = Math.min(panel.offsetHeight, 340);
+                    let top = r.bottom + 2;
+                    if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 2);
+                    panel.style.top = top + 'px';
+                    panel.style.left = Math.min(r.left, window.innerWidth - panel.offsetWidth - 8) + 'px';
+                    document.addEventListener('mousedown', outside, true);
+                    window.addEventListener('resize', close);
+                    window.addEventListener('scroll', onScroll, true);
+                };
+                btn.addEventListener('click', open);
+                label();
             }
 
             /** Decl filter — billable Declared slab (same bands as column / Slab Rates). */
@@ -4464,8 +4563,8 @@
                 const filterSTATUS = document.getElementById('filterSTATUS');
                 const filterStatusValue = filterSTATUS ? filterSTATUS.value : 'all';
                 const filterWtActKg = document.getElementById('filterWtActKg').value;
-                const filterWtAct = document.getElementById('filterWtAct').value;
-                const filterWtDecl = document.getElementById('filterWtDecl').value;
+                const filterWtAct = getWtSlabFilterValues('filterWtAct');
+                const filterWtDecl = getWtSlabFilterValues('filterWtDecl');
                 const filterL = document.getElementById('filterL').value;
                 const filterW = document.getElementById('filterW').value;
                 const filterH = document.getElementById('filterH').value;
@@ -4483,7 +4582,7 @@
                 const filterUpsCol = document.getElementById('filterUpsCol')?.value || 'all';
                 const filterUspsCol = document.getElementById('filterUspsCol')?.value || 'all';
                 const filterUniCol = document.getElementById('filterUniCol')?.value || 'all';
-                const hasMissingDataFilter = filterStatusValue === 'missing' || filterLabelQty === 'missing' || filterWtActKg === 'missing' || filterWtAct === 'missing' || filterWtAct === 'lb_0' || filterWtDecl === 'missing' || filterWtDecl === 'lb_0' ||
+                const hasMissingDataFilter = filterStatusValue === 'missing' || filterLabelQty === 'missing' || filterWtActKg === 'missing' || filterWtAct.includes('missing') || filterWtAct.includes('lb_0') || filterWtDecl.includes('missing') || filterWtDecl.includes('lb_0') ||
                                             filterL === 'missing' || filterW === 'missing' ||
                                             filterH === 'missing' || filterLDecl === 'missing' || filterWDecl === 'missing' || filterHDecl === 'missing';
 
@@ -4543,12 +4642,12 @@
                     }
 
                     // WT ACT (lb) filter — resolved lb (from lb or converted kg)
-                    if (filterWtAct !== 'all' && !matchesWtActLbBand(item, filterWtAct)) {
+                    if (filterWtAct.length && !filterWtAct.some(v => matchesWtActLbBand(item, v))) {
                         return false;
                     }
 
                     // WT DECL filter — billable Declared slab bands (or Missing)
-                    if (filterWtDecl !== 'all' && !matchesWtDeclLbBand(item, filterWtDecl)) {
+                    if (filterWtDecl.length && !filterWtDecl.some(v => matchesWtDeclLbBand(item, v))) {
                         return false;
                     }
 
