@@ -48,9 +48,16 @@ class GofoProbeCommand extends Command
             'orderConsignee' => $consignee + ['consigneeName' => 'Test Buyer', 'consigneePhone' => '3105550100'],
             'orderShipper' => $shipper + ['shipperName' => 'Warehouse', 'shipperPhone' => '3105550101'],
         ] + $parcel));
-        foreach (['costEstimate', 'estimate', 'quote', 'queryFreight', 'freight'] as $name) {
-            $show('E: other path /open-api/v2/order/'.$name, $api->call('POST', '/open-api/v2/order/'.$name, ['orderConsignee' => $consignee, 'orderShipper' => $shipper] + $parcel));
+        // The last probe showed the estimate endpoint exists but answers 500 "under maintenance" for every format.
+        // That can be a real outage, or a wrong product code. Try other codes and GET-style product lists.
+        $full = ['orderConsignee' => $consignee + ['consigneeName' => 'Test Buyer', 'consigneePhone' => '3105550100'], 'orderShipper' => $shipper + ['shipperName' => 'Warehouse', 'shipperPhone' => '3105550101']] + $parcel;
+        foreach (['GOFO Parcel', 'GOFO Parcel Pickup', 'GOFO Express', 'GOFO Ground', 'GOFO Economy', 'GOFO Parcel Drop Off', 'GOFO Parcel Dropoff'] as $code) {
+            $show('F: productCode "'.$code.'"', $api->call('POST', '/open-api/v2/order/costEstimation', $full + ['productCode' => $code]));
         }
+        foreach (['/open-api/v2/product/list', '/open-api/v2/order/productList', '/open-api/v2/order/getProductList', '/open-api/v2/product/getProducts', '/open-api/v2/order/products'] as $path) {
+            $show('G: GET '.$path, $api->call('GET', $path));
+        }
+        $show('H: verifyDelivery with a real-looking address (does the ZIP check still pass?)', $api->verifyDelivery($consignee + ['consigneeArea' => '']));
 
         $this->line('');
         $this->info('Send this whole output back so the estimate call can be matched to what GOFO expects.');
