@@ -164,6 +164,20 @@ class TikTokDashboardBadges
         return $end ? substr((string) $end, 0, 10) : now()->toDateString();
     }
 
+    /** True while the L30 data was synced in the last 24 hours (the job runs several times a day). */
+    public static function isFresh(): bool
+    {
+        if (! Schema::hasTable(TikTokGmvMaxCampaignStore::SYNC_TABLE)) {
+            return false;
+        }
+
+        return DB::table(TikTokGmvMaxCampaignStore::SYNC_TABLE)
+            ->where('store', TikTokGmvMaxCampaignStore::TABLE)
+            ->where('report_range', 'L30')
+            ->where('fetched_at', '>=', now()->subHours(24))
+            ->exists();
+    }
+
     /** Upsert the values of the current data day (the last write of that day wins). Returns the values saved. */
     public static function snapshot(?array $values = null): array
     {

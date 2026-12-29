@@ -517,8 +517,8 @@
             }
             // ── Rolling-history dot on every badge ───────────────────────────────────────
             // The server saves each badge's value once a day (page load + scheduled command). The dot compares
-            // the live value with the previous saved day: green = better, red = worse, yellow = same value but
-            // the card's data was refreshed, grey = nothing changed / no earlier snapshot. Click a badge for
+            // the live value with the previous saved day: green = better, red = worse, yellow = same value on
+            // fresh data, grey = data not synced for 24 hours / no earlier snapshot. Click a badge for
             // its rolling-history chart. ACOS, Ads% and CPS are "lower is better".
             const lowerBetter = { acos: true, ads_pct: true, cps: true };
             const cardNames = { y: 'Yesterday', e: 'Enabled', a: 'All', p: 'Projected' };
@@ -538,15 +538,10 @@
                     const diff = cur - prev, eps = epsFor(key);
                     let cls = diff > eps ? 'up' : (diff < -eps ? 'down' : 'same');
                     if (lowerBetter[key] && cls !== 'same') { cls = cls === 'up' ? 'down' : 'up'; }
-                    if (cls === 'same') {
-                        const moved = Object.keys((tones.current[card] || {})).some(function(k) {
-                            const a = tones.current[card][k], b = (tones.prev[card] || {})[k];
-                            return a != null && b != null && Math.abs(a - b) > 0.5;
-                        });
-                        cls = moved ? 'same-updated' : 'flat';
-                    }
+                    // Grey is kept for data that stopped arriving; same value on fresh data is yellow.
+                    if (cls === 'same') { cls = tones.fresh ? 'same-updated' : 'flat'; }
                     const f = fmt[key] || String;
-                    const word = { up: 'Better', down: 'Worse', 'same-updated': 'Same value, data refreshed', flat: 'No change' }[cls];
+                    const word = { up: 'Better', down: 'Worse', 'same-updated': 'Same value, data is up to date', flat: 'Not updated (no sync in the last 24 hours)' }[cls];
                     $dot.attr('class', 'summary-trend-dot ' + cls)
                         .attr('title', word + ' vs ' + tones.prev_date + ' (' + f(prev) + ' → ' + f(cur) + '). Click for rolling history.');
                 });
@@ -610,7 +605,8 @@
                 const inv = !!lowerBetter[key];
                 const dotColors = values.map(function(v, i) {
                     if (i === 0) { return gray; }
-                    if (v === values[i - 1]) { return gray; }
+                    // every saved point comes from synced data, so an equal value is yellow like the badges
+                    if (v === values[i - 1]) { return '#eab308'; }
                     return ((v > values[i - 1]) !== inv) ? green : red;
                 });
                 const medianLine = { id: 'medianLine', afterDraw: function(chart) {

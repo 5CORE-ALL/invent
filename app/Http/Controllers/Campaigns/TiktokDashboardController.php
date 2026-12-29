@@ -78,6 +78,7 @@ class TiktokDashboardController extends Controller
         return response()->json([
             'success' => true,
             'today' => now()->toDateString(),
+            'fresh' => TikTokDashboardBadges::isFresh(),
             'current' => $current,
             'prev_date' => $prev['date'],
             'prev' => $prev['values'],
