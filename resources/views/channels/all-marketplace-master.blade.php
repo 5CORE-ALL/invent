@@ -3112,6 +3112,9 @@
             var yGroiSavedVal = null;
             var yNroiSavedVal = null;
             var yAdsSavedVal = null;
+            // Today % values of the last render, to recolour their badges once the saved
+            // yesterday value arrives.
+            var lastTodayDotVals = {};
             var ySavedPctLoading = {};
             var ySavedPctMeta = {
                 y_npft_pct: { el: '#avg-y-npft', label: 'yNprft%', today: 'Today Nprft%' },
@@ -3155,6 +3158,11 @@
                     $el.closest('.badge').attr('title', ySavedPctTitle(metric, v)).attr('data-exact-value', v);
                     // Dot = last graph point vs the day before (same as the graph's own colour).
                     syncAllBadgeDotWithChart(metric, rows.map(function(r) { return Number(r.value); }));
+                    // The matching Today badge was first coloured against the live yesterday
+                    // figure; compare it with the saved one that the graph shows.
+                    var todayDot = { y_npft_pct: 't_npft', y_groi_pct: 't_groi', y_nroi_pct: 't_nroi', y_ads_pct: 't_ads' }[metric];
+                    pinSummaryDot(todayDot, v, lastTodayDotVals[todayDot]);
+                    colorSummaryBadgeDots(channelKeysFromTableData());
                 }).always(function() {
                     ySavedPctLoading[metric] = false;
                 });
@@ -8253,6 +8261,7 @@
                 yesterdayPctVals.ads = yAdsSavedVal !== null
                     ? yAdsSavedVal
                     : (totalYAdSales > 0 ? (totalYAdSpend / totalYAdSales) * 100 : null);
+                lastTodayDotVals = todayDotVals;
                 pinSummaryDot('t_npft', yesterdayPctVals.npft, todayDotVals.t_npft,
                     'Green when today Nprft% is above yesterday’s Nprft%.');
                 pinSummaryDot('t_groi', yesterdayPctVals.groi, todayDotVals.t_groi,
