@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class LabelStudioController extends Controller
 {
-    private const ORDERS_CACHE = 'label_studio_orders_v8';
+    private const ORDERS_CACHE = 'label_studio_orders_v9';
 
     public function index(ShippingRateAggregator $aggregator)
     {
@@ -788,7 +788,8 @@ class LabelStudioController extends Controller
             $half = $labelType === 'osize' ? round($oSize * 0.5, 2) : 0.0;
             $temuTotal = $temuRaw > 0 ? ($temuRaw - $half) + $oSize : 0.0;
         }
-        $out = ['ship' => $shipTotal, 'temu_ship' => $temuTotal, 'actual_oz' => $actLb * 16, 'decl_oz' => $declLb * 16, 'length' => 0.0, 'width' => 0.0, 'height' => 0.0, 'act_length' => 0.0, 'act_width' => 0.0, 'act_height' => 0.0];
+        $labelQty = $values['label_qty'] ?? null;
+        $out = ['label_qty' => is_numeric($labelQty) && (int) $labelQty > 0 ? (int) $labelQty : 0, 'ship' => $shipTotal, 'temu_ship' => $temuTotal, 'actual_oz' => $actLb * 16, 'decl_oz' => $declLb * 16, 'length' => 0.0, 'width' => 0.0, 'height' => 0.0, 'act_length' => 0.0, 'act_width' => 0.0, 'act_height' => 0.0];
         foreach (['length' => 'l', 'width' => 'w', 'height' => 'h'] as $name => $key) {
             $d = $num($key.'_decl');
             $out[$name] = $d > 0 ? $d : $num($key);
@@ -874,6 +875,7 @@ class LabelStudioController extends Controller
         $actDims = ['length' => 0.0, 'width' => 0.0, 'height' => 0.0];
         $shipSum = 0.0;
         $temuSum = 0.0;
+        $labelQtySum = 0;
         $dims = ['length' => 0.0, 'width' => 0.0, 'height' => 0.0];
         $masterMissing = false;
         foreach ((array) ($order['line_items'] ?? []) as $line) {
@@ -902,6 +904,7 @@ class LabelStudioController extends Controller
                     $invShort = true;
                 }
             }
+            $labelQtySum += (int) $pkg['label_qty'];
             $shipSum += $pkg['ship'] * $qty;
             $temuSum += $pkg['temu_ship'] * $qty;
             $weightOz += $pkg['decl_oz'] * $qty;
@@ -970,6 +973,7 @@ class LabelStudioController extends Controller
             'act_length' => round($actDims['length'], 2),
             'act_width' => round($actDims['width'], 2),
             'act_height' => round($actDims['height'], 2),
+            'label_qty' => $labelQtySum > 0 ? $labelQtySum : null,
             'ship' => $shipSum > 0 ? round($shipSum, 2) : null,
             'temu_ship' => $temuSum > 0 ? round($temuSum, 2) : null,
             'inv' => $inv,
