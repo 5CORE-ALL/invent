@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Channels;
 
 use App\Http\Controllers\Controller;
+use App\Models\ProductMaster;
 use App\Models\ShippingLabelPurchase;
 use App\Services\Shipping\ShippingRateAggregator;
 use App\Services\VeeqoApiService;
@@ -18,7 +19,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class LabelStudioController extends Controller
 {
-    private const ORDERS_CACHE = 'label_studio_orders_v2';
+    private const ORDERS_CACHE = 'label_studio_orders_v3';
 
     public function index(ShippingRateAggregator $aggregator)
     {
@@ -660,6 +661,70 @@ class LabelStudioController extends Controller
      * @param  array<string, mixed>  $order
      * @return array<string, mixed>|null
      */
+    /**
+     * Weight and size of one SKU exactly as /shipping-master shows them (product_master Values):
+     * actual = Itm wt ACT; declared weight / L / W / H = the Decl field, or the ACT field when Decl is empty.
+     *
+     * @return array{actual_oz: float, decl_oz: float, length: float, width: float, height: float}
+     */
+    private function shippingMasterParcel(string $sku): array
+    {
+        $values = [];
+        try {
+            $pm = ProductMaster::findByCompactSku($sku);
+            $v = $pm ? $pm->Values : [];
+            if (is_string($v)) {
+                $v = json_decode($v, true);
+            }
+            $values = is_array($v) ? $v : [];
+        } catch (\Throwable) {
+            $values = [];
+        }
+        $num = static function (string $key) use ($values): float {
+            $raw = $values[$key] ?? null;
+            if (is_string($raw)) {
+                $raw = str_replace(',', '', trim($raw));
+            }
+
+            return is_numeric($raw) && (float) $raw > 0 ? (float) $raw : 0.0;
+        };
+
+        $actLb = $num('wt_act');
+        if ($actLb <= 0) {
+            $actLb = $num('wt_act_kg') * 2.2046226;
+        }
+        $declLb = $num('wt_decl');
+        if ($declLb <= 0) {
+            $declLb = $actLb;
+        }
+        $out = ['actual_oz' => $actLb * 16, 'decl_oz' => $declLb * 16, 'length' => 0.0, 'width' => 0.0, 'height' => 0.0];
+        foreach (['length' => 'l', 'width' => 'w', 'height' => 'h'] as $name => $key) {
+            $d = $num($key.'_decl');
+            $out[$name] = $d > 0 ? $d : $num($key);
+        }
+
+        // Nothing on the SKU itself (for example a combo SKU): use the same fallback Dim/Wt Master uses.
+        if ($out['decl_oz'] <= 0 || ($out['length'] <= 0 && $out['width'] <= 0 && $out['height'] <= 0)) {
+            try {
+                $pkg = ListingManagerAmazonHydrator::dimWtPackage($sku);
+            } catch (\Throwable) {
+                $pkg = [];
+            }
+            $oz = ((float) ($pkg['weight_lb'] ?? 0)) * 16 + (float) ($pkg['weight_oz'] ?? 0);
+            if ($out['decl_oz'] <= 0 && $oz > 0) {
+                $out['decl_oz'] = $oz;
+                $out['actual_oz'] = $out['actual_oz'] > 0 ? $out['actual_oz'] : $oz;
+            }
+            if ($out['length'] <= 0 && $out['width'] <= 0 && $out['height'] <= 0) {
+                foreach (['length', 'width', 'height'] as $k) {
+                    $out[$k] = (float) ($pkg[$k] ?? 0);
+                }
+            }
+        }
+
+        return $out;
+    }
+
     private function orderRow(array $order): ?array
     {
         $allocation = null;
@@ -678,6 +743,7 @@ class LabelStudioController extends Controller
         $items = [];
         $skus = [];
         $weightOz = 0.0;
+        $actualOz = 0.0;
         $dims = ['length' => 0.0, 'width' => 0.0, 'height' => 0.0];
         $masterMissing = false;
         foreach ((array) ($order['line_items'] ?? []) as $line) {
@@ -693,18 +759,15 @@ class LabelStudioController extends Controller
                 continue;
             }
             $skus[] = $sku.($qty > 1 ? ' x'.$qty : '');
-            try {
-                $pkg = ListingManagerAmazonHydrator::dimWtPackage($sku);
-            } catch (\Throwable) {
-                $pkg = [];
-            }
-            $oz = ((float) ($pkg['weight_lb'] ?? 0)) * 16 + (float) ($pkg['weight_oz'] ?? 0);
-            if ($oz <= 0) {
+            // Same data as /shipping-master: the rate is priced on the Declared columns (Decl, or ACT when Decl is empty).
+            $pkg = $this->shippingMasterParcel($sku);
+            if ($pkg['decl_oz'] <= 0) {
                 $masterMissing = true;
             }
-            $weightOz += $oz * $qty;
+            $weightOz += $pkg['decl_oz'] * $qty;
+            $actualOz += $pkg['actual_oz'] * $qty;
             foreach (['length', 'width', 'height'] as $k) {
-                $dims[$k] = max($dims[$k], (float) ($pkg[$k] ?? 0));
+                $dims[$k] = max($dims[$k], $pkg[$k]);
             }
         }
         if ($weightOz <= 0 && $allocation) {
@@ -761,6 +824,7 @@ class LabelStudioController extends Controller
             'items' => implode(', ', $skus),
             'item_lines' => $items,
             'weight_oz' => round($weightOz, 2),
+            'actual_weight_oz' => round($actualOz, 2),
             'length' => round($dims['length'], 2),
             'width' => round($dims['width'], 2),
             'height' => round($dims['height'], 2),
