@@ -187,7 +187,7 @@
                     <label class="ls-switch"><input type="checkbox" id="lsNeedsSize"> Missing weight / size</label>
                     <label class="ls-switch"><input type="checkbox" id="lsHideBought" checked> Hide label bought</label>
                     <button type="button" class="ls-btn" id="lsFetchRules" title="Choose which carriers are asked for each weight slab, so the automatic fetch is faster">Fetch Rules</button>
-                    <button type="button" class="ls-btn pri" id="lsFetchRates" title="Get the cheapest rate for every order in the list from all connected carrier APIs">Fetch rates</button>
+                    <button type="button" class="ls-btn pri" id="lsFetchRates" title="Get the cheapest rate for every listed order, or only the ticked orders when some are ticked">Fetch rates</button>
                     <span class="ls-spacer"></span>
                     <span class="ls-sub" id="lsOrdersNote"></span>
                 </div>
@@ -320,6 +320,7 @@
                 pagination: true, paginationSize: 50, paginationSizeSelector: [25, 50, 100, 250], index: 'order_id',
                 initialSort: [{ column: 'created_at', dir: 'desc' }],
                 columns: [
+                    { title: '', field: 'sel', width: 38, hozAlign: 'center', headerHozAlign: 'center', headerSort: false, titleFormatter: () => '<input type="checkbox" id="lsSelAll" title="Select every listed order">', formatter: (c) => c.getData().label_bought ? '' : '<input type="checkbox" data-sel="1"' + (c.getValue() ? ' checked' : '') + '>' },
                     { title: 'Order', field: 'number', minWidth: 118, formatter: (c) => { const r = c.getData(); const d = r.duplicates || []; return '<div><div class="ls-strong">' + esc(c.getValue()) + '</div><div class="ls-sub">' + esc(r.created_at) + '</div>' + (d.length ? '<div class="ls-sub" style="color:#6d5efc" title="Same order, merged so only one label is bought">+ ' + esc(d.map((x) => x.channel + ' ' + x.number).join(', ')) + ' (merged)</div>' : '') + '</div>'; } },
                     { title: 'Channel', field: 'channel_display', minWidth: 96, formatter: (c) => { const r = c.getData(); return '<div><span class="ls-pill">' + esc(c.getValue() || r.channel || '-') + '</span>' + (r.via ? '<div class="ls-sub" title="This marketplace order was pushed to Shopify and arrives in Veeqo from there">via ' + esc(r.via) + '</div>' : '') + (r.marketplace_ref ? '<div class="ls-sub">' + esc(r.marketplace_ref) + '</div>' : '') + '</div>'; } },
                     { title: 'Customer / ship to (full address)', field: 'name', minWidth: 230, formatter: destCell },
@@ -340,6 +341,15 @@
             // Only the "Compare rates" button opens the rate window; clicking anywhere else on a row does nothing.
             ordersTable.on('cellClick', (e, cell) => {
                 if (e.target.closest('[data-compare]')) { openOrder(cell.getRow().getData()); }
+                const box = e.target.closest('[data-sel]');
+                if (box) { const d = cell.getRow().getData(); const o = orders.find((x) => x.order_id === d.order_id); if (o) o.sel = box.checked; cell.getRow().update({ sel: box.checked }); refreshFetchLabel(); }
+            });
+            // Header checkbox: tick or untick every order that is listed (respects the filters).
+            document.addEventListener('change', (e) => {
+                if (!e.target || e.target.id !== 'lsSelAll') return;
+                const on = e.target.checked;
+                ordersTable.getRows('active').forEach((r) => { const d = r.getData(); if (d.label_bought) return; const o = orders.find((x) => x.order_id === d.order_id); if (o) o.sel = on; r.update({ sel: on }); });
+                refreshFetchLabel();
             });
         }
         function applyOrderFilters() {
@@ -471,14 +481,21 @@
         // auto = runs by itself after the list loads and only prices orders that have no rate yet; the button re-prices everything.
         // Clicking the button while a run is going stops it at once (a slow answer can no longer keep it stuck on "Stopping...").
         let fetchRun = 0;
+        const selectedOrders = () => orders.filter((o) => o.sel && !o.label_bought);
+        function refreshFetchLabel() {
+            if (fetchingRates) return;
+            const n = selectedOrders().length;
+            $('#lsFetchRates').textContent = n ? 'Fetch rates (' + n + ' ticked)' : 'Fetch rates';
+        }
         async function fetchAllRates(auto) {
             const btn = $('#lsFetchRates');
             if (fetchingRates) {
-                if (auto !== true) { fetchRun++; fetchingRates = false; btn.textContent = 'Fetch rates'; toast('Stopped. Click Fetch rates to continue.'); }
+                if (auto !== true) { fetchRun++; fetchingRates = false; refreshFetchLabel(); toast('Stopped. Click Fetch rates to continue.'); }
                 return;
             }
             if (!(window.LS.providers || []).some((p) => p.configured)) { if (auto !== true) toast('No shipping API is connected.', 'err'); return; }
-            const todo = ordersTable.getData('active').filter((r) => !r.label_bought && (auto !== true || (!r.best && !r.best_err)));
+            const ticked = auto === true ? [] : selectedOrders();
+            const todo = ticked.length ? ticked : ordersTable.getData('active').filter((r) => !r.label_bought && (auto !== true || (!r.best && !r.best_err)));
             if (!todo.length) { if (auto !== true) toast('No orders in the list to price.', 'err'); return; }
             const run = ++fetchRun;
             fetchingRates = true;
@@ -498,7 +515,7 @@
             await Promise.all([worker(), worker()]);
             if (run !== fetchRun) return; // stopped by the button; it already reset itself
             fetchingRates = false;
-            btn.textContent = 'Fetch rates';
+            refreshFetchLabel();
             if (auto === true && found === done) { return; }
             toast('Done. ' + found + ' of ' + done + ' orders priced.' + (found < done ? ' Orders showing "no rate" have the reason on hover' + (firstErr ? ' (first one: ' + firstErr + ')' : '') + '.' : ''), found ? '' : 'err');
         }
