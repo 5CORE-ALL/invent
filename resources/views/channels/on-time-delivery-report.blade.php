@@ -106,6 +106,16 @@
                     <button type="button" id="otdUpload" class="btn btn-primary text-nowrap">
                         <i class="fas fa-upload me-1"></i> Upload
                     </button>
+                    <div class="dropdown">
+                        <button type="button" class="btn btn-success dropdown-toggle text-nowrap" data-bs-toggle="dropdown"
+                            aria-expanded="false">
+                            <i class="fas fa-download me-1"></i> Download
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><button type="button" class="dropdown-item" data-download="all">All rows</button></li>
+                            <li><button type="button" class="dropdown-item" data-download="active">Filtered rows</button></li>
+                        </ul>
+                    </div>
                 </div>
             </div>
             <div id="otdMessage" class="alert d-none" role="alert"></div>
@@ -118,6 +128,7 @@
 
 @section('script')
     <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const text = (title, field, extra) => Object.assign({ title, field, headerFilter: 'input' }, extra);
@@ -281,6 +292,7 @@
                     {
                         title: 'GE', field: 'gofo_exception', hozAlign: 'center', sorter: 'boolean',
                         headerTooltip: 'GOFO exceptions Issues',
+                        accessorDownload: listed => listed ? 'Yes' : '',
                         formatter: cell => cell.getValue()
                             ? '<i class="fas fa-triangle-exclamation text-danger" title="This order is on the GOFO Exceptions page"></i>'
                             : '',
@@ -321,6 +333,8 @@
                             ? '<i class="fas fa-clock-rotate-left text-primary" title="Show history"></i> ' + cell.getValue().length
                             : '',
                         clickPopup: (event, cell) => remarkHistory(cell.getValue() || []),
+                        accessorDownload: history => (history || [])
+                            .map(h => `${h.at} ${h.user || ''}: ${h.remark || '(cleared)'}`).join(' | '),
                     },
                     list('Origin country', 'origin_country', { visible: false }),
                     date('Last uploaded', 'last_uploaded'),
@@ -381,6 +395,13 @@
                 selectedCarrier = selectedCarrier === badge.dataset.carrier ? null : badge.dataset.carrier;
                 carrierBadges.forEach(other => other.setAttribute('aria-pressed', other.dataset.carrier === selectedCarrier));
                 applyFilters();
+            }));
+
+            // Excel rather than CSV, so long tracking numbers keep every digit. "active" follows all filters and sorting.
+            document.querySelectorAll('[data-download]').forEach(item => item.addEventListener('click', () => {
+                const range = item.dataset.download;
+                const name = 'on-time-delivery-' + (range === 'all' ? 'all' : 'filtered') + '.xlsx';
+                table.download('xlsx', name, { sheetName: 'Late deliveries' }, range);
             }));
 
             const fileInput = document.getElementById('otdFile');
