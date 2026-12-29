@@ -5793,6 +5793,17 @@
                 return Number.isFinite(n) ? n : null;
             }
 
+            // Bulk mode pre-fills the form from the first SKU. A value the user types counts as a change even when it
+            // equals that pre-filled value (the other SKUs may hold something different).
+            const bulkTouchedFields = new Set();
+            BULK_EDIT_TRACKED_FIELDS.forEach(f => {
+                const el = document.getElementById(f.id);
+                if (!el) return;
+                ['input', 'change'].forEach(ev => el.addEventListener(ev, e => {
+                    if (e.isTrusted && bulkEditList && bulkEditList.length > 1) bulkTouchedFields.add(f.id);
+                }));
+            });
+
             /** Build payload with only inputs the user changed in the bulk edit modal. */
             function getBulkChangedFormData() {
                 const data = {};
@@ -5803,7 +5814,7 @@
                     if (!el) return;
                     const now = String(el.value ?? '');
                     const was = bulkEditInitialValues[f.id] ?? '';
-                    if (now === was) return;
+                    if (now === was && !bulkTouchedFields.has(f.id)) return;
                     data[f.key] = parseBulkEditFieldValue(f, now);
                 });
 
@@ -5927,6 +5938,7 @@
 
                 // Snapshot for bulk / sibling-save "only changed" checks
                 bulkEditInitialValues = snapshotBulkEditFormValues();
+                bulkTouchedFields.clear();
 
                 const siblingsCb = document.getElementById('editSaveAlsoToSiblings');
                 if (siblingsCb) {
@@ -5951,24 +5963,36 @@
             window.addEventListener('beforeunload', function (e) {
                 if (bulkSaveRunning) { e.preventDefault(); e.returnValue = 'A bulk save is still running.'; }
             });
-            function bulkSaveBox(done, total, failed) {
+            function bulkSaveBox(done, total, failed, current) {
                 let el = document.getElementById('bulkSaveProgress');
                 if (!el) {
                     el = document.createElement('div');
                     el.id = 'bulkSaveProgress';
-                    el.style.cssText = 'position:fixed;left:20px;bottom:20px;z-index:2100;background:#111827;color:#fff;border-radius:12px;padding:12px 16px;min-width:260px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:13px;';
+                    el.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2100;background:#111827;color:#fff;border-radius:14px;padding:14px 20px;width:min(460px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.45);font-size:14px;';
                     document.body.appendChild(el);
                 }
                 const pct = total ? Math.round(done / total * 100) : 100;
-                el.innerHTML = '<div style="font-weight:700;margin-bottom:6px"><i class="fas fa-spinner fa-spin me-2"></i>Saving in the background: ' + done + ' / ' + total + (failed ? ' <span style="color:#fca5a5">(' + failed + ' failed)</span>' : '') + '</div>' +
-                    '<div style="height:6px;background:#374151;border-radius:6px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:#34d399"></div></div>' +
-                    '<div style="margin-top:6px;opacity:.75;font-size:12px">You can close the window and keep working. Do not reload the page yet.</div>';
+                el.innerHTML =
+                    '<div style="display:flex;justify-content:space-between;align-items:center;font-weight:700;margin-bottom:8px">' +
+                        '<span><i class="fas fa-spinner fa-spin me-2"></i>Saving ' + total + ' SKU(s)</span>' +
+                        '<span style="font-size:18px">' + pct + '%</span></div>' +
+                    '<div style="height:10px;background:#374151;border-radius:8px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#34d399,#10b981);transition:width .25s"></div></div>' +
+                    '<div style="margin-top:8px;display:flex;justify-content:space-between;font-size:12px;opacity:.85">' +
+                        '<span>' + done + ' of ' + total + ' done' + (failed ? ' &middot; <span style="color:#fca5a5">' + failed + ' failed</span>' : '') + '</span>' +
+                        '<span style="max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (current ? 'Now: ' + String(current).replace(/[<>&]/g, '') : '') + '</span></div>' +
+                    '<div style="margin-top:6px;opacity:.65;font-size:11px">Saving continues if you close the edit window. Please do not reload the page until it finishes.</div>';
             }
             async function runBulkSaveInBackground(targets, payloadFields, changedCount, siblingCopy) {
+                if (!targets.length) {
+                    showToast('warning', 'No saveable SKUs in the selection (parent rows are skipped).');
+                    return;
+                }
                 bulkSaveRunning = true;
                 let ok = 0, failed = 0, firstError = '';
-                bulkSaveBox(0, targets.length, 0);
+                const failedSkus = [];
+                bulkSaveBox(0, targets.length, 0, targets[0] && targets[0].SKU);
                 for (const product of targets) {
+                    bulkSaveBox(ok + failed, targets.length, failed, product.SKU);
                     const formData = Object.assign({}, payloadFields, {
                         product_id: product.id,
                         sku: product.SKU,
@@ -5987,28 +6011,35 @@
                         });
                         if (response.ok) {
                             ok++;
+                            // keep the in-memory row in step so the table is right even before the reload
+                            Object.keys(payloadFields).forEach(k => { product[k] = payloadFields[k]; });
                         } else {
                             failed++;
+                            failedSkus.push(product.SKU);
                             if (!firstError) {
                                 const j = await response.json().catch(() => ({}));
-                                firstError = j.message || ('HTTP ' + response.status);
+                                firstError = j.message
+                                    || (j.errors ? Object.values(j.errors).flat().join(' ') : '')
+                                    || ('HTTP ' + response.status);
                             }
                         }
                     } catch (e) {
                         failed++;
+                        failedSkus.push(product.SKU);
                         if (!firstError) firstError = String((e && e.message) || e);
                     }
-                    bulkSaveBox(ok + failed, targets.length, failed);
+                    bulkSaveBox(ok + failed, targets.length, failed, product.SKU);
                 }
                 bulkSaveRunning = false;
                 const box = document.getElementById('bulkSaveProgress');
                 if (box) box.remove();
+                if (failedSkus.length) console.warn('Bulk save failed for:', failedSkus.join(', '), firstError);
                 if (failed === 0) {
                     showToast('success', siblingCopy
                         ? (ok + ' sibling SKU(s) updated successfully!')
                         : (ok + ' item(s) updated (' + changedCount + ' field(s) only)!'));
                 } else {
-                    showToast('warning', ok + ' updated, ' + failed + ' failed' + (firstError ? ' (' + firstError + ')' : '') + '.');
+                    showToast('danger', ok + ' updated, ' + failed + ' FAILED' + (firstError ? ': ' + firstError : '') + '.');
                 }
                 loadData();
                 updatePushButtonState();
