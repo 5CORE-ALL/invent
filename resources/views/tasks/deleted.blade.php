@@ -1247,6 +1247,15 @@
                 }
             }
 
+            // ?status=missed&assignee=Name is how the MISSED badge on Task Manager opens this page.
+            var urlPreset = new URLSearchParams(window.location.search);
+            var missedOnly = urlPreset.get('status') === 'missed';
+            if (missedOnly) $('#filter-status').val('missed');
+            ['assignee', 'assignor'].forEach(function(key) {
+                if (urlPreset.get(key)) $('#filter-' + key).val(urlPreset.get(key));
+            });
+            $('#filter-status').on('change', function() { missedOnly = false; });
+
             table.on('dataLoaded', function() {
                 setTimeout(function() {
                     applyFilters();
@@ -1325,6 +1334,8 @@
                         field: function(data) {
                             var s = ((data.status || '') + '').trim().toLowerCase();
                             if (statusValue === 'done') return s === 'done';
+                            // Coming from the MISSED badge: only real misses, not hand-deleted tasks.
+                            if (missedOnly) return Number(data.is_missed) === 1;
                             return s !== 'done';
                         }
                     });

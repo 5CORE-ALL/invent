@@ -2524,7 +2524,7 @@
 
             <!-- Missed Badge -->
             <div class="col">
-                <div class="stat-card stat-card-red-missed task-stat-trigger" data-metric="missed" data-value="{{ $stats['missed_count_30'] ?? 0 }}" title="Click to view history">
+                <div class="stat-card stat-card-red-missed task-stat-trigger" data-metric="missed" data-value="{{ $stats['missed_count_30'] ?? 0 }}" title="Click to see the missed tasks">
                     <div class="stat-icon">
                         <i class="mdi mdi-alert-circle"></i>
                     </div>
@@ -4149,6 +4149,9 @@
             /** Set from session (e.g. Task Summary dot); OR filter assignor/assignee; cleared when assignee dropdown changes away from this name */
             var taskManagerSessionUserFocus = @json(trim((string) ($selectedUserName ?? '')));
             var taskBusinessToday = @json($taskBusinessToday ?? '');
+            // Auto-deleted missed tasks are listed on /tasks/deleted, not in this table.
+            // They are kept here only for the MISSED badge count.
+            var autoDeletedRows = [];
             var sundayWorkKeys = @json(array_keys(\App\Support\AutomatedTaskSundayRule::exemptUsers()));
             // Overdue uses the California calendar date (not the business timezone's date).
             var taskOverdueToday = @json($taskOverdueToday ?? ($taskBusinessToday ?? ''));
@@ -5367,6 +5370,8 @@
                 ajaxResponse: function(url, params, response) {
                     if (Array.isArray(response)) {
                         response = response.map(normalizeTaskAutomateFlag);
+                        autoDeletedRows = response.filter(function (t) { return t.missed_archived; });
+                        response = response.filter(function (t) { return !t.missed_archived; });
                     }
 
                     // Build parent/child tree so subtasks appear nested under their main task.
@@ -6323,6 +6328,17 @@
                         }
                     });
                 })(activeData);
+                var picked = assignorAssigneeFilterValues();
+                var nameMatches = function (name, wanted) {
+                    return !wanted || String(name || '').toLowerCase().indexOf(wanted.toLowerCase()) !== -1;
+                };
+                missedCount += autoDeletedRows.filter(function (t) {
+                    return taskCountsAsMissed(t)
+                        && nameMatches(t.assignee_name, picked.assignee)
+                        && nameMatches(t.assignor_name, picked.assignor)
+                        && nameMatches(t.group, String($('#filter-group').val() || ''))
+                        && nameMatches(t.title, String($('#filter-task').val() || ''));
+                }).length;
                 stats.missed_count_30 = missedCount;
                 
                 // Update stat cards (find by stat-value divs in each card)
@@ -10768,6 +10784,15 @@
         document.querySelectorAll('.task-stat-trigger').forEach(card => {
             card.addEventListener('click', function() {
                 if (this.getAttribute('data-metric') === 'overdue') {
+                    return;
+                }
+                if (this.getAttribute('data-metric') === 'missed') {
+                    const query = new URLSearchParams({ status: 'missed' });
+                    ['assignee', 'assignor'].forEach(function (key) {
+                        const name = String($('#filter-' + key).val() || '').trim();
+                        if (name && name !== '__NULL__') query.set(key, name);
+                    });
+                    window.location.href = "{{ route('tasks.deleted') }}?" + query.toString();
                     return;
                 }
                 currentTaskMetric = this.getAttribute('data-metric');
