@@ -639,7 +639,7 @@
                                     <i class="bi bi-layout-three-columns"></i>
                                 </button>
                                 <ul class="dropdown-menu" aria-labelledby="temuAdsColumnVisibilityDropdown"
-                                    id="temu-ads-column-dropdown-menu"></ul>
+                                    id="temu-ads-column-dropdown-menu" data-tcb-order="temu_ads"></ul>
                             </div>
                             <button type="button" id="refresh-status-btn" class="btn btn-sm btn-outline-secondary pricing-filter-item"
                                     title="Refresh Status" aria-label="Refresh Status">

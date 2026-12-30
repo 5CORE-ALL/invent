@@ -348,5 +348,6 @@
         document.getElementById('mbImageFilter').addEventListener('change', applyFilters);
     });
     </script>
+@include('partials.tabulator-column-box-global')
 </body>
 </html>

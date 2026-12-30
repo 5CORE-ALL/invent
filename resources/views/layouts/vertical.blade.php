@@ -1580,6 +1580,7 @@
             @include('partials.attendance-agent-update-modal')
         @endif
     @endauth
+    @include('partials.tabulator-column-box-global')
 </body>
 
 </html>

@@ -7,6 +7,7 @@
  *       onVisibilityChange(), saveVisibilityNow(), onLayoutChange(),
  *       showEmptyGroups: false, noOrder: false, closeBox: function() {},
  *       showAll: false, storeOrder(fields)   // keep the column order yourself instead of posting it to orderUrl
+ *       menu, toolbarExtras: [{ label, run }], onShown(sync), setMany(fields, show)   // used by the automatic box
  *   });
  *   box.build();  box.loadOrder().then(box.build);
  *
@@ -14,7 +15,7 @@
  * (partials.tabulator-column-box-auto) or inline it (partials.tabulator-column-box-js).
  */
 function createTabulatorColumnBox(opts) {
-    const menu = document.getElementById(opts.menuId);
+    const menu = opts.menu || document.getElementById(opts.menuId);
     const BASE = opts.baseGroups || [];
     const BASE_KEYS = BASE.map(function(g) { return g.key; });
     const BASE_LABELS = {};
@@ -406,6 +407,19 @@ function createTabulatorColumnBox(opts) {
             + '</div>'
             + '<div class="col-vis-hint"><span class="col-vis-status"></span>'
             + '<span class="text-muted">⌘/Ctrl + click a column to select (Shift = range) · ⌘/Ctrl+C copy · ⌘/Ctrl+V paste into the highlighted header · drag a column to move or re-order it</span></div>';
+        (opts.toolbarExtras || []).forEach(function(x) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn btn-sm btn-outline-secondary col-vis-extra';
+            b.textContent = x.label;
+            b.addEventListener('click', function(e) {
+                e.preventDefault();
+                x.run();
+                build();
+            });
+            const bar = toolbarLi.querySelector('.col-vis-toolbar');
+            bar.insertBefore(b, bar.querySelector('.col-vis-save'));
+        });
         menu.appendChild(toolbarLi);
         if (flashMsg) {
             toolbarLi.querySelector('.col-vis-status').textContent = flashMsg + ' ';
@@ -647,14 +661,17 @@ function createTabulatorColumnBox(opts) {
             if (t.classList.contains('col-vis-group-toggle')) {      // header: all columns of the header
                 const checked = t.checked;
                 const groupEl = t.closest('.col-vis-group');
-                (groupEl ? groupEl.querySelectorAll('.col-vis-item input[type="checkbox"]') : []).forEach(function(cb) {
+                const groupCbs = Array.from(groupEl ? groupEl.querySelectorAll('.col-vis-item input[type="checkbox"]') : []);
+                if (opts.setMany) opts.setMany(groupCbs.map(function(cb) { return cb.getAttribute('data-field'); }), checked);
+                groupCbs.forEach(function(cb) {
                     const field = cb.getAttribute('data-field');
                     cb.checked = checked;
-                    if (!showHide(field, checked)) return;
+                    if (!opts.setMany && !showHide(field, checked)) return;
                     syncField(field, checked);
                 });
                 t.indeterminate = false;
                 onChange();
+                if (opts.onShown) opts.onShown(syncField);
                 return;
             }
 
@@ -663,6 +680,7 @@ function createTabulatorColumnBox(opts) {
             if (!showHide(field, t.checked)) return;
             syncField(field, t.checked);
             onChange();
+            if (opts.onShown) opts.onShown(syncField);
         });
 
         menu.addEventListener('input', function(e) {
@@ -758,6 +776,7 @@ function createTabulatorColumnBox(opts) {
                     if (showHide(field, false)) {
                         syncField(field, false);
                         onChange();
+                        if (opts.onShown) opts.onShown(syncField);
                     }
                 }
                 return;
@@ -813,8 +832,8 @@ function createTabulatorColumnBox(opts) {
         });
 
         // Ctrl/Cmd+C copies the selected columns, Ctrl/Cmd+V pastes them into the highlighted header.
-        document.addEventListener('keydown', function(e) {
-            if (!menu.classList.contains('show')) return;
+        const onKey = function(e) {
+            if (opts.isShown ? !opts.isShown() : !menu.classList.contains('show')) return;
             if (!(e.ctrlKey || e.metaKey)) return;
             const t = e.target;
             if (t && ((t.tagName === 'INPUT' && t.type !== 'checkbox') || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
@@ -845,12 +864,18 @@ function createTabulatorColumnBox(opts) {
                 flashMsg = 'Pasted ' + added + ' column' + (added === 1 ? '' : 's') + ' into ' + labelOf(cat) + '.';
                 build();
             }
-        });
+        };
+        document.addEventListener('keydown', onKey);
+        unbind = function() { document.removeEventListener('keydown', onKey); };
     }
+    let unbind = noop;
     init();
 
     return {
         build: build,
+        destroy: function() { unbind(); },
+        sync: syncField,
+        applyOrder: applySavedOrder,
         loadOrder: loadOrder,
         isOpen: function() { return !!menu && menu.classList.contains('show'); },
         /** Call from the table's columnMoved event (user drags a header in the table). */
