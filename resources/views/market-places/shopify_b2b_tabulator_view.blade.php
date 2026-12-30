@@ -695,6 +695,8 @@
                         </ul>
                     </div>
                     <button id="clear-sprice-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'shopify_b2b', 'amzRuleMode' => 'dec'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'shopify_b2b', 'amzRuleMode' => 'inc'])
 
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'shopify_b2b'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'shopify_b2b'])
@@ -731,6 +733,8 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'shopify_b2b'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'shopify_b2b'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'shopify_b2b', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'shopify_b2b', 'amzRuleMode' => 'inc'])
 @endsection
 
 @section('script-bottom')
@@ -1095,6 +1099,85 @@
         if (Math.abs(r - (parseFloat(current) || 0)) < 0.005) r = Math.ceil(price) - 0.51;
         return +Math.max(0.01, r).toFixed(2);
     }
+
+    // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only (/shopify-b2b/save-sprice), never the website push.
+    const chRuleAdapter = {
+        table: () => table,
+        sku: d => d && d['(Child) sku'],
+        isParent: d => isShopifyB2bParentRow(d),
+        inv: d => parseFloat(d && d.INV) || 0,
+        price: d => parseFloat(d && d.Price) || 0,
+        l30: d => parseFloat(d && d['L30']) || 0,
+        // Same CVR% the column shows: B2B L30 / Views (falls back to the stored CVR% when there are no views).
+        cvr: d => {
+            const views = parseFloat(d && d['Views']) || 0;
+            if (views > 0) return ((parseFloat(d && d['B2B L30']) || 0) / views) * 100;
+            return parseFloat(d && d['CVR%']) || parseFloat(d && d.SCVR) || 0;
+        },
+        npft: d => { const v = shopifyB2bRowPriceMetrics(d).snpft; return isFinite(v) ? v : 0; },
+        nroi: d => { const v = shopifyB2bRowPriceMetrics(d).snroi; return isFinite(v) ? v : 0; },
+        sold: d => parseFloat(d && d['B2B L30']) || 0,
+        // Same arrow the CVR% column draws: CVR 30 vs CVR 60 (0.1 tolerance, 0% CVR counts as down).
+        trend: d => {
+            const cvr60 = parseFloat(d && d.CVR_60);
+            if (!isFinite(cvr60)) return null;
+            const cvr = chRuleAdapter.cvr(d), tol = 0.1;
+            if (cvr === 0 || cvr < cvr60 - tol) return 'down';
+            if (cvr > cvr60 + tol) return 'up';
+            return 'equal';
+        },
+        save: (sku, price, row) => {
+            // Like the page's Apply: the price is saved as given (no LMP / Std cap on this page's Apply).
+            const sprice = Math.round((parseFloat(price) || 0) * 100) / 100;
+            if (!(sprice > 0)) return Promise.reject(new Error('A positive S PRC is required'));
+            const attempt = function(n) {
+                return new Promise(function(resolve, reject) {
+                    $.ajax({
+                        url: '/shopify-b2b/save-sprice',
+                        method: 'POST',
+                        dataType: 'json',
+                        data: { sku: sku, sprice: sprice, _token: '{{ csrf_token() }}' },
+                        success: function(response) {
+                            resolve(Object.assign({}, response || {}, { _chRulePrice: sprice }));
+                        },
+                        error: function(xhr) {
+                            if (n < 1) {
+                                setTimeout(function() { attempt(n + 1).then(resolve, reject); }, 2000);
+                            } else {
+                                reject({ error: true, xhr: xhr });
+                            }
+                        }
+                    });
+                });
+            };
+            return attempt(0);
+        },
+        applySaved: (row, sku, price, response) => {
+            const r = response || {};
+            const saved = r._chRulePrice || price;
+            const m = shopifyB2bSpriceMetrics(saved, (row.getData() || {}).LP_productmaster);
+            const patch = (typeof chPromoSpricePatch === 'function')
+                ? chPromoSpricePatch(saved)
+                : { SPRICE: saved, sprice: saved, has_custom_sprice: true, calc_price: saved };
+            row.update(Object.assign(patch, {
+                SGPFT: r.sgpft_percent !== undefined ? r.sgpft_percent : m.sgpft,
+                SNPFT: r.snpft_percent !== undefined ? r.snpft_percent : m.snpft,
+                SROI: r.sroi_percent !== undefined ? r.sroi_percent : m.sroi,
+                SNROI: r.snroi_percent !== undefined ? r.snroi_percent : m.snroi,
+                sprice_manual: true, // shown exactly as saved, not replaced by the rule price
+                SPRICE_STATUS: 'applied'
+            }));
+            try { row.reformat(); } catch (e) { /* ignore */ }
+            // One summary refresh after a burst of saves, not one per SKU.
+            clearTimeout(window._shopifyB2bRuleSummaryT);
+            window._shopifyB2bRuleSummaryT = setTimeout(function() {
+                if (typeof updateSummary === 'function') { try { updateSummary(); } catch (e2) { /* ignore */ } }
+            }, 400);
+        },
+        toast: (type, message) => showToast(message, type)
+    };
+    @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'shopify_b2b', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'shopify_b2b', 'amzRuleMode' => 'inc'])
     
     // Toast notification function
     function showToast(message, type = 'info') {

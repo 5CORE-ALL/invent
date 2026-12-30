@@ -317,6 +317,8 @@
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'bestbuy'])
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'bestbuy'])
                     @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'button', 'zsChannel' => 'bestbuy'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'bestbuy', 'amzRuleMode' => 'dec'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'bestbuy', 'amzRuleMode' => 'inc'])
 
                     <div class="btn-group">
                         <button type="button" id="mode-toggle-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode"><i class="fas fa-percent"></i></button>
@@ -497,6 +499,8 @@
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'bestbuy'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'bestbuy'])
     @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'modal', 'zsChannel' => 'bestbuy'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'bestbuy', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'bestbuy', 'amzRuleMode' => 'inc'])
 @endsection
 
 @section('script-bottom')
@@ -1466,6 +1470,63 @@
 
             showToast(`SPRICE cleared for ${clearedCount} SKU(s)`, 'success');
         }
+
+        // ========== Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only, never a push ==========
+        // Best Buy has no CVR column / CVR trend, so those rule options are hidden. NPFT% = the "PFT %" column, NROI% = the GROI% ("ROI%") column (no ads on Best Buy).
+        const chRuleAdapter = {
+            table: () => table,
+            sku: d => d && d['(Child) sku'],
+            isParent: d => isBestbuyParentRow(d),
+            inv: d => parseFloat(d && d.INV) || 0,
+            price: d => parseFloat(d && d['BB Price']) || 0,
+            l30: d => parseFloat(d && d.L30) || 0,
+            npft: d => parseFloat(d && d['PFT %']) || 0,
+            nroi: d => parseFloat(d && d['ROI%']) || 0,
+            sold: d => parseFloat(d && d['BB L30']) || 0,
+            save: (sku, price, row) => new Promise(function(resolve, reject) {
+                const rd = row ? row.getData() : null;
+                // Same caps as the Apply button (LMP cap, Std cap, never below A Price); exact save, saved only (the server pushes S PRC, never this page).
+                let sprice = price;
+                if (rd) {
+                    sprice = (typeof chPromoFinalSpriceToSave === 'function')
+                        ? chPromoFinalSpriceToSave(rd, price)
+                        : bestbuyAmzFloor(rd, price);
+                }
+                if (!(Number(sprice) > 0)) { reject(new Error('A positive S PRC is required')); return; }
+                $.ajax({
+                    url: '/bestbuy-save-sprice',
+                    method: 'POST',
+                    dataType: 'json',
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    data: { updates: [{ sku: sku, sprice: sprice }] },
+                    success: function(response) {
+                        const errs = (response && Array.isArray(response.errors)) ? response.errors.map(String) : [];
+                        if (response && response.success && !errs.length) {
+                            resolve(Object.assign({}, response, { _chRulePrice: sprice }));
+                        } else {
+                            reject(new Error(errs.length ? errs[0] : ((response && response.error) || 'save failed')));
+                        }
+                    },
+                    error: function(xhr) { reject({ error: true, xhr: xhr }); }
+                });
+            }),
+            applySaved: (row, sku, price, response) => {
+                const p = (response && response._chRulePrice) || price;
+                // Same paint as the Apply button's save path: SPRICE + SGPFT/SPFT/SROI, pinned as a hand-set price.
+                if (typeof chPromoPaintSpriceRows === 'function') {
+                    chPromoPaintSpriceRows([{ sku: sku, sprice: p }], function() { return row; }, {});
+                } else {
+                    row.update({ SPRICE: p, has_custom_sprice: true });
+                    const m = bestbuySMetrics(row.getData());
+                    row.update({ SGPFT: m.sgpft, SPFT: m.sgpft, SROI: m.sroi });
+                }
+                try { row.update({ SPRICE: p, has_custom_sprice: true, sprice_manual: true }); } catch (e) { /* ignore */ }
+                try { row.reformat(); } catch (e) { /* ignore */ }
+            },
+            toast: (type, message) => showToast(message, type)
+        };
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'bestbuy', 'amzRuleMode' => 'dec'])
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'bestbuy', 'amzRuleMode' => 'inc'])
 
         // ========== LMP + Sku Link LMP (BestbuySkuCompetitor source) ==========
         let currentLmpData = { sku: null, competitors: [], lowestPrice: null, linkedLmpSkus: [] };

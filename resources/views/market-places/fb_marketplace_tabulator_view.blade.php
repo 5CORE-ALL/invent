@@ -142,6 +142,8 @@
                         </ul>
                     </div>
                     <button id="clear-sprice-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'fb_marketplace', 'amzRuleMode' => 'dec'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'fb_marketplace', 'amzRuleMode' => 'inc'])
                     <div id="discount-input-container" class="align-items-center gap-2" style="display: none;">
                         <span id="adjust-input-label" class="text-muted small d-none">Same Price ($):</span>
                         <span id="adjust-type-select-wrap">
@@ -291,6 +293,8 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'fb_marketplace'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'fb_marketplace'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'fb_marketplace', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'fb_marketplace', 'amzRuleMode' => 'inc'])
 @endsection
 
 @section('script-bottom')
@@ -434,6 +438,68 @@
         applyFbMpStandardPriceToLinkedRows(sku, saved, detail.applied_skus);
     });
 
+
+        // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only, never a push.
+        // No CVR trend (L30 vs prior period) on this page, so the trend option is left out (the modal hides it).
+        const chRuleAdapter = {
+            table: () => table,
+            sku: d => d && d.sku,
+            isParent: d => (typeof chPromoIsChildRow === 'function')
+                ? !chPromoIsChildRow(d)
+                : !!(d && (d.is_parent_summary || d.is_parent || String(d.sku || '').toUpperCase().indexOf('PARENT') === 0)),
+            inv: d => fbMpInv(d),
+            price: d => parseFloat(d && d.price) || 0,
+            l30: d => parseFloat(d && d.L30) || 0,   // OV L30, same as the Dil column
+            cvr: d => (typeof chPromoCvr === 'function') ? (Number(chPromoCvr(d)) || 0) : (parseFloat(d && d['CVR%']) || 0),   // CVR% column
+            npft: d => parseFloat(d && d.PFT) || 0,  // page filter: NPFT = GPFT% column (PFT field), FB has no Ads%
+            nroi: d => parseFloat(d && d.ROI) || 0,  // page filter: NROI = GROI% column (ROI field)
+            sold: d => parseFloat(d && d.sold) || 0, // "L30" column (FB L30 sold)
+            save: (sku, price, row) => {
+                // S PRC save only (same endpoint the page's Sprc Dil / CVR% rules use; whole dollars like the page's own Apply). No push.
+                const val = fbMpRoundSprice(price);
+                if (!(val > 0)) return Promise.reject(new Error('A positive S PRC is required'));
+                return new Promise(function(resolve, reject) {
+                    $.ajax({
+                        url: "{{ route('fb.marketplace.tabulator.save-sprice') }}",
+                        method: 'POST',
+                        dataType: 'json',
+                        headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'), 'Accept': 'application/json' },
+                        data: { sku: sku, sprice: val },
+                        success: function(response) {
+                            if (!response || response.success === false || (Array.isArray(response.errors) && response.errors.length)) {
+                                reject(new Error((response && response.errors && response.errors[0]) || (response && response.error) || 'S PRC save failed'));
+                                return;
+                            }
+                            resolve(Object.assign({}, response, { _chRulePrice: val }));
+                        },
+                        error: function(xhr) { reject({ error: true, xhr: xhr }); }
+                    });
+                });
+            },
+            applySaved: (row, sku, price, response) => {
+                const val = (response && response._chRulePrice) || fbMpRoundSprice(price);
+                const d = row.getData() || {};
+                const lp = parseFloat(d.lp) || 0;
+                const factor = parseFloat(d.factor) || 1;
+                const spft = val > 0 ? ((val * factor - lp) / val) * 100 : 0;   // no ship on this page
+                const sroi = lp > 0 ? ((val * factor - lp) / lp) * 100 : 0;
+                const patch = (typeof chPromoSpricePatch === 'function') ? chPromoSpricePatch(val) : { SPRICE: val, sprice: val };
+                patch.sprice_manual = false;   // the server drops the manual flag when the price changes
+                patch.SPFT = Math.round(spft * 100) / 100;
+                patch.SROI = Math.round(sroi * 100) / 100;
+                patch.SPRICE_STATUS = null;
+                row.update(patch);
+                if (typeof chPromoPatchDatasetSprice === 'function') chPromoPatchDatasetSprice(sku, patch);
+                try { row.reformat(); } catch (e) { /* ignore */ }
+            },
+            toast: (type, message) => {
+                if (typeof chPromoToast === 'function') return chPromoToast(type, message);   // handles the page's showToast argument order
+                if (window.toastr && typeof toastr[type] === 'function') return toastr[type](message);
+                console.log(type, message);
+            }
+        };
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'fb_marketplace', 'amzRuleMode' => 'dec'])
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'fb_marketplace', 'amzRuleMode' => 'inc'])
 
         document.addEventListener('DOMContentLoaded', function() {
             table = new Tabulator("#fb-marketplace-table", {

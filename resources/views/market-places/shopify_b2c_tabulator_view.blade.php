@@ -799,6 +799,8 @@
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'shopify_b2c'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'shopify_b2c'])
                     @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'buttons', 'ebayCvrRuleChannel' => 'shopify_b2c'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'shopify_b2c', 'amzRuleMode' => 'dec'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'shopify_b2c', 'amzRuleMode' => 'inc'])
                     <div class="btn-group">
                         <button type="button" id="price-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode"><i class="fas fa-percent"></i></button>
                         <ul class="dropdown-menu dropdown-menu-end" id="shopifyb2c-price-pct-dropdown">
@@ -853,6 +855,8 @@
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'shopify_b2c'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'shopify_b2c'])
     @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'modals', 'ebayCvrRuleChannel' => 'shopify_b2c'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'shopify_b2c', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'shopify_b2c', 'amzRuleMode' => 'inc'])
 
     <div class="modal fade p-0" id="shopifyB2cMetricChartModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog shadow-none m-0 mx-0">
@@ -3036,6 +3040,86 @@
             return r > 0 ? r : (parseFloat(d && d.Price) || 0);
         };
         @include('partials.temu-rule-hover', ['temuRuleHoverKind' => 'shopifyb2c', 'temuRuleLiveLabel' => 'Price'])
+
+        // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only, never a push.
+        const chRuleAdapter = {
+            table: () => table,
+            sku: d => d && d['(Child) sku'],
+            isParent: d => isShopifyB2cParentRow(d),
+            inv: d => parseFloat(d && d.INV) || 0,
+            price: d => parseFloat(d && d['Price']) || 0,
+            l30: d => parseFloat(d && d['L30']) || 0,
+            cvr: d => {
+                const views = parseFloat(d && d['Views']) || 0;
+                return views > 0 ? ((parseFloat(d && d['B2B L30']) || 0) / views) * 100 : 0;
+            },
+            npft: d => (parseFloat(d && d['GPFT%']) || 0) - (parseFloat(SHOPIFY_DIRECT_TCOS_PCT) || 0),
+            nroi: d => {
+                const v = shopifyComputeNetRoi(d && d['Price'], d && d['LP_productmaster'], d && d['Ship_productmaster'], shopifyChannelAdsPct());
+                return (v === null || !isFinite(v)) ? 0 : v;
+            },
+            sold: d => parseFloat(d && d['B2B L30']) || 0,
+            // The page's own "CVR Δ" column (CVR% vs LT O CVR with the CVR Price Rule targets): 1 up, -1 down, 0 within targets.
+            trend: d => {
+                if (typeof ebayCvrRuleTrendValue !== 'function') return null;
+                const t = ebayCvrRuleTrendValue(d, null);
+                return t === null ? null : (t > 0 ? 'up' : (t < 0 ? 'down' : 'equal'));
+            },
+            save: (sku, price, row) => {
+                let sprice = price;
+                if (row && Number(sprice) > 0) {
+                    // Same two caps as the page's Apply: LMP cap, then the channel S PRC rounding / Std cap.
+                    sprice = shopifyB2cCapLikeTemu(row.getData(), sprice);
+                    if (typeof chPromoFinalSpriceToSave === 'function') sprice = chPromoFinalSpriceToSave(row.getData(), sprice);
+                }
+                if (!(Number(sprice) > 0)) return Promise.reject(new Error('A positive S PRC is required'));
+                const attempt = function(n) {
+                    return new Promise(function(resolve, reject) {
+                        $.ajax({
+                            url: '/shopify/save-sprice',
+                            method: 'POST',
+                            dataType: 'json',
+                            data: { sku: sku, sprice: sprice, amz_sugg: 0, _token: '{{ csrf_token() }}' },
+                            success: function(response) {
+                                resolve(Object.assign({}, response || {}, { _chRulePrice: sprice }));
+                            },
+                            error: function(xhr) {
+                                if (n < 1) {
+                                    setTimeout(function() { attempt(n + 1).then(resolve, reject); }, 2000);
+                                } else {
+                                    reject({ error: true, xhr: xhr });
+                                }
+                            }
+                        });
+                    });
+                };
+                return attempt(0);
+            },
+            applySaved: (row, sku, price, response) => {
+                const saved = (response && response._chRulePrice) || price;
+                const r = response || {};
+                // Same patch the page's Apply / manual edit gives the row, then the metrics the server calculated.
+                const upd = Object.assign({
+                    SPRICE: saved,
+                    has_custom_sprice: true,
+                    AMZ_SUGG_APPLIED: false
+                }, shopifyB2cComputeSpriceMetrics(row.getData() || {}, saved));
+                if (r.sgpft_percent !== undefined) upd.SGPFT = r.sgpft_percent;
+                if (r.snpft_percent !== undefined) upd.SNPFT = r.snpft_percent;
+                if (r.sroi_percent !== undefined) upd.SROI = r.sroi_percent;
+                if (r.snroi_percent !== undefined) upd.SNROI = r.snroi_percent;
+                row.update(upd);
+                try { row.reformat(); } catch (e) { /* ignore */ }
+                // One summary refresh after a burst of saves, not one per SKU.
+                clearTimeout(window._shopifyB2cRuleSummaryT);
+                window._shopifyB2cRuleSummaryT = setTimeout(function() {
+                    if (typeof window.updateShopifyB2cSummary === 'function') window.updateShopifyB2cSummary();
+                }, 400);
+            },
+            toast: (type, message) => showToast(message, type)
+        };
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'shopify_b2c', 'amzRuleMode' => 'dec'])
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'shopify_b2c', 'amzRuleMode' => 'inc'])
 
         function shopifyB2cTableWrapHeight() {
             const wrap = document.getElementById('reverb-table-wrapper');

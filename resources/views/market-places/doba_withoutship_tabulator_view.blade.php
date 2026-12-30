@@ -536,6 +536,8 @@
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
                     </div>
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'doba_withoutship', 'amzRuleMode' => 'dec'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'doba_withoutship', 'amzRuleMode' => 'inc'])
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'doba_withoutship'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'doba_withoutship'])
 
@@ -632,6 +634,8 @@
             </div>
         </div>
     </div>
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'doba_withoutship', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'doba_withoutship', 'amzRuleMode' => 'inc'])
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'doba_withoutship'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'doba_withoutship'])
 @endsection
@@ -1425,6 +1429,60 @@
                     apply_status: 'applied',
                 }));
             }
+
+            // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only, never a push.
+            const chRuleAdapter = {
+                table: () => table,
+                sku: d => d && d['(Child) sku'],
+                isParent: d => isDobaWithoutshipParentRow(d),
+                // DIL column = OV L30 / Shop INV (ov_dil), so the Shop INV is the base for DIL
+                inv: d => parseFloat(d && d.shopify_inv) || 0,
+                // same base price the page's own Decrease / Increase Apply takes the % off (the "Price" column)
+                price: d => parseFloat(d && d.self_pick_price) || 0,
+                l30: d => parseFloat(d && d.L30) || 0,
+                // CVR = Doba L30 sold / OV L30 (same value the server sends as 'CVR%'; this page has no CVR column)
+                cvr: d => { const ov = parseFloat(d && d.L30) || 0; return ov > 0 ? ((parseFloat(d && d['doba L30']) || 0) / ov) * 100 : 0; },
+                // this page shows GPFT / GROI columns (fields NPFT_pct / Roi)
+                npft: d => parseFloat(d && d.NPFT_pct) || 0,
+                nroi: d => parseFloat(d && d.Roi) || 0,
+                sold: d => parseFloat(d && d['doba L30']) || 0,
+                // no CVR trend on this page, so no trend member
+                save: (sku, price, row) => {
+                    let sprice = Number(price);
+                    if (row && sprice > 0 && typeof chPromoFinalSpriceToSave === 'function') {
+                        const capped = Number(chPromoFinalSpriceToSave(row.getData(), sprice));
+                        if (capped > 0) sprice = capped;
+                    }
+                    sprice = parseFloat(sprice.toFixed(2));
+                    if (!(sprice > 0)) return Promise.reject(new Error('A positive S PRC is required'));
+                    const rd = (row && row.getData()) || {};
+                    const lp = parseFloat(rd.LP_productmaster) || 0;
+                    const spft = ((sprice * FORMULA_PERCENT) - FORMULA_SHIP - lp) / sprice * 100;
+                    const sroi = lp > 0 ? ((sprice * FORMULA_PERCENT) - FORMULA_SHIP - lp) / lp * 100 : 0;
+                    const fill = {
+                        sprice: sprice,
+                        spft_percent: spft.toFixed(2),
+                        sroi_percent: sroi.toFixed(2),
+                        s_self_pick: parseFloat(Math.max(0, sprice - FORMULA_SHIP).toFixed(2))
+                    };
+                    if (row) row.update({ apply_status: 'applying' });
+                    return new Promise(function(resolve, reject) {
+                        dobaWsPersistClearThenSave(sku, fill, row).then(function(res) {
+                            resolve(Object.assign({}, res || {}, { _chRulePrice: Number(fill.sprice) || sprice }));
+                        }, function(xhr) {
+                            if (row) row.update({ apply_status: 'error' });
+                            reject({ error: true, xhr: xhr });
+                        });
+                    });
+                },
+                applySaved: (row, sku, price, response) => {
+                    dwsApplyRuleSpriceToRow(row, (response && response._chRulePrice) || price);
+                    try { row.reformat(); } catch (e) { /* ignore */ }
+                },
+                toast: (type, message) => showToast(type === 'error' ? 'danger' : type, message)
+            };
+            @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'doba_withoutship', 'amzRuleMode' => 'dec'])
+            @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'doba_withoutship', 'amzRuleMode' => 'inc'])
 
             $('#clear-sprice-selected-btn').on('click', function() {
                 if (selectedSkus.size === 0) {

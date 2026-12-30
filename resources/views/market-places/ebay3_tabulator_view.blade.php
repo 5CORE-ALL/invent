@@ -623,6 +623,8 @@
 @include('market-places.partials.ebay-pmt-multibuy', ['pmtPart' => 'buttons', 'pmtAccount' => 'ebay3'])
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'ebay3'])
                     @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'buttons', 'ebayCvrRuleChannel' => 'ebay3'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'ebay3', 'amzRuleMode' => 'dec'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'ebay3', 'amzRuleMode' => 'inc'])
                     @include('partials.ebay-zero-sold-coupon', ['ebayZeroSoldPart' => 'button', 'ebayZeroSoldChannel' => 'ebay3'])
                     <div class="btn-group ebay3-play-nav" role="group" aria-label="Parent navigation">
                         <button type="button" id="play-backward" class="btn btn-sm btn-light rounded-circle" title="Previous parent" disabled>
@@ -821,6 +823,8 @@
 @include('market-places.partials.ebay-pmt-multibuy', ['pmtPart' => 'modals', 'pmtAccount' => 'ebay3'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'ebay3'])
     @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'modals', 'ebayCvrRuleChannel' => 'ebay3'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'ebay3', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'ebay3', 'amzRuleMode' => 'inc'])
     @include('partials.ebay-zero-sold-coupon', ['ebayZeroSoldPart' => 'modal', 'ebayZeroSoldChannel' => 'ebay3'])
 @endsection
 
@@ -2128,6 +2132,99 @@
             });
         }
 
+
+    // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only, never a push.
+    // The table is a dataTree (child SKUs sit under PARENT rows), so the rule sees it through a flat facade.
+    function ebay3RuleFlatRows(subset) {
+        const out = [];
+        function walk(r) {
+            if (!r || typeof r.getData !== 'function') return;
+            out.push(r);
+            if (typeof r.getTreeChildren === 'function') (r.getTreeChildren() || []).forEach(walk);
+        }
+        try { (table.getRows(subset) || []).forEach(walk); } catch (e) { /* table not ready */ }
+        return out;
+    }
+    const ebay3RuleTable = {
+        getData: function(subset) {
+            return ebay3RuleFlatRows(subset === 'active' ? 'active' : 'all').map(function(r) { return r.getData(); });
+        },
+        getRows: function() { return ebay3RuleFlatRows('all'); }
+    };
+    const chRuleAdapter = {
+        table: () => (typeof table !== 'undefined' && table) ? ebay3RuleTable : null,
+        sku: d => d && d['(Child) sku'],
+        isParent: d => ebay3IsAlertParentRow(d),
+        inv: d => parseFloat(d && d.INV) || 0,
+        price: d => parseFloat(d && d['eBay Price']) || 0,
+        l30: d => (typeof chPromoOvL30 === 'function') ? chPromoOvL30(d) : (parseFloat(d && d['L30']) || 0),
+        cvr: d => parseFloat(d && d.SCVR) || 0,
+        npft: d => (parseFloat(d && d['GPFT%']) || 0) - (parseFloat(EBAY3_CHANNEL_ADS_PCT) || 0),
+        nroi: d => { const v = ebay3ComputeNroiAtPrice(d); return (v === null || !isFinite(v)) ? 0 : v; },
+        sold: d => parseFloat(d && d['eBay L30']) || 0,
+        trend: d => {
+            const c30 = parseFloat(d && d.SCVR) || 0, c60 = parseFloat(d && d.CVR_60) || 0, tol = 0.1;
+            return c30 > c60 + tol ? 'up' : (c30 < c60 - tol ? 'down' : 'equal');
+        },
+        save: (sku, price, row) => {
+            let sprice = price;
+            if (row && Number(sprice) > 0) {
+                sprice = (typeof chPromoFinalSpriceToSave === 'function')
+                    ? chPromoFinalSpriceToSave(row.getData(), sprice)
+                    : (typeof ebay3CapSpriceToLmp === 'function'
+                        ? ebay3CapSpriceToLmp(row.getData(), sprice)
+                        : (window.SpriceLmpCap ? SpriceLmpCap.prepare(row.getData(), sprice) : sprice));
+            }
+            if (!(Number(sprice) > 0)) return Promise.reject(new Error('A positive S PRC is required'));
+            const attempt = function(n) {
+                return new Promise(function(resolve, reject) {
+                    if (row) row.update({ SPRICE_STATUS: 'processing' });
+                    $.ajax({
+                        url: '/ebay3/save-sprice',
+                        method: 'POST',
+                        data: { sku: sku, sprice: sprice, skip_push: 1, manual: 1, _token: '{{ csrf_token() }}' },
+                        success: function(response) {
+                            resolve(Object.assign({}, response || {}, { _chRulePrice: sprice }));
+                        },
+                        error: function(xhr) {
+                            if (n < 1) {
+                                setTimeout(function() { attempt(n + 1).then(resolve, reject); }, 2000);
+                            } else {
+                                if (row) row.update({ SPRICE_STATUS: 'error' });
+                                reject({ error: true, xhr: xhr });
+                            }
+                        }
+                    });
+                });
+            };
+            return attempt(0);
+        },
+        applySaved: (row, sku, price, response) => {
+            response = response || {};
+            const numSprice = Number(response._chRulePrice || price);
+            const targetRow = ebay3FindRowBySku(sku) || row;
+            if (!targetRow) return;
+            try {
+                if (window.amzSpriceClearedSkus) window.amzSpriceClearedSkus.delete(String(sku || '').trim().toUpperCase());
+            } catch (e) { /* ignore */ }
+            targetRow.update({
+                sprice_manual: true,
+                SPRICE: numSprice,
+                SPRICE_SERVER: numSprice,
+                SPFT: response.data?.spft || response.spft_percent,
+                SROI: response.data?.sroi || response.sroi_percent,
+                SGROI: response.data?.sgroi ?? response.sgroi_percent ?? null,
+                SGPFT: response.data?.sgpft || response.sgpft_percent,
+                SPRICE_STATUS: 'saved',
+                has_custom_sprice: true
+            });
+            try { targetRow.reformat(); } catch (e) { /* row filtered out during save */ }
+        },
+        // showToast(message, type): this page has no 'warning' colour, so a warning is shown as an error (red).
+        toast: (type, message) => showToast(message, type === 'warning' ? 'error' : type)
+    };
+    @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'ebay3', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'ebay3', 'amzRuleMode' => 'inc'])
 
     // Update selected count display
     function updateSelectedCount() {

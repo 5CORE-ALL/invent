@@ -632,6 +632,8 @@
                     </button>
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'ebay2op'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'ebay2op'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'ebay2op', 'amzRuleMode' => 'dec'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'ebay2op', 'amzRuleMode' => 'inc'])
 
                     <div class="btn-group pricing-filter-item">
                         <button type="button" id="ebay2op-price-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode"><i class="fas fa-percent"></i></button>
@@ -1082,6 +1084,8 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'ebay2op'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'ebay2op'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'ebay2op', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'ebay2op', 'amzRuleMode' => 'inc'])
 @endsection
 
     @section('script-bottom')
@@ -1932,6 +1936,78 @@
                 });
             }
 
+
+            // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only, never a push.
+            const chRuleAdapter = {
+                table: () => table,
+                sku: d => d && d['(Child) sku'],
+                isParent: d => !!(d && (d.is_parent_summary || d.is_parent_row || String(d['(Child) sku'] || '').toUpperCase().indexOf('PARENT') !== -1)),
+                inv: d => parseFloat(d && d['INV']) || 0,
+                price: d => parseFloat(d && d['eBay Price']) || 0,
+                // The page's Dil column is eBay L30 / views x 100 (not OV L30 / INV). The partial computes DIL = l30 / inv x 100,
+                // so hand it l30 = Dil% x INV / 100 to get exactly the number the Dil column shows.
+                l30: d => {
+                    const inv = parseFloat(d && d['INV']) || 0;
+                    const views = parseFloat(d && d.views) || 0;
+                    const dil = views > 0 ? ((parseFloat(d['eBay L30']) || 0) / views) * 100 : 0;
+                    return dil * inv / 100;
+                },
+                cvr: d => parseFloat(d && d.SCVR) || 0,
+                npft: d => (parseFloat(d && d['GPFT%']) || 0) - (parseFloat(d && d['AD%']) || 0),
+                nroi: d => (parseFloat(d && d['ROI%']) || 0) - (parseFloat(d && d['AD%']) || 0),
+                sold: d => parseFloat(d && d['eBay L30']) || 0,
+                trend: d => {
+                    const c30 = parseFloat(d && d.SCVR) || 0, c60 = parseFloat(d && d.CVR_60) || 0, tol = 0.1;
+                    return c30 > c60 + tol ? 'up' : (c30 < c60 - tol ? 'down' : 'equal');
+                },
+                save: (sku, price, row) => {
+                    let sprice = price;
+                    if (row && Number(sprice) > 0) {
+                        sprice = (typeof chPromoFinalSpriceToSave === 'function')
+                            ? chPromoFinalSpriceToSave(row.getData(), sprice)
+                            : (window.SpriceLmpCap ? SpriceLmpCap.prepare(row.getData(), sprice) : sprice);
+                    }
+                    if (!(Number(sprice) > 0)) return Promise.reject(new Error('A positive S PRC is required'));
+                    const attempt = function(n) {
+                        return new Promise(function(resolve, reject) {
+                            if (row) row.update({ SPRICE_STATUS: 'processing' });
+                            $.ajax({
+                                url: '/save-sprice-ebay',
+                                method: 'POST',
+                                data: { sku: sku, sprice: sprice, skip_push: 1, _token: '{{ csrf_token() }}' },
+                                success: function(response) {
+                                    resolve(Object.assign({}, response || {}, { _chRulePrice: sprice }));
+                                },
+                                error: function(xhr) {
+                                    if (n < 1) {
+                                        setTimeout(function() { attempt(n + 1).then(resolve, reject); }, 2000);
+                                    } else {
+                                        if (row) row.update({ SPRICE_STATUS: 'error' });
+                                        reject({ error: true, xhr: xhr });
+                                    }
+                                }
+                            });
+                        });
+                    };
+                    return attempt(0);
+                },
+                applySaved: (row, sku, price, response) => {
+                    const saved = (response && response._chRulePrice) || price;
+                    row.update({
+                        SPRICE: saved,
+                        has_custom_sprice: true,
+                        SPFT: response.spft_percent,
+                        SROI: response.sroi_percent,
+                        SGPFT: response.sgpft_percent,
+                        SGROI: response.sgroi_percent,
+                        SPRICE_STATUS: 'saved'
+                    });
+                    try { row.reformat(); } catch (e) { /* row filtered out during save */ }
+                },
+                toast: (type, message) => showToast(type, message)
+            };
+            @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'ebay2op', 'amzRuleMode' => 'dec'])
+            @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'ebay2op', 'amzRuleMode' => 'inc'])
 
             // Apply discount to selected SKUs
             function applyDiscount() {

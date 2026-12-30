@@ -253,6 +253,8 @@
                         </button>
                         @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'topdawg'])
                         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'topdawg'])
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'topdawg', 'amzRuleMode' => 'dec'])
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'topdawg', 'amzRuleMode' => 'inc'])
                         <button id="clear-sprice-btn" class="btn btn-danger btn-sm">
                             <i class="fas fa-eraser"></i> Clear SPRICE
                         </button>
@@ -293,6 +295,8 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'topdawg'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'topdawg'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'topdawg', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'topdawg', 'amzRuleMode' => 'inc'])
 @endsection
 
 @section('script-bottom')
@@ -865,6 +869,72 @@
         if (!confirm(`Clear SPRICE and pause automatic pricing for ${tdSelectedSkus.size} SKU(s)? Use Prc Mode → Resume rules to restart.`)) return;
         tdSaveSpriceUpdates(Array.from(tdSelectedSkus, sku => ({ sku, sprice: 0 })));
     }
+
+    // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only, never a push.
+    // TopDawg has no Views / CVR data (so no CVR column or CVR trend) and no Ads% (NPFT% = GPFT%, NROI% = GROI%).
+    const chRuleAdapter = {
+        table: () => table,
+        sku: d => d && d['(Child) sku'],
+        isParent: d => tdIsParentRow(d),
+        inv: d => parseFloat(d && d.INV) || 0,
+        price: d => parseFloat(d && d['TD Price']) || 0,
+        l30: d => parseFloat(d && d.L30) || 0,
+        npft: d => {
+            const pv = parseFloat(d && d['PFT %']);
+            return isNaN(pv) ? (parseFloat(d && d['GPFT%']) || 0) : pv;
+        },
+        nroi: d => parseFloat(d && d['ROI%']) || 0,
+        sold: d => parseFloat(d && d['TD L30']) || 0,
+        save: (sku, price, row) => {
+            let sprice = price;
+            // Same Std Prc cap the page's own Apply uses before it saves.
+            if (row && Number(sprice) > 0 && typeof chPromoFinalSpriceToSave === 'function') {
+                sprice = chPromoFinalSpriceToSave(row.getData(), sprice);
+            }
+            if (!(Number(sprice) > 0)) return Promise.reject(new Error('A positive S PRC is required'));
+            return new Promise(function(resolve, reject) {
+                $.ajax({
+                    url: "{{ route('topdawg.save.sprice') }}",
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', Accept: 'application/json' },
+                    contentType: 'application/json',
+                    dataType: 'json',
+                    data: JSON.stringify({ updates: [{ sku: String(sku), sprice: sprice }], resume_rules: false }),
+                    success: function(res) {
+                        if (!res || res.success !== true || !(Number(res.updated) > 0)) {
+                            reject({ message: (res && res.message) || 'S PRC was not saved' });
+                            return;
+                        }
+                        resolve(Object.assign({}, res, { _chRulePrice: sprice }));
+                    },
+                    error: function(xhr) { reject({ error: true, xhr: xhr }); }
+                });
+            });
+        },
+        applySaved: (row, sku, price, response) => {
+            const saved = (response && Number(response._chRulePrice) > 0) ? Number(response._chRulePrice) : price;
+            const d = row.getData() || {};
+            const margin = Number(d.percentage) || TD_PERCENTAGE;
+            const lp = Number(d.LP_productmaster) || 0;
+            const profit = saved * margin - lp;
+            const patch = {
+                SPRICE_CLEARED: false, SPRICE: saved, sprice: saved, has_custom_sprice: true,
+                SPRICE_STATUS: 'applied', push_status: null,
+                SGPFT: Math.round(profit / saved * 100),
+                SROI: lp > 0 ? Math.round(profit / lp * 100) : null
+            };
+            // Parent expansion can swap the grid for a subset: keep the full dataset in step as the page's own save does.
+            for (const r of allTableData) {
+                if (r && String(r['(Child) sku']) === String(sku)) Object.assign(r, patch);
+            }
+            row.update(patch);
+            try { row.reformat(); } catch (e) { /* ignore */ }
+        },
+        // tdShowToast(message, type): error / warning / success.
+        toast: (type, message) => tdShowToast(message, type)
+    };
+    @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'topdawg', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'topdawg', 'amzRuleMode' => 'inc'])
 
     function applyUrlBadgeFilter() {
         const p = new URLSearchParams(window.location.search).get('badge');

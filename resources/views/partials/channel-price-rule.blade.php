@@ -179,7 +179,12 @@
                 { key: 'npft', label: 'NPFT%' },
                 { key: 'nroi', label: 'NROI%' },
                 { key: 'sold', label: 'Sold (L30)' }
-            ].filter(function (c) { return c.key === 'dil' || !!A[c.key]; });
+            ].map(function (c) { return { key: c.key, label: c.label, na: !(c.key === 'dil' || !!A[c.key]) }; });
+            /** A column this page has no data for: a rule that uses it can never match here (it is not silently ignored). */
+            function amzDecColNA(key) {
+                const c = AMZ_DEC_COLS.find(function (k) { return k.key === key; });
+                return !c || c.na;
+            }
             /** Value of a column for a row (same numbers the table columns / filters use). */
             function amzDecValue(key, d) {
                 switch (key) {
@@ -205,7 +210,7 @@
             /** Condition 5: CVR trend (CVR L30 vs L31-L60), '' = not used. */
             function amzDecTrend(rule) {
                 const t = String((rule && rule.trend) || '');
-                return (A.trend && (t === 'up' || t === 'down' || t === 'same')) ? t : '';
+                return (t === 'up' || t === 'down' || t === 'same') ? t : '';
             }
             /** A rule needs at least one real condition (a column with a bound, or a CVR trend). */
             function amzDecHasCondition(rule) {
@@ -214,6 +219,7 @@
             /** The column conditions only (from / to, both inclusive; 0 counts). */
             function amzDecColsMatch(rule, d) {
                 return amzDecActiveConds(rule).every(function (c) {
+                    if (amzDecColNA(c.col)) return false;
                     const v = amzDecValue(c.col, d);
                     const lo = amzDecNum(c.from), hi = amzDecNum(c.to);
                     return (lo === null || v >= lo) && (hi === null || v <= hi);
@@ -223,7 +229,8 @@
             function amzDecTrendMatch(rule, d) {
                 const trend = amzDecTrend(rule);
                 if (!trend) return true;
-                const t = A.trend ? A.trend(d) : null;
+                if (!A.trend) return false; // this page has no CVR trend: a rule that needs one never matches
+                const t = A.trend(d);
                 return t === (trend === 'same' ? 'equal' : trend);
             }
             function amzDecRuleMatches(rule, d) {
@@ -325,8 +332,8 @@
                     amzDecActiveConds(r).forEach(function (c) {
                         const v = amzDecValue(c.col, d);
                         const lo = amzDecNum(c.from), hi = amzDecNum(c.to);
-                        const ok = (lo === null || v >= lo) && (hi === null || v <= hi);
-                        const lab = (AMZ_DEC_COLS.find(function (k) { return k.key === c.col; }) || {}).label || c.col;
+                        const ok = !amzDecColNA(c.col) && (lo === null || v >= lo) && (hi === null || v <= hi);
+                        const lab = ((AMZ_DEC_COLS.find(function (k) { return k.key === c.col; }) || {}).label || c.col) + (amzDecColNA(c.col) ? ' (not on this page, so this rule cannot match)' : '');
                         lines.push((ok ? '&#10003; ' : '<span class="text-danger">&#10007;</span> ') + lab + ' ' + amzDecFmt(c.col, v) + ' in [' + (lo === null ? '-' : lo) + ' to ' + (hi === null ? '-' : hi) + ']');
                     });
                     if (amzDecTrend(r)) {
@@ -375,7 +382,7 @@
                 c = c || {};
                 let opts = '<option value="">—</option>';
                 AMZ_DEC_COLS.forEach(function (col) {
-                    opts += '<option value="' + col.key + '"' + (c.col === col.key ? ' selected' : '') + '>' + col.label + '</option>';
+                    opts += '<option value="' + col.key + '"' + (c.col === col.key ? ' selected' : (col.na ? ' disabled' : '')) + '>' + col.label + (col.na ? ' (n/a on this page)' : '') + '</option>';
                 });
                 const v = function (x) { return (x === null || x === undefined) ? '' : x; };
                 return '<td><div class="{{ $rp }}-cond" data-ci="' + ci + '">'

@@ -273,6 +273,8 @@
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'macys'])
                     @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'button', 'zsChannel' => 'macys'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'macys'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'macys', 'amzRuleMode' => 'dec'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'macys', 'amzRuleMode' => 'inc'])
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
@@ -408,6 +410,8 @@
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'macys'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'macys'])
     @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'modal', 'zsChannel' => 'macys'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'macys', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'macys', 'amzRuleMode' => 'inc'])
 @endsection
 
 @section('script-bottom')
@@ -1642,6 +1646,57 @@
             }
             next();
         }
+
+        // ========== Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only, never a push ==========
+        // Macys has no CVR column / CVR trend, so those rule options are hidden. NPFT% = GPFT% and NROI% = GROI% (no ads on Macys).
+        const chRuleAdapter = {
+            table: () => table,
+            sku: d => d && d['(Child) sku'],
+            isParent: d => isMacysParentRow(d),
+            inv: d => parseFloat(d && d.INV) || 0,
+            price: d => parseFloat(d && d['MC Price']) || 0,
+            l30: d => parseFloat(d && d.L30) || 0,
+            npft: d => { const v = parseFloat(d && (d['GPFT%'] != null ? d['GPFT%'] : d['PFT %'])); return isFinite(v) ? v : 0; },
+            nroi: d => { const v = parseFloat(d && d['ROI%']); return isFinite(v) ? v : 0; },
+            sold: d => parseFloat(d && d['MC L30']) || 0,
+            save: (sku, price, row) => new Promise(function(resolve, reject) {
+                const rd = row ? row.getData() : null;
+                // Same as the Prc Mode Apply: never below A Price (clearance SKUs excepted), exact save, saved only (skip_push).
+                const sprice = (rd && typeof macysAmzFloor === 'function') ? macysAmzFloor(rd, price) : price;
+                if (!(Number(sprice) > 0)) { reject(new Error('A positive S PRC is required')); return; }
+                if (row) { try { row.update({ SPRICE_STATUS: 'applying' }); } catch (e) { /* ignore */ } }
+                $.ajax({
+                    url: '/macys-save-sprice-batch',
+                    method: 'POST',
+                    dataType: 'json',
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    data: { updates: [{ sku: sku, sprice: sprice }], skip_push: 1 },
+                    success: function(response) {
+                        const errs = (response && Array.isArray(response.errors)) ? response.errors.map(String) : [];
+                        if (response && response.success && !errs.length) {
+                            resolve(Object.assign({}, response, { _chRulePrice: sprice }));
+                        } else {
+                            if (row) { try { row.update({ SPRICE_STATUS: 'error' }); } catch (e) { /* ignore */ } }
+                            reject(new Error(errs.length ? errs[0] : ((response && response.error) || 'save failed')));
+                        }
+                    },
+                    error: function(xhr) {
+                        if (row) { try { row.update({ SPRICE_STATUS: 'error' }); } catch (e) { /* ignore */ } }
+                        reject({ error: true, xhr: xhr });
+                    }
+                });
+            }),
+            applySaved: (row, sku, price, response) => {
+                const p = (response && response._chRulePrice) || price;
+                // Same post-save code as the Prc Mode Apply: paint SPRICE + SGPFT/SPFT/SROI, then pin the hand-saved price.
+                macysPaintSavedSprice(sku, p);
+                try { row.update({ sprice_manual: true, SPRICE: p, sprice: p }); } catch (e) { /* ignore */ }
+                try { row.reformat(); } catch (e) { /* ignore */ }
+            },
+            toast: (type, message) => showToast(message, type)
+        };
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'macys', 'amzRuleMode' => 'dec'])
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'macys', 'amzRuleMode' => 'inc'])
 
         // ========== LMP + Sku Link LMP (MacySkuCompetitor source) ==========
         let currentLmpData = { sku: null, competitors: [], lowestPrice: null, linkedLmpSkus: [] };

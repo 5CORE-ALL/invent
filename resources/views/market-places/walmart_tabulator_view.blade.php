@@ -225,6 +225,8 @@
                     <button id="clear-sprice-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'walmart'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'walmart'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'walmart', 'amzRuleMode' => 'dec'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'walmart', 'amzRuleMode' => 'inc'])
                 </div>
 
                 <!-- Summary Stats -->
@@ -355,6 +357,8 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'walmart'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'walmart'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'walmart', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'walmart', 'amzRuleMode' => 'inc'])
 @endsection
 
 @section('script-bottom')
@@ -1437,6 +1441,40 @@
                     try { row.reformat(); } catch (e) { /* ignore */ }
                 });
             }
+
+            // Decrease / Increase Rule (generic partial): the same per-SKU S PRC save the Prc Mode Apply uses (no push).
+            const chRuleAdapter = {
+                table: () => table,
+                sku: d => d && d['(Child) sku'],
+                isParent: d => isWalmartParentRow(d),
+                inv: d => parseFloat(d && d.INV) || 0,
+                price: d => parseFloat(d && d.price) || 0,
+                // DIL% column: OV L30 / INV
+                l30: d => parseFloat(d && d['L30']) || 0,
+                // CVR column: W L30 / page views (insights views as fallback)
+                cvr: d => {
+                    const wL30 = parseFloat(d && d['W_L30']) || 0;
+                    let views = parseFloat(d && d['page_views']) || 0;
+                    if (views === 0) views = parseFloat(d && d['insights_views']) || 0;
+                    return views === 0 ? 0 : (wL30 / views) * 100;
+                },
+                // PFT % column (and NPFT% filter): GPFT% - AD% (AD% = 100 means no sales: GPFT%)
+                npft: d => {
+                    const gpft = parseFloat(d && d['GPFT%']) || 0;
+                    const ad = parseFloat(d && d['AD%']) || 0;
+                    return (ad === 100) ? gpft : (gpft - ad);
+                },
+                // ROI% column (the page's NROI% filter reads the same field)
+                nroi: d => parseFloat(d && d['ROI_percentage']) || 0,
+                sold: d => parseFloat(d && d['W_L30']) || 0,
+                save: (sku, price, row) => walmartSaveHandSprice(row, sku, price, null),
+                // walmartSaveHandSprice already patched the row (SPRICE, SGPFT, SROI, Spft%) when the save returned
+                applySaved: (row) => { try { row.reformat(); } catch (e) { /* ignore */ } },
+                // showToast(type, message): only 'success' is green, every other type is red
+                toast: (type, message) => showToast(type === 'success' ? 'success' : 'error', message)
+            };
+            @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'walmart', 'amzRuleMode' => 'dec'])
+            @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'walmart', 'amzRuleMode' => 'inc'])
 
             // Clear SPRICE for the ticked rows (checkbox column = selectedSkus), saved through /save-walmart-sprice with sprice 0.
             // Walmart's S PRC cell shows the saved SPRICE only (chPromoTableSprice), so no rule-repaint guard is needed.
