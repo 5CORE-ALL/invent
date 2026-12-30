@@ -22,6 +22,17 @@ class LabelStudioController extends Controller
 {
     private const ORDERS_CACHE = 'label_studio_orders_v9';
 
+    /** Best rate found for an order (key suffix = Veeqo order id), kept so a page reload shows it without asking the carriers again. */
+    private const BEST_CACHE = 'label_studio_best_';
+
+    private const BEST_CACHE_MINUTES = 45;
+
+    /** Same parcel + destination = same rate: a changed weight, size or ZIP drops the remembered best rate. */
+    private static function rateSignature(float $weightOz, string $zip, float $length, float $width, float $height): string
+    {
+        return md5(round($weightOz, 2).'|'.self::zip5($zip).'|'.round($length, 2).'|'.round($width, 2).'|'.round($height, 2));
+    }
+
     public function index(ShippingRateAggregator $aggregator)
     {
         return view('channels.label-studio', [
@@ -169,6 +180,14 @@ class LabelStudioController extends Controller
                 }
             }
             $primary['label_bought'] ??= $boughtByKey[$key] ?? null;
+            // The best rate already found for this parcel (same weight, size and ZIP), so it shows without a new fetch.
+            $primary['best'] = null;
+            if ($primary['label_bought'] === null) {
+                $memo = Cache::get(self::BEST_CACHE.$primary['order_id']);
+                if (is_array($memo) && ($memo['sig'] ?? '') === self::rateSignature((float) $primary['weight_oz'], (string) $primary['zip'], (float) $primary['length'], (float) $primary['width'], (float) $primary['height'])) {
+                    $primary['best'] = ['amount' => (float) $memo['amount'], 'label' => (string) $memo['label']];
+                }
+            }
             $rows[] = $primary;
         }
 
@@ -302,6 +321,17 @@ class LabelStudioController extends Controller
                 $part = $aggregator->quoteProvider($spec, $sessionId, $providerKey, $request->boolean('fresh'));
             } catch (\InvalidArgumentException $e) {
                 return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+            }
+
+            // Remember the best rate of this order so the page shows it at once after a reload (see orders()).
+            $bestOrderId = trim((string) ($input['order_id'] ?? ''));
+            if ($bestOrderId !== '' && ! empty($part['rates'][0]) && is_numeric($part['rates'][0]['amount'] ?? null)) {
+                $top = $part['rates'][0];
+                Cache::put(self::BEST_CACHE.$bestOrderId, [
+                    'sig' => self::rateSignature((float) ($input['weight_oz'] ?? 0), (string) ($input['to']['zip'] ?? ''), (float) ($input['length'] ?? 0), (float) ($input['width'] ?? 0), (float) ($input['height'] ?? 0)),
+                    'amount' => (float) $top['amount'],
+                    'label' => trim((string) ($top['carrier_name'] ?? '').' '.(string) ($top['service'] ?? '')),
+                ], now()->addMinutes(self::BEST_CACHE_MINUTES));
             }
 
             return response()->json([
