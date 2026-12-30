@@ -66,6 +66,7 @@
             .bi-top, .bi-wrap { padding-left: 16px; padding-right: 16px; }
         }
     </style>
+@include('partials.tabulator-top-scroll')
 </head>
 <body>
     <header class="bi-top">

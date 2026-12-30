@@ -79,7 +79,8 @@
             background-color: #dbeafe !important;
         }
         #lqs-master-table.tabulator .tabulator-tableholder {
-            overflow: visible !important;
+            overflow-x: auto !important;
+            overflow-y: hidden !important;
             height: auto !important;
             max-height: none !important;
         }

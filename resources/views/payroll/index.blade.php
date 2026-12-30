@@ -221,15 +221,7 @@
         height: auto !important; min-height: 0 !important; font-size: .82rem;
     }
     #payrollColMenu input { margin: 0; cursor: pointer; height: auto !important; min-height: 0 !important; }
-    #payrollApp .payroll-top-scroll {
-        overflow-x: auto; overflow-y: hidden; height: 14px;
-    }
-    #payrollApp .payroll-top-scroll:not(.is-overflow) { height: 0; overflow: hidden; }
-    #payrollApp .payroll-top-scroll > div { height: 1px; }
-    #payrollApp .tabulator .tabulator-tableholder {
-        overflow-x: auto; scrollbar-width: none;
-    }
-    #payrollApp .tabulator .tabulator-tableholder::-webkit-scrollbar { height: 0; width: 8px; }
+    #payrollApp .tabulator .tabulator-tableholder { overflow-x: auto; }
     #payrollApp .payroll-person {
         display: inline-flex; align-items: center; gap: .4rem; max-width: 100%; vertical-align: middle;
     }
@@ -936,11 +928,9 @@
         table.on('tableBuilt', () => {
             state.setBuilt(true);
             applyPayrollColumnVisibility(table);
-            attachPayrollHeaderScroll(table);
             table.setData(state.pending);
             applyPayrollFilters();
         });
-        table.on('renderComplete', () => attachPayrollHeaderScroll(table));
         state.setTable(table);
         return table;
     }
@@ -981,7 +971,6 @@
                 else table.showColumn(c.field);
             } catch (e) {}
         });
-        attachPayrollHeaderScroll(table);
     }
 
     function refreshPayrollColumnLayout() {
@@ -1008,40 +997,6 @@
         renderPayrollColumnToggles();
         refreshPayrollColumnLayout();
     });
-
-    function attachPayrollHeaderScroll(table) {
-        if (!table || !table.element) return;
-        const root = table.element;
-        const holder = root.querySelector('.tabulator-tableholder');
-        const header = root.querySelector('.tabulator-header');
-        if (!holder || !header) return;
-        let bar = root.querySelector('.payroll-top-scroll');
-        if (!bar) {
-            bar = document.createElement('div');
-            bar.className = 'payroll-top-scroll';
-            const inner = document.createElement('div');
-            bar.appendChild(inner);
-            header.before(bar);
-            let lock = false;
-            bar.addEventListener('scroll', () => {
-                if (lock) return;
-                lock = true;
-                holder.scrollLeft = bar.scrollLeft;
-                lock = false;
-            });
-            holder.addEventListener('scroll', () => {
-                if (lock) return;
-                lock = true;
-                bar.scrollLeft = holder.scrollLeft;
-                lock = false;
-            });
-        }
-        const inner = bar.firstElementChild;
-        inner.style.width = holder.scrollWidth + 'px';
-        const overflow = holder.scrollWidth > holder.clientWidth + 2;
-        bar.classList.toggle('is-overflow', overflow);
-        if (!overflow) bar.scrollLeft = 0;
-    }
 
     renderPayrollColumnToggles();
 

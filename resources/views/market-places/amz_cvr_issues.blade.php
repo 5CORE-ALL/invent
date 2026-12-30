@@ -14,7 +14,8 @@
         }
         /* No inner under-scroll — page scrolls; tableholder does not */
         #amz_cvr_issues_wrap .tabulator .tabulator-tableholder {
-            overflow: hidden !important;
+            overflow-x: auto !important;
+            overflow-y: hidden !important;
         }
         #amz_cvr_issues_wrap .tabulator .tabulator-header {
             overflow: hidden !important;

@@ -121,6 +121,7 @@
             border-radius: 4px;
         }
     </style>
+@include('partials.tabulator-top-scroll')
 </head>
 <body>
     <!-- Loading Overlay -->

@@ -27,6 +27,5 @@
     <script src="{{ asset('js/lmp-modal-sp.js') }}"></script>
     <script src="{{ asset('js/image-hover-preview.js') }}?v=20261124f"></script>
     @vite(['resources/js/layout.js', 'resources/js/main.js'])
-@include('partials.analytics-top-scroll')
 </body>
 </html>

@@ -315,3 +315,5 @@
      table.download() and for hand-written exports via window.tabDownloadColumns(table).
      Safe to load before or after tabulator.min.js. --}}
 <script src="{{ asset('js/tabulator-download-all-columns.js') }}?v={{ file_exists(public_path('js/tabulator-download-all-columns.js')) ? filemtime(public_path('js/tabulator-download-all-columns.js')) : '1' }}"></script>
+
+@include('partials.tabulator-top-scroll')

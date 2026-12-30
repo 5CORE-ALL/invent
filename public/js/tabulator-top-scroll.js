@@ -1,51 +1,69 @@
 /**
- * Moves the left/right scrollbar of Tabulator tables above the header on the analytics pages
- * (see app/Support/AnalyticsTopScroll.php). The up/down scrollbar stays on the table body.
- * The bar lives inside the table, so pages that fix the table's height keep their layout.
+ * Moves the left/right scrollbar of every Tabulator table above its header.
+ * Loaded on every page by resources/views/partials/tabulator-top-scroll.blade.php.
+ * The up/down scrollbar stays on the table body. The bar lives inside the table,
+ * so pages that fix the table's height keep their layout.
+ * A table that brings its own top scrollbar opts out with data-own-top-scroll.
  */
 (function () {
     'use strict';
-    if (!window.ResizeObserver || !window.MutationObserver) return;
+    if (window.__tabTopScroll || !window.ResizeObserver || !window.MutationObserver) return;
+    window.__tabTopScroll = true;
 
-    var T = '.tabulator.has-top-scroll';
-    var F = '.tabulator.has-top-scroll.tab-top-scroll-fill';
-    var H = T + ' > .tabulator-tableholder';
+    var webkit = window.CSS && CSS.supports && CSS.supports('selector(::-webkit-scrollbar)');
+    // :not(#_) outranks page rules written with an id.
+    var S = '.tabulator.has-top-scroll:not(#_)';
+    var B = '.tabulator > .tab-top-scroll:not(#_)';
+    var F = S + '.tab-top-scroll-fit';
+    var H = S + ' > .tabulator-tableholder';
     var css = [
-        '.tab-top-scroll{flex:0 0 auto;overflow-x:auto;overflow-y:hidden;background:#f1f5f9;scrollbar-width:auto;scrollbar-color:auto}',
-        '.tab-top-scroll[hidden]{display:none!important}',
-        '.tab-top-scroll>div{height:1px}',
-        // Let the body give up the bar's height so the footer stays inside a fixed-height table.
-        F + '{display:flex;flex-direction:column}',
-        F + '>.tabulator-header,' + F + '>.tabulator-footer{flex:0 0 auto}',
-        F + '>.tabulator-tableholder{flex:1 1 0px;min-height:0!important;max-height:none!important}',
-        '.tab-top-scroll::-webkit-scrollbar{height:12px}',
-        '.tab-top-scroll::-webkit-scrollbar-track,' + H + '::-webkit-scrollbar-track{background:#f1f5f9}',
-        '.tab-top-scroll::-webkit-scrollbar-thumb,' + H + '::-webkit-scrollbar-thumb{background:#94a3b8;border:2px solid #f1f5f9;border-radius:6px;min-width:40px}',
-        '.tab-top-scroll::-webkit-scrollbar-thumb:hover,' + H + '::-webkit-scrollbar-thumb:hover{background:#64748b}',
-        '@supports selector(::-webkit-scrollbar){' +
+        B + '{display:block!important;position:relative;flex:0 0 auto!important;box-sizing:border-box!important;' +
+            'width:100%!important;min-width:0!important;max-width:100%!important;height:auto!important;min-height:0!important;max-height:none!important;' +
+            'margin:0!important;padding:0!important;border:0!important;contain:inline-size;' +
+            'overflow-x:auto!important;overflow-y:hidden!important;scroll-behavior:auto!important;' +
+            'background:#f1f5f9!important;scrollbar-width:auto!important;scrollbar-color:auto!important}',
+        B + '[hidden]{display:none!important}',
+        B + '>div{display:block!important;height:1px!important;min-height:0!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important}',
+        // Let the body give up the bar's height so the footer stays inside a table with a set height.
+        // display stays overridable so a page can still hide the table itself.
+        '.tabulator.tab-top-scroll-fit{display:flex}',
+        F + '{flex-direction:column!important;flex-wrap:nowrap!important;align-items:stretch!important;justify-content:flex-start!important;gap:0!important}',
+        F + '>*{flex-shrink:0}',
+        F + '>.tabulator-tableholder{flex:0 1 auto!important;min-height:0!important}',
+        // Pages where the header sticks while the page scrolls: keep the bar stuck above it.
+        S + '.tab-top-scroll-sticky>.tab-top-scroll{position:sticky!important;top:var(--tab-top-scroll-top,0px)!important;z-index:var(--tab-top-scroll-z,7)!important}',
+        S + '.tab-top-scroll-sticky>.tabulator-header{top:var(--tab-top-scroll-head,13px)!important}',
+        H + '{scroll-behavior:auto!important}',
+        B + '::-webkit-scrollbar,' + '.amm-table-hscroll::-webkit-scrollbar{display:block!important;height:12px!important}',
+        B + '::-webkit-scrollbar-track,.amm-table-hscroll::-webkit-scrollbar-track,' + H + '::-webkit-scrollbar-track{background:#f1f5f9!important}',
+        B + '::-webkit-scrollbar-thumb,.amm-table-hscroll::-webkit-scrollbar-thumb,' + H + '::-webkit-scrollbar-thumb{background:#94a3b8!important;border:2px solid #f1f5f9!important;border-radius:6px!important;min-width:40px}',
+        B + '::-webkit-scrollbar-thumb:hover,.amm-table-hscroll::-webkit-scrollbar-thumb:hover,' + H + '::-webkit-scrollbar-thumb:hover{background:#64748b!important}',
+        webkit
             // Chrome ignores ::-webkit-scrollbar while these two are set.
-            H + '{scrollbar-width:auto!important;scrollbar-color:auto!important}' +
-            H + '::-webkit-scrollbar{width:12px;height:0!important}' +
-        '}',
-        '@supports not selector(::-webkit-scrollbar){' +
-            '.tab-top-scroll{scrollbar-width:auto;scrollbar-color:#94a3b8 #f1f5f9}' +
-            H + '{overflow-x:hidden!important}' +
-        '}',
-        '@media print{.tab-top-scroll{display:none!important}}'
+            ? H + '{scrollbar-width:auto!important;scrollbar-color:auto!important}' + H + '::-webkit-scrollbar{width:12px;height:0!important}'
+            : B + ',.amm-table-hscroll{scrollbar-color:#94a3b8 #f1f5f9!important}' + H + '{overflow-x:hidden!important}',
+        '@media print{' + B + '{display:none!important}}'
     ].join('\n');
     var style = document.createElement('style');
     style.textContent = css;
-    document.head.appendChild(style);
 
     var bound = new WeakSet();
 
+    function findTable(el) {
+        try {
+            var found = window.Tabulator && Tabulator.findTable ? Tabulator.findTable(el) : null;
+            return found && found[0];
+        } catch (e) { return null; }
+    }
+
     function bind(el) {
         var holder = el.querySelector(':scope > .tabulator-tableholder');
-        var found = window.Tabulator && Tabulator.findTable ? Tabulator.findTable(el) : null;
-        var table = found && found[0];
-        if (!holder || !table || bound.has(holder)) return;
+        if (!holder || bound.has(holder) || el.hasAttribute('data-own-top-scroll')) return;
+        var table = findTable(el);
+        if (!table || !table.rowManager) return;
         bound.add(holder);
 
+        var header = el.querySelector(':scope > .tabulator-header');
         var bar = document.createElement('div');
         bar.className = 'tab-top-scroll';
         bar.setAttribute('aria-label', 'Scroll table left and right');
@@ -57,6 +75,9 @@
         var lastLeft = 0;
         var echo = new Map();
         var queued = 0;
+        var off = false;
+
+        function range() { return holder.scrollWidth - holder.clientWidth; }
 
         // Skip the scroll event caused by our own write so the two never fight while dragging.
         function move(target, left) {
@@ -71,22 +92,83 @@
             echo.delete(target);
             return Math.abs(target.scrollLeft - left) < 1;
         }
+        function size() {
+            var width = (bar.clientWidth + Math.max(0, range())) + 'px';
+            if (inner.style.width !== width) inner.style.width = width;
+        }
+
+        function overflowBelow() {
+            var bottom = 0;
+            for (var c = el.firstElementChild; c; c = c.nextElementSibling) {
+                if (c === bar || !c.offsetHeight) continue;
+                var pos = getComputedStyle(c).position;
+                if (pos === 'absolute' || pos === 'fixed') continue;
+                bottom = Math.max(bottom, c.offsetTop + c.offsetHeight);
+            }
+            return bottom - el.clientHeight;
+        }
+
+        function clear() {
+            el.classList.remove('has-top-scroll', 'tab-top-scroll-fit', 'tab-top-scroll-sticky');
+        }
+
+        function stick() {
+            if (!header) return;
+            var root = getComputedStyle(el);
+            if (root.overflowY !== 'visible' && root.overflowY !== 'clip') return;
+            var hs = getComputedStyle(header);
+            if (hs.position !== 'sticky' && hs.position !== '-webkit-sticky') return;
+            var top = parseFloat(hs.top) || 0;
+            var z = (parseInt(hs.zIndex, 10) || 6) + 1;
+            el.style.setProperty('--tab-top-scroll-top', top + 'px');
+            el.style.setProperty('--tab-top-scroll-head', (top + bar.offsetHeight) + 'px');
+            el.style.setProperty('--tab-top-scroll-z', z);
+            el.classList.add('tab-top-scroll-sticky');
+        }
+
+        function show() {
+            var before = overflowBelow();
+            bar.hidden = false;
+            el.classList.add('has-top-scroll');
+            size();
+            // No room for a visible scrollbar (overlay scrollbars on touch screens): keep the native one.
+            if (bar.offsetHeight - bar.clientHeight < 6) {
+                var measured = bar.clientWidth > 0 && range() > 1;
+                hide();
+                off = measured;
+                return false;
+            }
+            var after = overflowBelow();
+            if (after > 1 && after > before) el.classList.add('tab-top-scroll-fit');
+            stick();
+            if (rm.scrollBarCheck) rm.scrollBarCheck();
+            return true;
+        }
+        function hide() {
+            bar.hidden = true;
+            clear();
+            if (rm.scrollBarCheck && !table.destroyed) rm.scrollBarCheck();
+        }
 
         function resize() {
+            if (queued) cancelAnimationFrame(queued);
             queued = 0;
-            if (!holder.isConnected || !holder.clientWidth) return;
-            var range = holder.scrollWidth - holder.clientWidth;
-            var show = range > 1;
-            if (bar.hidden === show) {
-                bar.hidden = !show;
-                el.classList.toggle('has-top-scroll', show);
-                el.classList.toggle('tab-top-scroll-fill', !!rm.fixedHeight);
-                rm.scrollBarCheck();
-                range = holder.scrollWidth - holder.clientWidth;
+            if (off || !holder.isConnected || !holder.clientWidth) return;
+            if (bar.parentNode !== el) el.insertBefore(bar, el.firstChild);
+            var want = range() > 1;
+            if (want && bar.hidden) {
+                // The page turned sideways scrolling off for this table.
+                var ox = getComputedStyle(holder).overflowX;
+                if (ox !== 'auto' && ox !== 'scroll') return;
+                if (!show()) return;
+            } else if (!want && !bar.hidden) {
+                hide();
+            } else if (want && !el.classList.contains('tab-top-scroll-fit') && rm.renderer && rm.renderer.verticalFillMode === 'fill' && overflowBelow() > 1) {
+                // Tabulator sets the body height after each render, which can be after the bar appeared.
+                el.classList.add('tab-top-scroll-fit');
             }
-            if (!show) return;
-            var width = (bar.clientWidth + range) + 'px';
-            if (inner.style.width !== width) inner.style.width = width;
+            if (!want) return;
+            size();
             lastLeft = holder.scrollLeft;
             move(bar, lastLeft);
         }
@@ -95,10 +177,11 @@
         }
 
         function stale() {
-            return Math.abs((holder.scrollWidth - holder.clientWidth) - (bar.scrollWidth - bar.clientWidth)) > 1;
+            return Math.abs(range() - (bar.scrollWidth - bar.clientWidth)) > 1;
         }
         bar.addEventListener('pointerenter', queue);
         bar.addEventListener('scroll', function () {
+            if (bar.hidden) return;
             if (stale()) queue();
             if (!isEcho(bar)) move(holder, bar.scrollLeft);
         }, { passive: true });
@@ -109,7 +192,7 @@
             if (!isEcho(holder)) move(bar, lastLeft);
         }, { passive: true });
         // Firefox hides the bottom bar with overflow-x: hidden, so pass sideways swipes through.
-        if (!CSS.supports('selector(::-webkit-scrollbar)')) {
+        if (!webkit) {
             holder.addEventListener('wheel', function (e) {
                 var dx = e.shiftKey && !e.deltaX ? e.deltaY : (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : 0);
                 if (!dx || bar.hidden) return;
@@ -119,38 +202,58 @@
         }
 
         var observer = new ResizeObserver(queue);
+        observer.observe(el);
         observer.observe(holder);
         // The body can keep its size while columns change, so watch the header columns as well.
-        [holder.querySelector('.tabulator-table'), el.querySelector('.tabulator-headers')].forEach(function (n) {
+        [holder.querySelector('.tabulator-table'), el.querySelector('.tabulator-headers'), header].forEach(function (n) {
             if (n) observer.observe(n);
         });
-        ['renderComplete', 'dataProcessed', 'pageLoaded', 'columnVisibilityChanged', 'columnResized', 'columnMoved'].forEach(function (evt) { table.on(evt, queue); });
+        ['tableBuilt', 'renderComplete', 'dataProcessed', 'pageLoaded', 'columnVisibilityChanged', 'columnResized', 'columnMoved'].forEach(function (evt) { table.on(evt, queue); });
+        function restick() {
+            if (bar.hidden || !el.classList.contains('tab-top-scroll-sticky')) return;
+            el.classList.remove('tab-top-scroll-sticky');
+            stick();
+        }
+        window.addEventListener('resize', restick);
         table.on('tableDestroyed', function () {
+            off = true;
+            window.removeEventListener('resize', restick);
             observer.disconnect();
-            el.classList.remove('has-top-scroll', 'tab-top-scroll-fill');
+            clear();
+            bar.remove();
         });
         resize();
     }
 
     function scan() {
+        if (!window.Tabulator) return;
         document.querySelectorAll('.tabulator').forEach(function (el) {
-            if (!el.closest('.modal, .offcanvas')) bind(el);
+            try { bind(el); } catch (e) { if (window.console) console.warn('[top-scroll]', e); }
         });
     }
 
-    // Tables can be built late or rebuilt after being destroyed.
-    new MutationObserver(function (records) {
-        for (var i = 0; i < records.length; i++) {
-            var t = records[i].target;
-            if (t.classList && t.classList.contains('tabulator')) { scan(); return; }
-            var added = records[i].addedNodes;
-            for (var j = 0; j < added.length; j++) {
-                var n = added[j];
-                if (n.nodeType === 1 && !t.closest('.tabulator') && (n.classList.contains('tabulator') || n.querySelector('.tabulator'))) { scan(); return; }
-            }
-        }
-    }).observe(document.body, { childList: true, subtree: true });
+    (document.head || document.documentElement).appendChild(style);
 
-    scan();
+    function start() {
+        // Tables can be built late or rebuilt after being destroyed.
+        new MutationObserver(function (records) {
+            if (!window.Tabulator) return;
+            for (var i = 0; i < records.length; i++) {
+                var t = records[i].target;
+                if (!t.classList) continue;
+                if (t.classList.contains('tabulator')) { scan(); return; }
+                var added = records[i].addedNodes;
+                if (!added.length || t.closest('.tabulator-tableholder')) continue;
+                for (var j = 0; j < added.length; j++) {
+                    var n = added[j];
+                    if (n.nodeType === 1 && (n.classList.contains('tabulator') || (n.firstElementChild && n.querySelector('.tabulator')))) { scan(); return; }
+                }
+            }
+        }).observe(document.documentElement, { childList: true, subtree: true });
+        scan();
+    }
+
+    start();
+    document.addEventListener('DOMContentLoaded', scan);
     window.addEventListener('load', scan);
 })();

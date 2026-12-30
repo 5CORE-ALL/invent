@@ -165,10 +165,9 @@
             overflow-x: auto;
             overflow-y: hidden;
             max-width: 100%;
-            height: 14px;
-            background: #dbeafe;
-            border-bottom: 1px solid #bfdbfe;
-            scrollbar-width: thin;
+            height: 13px;
+            background: #f1f5f9;
+            scrollbar-width: auto;
         }
         .amm-table-hscroll-inner {
             height: 1px;
@@ -1428,7 +1427,7 @@
                     <div class="amm-table-hscroll-inner" id="amm-table-hscroll-inner"></div>
                 </div>
                 <div id="marketplace-table-wrapper">
-                    <div id="marketplace-table"></div>
+                    <div id="marketplace-table" data-own-top-scroll></div>
                 </div>
             </div>
         </div>

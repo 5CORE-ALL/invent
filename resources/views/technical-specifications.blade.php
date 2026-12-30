@@ -78,13 +78,6 @@
         .tsg-icon:hover { color:#dc2626; }
         .tsg-add { display:flex; gap:6px; margin-top:.35rem; }
         .tsg-new { display:flex; gap:6px; padding:.4rem .2rem .1rem; border-top:1px solid #e2e8f0; margin-top:.3rem; }
-        #ts-hscroll {
-            overflow-x: auto;
-            overflow-y: hidden;
-            height: 16px;
-            margin: 0 0 6px;
-        }
-        #ts-hscroll-inner { height: 1px; }
         #technical-specs-table { border:1px solid #e2e8f0; border-radius:10px; overflow:hidden; background:#fff; box-shadow:0 2px 8px rgba(0,0,0,.04); }
         #technical-specs-table .tabulator-header {
             position: sticky;
@@ -320,8 +313,6 @@
             background:rgba(255,255,255,.95); border:none; border-radius:4px; color:#333;
             padding:4px 6px; width:100%; font-size:12px;
         }
-        #technical-specs-table .tabulator-tableholder::-webkit-scrollbar { width: 10px; height: 0; }
-        #technical-specs-table .tabulator-tableholder { scrollbar-width: thin; }
         #technical-specs-table .tabulator-row:nth-child(even) { background:#f8fafc; }
         #technical-specs-table .tabulator-row:hover { background:#e8f0fe !important; }
         #technical-specs-table .tabulator-cell { font-size:13.2px; color:#475569; }
@@ -749,7 +740,6 @@
                         </div>
                     </div>
 
-                    <div id="ts-hscroll" title="Scroll columns"><div id="ts-hscroll-inner"></div></div>
                     <div id="technical-specs-table"></div>
                 </div>
             </div>
@@ -1793,7 +1783,6 @@
                 } finally {
                     table.restoreRedraw();
                 }
-                bindTopHScroll();
             }
 
             function saveTsColumnVisibility() {
@@ -2022,44 +2011,6 @@
                 setTsPickerMax(tsPickerMax);
             }
 
-            function bindTopHScroll() {
-                const holder = document.querySelector('#technical-specs-table .tabulator-tableholder');
-                const bar = document.getElementById('ts-hscroll');
-                const inner = document.getElementById('ts-hscroll-inner');
-                if (!holder || !bar || !inner) return;
-                // Only the columns on screen are drawn, so the width comes from the visible columns, not from the drawn table.
-                let total = 0;
-                if (table && tableReady) {
-                    table.getColumns().forEach(function (col) {
-                        if (col.isVisible()) total += col.getWidth();
-                    });
-                }
-                inner.style.width = (Math.max(total, holder.scrollWidth || 0)) + 'px';
-                if (bar.dataset.bound !== '1') {
-                    bar.dataset.bound = '1';
-                    bar.addEventListener('scroll', function () {
-                        if (tsScrollLock) return;
-                        const current = document.querySelector('#technical-specs-table .tabulator-tableholder');
-                        if (!current) return;
-                        tsScrollLock = true;
-                        current.scrollLeft = bar.scrollLeft;
-                        tsScrollLock = false;
-                    });
-                }
-                // The holder is a new element when the table is rebuilt, so it is bound on its own.
-                if (holder.dataset.topBound !== '1') {
-                    holder.dataset.topBound = '1';
-                    holder.addEventListener('scroll', function () {
-                        if (tsScrollLock) return;
-                        tsScrollLock = true;
-                        bar.scrollLeft = holder.scrollLeft;
-                        tsScrollLock = false;
-                    });
-                }
-            }
-
-            let tsScrollLock = false;
-
             function autofitColumns() {
                 if (!table || !tableReady) return;
                 const canvas = document.createElement('canvas');
@@ -2089,7 +2040,6 @@
                 } finally {
                     table.restoreRedraw();
                 }
-                bindTopHScroll();
             }
 
             function initTable(rows, aspectNames) {
@@ -2113,7 +2063,6 @@
                     applyStatusFilter();
                     autofitColumns();
                     buildTsColumnPicker();
-                    bindTopHScroll();
                     return;
                 }
 
@@ -2244,11 +2193,7 @@
                     tableReady = true;
                     autofitColumns();
                     buildTsColumnPicker();
-                    bindTopHScroll();
                 });
-                table.on('renderComplete', bindTopHScroll);
-                table.on('columnResized', bindTopHScroll);
-                table.on('columnVisibilityChanged', bindTopHScroll);
                 table.on('dataFiltered', function () {
                     updateRowCount(table.getDataCount('active'));
                     updateSelectedCount();
