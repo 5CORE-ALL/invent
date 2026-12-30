@@ -1022,9 +1022,11 @@
 
                     <select id="dil-filter" class="form-select form-select-sm" style="width: auto; display: inline-block;">
                         <option value="all">DIL%</option>
-                        <option value="red">Red &lt;25%</option>
+                        <option value="d0_10">0-10%</option>
+                        <option value="d10_25">10-25%</option>
                         <option value="green">Green 25-50%</option>
-                        <option value="pink">Pink 50%+</option>
+                        <option value="d50_100">50-100%</option>
+                        <option value="d100plus">&gt;100%</option>
                     </select>
 
                     <select id="rating-filter" class="form-select form-select-sm" style="width: auto; display: inline-block;"
@@ -7187,9 +7189,11 @@
                         const l30 = parseFloat(data['L30']) || 0;
                         const dil = inv === 0 ? 0 : (l30 / inv) * 100;
 
-                        if (dilFilter === 'red') return dil < 25;
+                        if (dilFilter === 'd0_10') return dil >= 0 && dil < 10;
+                        if (dilFilter === 'd10_25') return dil >= 10 && dil < 25;
                         if (dilFilter === 'green') return dil >= 25 && dil < 50;
-                        if (dilFilter === 'pink') return dil >= 50;
+                        if (dilFilter === 'd50_100') return dil >= 50 && dil <= 100;
+                        if (dilFilter === 'd100plus') return dil > 100;
                         return true;
                     });
                 }
