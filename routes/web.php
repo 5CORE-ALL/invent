@@ -735,6 +735,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/label-studio/fetch-rules', [\App\Http\Controllers\Channels\LabelStudioController::class, 'fetchRules'])->name('label.studio.fetch-rules');
     Route::post('/label-studio/fetch-rules', [\App\Http\Controllers\Channels\LabelStudioController::class, 'saveFetchRules'])->middleware('throttle:30,1')->name('label.studio.fetch-rules.save');
     Route::get('/label-studio/purchases', [\App\Http\Controllers\Channels\LabelStudioController::class, 'purchases'])->name('label.studio.purchases');
+    Route::match(['get', 'post'], '/label-studio/labels/download', [\App\Http\Controllers\Channels\LabelStudioController::class, 'downloadAll'])->middleware('throttle:10,1')->name('label.studio.labels.download');
     Route::get('/label-studio/label/{id}', [\App\Http\Controllers\Channels\LabelStudioController::class, 'label'])->whereNumber('id')->name('label.studio.label');
     Route::get('/veeqo-billing', [\App\Http\Controllers\Channels\VeeqoBillingController::class, 'index'])->name('veeqo.billing');
     Route::get('/veeqo-billing/data', [\App\Http\Controllers\Channels\VeeqoBillingController::class, 'data'])->name('veeqo.billing.data');

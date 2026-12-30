@@ -224,7 +224,22 @@
 
         <div class="ls-pane" id="pane-bought">
             <div class="ls-card">
-                <div class="ls-toolbar"><input class="ls-input ls-search" id="lsBoughtSearch" type="search" placeholder="Search order, tracking, carrier..."></div>
+                <div class="ls-toolbar">
+                    <input class="ls-input ls-search" id="lsBoughtSearch" type="search" placeholder="Search order, tracking, carrier...">
+                    <select class="ls-select" id="lsBoughtRange">
+                        <option value="today">Today</option>
+                        <option value="7">Last 7 days</option>
+                        <option value="30">Last 30 days</option>
+                        <option value="all">All time</option>
+                    </select>
+                    <span class="ls-spacer"></span>
+                    <span class="ls-sub" id="lsBoughtNote"></span>
+                    <button type="button" class="ls-btn pri" id="lsDownloadAll" title="Download every label listed below in one ZIP file">Download all labels (ZIP)</button>
+                </div>
+                <form id="lsDlForm" method="POST" action="{{ route('label.studio.labels.download') }}" target="_blank" style="display:none">
+                    @csrf
+                    <input type="hidden" name="ids" id="lsDlIds" value="">
+                </form>
                 <div id="lsBoughtTable"></div>
             </div>
         </div>
@@ -574,12 +589,34 @@
         async function loadBought() {
             const res = await api(window.LS.urls.purchases, { method: 'GET' });
             const rows = res.data || [];
-            boughtTable.setData(rows);
+            await boughtTable.setData(rows);
             $('#lsBoughtCount').textContent = rows.filter((r) => r.status === 'purchased').length;
+            applyBoughtFilters();
         }
-        $('#lsBoughtSearch').addEventListener('input', (e) => {
-            const q = e.target.value.trim().toLowerCase();
-            boughtTable.setFilter((r) => !q || [r.order_number, r.tracking_number, r.carrier, r.service, r.to_name].join(' ').toLowerCase().includes(q));
+        function applyBoughtFilters() {
+            const q = $('#lsBoughtSearch').value.trim().toLowerCase();
+            const range = $('#lsBoughtRange').value;
+            const d = new Date();
+            const ymd = (x) => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+            let from = '';
+            if (range === 'today') from = ymd(d);
+            else if (range !== 'all') { d.setDate(d.getDate() - (parseInt(range, 10) - 1)); from = ymd(d); }
+            boughtTable.setFilter((r) => {
+                if (from && String(r.created_at || '').slice(0, 10) < from) return false;
+                return !q || [r.order_number, r.tracking_number, r.carrier, r.service, r.to_name].join(' ').toLowerCase().includes(q);
+            });
+            const n = boughtTable.getData('active').filter((r) => r.status === 'purchased' && r.has_label).length;
+            $('#lsBoughtNote').textContent = n + ' label' + (n === 1 ? '' : 's') + ' listed';
+            $('#lsDownloadAll').disabled = n === 0;
+        }
+        $('#lsBoughtSearch').addEventListener('input', applyBoughtFilters);
+        $('#lsBoughtRange').addEventListener('change', applyBoughtFilters);
+        $('#lsDownloadAll').addEventListener('click', () => {
+            const ids = boughtTable.getData('active').filter((r) => r.status === 'purchased' && r.has_label).map((r) => r.id);
+            if (!ids.length) { toast('No labels in this list to download.', 'err'); return; }
+            $('#lsDlIds').value = ids.join(',');
+            $('#lsDlForm').submit();
+            toast('Preparing ' + ids.length + ' labels as one ZIP...', 'ok');
         });
 
         /* ---------- drawer / rate shopper ---------- */
