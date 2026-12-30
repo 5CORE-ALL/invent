@@ -3355,7 +3355,7 @@ class OverallAmazonController extends Controller
      * Decrease Rule: a list of rules, each with up to 4 column conditions (column + from / to, inclusive) and a decrease %.
      * The page fills S PRC = Price minus the % for SKUs that match the first matching rule.
      *
-     * @return list<array{c: list<array{col: string, from: float|null, to: float|null}>, pct: float|null}>
+     * @return list<array{c: list<array{col: string, from: float|null, to: float|null}>, trend: string, pct: float|null}>
      */
     public static function amazonNormalizeDecreaseRules(mixed $raw): array
     {
@@ -3380,9 +3380,11 @@ class OverallAmazonController extends Controller
             if ($pct !== null && ($pct <= 0 || $pct > 100)) {
                 $pct = null;
             }
-            $hasAnything = $pct !== null || count(array_filter($conds, static fn ($c) => $c['col'] !== '')) > 0;
+            // 5th condition: CVR trend (CVR L30 vs L31-L60).
+            $trend = in_array((string) ($rule['trend'] ?? ''), ['up', 'down', 'same'], true) ? (string) $rule['trend'] : '';
+            $hasAnything = $pct !== null || $trend !== '' || count(array_filter($conds, static fn ($c) => $c['col'] !== '')) > 0;
             if ($hasAnything) {
-                $rules[] = ['c' => $conds, 'pct' => $pct];
+                $rules[] = ['c' => $conds, 'trend' => $trend, 'pct' => $pct];
             }
         }
 

@@ -16,6 +16,7 @@
         #amzDecRuleModal .amz-dec-cond input { width:62px; }
         #amzDecRuleModal table td, #amzDecRuleModal table th { vertical-align: middle; }
         #amzDecRuleModal .amz-dec-num { font-weight:700; }
+        #amzDecRuleModal .amz-dec-trend { min-width:96px; }
     </style>
     <div class="modal fade" id="amzDecRuleModal" tabindex="-1" aria-labelledby="amzDecRuleModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered" style="max-width:1280px;">
@@ -23,7 +24,7 @@
                 <div class="modal-header">
                     <div>
                         <h5 class="modal-title fs-6 mb-0" id="amzDecRuleModalLabel"><i class="fas fa-arrow-trend-down me-1"></i> Decrease Rule</h5>
-                        <div class="text-muted" style="font-size:12px;">Each rule has up to 4 column conditions (pick a column, then From and To, both inclusive; leave one blank for no limit) and a Decrease %. A SKU matches a rule when it meets every condition you filled in. The first matching rule (top to bottom) is used. Matching SKUs get S PRC = Price minus the decrease %.</div>
+                        <div class="text-muted" style="font-size:12px;">Each rule has up to 4 column conditions (pick a column, then From and To, both inclusive; leave one blank for no limit), a 5th CVR trend condition (Up / Same / Down, the same as the CVR trend filter) and a Decrease %. A SKU matches a rule when it meets every condition you filled in. The first matching rule (top to bottom) is used. Matching SKUs get S PRC = Price minus the decrease %.</div>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -36,6 +37,7 @@
                                 <th>Condition 2</th>
                                 <th>Condition 3</th>
                                 <th>Condition 4</th>
+                                <th style="width:120px;" title="CVR L30 vs the prior period L31-L60 (same as the CVR trend filter, within 0.1% counts as Same)">Condition 5<br><span class="fw-normal text-muted" style="font-size:11px;">CVR trend</span></th>
                                 <th style="width:120px;">Decrease %</th>
                                 <th style="width:70px;" class="text-end">SKUs</th>
                                 <th style="width:40px;"></th>
@@ -48,7 +50,7 @@
                         <input class="form-check-input" type="checkbox" id="amz-dec-only-shown" checked>
                         <label class="form-check-label" for="amz-dec-only-shown">Only fill the SKUs currently shown in the table (respects your filters)</label>
                     </div>
-                    <div class="text-muted mt-2" style="font-size:12px;" id="amz-dec-note">SKU counts are child SKUs with INV &gt; 0 and a Price. Clearance SKUs are skipped. A rule with no condition filled in is ignored, so it can never match every SKU by accident. "Save &amp; fill S PRC" overwrites the S PRC of every matching SKU; the price is rounded to a retail ending and never ends above the current Price.</div>
+                    <div class="text-muted mt-2" style="font-size:12px;" id="amz-dec-note">SKU counts are child SKUs with INV &gt; 0 and a Price. Clearance SKUs are skipped. A rule with no condition filled in (no column range and no CVR trend) is ignored, so it can never match every SKU by accident. "Save &amp; fill S PRC" overwrites the S PRC of every matching SKU; the price is rounded to a retail ending and never ends above the current Price.</div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal">Cancel</button>
@@ -102,9 +104,23 @@
                     return c && c.col && (amzDecNum(c.from) !== null || amzDecNum(c.to) !== null);
                 });
             }
+            /** Condition 5: CVR trend (CVR L30 vs L31-L60), '' = not used. */
+            function amzDecTrend(rule) {
+                const t = String((rule && rule.trend) || '');
+                return (t === 'up' || t === 'down' || t === 'same') ? t : '';
+            }
+            /** A rule needs at least one real condition (a column with a bound, or a CVR trend). */
+            function amzDecHasCondition(rule) {
+                return amzDecActiveConds(rule).length > 0 || amzDecTrend(rule) !== '';
+            }
             function amzDecRuleMatches(rule, d) {
                 const conds = amzDecActiveConds(rule);
-                if (!conds.length) return false;
+                if (!amzDecHasCondition(rule)) return false;
+                const trend = amzDecTrend(rule);
+                if (trend) {
+                    const t = (typeof amazonCvrTrend === 'function') ? amazonCvrTrend(d, 0.1) : null;
+                    if (t !== (trend === 'same' ? 'equal' : trend)) return false;
+                }
                 return conds.every(function (c) {
                     const v = amzDecValue(c.col, d);
                     const lo = amzDecNum(c.from), hi = amzDecNum(c.to);
@@ -158,7 +174,7 @@
                 return counts;
             }
             function amzDecBlankRule() {
-                return { c: [{}, {}, {}, {}], pct: '' };
+                return { c: [{}, {}, {}, {}], trend: '', pct: '' };
             }
             function amzDecCondHtml(c, ci) {
                 c = c || {};
@@ -181,6 +197,13 @@
                     while (conds.length < 4) conds.push({});
                     let html = '<tr><td class="amz-dec-num">' + (i + 1) + '</td>';
                     conds.forEach(function (c, ci) { html += amzDecCondHtml(c, ci); });
+                    const tr = amzDecTrend(r);
+                    html += '<td><select class="form-select form-select-sm amz-dec-trend">'
+                        + '<option value="">—</option>'
+                        + '<option value="up"' + (tr === 'up' ? ' selected' : '') + '>Up</option>'
+                        + '<option value="same"' + (tr === 'same' ? ' selected' : '') + '>Same</option>'
+                        + '<option value="down"' + (tr === 'down' ? ' selected' : '') + '>Down</option>'
+                        + '</select></td>';
                     html += '<td><div class="input-group input-group-sm"><input type="number" min="0.01" max="100" step="0.1" class="form-control amz-dec-pct" placeholder="e.g. 10" value="' + ((r.pct === null || r.pct === undefined) ? '' : r.pct) + '"><span class="input-group-text">%</span></div></td>'
                         + '<td class="text-end text-muted amz-dec-count">—</td>'
                         + '<td><button type="button" class="btn btn-sm btn-outline-danger amz-dec-del" title="Delete this rule"><i class="fas fa-trash"></i></button></td></tr>';
@@ -195,7 +218,7 @@
                     $(this).find('.amz-dec-cond').each(function () {
                         conds.push({ col: $(this).find('.amz-dec-col').val() || '', from: $(this).find('.amz-dec-from').val(), to: $(this).find('.amz-dec-to').val() });
                     });
-                    rules.push({ c: conds, pct: $(this).find('.amz-dec-pct').val() });
+                    rules.push({ c: conds, trend: $(this).find('.amz-dec-trend').val() || '', pct: $(this).find('.amz-dec-pct').val() });
                 });
                 return rules;
             }
@@ -203,14 +226,14 @@
                 const rules = amzDecRead();
                 const counts = amzDecCounts(rules);
                 $('#amz-dec-table tbody tr').each(function (i) {
-                    const usable = amzDecActiveConds(rules[i]).length > 0 && amzDecRulePct(rules[i]) !== null;
+                    const usable = amzDecHasCondition(rules[i]) && amzDecRulePct(rules[i]) !== null;
                     $(this).find('.amz-dec-count').text(usable ? counts[i].toLocaleString() : '—')
-                        .attr('title', usable ? '' : 'Needs at least one condition (column + from/to) and a Decrease % above 0');
+                        .attr('title', usable ? '' : 'Needs at least one condition (a column with from/to, or a CVR trend) and a Decrease % above 0');
                     $(this).find('.amz-dec-num').text(i + 1);
                 });
             }
             function amzDecPaintBadge() {
-                const n = (amzDecRules || []).filter(function (r) { return amzDecRulePct(r) !== null && amzDecActiveConds(r).length; }).length;
+                const n = (amzDecRules || []).filter(function (r) { return amzDecRulePct(r) !== null && amzDecHasCondition(r); }).length;
                 $('#amz-dec-rule-count').text(n).toggle(n > 0);
             }
             function amzDecSave() {
