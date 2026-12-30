@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 
 /**
  * ChatGPT Ads Tabulator page (/chatgpt-ads).
@@ -18,6 +19,21 @@ use Illuminate\Support\Facades\Log;
 class ChatGptAdsController extends AdsTabulatorController
 {
     private const INSIGHT_DAYS = 30;
+
+    /** Datasets offered on the raw data page, grouped as in its dropdown. */
+    private const RAW_DATASETS = [
+        'Performance' => ['campaign' => 'Insights by campaign', 'ad_group' => 'Insights by ad group', 'ad' => 'Insights by ad'],
+        'Breakdowns' => ['country' => 'By country', 'device' => 'By device', 'platform' => 'By platform', 'product' => 'By product'],
+        'Account setup' => [
+            'account' => 'Ad account', 'campaigns' => 'Campaigns', 'ad_groups' => 'Ad groups', 'ads' => 'Ads',
+            'custom_audiences' => 'Custom audiences', 'feeds' => 'Product feeds', 'feed_uploads' => 'Feed uploads',
+            'audit_logs' => 'Change history',
+        ],
+        'Conversions' => [
+            'conversions' => 'Conversions by campaign', 'pixels' => 'Pixels',
+            'event_settings' => 'Conversion event settings', 'events' => 'Pixel events (last 15 minutes)',
+        ],
+    ];
 
     protected function viewName(): string
     {
@@ -133,19 +149,22 @@ class ChatGptAdsController extends AdsTabulatorController
         return view('campaign.chatgpt.chatgpt-ads-raw', [
             'accountId' => $ads->accountId(),
             'dataUrl' => route('chatgpt.ads.raw.data'),
+            'groups' => self::RAW_DATASETS,
         ]);
     }
 
     public function rawData(Request $request, OpenAiAdsService $ads): JsonResponse
     {
         $input = $request->validate([
-            'dataset' => 'nullable|in:campaign,ad_group,ad,campaigns,conversions',
+            'dataset' => ['nullable', Rule::in(array_keys(array_merge(...array_values(self::RAW_DATASETS))))],
             'days' => 'nullable|in:7,30,90',
             'granularity' => 'nullable|in:daily,none',
         ]);
         $dataset = $input['dataset'] ?? 'campaign';
         $days = (int) ($input['days'] ?? self::INSIGHT_DAYS);
-        $granularity = $input['granularity'] ?? 'daily';
+        $breakdown = isset(self::RAW_DATASETS['Breakdowns'][$dataset]);
+        // Daily segmented reports drop most rows, so breakdowns are always period totals.
+        $granularity = $breakdown ? 'none' : ($input['granularity'] ?? 'daily');
 
         if (! $ads->isConfigured()) {
             return response()->json(['data' => [], 'message' => 'ChatGPT Ads API key is not configured.']);
@@ -153,18 +172,18 @@ class ChatGptAdsController extends AdsTabulatorController
 
         try {
             // Cached briefly so switching datasets or reloading doesn't burn the API rate limit.
-            $payload = Cache::remember("chatgpt_ads:raw:{$dataset}:{$days}:{$granularity}", now()->addMinutes(5), function () use ($ads, $dataset, $days, $granularity) {
+            $payload = Cache::remember("chatgpt_ads:raw:{$dataset}:{$days}:{$granularity}", now()->addMinutes(5), function () use ($ads, $dataset, $breakdown, $days, $granularity) {
                 $range = $ads->lastDaysRange($days);
-                $rows = match ($dataset) {
-                    'campaigns' => $ads->campaigns(),
-                    'conversions' => $this->rawConversions($ads, $range),
-                    default => $this->rawInsights($ads, $dataset, $granularity, $range),
-                };
+                $rows = $this->rawRows($ads, $dataset, $granularity, $range);
                 $dates = json_decode($range, true);
+                $dated = isset(self::RAW_DATASETS['Performance'][$dataset])
+                    || $breakdown
+                    || $dataset === 'conversions';
 
                 return [
                     'data' => array_map(fn (array $row) => $this->flattenRow($row), $rows),
-                    'range' => $dataset === 'campaigns' ? null : $dates['since'].' to '.$dates['until'].' ('.$dates['timezone'].')',
+                    'range' => $dated ? $dates['since'].' to '.$dates['until'].' ('.$dates['timezone'].')' : null,
+                    'note' => $breakdown ? 'Period totals. The API\'s breakdowns can add up to less than the account totals.' : null,
                 ];
             });
         } catch (\Throwable $e) {
@@ -177,6 +196,27 @@ class ChatGptAdsController extends AdsTabulatorController
     }
 
     /** @return list<array<string, mixed>> */
+    private function rawRows(OpenAiAdsService $ads, string $dataset, string $granularity, string $range): array
+    {
+        return match ($dataset) {
+            'campaign', 'ad_group', 'ad' => $this->rawInsights($ads, $dataset, $granularity, $range),
+            'country', 'device', 'platform', 'product' => $this->rawBreakdown($ads, $dataset, $granularity, $range),
+            'account' => [$ads->adAccount()],
+            'campaigns' => $ads->campaigns(),
+            'ad_groups' => $this->rawAdGroups($ads),
+            'ads' => $this->rawAds($ads),
+            'custom_audiences' => $ads->paginate('custom_audiences'),
+            'feeds' => $ads->paginate('feeds'),
+            'feed_uploads' => (array) ($ads->get('feeds/uploads')['uploads'] ?? []),
+            'audit_logs' => $ads->paginate('audit_logs', ['limit' => 100]),
+            'conversions' => $this->rawConversions($ads, $range),
+            'pixels' => $ads->paginate('conversions/pixels'),
+            'event_settings' => $ads->paginate('conversions/event_settings'),
+            'events' => $this->rawPixelEvents($ads),
+        };
+    }
+
+    /** @return list<array<string, mixed>> */
     private function rawInsights(OpenAiAdsService $ads, string $level, string $granularity, string $range): array
     {
         $fields = ['campaign.id', 'campaign.name', 'campaign.status'];
@@ -186,20 +226,112 @@ class ChatGptAdsController extends AdsTabulatorController
         if ($level === 'ad') {
             array_push($fields, 'ad.id', 'ad.name', 'ad.status');
         }
-        foreach (['impressions', 'clicks', 'spend', 'ctr', 'cpc', 'cpm'] as $metric) {
+        $metrics = ['impressions', 'clicks', 'spend', 'ctr', 'cpc', 'cpm',
+            'conversions', 'cpa', 'post_click_cvr', 'order_created_attributed_sales', 'order_created_roas'];
+        foreach ($metrics as $metric) {
             $fields[] = "{$level}.{$metric}";
         }
+
+        return $this->insightRows($ads, $level, $granularity, $range, $fields);
+    }
+
+    /**
+     * Delivery per campaign split by one extra dimension.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function rawBreakdown(OpenAiAdsService $ads, string $segment, string $granularity, string $range): array
+    {
+        $dimensions = [
+            'country' => ['country.name'],
+            'device' => ['device.type'],
+            'platform' => ['platform'],
+            'product' => ['product.feed_id', 'product.item_id', 'product.title'],
+        ];
+        $fields = array_merge(
+            ['campaign.id', 'campaign.name'],
+            $dimensions[$segment],
+            // Segment metrics give the split; campaign.* metrics would repeat the campaign total on every row.
+            ["{$segment}.impressions", "{$segment}.clicks", "{$segment}.spend"]
+        );
+
+        return $this->insightRows($ads, 'campaign', $granularity, $range, $fields, [
+            'segments' => [$segment],
+            'override_segment_group_order' => ['campaign', $segment],
+        ]);
+    }
+
+    /**
+     * @param  list<string>  $fields
+     * @param  array<string, mixed>  $extra
+     * @return list<array<string, mixed>>
+     */
+    private function insightRows(OpenAiAdsService $ads, string $level, string $granularity, string $range, array $fields, array $extra = []): array
+    {
         if ($granularity === 'daily') {
             array_unshift($fields, 'metadata.readable_time');
         }
 
-        return $ads->paginate('ad_account/insights', [
+        return $ads->paginate('ad_account/insights', $extra + [
             'aggregation_level' => $level,
             'time_granularity' => $granularity,
             'time_ranges' => [$range],
             'fields' => $fields,
             'limit' => 2000,
         ]);
+    }
+
+    /**
+     * Ad groups don't carry their campaign, so they are listed campaign by campaign.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function rawAdGroups(OpenAiAdsService $ads): array
+    {
+        $rows = [];
+        foreach ($ads->campaigns() as $campaign) {
+            foreach ($ads->paginate('ad_groups', ['campaign_id' => $campaign['id'], 'limit' => 500]) as $group) {
+                $rows[] = ['campaign_id' => $campaign['id'], 'campaign_name' => $campaign['name'] ?? null] + $group;
+            }
+        }
+
+        return $rows;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function rawAds(OpenAiAdsService $ads): array
+    {
+        $rows = [];
+        foreach ($this->rawAdGroups($ads) as $group) {
+            $parent = [
+                'campaign_id' => $group['campaign_id'],
+                'campaign_name' => $group['campaign_name'],
+                'ad_group_id' => $group['id'],
+                'ad_group_name' => $group['name'] ?? null,
+            ];
+            foreach ($ads->paginate('ads', ['ad_group_id' => $group['id'], 'limit' => 500]) as $ad) {
+                $rows[] = $parent + $ad;
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * The API only keeps a sample of the last 15 minutes of events; it is not a delivery log.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function rawPixelEvents(OpenAiAdsService $ads): array
+    {
+        $rows = [];
+        foreach ($ads->paginate('conversions/pixels') as $pixel) {
+            foreach ((array) ($ads->get('conversions/events', ['pid' => $pixel['pixel_id']])['data'] ?? []) as $event) {
+                $rows[] = ['pixel_id' => $pixel['pixel_id']] + (array) $event;
+            }
+        }
+
+        return $rows;
     }
 
     /**

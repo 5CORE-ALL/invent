@@ -14,11 +14,13 @@
         <div class="card-body py-3">
             <div class="d-flex align-items-center flex-wrap gap-2">
                 <select id="gpt-raw-dataset" class="form-select form-select-sm w-auto">
-                    <option value="campaign">Insights by campaign</option>
-                    <option value="ad_group">Insights by ad group</option>
-                    <option value="ad">Insights by ad</option>
-                    <option value="campaigns">Campaign settings</option>
-                    <option value="conversions">Conversions by campaign</option>
+                    @foreach ($groups as $group => $options)
+                        <optgroup label="{{ $group }}">
+                            @foreach ($options as $value => $label)
+                                <option value="{{ $value }}">{{ $label }}</option>
+                            @endforeach
+                        </optgroup>
+                    @endforeach
                 </select>
                 <select id="gpt-raw-days" class="form-select form-select-sm w-auto">
                     <option value="7">Last 7 days</option>
@@ -33,6 +35,7 @@
                 <span class="badge bg-primary fs-6" id="gpt-raw-count">Rows 0</span>
                 <span class="badge bg-info text-dark fs-6 d-none" id="gpt-raw-totals"></span>
                 <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="gpt-raw-csv">Download CSV</button>
+                <button type="button" class="btn btn-sm btn-primary" id="gpt-raw-all">Download all data</button>
             </div>
             <div class="small text-muted mt-2" id="gpt-raw-note"></div>
         </div>
@@ -50,6 +53,8 @@
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const dataUrl = @json($dataUrl);
+    const dated = @json(array_keys($groups['Performance']));
+    const breakdowns = @json(array_keys($groups['Breakdowns']));
     const byId = id => document.getElementById('gpt-raw-' + id);
     const dataset = byId('dataset'), days = byId('days'), granularity = byId('granularity'), search = byId('search');
     let requestNo = 0;
@@ -65,7 +70,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function columnsFor(rows) {
         // Date, name and metrics first; the long internal id last; everything else in API order.
-        const first = ['readable_time', 'campaign_name', 'ad_group_name', 'ad_name', 'name', 'status',
+        const first = ['readable_time', 'campaign_name', 'ad_group_name', 'ad_name', 'name', 'country_name', 'device_type', 'platform', 'status',
             'impressions', 'clicks', 'spend', 'ctr', 'cpc', 'cpm'];
         const rank = key => first.includes(key) ? first.indexOf(key) : (key === 'id' ? first.length + 1 : first.length);
         const keys = [...new Set(rows.flatMap(Object.keys))].sort((a, b) => rank(a) - rank(b));
@@ -84,7 +89,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function showTotals(rows) {
         const badge = byId('totals');
-        const has = rows.length && rows[0].impressions !== undefined;
+        // No totals on breakdowns: they are incomplete and would read as account totals.
+        const has = rows.length && rows[0].impressions !== undefined && !breakdowns.includes(dataset.value);
         badge.classList.toggle('d-none', !has);
         if (!has) return;
         const sum = key => rows.reduce((total, r) => total + (Number(r[key]) || 0), 0);
@@ -95,15 +101,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function load() {
         const mine = ++requestNo;
-        days.disabled = dataset.value === 'campaigns';
-        granularity.disabled = dataset.value === 'campaigns' || dataset.value === 'conversions';
+        days.disabled = ![...dated, ...breakdowns, 'conversions'].includes(dataset.value);
+        granularity.disabled = !dated.includes(dataset.value);
         byId('note').textContent = 'Loading…';
         table.alert('Loading…');
 
-        const params = new URLSearchParams({ dataset: dataset.value, days: days.value, granularity: granularity.value });
-        fetch(dataUrl + '?' + params, { headers: { Accept: 'application/json' } })
-            .then(res => res.ok ? res.json() : Promise.reject(new Error('Request failed (' + res.status + ')')))
-            .catch(err => ({ data: [], message: err.message }))
+        fetchDataset(dataset.value)
             .then(function (res) {
                 if (mine !== requestNo) return;
                 const rows = res.data || [];
@@ -112,8 +115,35 @@ document.addEventListener('DOMContentLoaded', function () {
                 table.setData(rows).then(applySearch);
                 table.clearAlert();
                 byId('note').textContent = res.message
-                    || (res.range ? res.range + '. CTR is a ratio: 0.0167 means 1.67%.' : 'Current campaign settings from the API.');
+                    || (res.range ? res.range + '. ' + (res.note || 'CTR is a ratio: 0.0167 means 1.67%.') : 'Current values from the API.');
             });
+    }
+
+    function fetchDataset(name) {
+        const params = new URLSearchParams({ dataset: name, days: days.value, granularity: granularity.value });
+        return fetch(dataUrl + '?' + params, { headers: { Accept: 'application/json' } })
+            .then(res => res.ok ? res.json() : Promise.reject(new Error('Request failed (' + res.status + ')')))
+            .catch(err => ({ data: [], message: err.message }));
+    }
+
+    // One JSON file holding every dataset, fetched one at a time to stay within the API rate limit.
+    async function downloadAll() {
+        const button = byId('all');
+        const names = [...dataset.options].map(o => o.value);
+        const file = { account_id: @json($accountId), days: Number(days.value), granularity: granularity.value, datasets: {} };
+        button.disabled = true;
+        for (const [i, name] of names.entries()) {
+            button.textContent = 'Fetching ' + (i + 1) + ' of ' + names.length + '…';
+            const res = await fetchDataset(name);
+            file.datasets[name] = res.message ? { error: res.message } : { range: res.range, note: res.note || undefined, rows: res.data };
+        }
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }));
+        link.download = 'chatgpt_ads_all_data.json';
+        link.click();
+        URL.revokeObjectURL(link.href);
+        button.disabled = false;
+        button.textContent = 'Download all data';
     }
 
     function applySearch() {
@@ -134,6 +164,7 @@ document.addEventListener('DOMContentLoaded', function () {
     table.on('tableBuilt', load);
     [dataset, days, granularity].forEach(el => el.addEventListener('change', load));
     search.addEventListener('input', applySearch);
+    byId('all').addEventListener('click', downloadAll);
     byId('csv').addEventListener('click', () => table.download('csv', 'chatgpt_ads_' + dataset.value + '.csv'));
 });
 </script>
