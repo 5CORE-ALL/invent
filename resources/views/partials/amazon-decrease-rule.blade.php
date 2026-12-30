@@ -11,15 +11,21 @@
 
 @if($amazonDecRulePart === 'modals' || $amazonDecRulePart === 'all')
     <style>
-        #amzDecRuleModal .amz-dec-cond { display:flex; gap:3px; align-items:center; }
-        #amzDecRuleModal .amz-dec-cond select { min-width:112px; }
-        #amzDecRuleModal .amz-dec-cond input { width:62px; }
-        #amzDecRuleModal table td, #amzDecRuleModal table th { vertical-align: middle; }
+        #amzDecRuleModal .modal-dialog { max-width: min(1180px, 96vw); width: 96vw; }
+        #amzDecRuleModal table { table-layout: fixed; width: 100%; }
+        #amzDecRuleModal table td, #amzDecRuleModal table th { vertical-align: middle; padding: 4px 5px; font-size: 12px; overflow: hidden; }
+        /* One condition = the column picker on top, From / To side by side below it. */
+        #amzDecRuleModal .amz-dec-cond { display:flex; flex-direction:column; gap:3px; }
+        #amzDecRuleModal .amz-dec-cond select { width:100%; min-width:0; }
+        #amzDecRuleModal .amz-dec-cond .amz-dec-range { display:flex; gap:3px; }
+        #amzDecRuleModal .amz-dec-cond .amz-dec-range input { width:50%; min-width:0; padding-left:5px; padding-right:3px; }
+        #amzDecRuleModal select.form-select-sm { padding-right: 22px; }
         #amzDecRuleModal .amz-dec-num { font-weight:700; }
-        #amzDecRuleModal .amz-dec-trend { min-width:96px; }
+        #amzDecRuleModal .amz-dec-trend { width:100%; min-width:0; }
+        #amzDecRuleModal .amz-dec-pct { min-width:0; }
     </style>
     <div class="modal fade" id="amzDecRuleModal" tabindex="-1" aria-labelledby="amzDecRuleModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered" style="max-width:1280px;">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header">
                     <div>
@@ -32,15 +38,15 @@
                     <table class="table table-sm align-middle mb-2" id="amz-dec-table">
                         <thead>
                             <tr>
-                                <th style="width:34px;">#</th>
-                                <th>Condition 1</th>
-                                <th>Condition 2</th>
-                                <th>Condition 3</th>
-                                <th>Condition 4</th>
-                                <th style="width:120px;" title="CVR L30 vs the prior period L31-L60 (same as the CVR trend filter, within 0.1% counts as Same)">Condition 5<br><span class="fw-normal text-muted" style="font-size:11px;">CVR trend</span></th>
-                                <th style="width:120px;">Decrease %</th>
-                                <th style="width:70px;" class="text-end">SKUs</th>
-                                <th style="width:40px;"></th>
+                                <th style="width:3%;">#</th>
+                                <th style="width:16%;">Condition 1</th>
+                                <th style="width:16%;">Condition 2</th>
+                                <th style="width:16%;">Condition 3</th>
+                                <th style="width:16%;">Condition 4</th>
+                                <th style="width:10%;" title="CVR L30 vs the prior period L31-L60 (same as the CVR trend filter, within 0.1% counts as Same)">Cond. 5<br><span class="fw-normal text-muted" style="font-size:10px;">CVR trend</span></th>
+                                <th style="width:11%;">Decrease %</th>
+                                <th style="width:8%;" class="text-end">SKUs</th>
+                                <th style="width:4%;"></th>
                             </tr>
                         </thead>
                         <tbody></tbody>
@@ -185,9 +191,10 @@
                 const v = function (x) { return (x === null || x === undefined) ? '' : x; };
                 return '<td><div class="amz-dec-cond" data-ci="' + ci + '">'
                     + '<select class="form-select form-select-sm amz-dec-col">' + opts + '</select>'
+                    + '<div class="amz-dec-range">'
                     + '<input type="number" step="any" class="form-control form-control-sm amz-dec-from" placeholder="from" value="' + v(c.from) + '">'
                     + '<input type="number" step="any" class="form-control form-control-sm amz-dec-to" placeholder="to" value="' + v(c.to) + '">'
-                    + '</div></td>';
+                    + '</div></div></td>';
             }
             function amzDecRender(rules) {
                 const $tb = $('#amz-dec-table tbody').empty();
@@ -204,7 +211,7 @@
                         + '<option value="same"' + (tr === 'same' ? ' selected' : '') + '>Same</option>'
                         + '<option value="down"' + (tr === 'down' ? ' selected' : '') + '>Down</option>'
                         + '</select></td>';
-                    html += '<td><div class="input-group input-group-sm"><input type="number" min="0.01" max="100" step="0.1" class="form-control amz-dec-pct" placeholder="e.g. 10" value="' + ((r.pct === null || r.pct === undefined) ? '' : r.pct) + '"><span class="input-group-text">%</span></div></td>'
+                    html += '<td><div class="input-group input-group-sm"><input type="number" min="0.01" max="100" step="0.1" class="form-control amz-dec-pct" placeholder="10" value="' + ((r.pct === null || r.pct === undefined) ? '' : r.pct) + '"><span class="input-group-text">%</span></div></td>'
                         + '<td class="text-end text-muted amz-dec-count">—</td>'
                         + '<td><button type="button" class="btn btn-sm btn-outline-danger amz-dec-del" title="Delete this rule"><i class="fas fa-trash"></i></button></td></tr>';
                     $tb.append(html);
