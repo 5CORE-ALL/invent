@@ -157,6 +157,7 @@ class LabelStudioController extends Controller
         // Shopify copies of marketplace orders: the order-claims table says which marketplace (and which marketplace
         // order number) each Shopify order was created from, so those rows show the real marketplace.
         $payload['rows'] = $this->attachMarketplaceOrigin($payload['rows']);
+        $payload['rows'] = $this->linkLooseShopifyCopies($payload['rows']);
 
         // One row per real order: marketplace copy first, Shopify copy only when there is no marketplace one.
         $groups = [];
@@ -671,6 +672,72 @@ class LabelStudioController extends Controller
             $row['via'] = ($row['marketplace'] !== '' && $row['marketplace'] !== $row['channel'] && stripos($row['channel'], $row['marketplace']) === false) ? $row['channel'] : '';
         }
         unset($row);
+
+        return $rows;
+    }
+
+    /**
+     * A Shopify copy of a marketplace order that has no order-claim link (so it cannot be matched by number) is still
+     * the same order when the marketplace copy has the same customer name, ZIP and items within a few days.
+     * Such a Shopify row takes the marketplace order's key, so the two merge into one row (marketplace copy wins).
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function linkLooseShopifyCopies(array $rows): array
+    {
+        $sig = static function (array $r): string {
+            $name = preg_replace('/[^a-z]/', '', strtolower((string) ($r['name'] ?? ''))) ?? '';
+            $lines = [];
+            foreach ((array) ($r['item_lines'] ?? []) as $l) {
+                $s = strtoupper(preg_replace('/\s+/', ' ', trim((string) ($l['sku'] ?? ''))) ?? '');
+                if ($s !== '') {
+                    $lines[] = $s.'x'.(int) ($l['qty'] ?? 1);
+                }
+            }
+            sort($lines);
+            $zip = self::zip5((string) ($r['zip'] ?? ''));
+            if ($name === '' || $zip === '' || $lines === []) {
+                return '';
+            }
+
+            return $name.'|'.$zip.'|'.implode(',', $lines);
+        };
+
+        $market = [];
+        foreach ($rows as $r) {
+            if (($r['channel_type'] ?? '') !== 'shopify' && ($r['order_key'] ?? '') !== '') {
+                $s = $sig($r);
+                if ($s !== '') {
+                    $market[$s][] = $r;
+                }
+            }
+        }
+        if ($market === []) {
+            return $rows;
+        }
+        foreach ($rows as &$r) {
+            if (($r['channel_type'] ?? '') !== 'shopify') {
+                continue;
+            }
+            $s = $sig($r);
+            if ($s === '' || empty($market[$s])) {
+                continue;
+            }
+            $mine = strtotime((string) ($r['created_at'] ?? '')) ?: 0;
+            foreach ($market[$s] as $m) {
+                $theirs = strtotime((string) ($m['created_at'] ?? '')) ?: 0;
+                if ($mine === 0 || $theirs === 0 || abs($mine - $theirs) <= 4 * 86400) {
+                    $r['order_key'] = $m['order_key'];
+                    if (($r['marketplace'] ?? '') === '') {
+                        $r['marketplace'] = (string) ($m['marketplace'] ?? '');
+                        $r['channel_display'] = (string) ($m['channel_display'] ?? $r['channel_display'] ?? '');
+                    }
+                    break;
+                }
+            }
+        }
+        unset($r);
 
         return $rows;
     }
