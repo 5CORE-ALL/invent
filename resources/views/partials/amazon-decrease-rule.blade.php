@@ -109,19 +109,38 @@
             function amzDecHasCondition(rule) {
                 return amzDecActiveConds(rule).length > 0 || amzDecTrend(rule) !== '';
             }
-            function amzDecRuleMatches(rule, d) {
-                const conds = amzDecActiveConds(rule);
-                if (!amzDecHasCondition(rule)) return false;
-                const trend = amzDecTrend(rule);
-                if (trend) {
-                    const t = (typeof amazonCvrTrend === 'function') ? amazonCvrTrend(d, 0.1) : null;
-                    if (t !== (trend === 'same' ? 'equal' : trend)) return false;
-                }
-                return conds.every(function (c) {
+            /** The column conditions only (from / to, both inclusive; 0 counts). */
+            function amzDecColsMatch(rule, d) {
+                return amzDecActiveConds(rule).every(function (c) {
                     const v = amzDecValue(c.col, d);
                     const lo = amzDecNum(c.from), hi = amzDecNum(c.to);
                     return (lo === null || v >= lo) && (hi === null || v <= hi);
                 });
+            }
+            /** The CVR trend condition only (true when the rule has none). */
+            function amzDecTrendMatch(rule, d) {
+                const trend = amzDecTrend(rule);
+                if (!trend) return true;
+                const t = (typeof amazonCvrTrend === 'function') ? amazonCvrTrend(d, 0.1) : null;
+                return t === (trend === 'same' ? 'equal' : trend);
+            }
+            function amzDecRuleMatches(rule, d) {
+                if (!amzDecHasCondition(rule)) return false;
+                return amzDecTrendMatch(rule, d) && amzDecColsMatch(rule, d);
+            }
+            /** SKUs whose column values are inside the rule's ranges but that are left out, and why. */
+            function amzDecSkipInfo(rule) {
+                const out = { noStock: 0, trend: 0 };
+                if (!amzDecHasCondition(rule)) return out;
+                amzDecPool().forEach(function (d) {
+                    if (!d || d.is_parent_summary) return;
+                    const sku = String(d['(Child) sku'] || '').trim().toUpperCase();
+                    if (!sku || sku === 'PARENT' || sku.indexOf('PARENT ') === 0) return;
+                    if (!amzDecColsMatch(rule, d)) return;
+                    if (!amzDecEligible(d)) { out.noStock++; return; }
+                    if (!amzDecTrendMatch(rule, d)) out.trend++;
+                });
+                return out;
             }
             function amzDecRulePct(rule) {
                 const p = amzDecNum(rule && rule.pct);
@@ -203,7 +222,7 @@
                         + '<option value="down"' + (tr === 'down' ? ' selected' : '') + '>Down</option>'
                         + '</select></td>';
                     html += '<td><div class="input-group input-group-sm"><input type="number" min="0.01" max="100" step="0.1" class="form-control amz-dec-pct" placeholder="10" value="' + ((r.pct === null || r.pct === undefined) ? '' : r.pct) + '"><span class="input-group-text">%</span></div></td>'
-                        + '<td class="text-end text-muted amz-dec-count">—</td>'
+                        + '<td class="text-end text-muted"><span class="amz-dec-count">—</span><div class="amz-dec-skip" style="font-size:10px;color:#b45309;cursor:help;"></div></td>'
                         + '<td><button type="button" class="btn btn-sm btn-outline-danger amz-dec-del" title="Delete this rule"><i class="fas fa-trash"></i></button></td></tr>';
                     $tb.append(html);
                 });
@@ -226,6 +245,12 @@
                 $('#amz-dec-table tbody tr').each(function (i) {
                     const hasCond = amzDecHasCondition(rules[i]);
                     const hasPct = amzDecRulePct(rules[i]) !== null;
+                    const skip = hasCond ? amzDecSkipInfo(rules[i]) : { noStock: 0, trend: 0 };
+                    const skipTxt = [];
+                    if (skip.noStock) skipTxt.push(skip.noStock + ' with INV 0 / no price / clearance');
+                    if (skip.trend) skipTxt.push(skip.trend + ' left out by the CVR trend');
+                    $(this).find('.amz-dec-skip').html(skipTxt.length ? '+' + (skip.noStock + skip.trend) + ' skipped' : '')
+                        .attr('title', skipTxt.length ? 'In the column ranges but skipped: ' + skipTxt.join(', ') : '');
                     $(this).find('.amz-dec-count').text(hasCond ? counts[i].toLocaleString() : '—')
                         .attr('title', !hasCond ? 'Pick at least one condition (a column with from/to, or a CVR trend)'
                             : (hasPct ? 'SKUs this rule matches' : 'SKUs this rule matches. Type a Decrease % above 0 for it to be used when filling S PRC.'))
