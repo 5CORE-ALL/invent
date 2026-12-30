@@ -129,6 +129,14 @@
         .ls-modal-wrap { position:fixed; inset:0; z-index:2100; display:none; align-items:center; justify-content:center; background:rgba(15,23,42,.55); backdrop-filter:blur(4px); }
         .ls-modal-wrap.open { display:flex; }
         .ls-modal.wide { width:min(860px,95vw); max-height:90vh; overflow:auto; }
+        .ls-modal.xwide { width:min(1240px,97vw); max-height:92vh; overflow:auto; }
+        .ls-bulk td, .ls-bulk th { white-space:nowrap; }
+        .ls-bulk .ls-select { height:32px; max-width:430px; font-size:12.5px; }
+        .ls-bulk tr.off td { opacity:.5; }
+        .ls-bulk tr.ok td { background:#ecfdf5; }
+        .ls-bulk tr.bad td { background:#fef2f2; }
+        .ls-bulk-bar { height:8px; border-radius:6px; background:#eef0f6; overflow:hidden; margin:12px 0 6px; }
+        .ls-bulk-bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#6d5efc,#10b981); transition:width .25s; }
         .ls-rules { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
         .ls-rules th { text-align:left; font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; color:#64748b; padding:6px 6px; }
         .ls-rules td { padding:7px 6px; border-top:1px solid #eef0f6; vertical-align:middle; }
@@ -194,6 +202,7 @@
                     </select>
                     <button type="button" class="ls-btn" id="lsFetchRules" title="Choose which carriers are asked for each weight slab, so the automatic fetch is faster">Fetch Rules</button>
                     <button type="button" class="ls-btn pri" id="lsFetchRates" title="Get the cheapest rate for every listed order, or only the ticked orders when some are ticked">Fetch rates</button>
+                    <button type="button" class="ls-btn buy" id="lsBulkBuy" title="Tick orders, then buy all their labels at once. You see every price first and can change the carrier.">Buy labels in bulk</button>
                     <span class="ls-spacer"></span>
                     <span class="ls-sub" id="lsOrdersNote"></span>
                 </div>
@@ -527,8 +536,9 @@
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !fetchingRates && ordersTable && orders.length) fetchAllRates(true); });
         const selectedOrders = () => orders.filter((o) => o.sel && !o.label_bought);
         function refreshFetchLabel() {
-            if (fetchingRates) return;
             const n = selectedOrders().length;
+            const bb = $('#lsBulkBuy'); if (bb) bb.textContent = n ? 'Buy ' + n + ' labels' : 'Buy labels in bulk';
+            if (fetchingRates) return;
             $('#lsFetchRates').textContent = n ? 'Fetch rates (' + n + ' ticked)' : 'Fetch rates';
         }
         async function fetchAllRates(auto) {
@@ -833,7 +843,11 @@
         }
 
         /* ---------- buy ---------- */
-        function closeModal() { $('#lsModalWrap').classList.remove('open'); $('#lsModal').classList.remove('wide'); }
+        function closeModal() {
+            if (bulkBuying) { toast('Labels are being bought. Wait until it finishes.', 'err'); return; }
+            bulkRun++; if (bulkCtl) bulkCtl.abort();
+            $('#lsModalWrap').classList.remove('open'); $('#lsModal').classList.remove('wide'); $('#lsModal').classList.remove('xwide');
+        }
         function confirmBuy(rateId, dup) {
             if (pending.length) { toast('Still checking ' + pending.join(', ') + '. Wait a moment so you buy the cheapest.', 'err'); return; }
             const r = last.rates.find((x) => x.id === rateId); if (!r) return;
@@ -859,6 +873,196 @@
             };
         }
         $('#lsModalWrap').addEventListener('click', (e) => { if (e.target.id === 'lsModalWrap') closeModal(); });
+
+        /* ---------- bulk buy ---------- */
+        // Tick orders, press "Buy N labels": every order is priced by every connected API, the best (cheapest buyable) carrier is
+        // pre-selected for each, and the carrier can be changed per order or for all orders at once before anything is bought.
+        let bulkRun = 0, bulkCtl = null, bulkBuying = false;
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        const rateSig = (r) => r.provider + '|' + r.carrier + '|' + String(r.service || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+        // Full price list of one order from every connected API (not limited by the Fetch Rules).
+        async function bulkQuote(o, signal) {
+            if (!(o.weight_oz > 0)) return { error: 'No declared weight: add it in Shipping Master' };
+            if (!o.zip) return { error: 'No destination ZIP' };
+            const payload = {
+                to: { name: o.name, company: o.company, street1: o.street1, street2: o.street2, city: o.city, state: o.state, zip: o.zip, country: o.country, phone: o.phone, email: o.email, residential: o.residential },
+                from: {}, weight_oz: o.weight_oz, length: o.length, width: o.width, height: o.height,
+                allocation_id: o.allocation_id, order_id: o.order_id, order_number: o.number, fresh: false,
+            };
+            const sid = 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+            const providers = (window.LS.providers || []).filter((p) => p.configured);
+            let top = null, err = '';
+            await Promise.all(providers.map(async (p) => {
+                const body = JSON.stringify(Object.assign({}, payload, { provider: p.key, session: sid }));
+                let r = await apiLimited(window.LS.urls.quote, { method: 'POST', body }, 60000, signal);
+                if (r._status === 429 && !(signal && signal.aborted)) { await sleep(3000); r = await apiLimited(window.LS.urls.quote, { method: 'POST', body }, 60000, signal); }
+                if (r.ok) { if (!top || (r.done || 0) >= (top.done || 0)) top = r; } else err = err || r.message || '';
+            }));
+            if (!top || !top.rates || !top.rates.length) return { error: err || 'No carrier returned a rate' };
+            const row = ordersTable.getRow(o.order_id);
+            const b = top.rates[0];
+            o.best = { amount: b.amount, label: b.carrier_name + ' ' + b.service };
+            if (row) row.update({ best: o.best, best_err: '' });
+            return { quote_id: top.quote_id, rates: top.rates, assumed: !!top.assumed_dims };
+        }
+
+        async function openBulk() {
+            if (bulkBuying) return;
+            const sel = selectedOrders();
+            if (!sel.length) { toast('Tick the orders you want to buy labels for first.', 'err'); return; }
+            if (!window.LS.canBuy) { toast('Label purchase is not set up yet (missing keys in .env).', 'err'); return; }
+            if (!(window.LS.providers || []).some((p) => p.configured)) { toast('No shipping API is connected.', 'err'); return; }
+            const run = ++bulkRun;
+            bulkCtl = new AbortController();
+            const signal = bulkCtl.signal;
+            const rows = sel.map((o) => ({ o, include: true, quote_id: '', rates: [], buyable: [], pick: '', err: '', note: '', status: '' }));
+            const modal = $('#lsModal');
+            modal.classList.remove('wide'); modal.classList.add('xwide');
+            modal.innerHTML = '<h4>Getting the best prices for ' + rows.length + ' orders...</h4><div class="ls-sub">Every connected carrier API is asked for each order. Nothing is bought yet.</div>' +
+                '<div class="ls-bulk-bar"><i id="bkBar"></i></div><div class="ls-sub" id="bkTxt">0 / ' + rows.length + '</div>' +
+                '<div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="ls-btn ghost" id="bkCancel">Cancel</button></div>';
+            $('#lsModalWrap').classList.add('open');
+            $('#bkCancel').onclick = closeModal;
+            let next = 0, done = 0;
+            const worker = async () => {
+                while (run === bulkRun && next < rows.length) {
+                    const r = rows[next++];
+                    let q;
+                    try { q = await bulkQuote(r.o, signal); } catch (e) { q = { error: String((e && e.message) || e) }; }
+                    if (run !== bulkRun) return;
+                    if (q.error) { r.err = q.error; r.include = false; }
+                    else {
+                        r.quote_id = q.quote_id; r.rates = q.rates; r.assumed = q.assumed;
+                        r.buyable = q.rates.filter((x) => x.can_buy).sort((a, b) => a.amount - b.amount);
+                        if (r.buyable.length) r.pick = r.buyable[0].id;
+                        else { r.err = 'Quote only: no carrier here can be bought through your connected APIs'; r.include = false; }
+                    }
+                    done++;
+                    const bar = $('#bkBar'); if (bar) bar.style.width = Math.round(done / rows.length * 100) + '%';
+                    const txt = $('#bkTxt'); if (txt) txt.textContent = done + ' / ' + rows.length;
+                }
+            };
+            await Promise.all([worker(), worker(), worker()]);
+            if (run !== bulkRun) return; // cancelled
+            renderBulk(rows);
+        }
+
+        function renderBulk(rows) {
+            const modal = $('#lsModal');
+            const carriers = {};
+            rows.forEach((r) => r.buyable.forEach((x) => { carriers[x.carrier] = x.carrier_name; }));
+            const pickOf = (r) => r.buyable.find((x) => x.id === r.pick) || null;
+            modal.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h4>Buy labels in bulk</h4>' +
+                '<div class="ls-sub">The cheapest buyable carrier is selected for every order. Change it per order, or pick one carrier for all.</div></div>' +
+                '<div style="display:flex;gap:8px;align-items:center"><label class="ls-sub" for="bkAll">Carrier for all</label>' +
+                '<select class="ls-select" id="bkAll"><option value="">Cheapest of all carriers</option>' +
+                Object.keys(carriers).map((k) => '<option value="' + esc(k) + '">' + esc(carriers[k]) + ' (cheapest ' + esc(carriers[k]) + ' service)</option>').join('') + '</select></div></div>' +
+                '<table class="ls-rules ls-bulk"><thead><tr><th><input type="checkbox" id="bkSelAll" checked title="Include / exclude every order"></th><th>Order</th><th>Ship to</th><th>Parcel</th><th>Carrier &amp; service (change here)</th><th style="text-align:right">Price</th><th>Buyer paid</th><th>Status</th></tr></thead><tbody id="bkBody"></tbody></table>' +
+                '<div id="bkWarn"></div>' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap"><div class="ls-strong" id="bkSum"></div>' +
+                '<div style="display:flex;gap:8px"><button class="ls-btn ghost" id="bkClose">Close</button><button class="ls-btn buy" id="bkBuy" style="padding:10px 20px"></button></div></div>';
+
+            const draw = () => {
+                $('#bkBody').innerHTML = rows.map((r, i) => {
+                    const o = r.o, p = pickOf(r);
+                    const lowest = r.buyable[0];
+                    const cls = r.status === 'bought' ? 'ok' : (r.status === 'failed' || r.status === 'dup' ? 'bad' : (!r.include ? 'off' : ''));
+                    const locked = r.status === 'buying' || r.status === 'bought' || bulkBuying;
+                    const opts = r.buyable.map((x, k) => '<option value="' + esc(x.id) + '"' + (x.id === r.pick ? ' selected' : '') + '>' + (k === 0 ? '★ ' : '') + esc(x.carrier_name + ' · ' + x.service) + ' — ' + money(x.amount) + (x.days ? ' · ' + esc(x.days) + 'd' : '') + ' (' + esc(x.provider_name) + ')</option>').join('');
+                    const more = p && lowest && p.amount - lowest.amount > 0.004 ? '<div class="ls-sub" style="color:#b45309">+' + money(p.amount - lowest.amount) + ' vs lowest</div>' : '';
+                    const bp = o.buyer_paid;
+                    const margin = p && bp !== null && bp !== undefined ? bp - p.amount : null;
+                    let st = '';
+                    if (r.status === 'bought') st = '<span class="ls-pill green">bought' + (r.tracking ? ' · ' + esc(r.tracking) : '') + '</span>';
+                    else if (r.status === 'buying') st = '<span class="ls-pill amber">buying...</span>';
+                    else if (r.status === 'dup') st = '<span class="ls-pill red" title="' + esc(r.err) + '">already bought</span>';
+                    else if (r.status === 'failed') st = '<span class="ls-pill red" title="' + esc(r.err) + '">failed: ' + esc(String(r.err).slice(0, 60)) + '</span>';
+                    else if (r.err) st = '<span class="ls-pill red" title="' + esc(r.err) + '">' + esc(String(r.err).slice(0, 60)) + '</span>';
+                    else if (r.note) st = '<span class="ls-pill amber">' + esc(r.note) + '</span>';
+                    return '<tr class="' + cls + '" data-i="' + i + '"><td><input type="checkbox" data-inc="1"' + (r.include ? ' checked' : '') + (!r.buyable.length || locked ? ' disabled' : '') + '></td>' +
+                        '<td><b>' + esc(o.number) + '</b><div class="ls-sub">' + esc(o.channel_display || o.channel || '') + '</div></td>' +
+                        '<td>' + esc(o.name || '') + '<div class="ls-sub">' + esc((o.city || '') + (o.state ? ', ' + o.state : '') + ' ' + (o.zip || '')) + '</div></td>' +
+                        '<td>' + esc(wt(o.weight_oz)) + '<div class="ls-sub">' + (o.length > 0 ? Math.round(o.length) + 'x' + Math.round(o.width) + 'x' + Math.round(o.height) : 'size assumed') + '</div></td>' +
+                        '<td>' + (r.buyable.length ? '<select class="ls-select" data-pick="1"' + (locked ? ' disabled' : '') + '>' + opts + '</select>' : '<span class="ls-sub">-</span>') + '</td>' +
+                        '<td style="text-align:right"><b>' + (p ? money(p.amount) : '-') + '</b>' + more + '</td>' +
+                        '<td>' + money(bp) + (margin !== null ? '<div class="ls-sub" style="color:' + (margin < 0 ? '#dc3545' : '#059669') + '">' + (margin < 0 ? 'loss ' : 'margin ') + money(Math.abs(margin)) + '</div>' : '') + '</td>' +
+                        '<td>' + st + '</td></tr>';
+                }).join('');
+                const chosen = rows.filter((r) => r.include && r.pick && r.status !== 'bought');
+                const total = chosen.reduce((s, r) => s + (pickOf(r) ? pickOf(r).amount : 0), 0);
+                const bought = rows.filter((r) => r.status === 'bought');
+                $('#bkSum').textContent = chosen.length + ' label' + (chosen.length === 1 ? '' : 's') + ' to buy · total ' + money(total) + (bought.length ? ' · ' + bought.length + ' bought' : '');
+                const btn = $('#bkBuy');
+                btn.textContent = bulkBuying ? 'Buying...' : (chosen.length ? 'Buy ' + chosen.length + ' labels · ' + money(total) : 'Nothing to buy');
+                btn.disabled = bulkBuying || !chosen.length;
+                const skipped = rows.filter((r) => r.err && !r.status).length;
+                $('#bkWarn').innerHTML = (skipped ? '<div class="ls-warn" style="margin-top:8px">' + skipped + ' order' + (skipped === 1 ? ' has' : 's have') + ' no price or cannot be bought and will be skipped (see Status).</div>' : '') +
+                    (rows.some((r) => r.assumed) ? '<div class="ls-warn" style="margin-top:8px">Some orders have no package size on file, so 6 x 6 x 6 in was assumed for their price.</div>' : '');
+            };
+            const bodyEl = $('#bkBody');
+            bodyEl.addEventListener('change', (e) => {
+                const tr = e.target.closest('tr[data-i]'); if (!tr) return;
+                const r = rows[Number(tr.dataset.i)];
+                if (e.target.matches('[data-inc]')) r.include = e.target.checked;
+                if (e.target.matches('[data-pick]')) { r.pick = e.target.value; r.note = ''; }
+                draw();
+            });
+            $('#bkSelAll').addEventListener('change', (e) => { rows.forEach((r) => { if (r.buyable.length && r.status !== 'bought') r.include = e.target.checked; }); draw(); });
+            $('#bkAll').addEventListener('change', (e) => {
+                const k = e.target.value;
+                rows.forEach((r) => {
+                    if (!r.buyable.length || r.status === 'bought') return;
+                    const hit = k ? r.buyable.find((x) => x.carrier === k) : r.buyable[0];
+                    if (hit) { r.pick = hit.id; r.note = ''; }
+                    else r.note = 'No ' + (carriers[k] || k) + ' rate: ' + (pickOf(r) ? pickOf(r).carrier_name : '') + ' kept';
+                });
+                draw();
+            });
+            $('#bkClose').onclick = closeModal;
+
+            const purchaseCall = (r) => api(window.LS.urls.purchase, { method: 'POST', body: JSON.stringify({ quote_id: r.quote_id, rate_id: r.pick }) });
+            const buyOne = async (r) => {
+                r.status = 'buying'; r.err = ''; draw();
+                let res = await purchaseCall(r);
+                if (res._status === 429) { await sleep(6000); res = await purchaseCall(r); }
+                if (res._status === 410) { // the saved price list expired: price again and buy the same carrier service
+                    const want = pickOf(r) ? rateSig(pickOf(r)) : '';
+                    const q = await bulkQuote(r.o);
+                    if (q.rates) {
+                        const same = q.rates.find((x) => x.can_buy && rateSig(x) === want);
+                        if (same) { r.quote_id = q.quote_id; r.buyable = q.rates.filter((x) => x.can_buy).sort((a, b) => a.amount - b.amount); r.pick = same.id; res = await purchaseCall(r); }
+                    }
+                }
+                const o = r.o;
+                const mark = (tn) => { o.label_bought = tn || 'yes'; const row = ordersTable.getRow(o.order_id); if (row) row.update({ label_bought: o.label_bought }); };
+                if (res.ok) { r.status = 'bought'; r.tracking = res.purchase && res.purchase.tracking_number; r.purchase_id = res.purchase && res.purchase.id; mark(r.tracking); }
+                else if (res.duplicate) { r.status = 'dup'; r.err = res.message || 'A label was already bought for this order'; mark('yes'); }
+                else { r.status = 'failed'; r.err = res.message || 'Purchase failed'; }
+                draw();
+            };
+            $('#bkBuy').onclick = async () => {
+                const todo = rows.filter((r) => r.include && r.pick && r.status !== 'bought');
+                if (!todo.length) return;
+                const total = todo.reduce((s, r) => s + (pickOf(r) ? pickOf(r).amount : 0), 0);
+                if (!window.confirm('Buy ' + todo.length + ' labels for ' + money(total) + '? This charges your carrier accounts.')) return;
+                bulkBuying = true; draw();
+                let next = 0;
+                const worker = async () => { while (next < todo.length) { const r = todo[next++]; try { await buyOne(r); } catch (e) { r.status = 'failed'; r.err = String((e && e.message) || e); draw(); } } };
+                await Promise.all([worker(), worker()]);
+                bulkBuying = false;
+                const ok = rows.filter((r) => r.status === 'bought'), bad = rows.filter((r) => r.status === 'failed' || r.status === 'dup');
+                applyOrderFilters(); refreshFetchLabel(); loadBought();
+                draw();
+                const ids = ok.map((r) => r.purchase_id).filter(Boolean);
+                $('#bkWarn').innerHTML = '<div class="ls-warn" style="margin-top:8px;background:' + (bad.length ? '#fff7ed' : '#ecfdf5') + '"><b>' + ok.length + ' bought' + (bad.length ? ', ' + bad.length + ' not bought' : '') + '.</b> ' +
+                    (ids.length ? 'Labels are saved in Purchased labels. <button class="ls-btn pri" id="bkZip" style="padding:5px 12px;margin-left:6px">Download these labels (ZIP)</button>' : '') + '</div>';
+                const z = $('#bkZip'); if (z) z.onclick = () => { $('#lsDlIds').value = ids.join(','); $('#lsDlForm').submit(); };
+                toast(ok.length + ' labels bought' + (bad.length ? ', ' + bad.length + ' failed (see Status)' : ''), bad.length ? 'err' : 'ok');
+            };
+            draw();
+        }
+        $('#lsBulkBuy').addEventListener('click', openBulk);
 
         buildOrders(); buildBought(); loadOrders(false); loadBought();
     })();
