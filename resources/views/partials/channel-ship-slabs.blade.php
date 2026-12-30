@@ -1,5 +1,5 @@
 {{-- Ship: weight-slab shipping cost for OV L30, channel L30, and total INV. Parts: css, buttons, modals, script. --}}
-@php $channelShipPart = $channelShipPart ?? 'all'; @endphp
+@php $channelShipPart = $channelShipPart ?? 'all'; $ruleDrawers = true; @endphp
 
 @if($channelShipPart === 'css' || $channelShipPart === 'all')
 @empty($ruleDrawers)

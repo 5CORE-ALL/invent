@@ -7,6 +7,8 @@
 --}}
 @php
     $channelPromoPart = $channelPromoPart ?? 'all';
+    // Right-side drawer look on every page. channel-std-prc-vs-dil reads the caller's value to decide whether to load partials.ebay-rule-drawers.
+    $channelPromoDrawers = true;
     $channelPromoChannel = $channelPromoChannel ?? 'ebay1';
     // CVR vs CPN / CVR Disc button, modal, and column are off on every channel page.
     $channelPromoHideCvrCpn = true;
@@ -872,8 +874,8 @@
     @endif
 
     @unless((!empty($channelPromoUsesSprcDil) && empty($channelPromoShowSaleUi)) || !empty($channelPromoHideDilPrmt))
-    @empty($ruleDrawers)@include('partials.dil-prmt-modal-style')@endempty
-    <div class="modal fade{{ empty($ruleDrawers) ? ' dpm' : '' }}" id="chPromoDilVsPrmtModal" tabindex="-1" aria-labelledby="chPromoDilVsPrmtModalLabel" aria-hidden="true">
+    @empty($channelPromoDrawers)@include('partials.dil-prmt-modal-style')@endempty
+    <div class="modal fade{{ empty($channelPromoDrawers) ? ' dpm' : '' }}" id="chPromoDilVsPrmtModal" tabindex="-1" aria-labelledby="chPromoDilVsPrmtModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
             <div class="modal-content">
                 <div class="modal-header py-2">
@@ -7596,7 +7598,7 @@
                     chPromoZsPieChart = null;
                 }
                 chPromoZsPieChart = new Chart(canvas.getContext('2d'), {
-                    type: 'pie',
+                    type: 'doughnut',
                     data: {
                         labels: CH_ZS_BANDS.map(function(b) { return b.label; }),
                         datasets: [{

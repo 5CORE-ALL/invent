@@ -37,6 +37,7 @@
 --}}
 @php
     $ebaySprcDilPart = $ebaySprcDilPart ?? 'all';
+    $ruleDrawers = true; // Right-side drawer look (partials.ebay-rule-drawers) on every page.
     $ebaySprcDilChannel = $ebaySprcDilChannel ?? 'ebay1';
     // Sprc Dil / Std prc vs dil are ON / OFF on their own on every page, both may be OFF. The switches sit inside each rule's modal,
     // except where a page asks for toolbar switches (New Temu One).

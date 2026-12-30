@@ -372,9 +372,10 @@
         }
         .shopify-b2b-push-row-btn:hover { color: #dc6502; }
         .shopify-b2b-push-row-btn:disabled { opacity: 0.5; cursor: wait; }
-        @include('partials.channel-pef-promo', ['channelPromoPart' => 'css', 'channelPromoChannel' => 'shopify_b2b'])
-        @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'css', 'ebaySprcDilChannel' => 'shopify_b2b'])
+        @include('partials.channel-pef-promo', ['channelPromoPart' => 'css', 'channelPromoChannel' => 'shopify_b2b', 'ruleDrawers' => true])
+        @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'css', 'ebaySprcDilChannel' => 'shopify_b2b', 'ruleDrawers' => true])
         @include('partials.lmp-ignore', ['lmpIgnorePart' => 'css'])
+        @include('partials.ebay-rule-drawers', ['ebayDrawerPart' => 'css'])
     </style>
 @endsection
 
@@ -731,7 +732,7 @@
         </div>
     </div>
     </div>
-    @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'shopify_b2b'])
+    @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'shopify_b2b', 'ruleDrawers' => true])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'shopify_b2b'])
     @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'shopify_b2b', 'amzRuleMode' => 'dec'])
     @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'shopify_b2b', 'amzRuleMode' => 'inc'])
@@ -784,8 +785,8 @@
     // A clearance SKU (Inv days clearance = YES) is priced only from the Clearance Target NROI% (Sprc Dil modal, last row), in Std prc vs dil
     // and Sprc Dil alike: (LP x (1 + NROI%)) / 0.95 (no Ship, no Ads). No slab, Diff, LMP or Std rule applies. The cell shows the price and a red C.
     window.CH_CLEARANCE_KEEPS_RULES = true;
-    @include('partials.channel-pef-promo', ['channelPromoPart' => 'script', 'channelPromoChannel' => 'shopify_b2b', 'channelPromoTakehome' => 0.95])
-    @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'script', 'ebaySprcDilChannel' => 'shopify_b2b'])
+    @include('partials.channel-pef-promo', ['channelPromoPart' => 'script', 'channelPromoChannel' => 'shopify_b2b', 'ruleDrawers' => true, 'channelPromoTakehome' => 0.95])
+    @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'script', 'ebaySprcDilChannel' => 'shopify_b2b', 'ruleDrawers' => true])
     @include('partials.lmp-ignore', ['lmpIgnorePart' => 'script'])
     @include('partials.channel-clearance-badge', ['chClrPart' => 'script'])
     @include('partials.temu-rule-hover', ['temuRuleHoverKind' => 'shopifyb2b', 'temuRuleLiveLabel' => 'Price'])
@@ -1178,6 +1179,7 @@
     };
     @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'shopify_b2b', 'amzRuleMode' => 'dec'])
     @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'shopify_b2b', 'amzRuleMode' => 'inc'])
+    @include('partials.ebay-rule-drawers', ['ebayDrawerPart' => 'script', 'ebayDrawerPriceRules' => true])
     
     // Toast notification function
     function showToast(message, type = 'info') {

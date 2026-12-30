@@ -1,5 +1,10 @@
 {{-- Std prc vs dil for every analytics page. Same slabs as Amazon. Parts: css, buttons, modals, script. --}}
-@php $channelStdPrcPart = $channelStdPrcPart ?? 'all'; @endphp
+@php
+    $channelStdPrcPart = $channelStdPrcPart ?? 'all';
+    // Every page gets the right-side drawers. A page that passes 'ruleDrawers' => true includes partials.ebay-rule-drawers itself.
+    $chStdAutoDrawers = empty($ruleDrawers);
+    $ruleDrawers = true;
+@endphp
 
 @if($channelStdPrcPart === 'css' || $channelStdPrcPart === 'all')
         /* Age Disc badge — same look as the Age Disc column on /amazon-tabulator-view (.amz-age-discount-badge). */
@@ -110,6 +115,9 @@
             color: #000;
         }
 @endempty
+@if($chStdAutoDrawers)
+        @include('partials.ebay-rule-drawers', ['ebayDrawerPart' => 'css'])
+@endif
 @endif
 
 @if($channelStdPrcPart === 'buttons' || $channelStdPrcPart === 'all')
@@ -2685,4 +2693,9 @@
             setTimeout(chStdApplyPanelColumns, 800);
             setTimeout(chStdApplyPanelColumns, 2200);
         });
+@if($chStdAutoDrawers)
+        try {
+        @include('partials.ebay-rule-drawers', ['ebayDrawerPart' => 'script'])
+        } catch (err) { console.error('Rule drawers:', err); }
+@endif
 @endif

@@ -1,14 +1,16 @@
 {{--
-  /ebay-tabulator-view, /ebay2-tabulator-view, /ebay3-tabulator-view and /shopify-b2c-pricing: gives Std prc vs dil, Ship, Prmt%, Sprc Dil, CVR Price Rule, Ads Rule PMT and Multi Buy the same buttons and
+  /ebay-tabulator-view, /ebay2-tabulator-view, /ebay3-tabulator-view /shopify-b2c-pricing and /shopify-b2b-pricing: gives Std prc vs dil, Ship, Prmt%, Sprc Dil, CVR Price Rule, Ads Rule PMT and Multi Buy the same buttons and
   right-side drawers as /amazon-tabulator-view. The shared partials keep their markup and ids (other pages use them);
-  this layer rearranges that markup in the browser. Pass 'ruleDrawers' => true to the shared partials so their old styles are skipped.
+  this layer rearranges that markup in the browser. channel-std-prc-vs-dil loads this layer on its own.
+  A page that passes 'ruleDrawers' => true to the shared partials includes this layer itself.
   Parts: css, script. ebayDrawerPriceRules => true also converts Decrease Rule and Increase Rule.
 --}}
 @if(($ebayDrawerPart ?? '') === 'css')
         @include('partials.amazon-rule-drawers', ['amzDrawerPart' => 'css'])
         .amz-ng-rule { --a: #4f2fe0; --b: #2563eb; }
         .amz-ng-btn.btn .badge { margin: 0 !important; padding: 3px 7px; border-radius: 99px; background: rgba(255,255,255,.25) !important; color: #fff !important; font-size: 10.5px; }
-        #ch-promo-dil-vs-prmt-btn.amz-ng-btn.btn, #ch-promo-dil-vs-prmt-btn.amz-ng-btn.btn:hover, #ch-promo-dil-vs-prmt-btn.amz-ng-btn.btn:focus { background: linear-gradient(90deg, var(--a), var(--b)); border-radius: 999px 0 0 999px; padding-right: 6px; }
+        #ch-promo-dil-vs-prmt-btn.amz-ng-btn.btn, #ch-promo-dil-vs-prmt-btn.amz-ng-btn.btn:hover, #ch-promo-dil-vs-prmt-btn.amz-ng-btn.btn:focus, #ch-promo-zero-sold-vs-dil-btn.amz-ng-btn.btn, #ch-promo-zero-sold-vs-dil-btn.amz-ng-btn.btn:hover, #ch-promo-zero-sold-vs-dil-btn.amz-ng-btn.btn:focus { background: linear-gradient(90deg, var(--a), var(--b)); border-radius: 999px; }
+        #ch-promo-dil-vs-prmt-btn.amz-ng-btn.btn:has(+ #ch-promo-prmt-menu-btn) { border-radius: 999px 0 0 999px; padding-right: 6px; }
         #ch-promo-prmt-menu-btn, #ch-promo-prmt-menu-btn:hover, #ch-promo-prmt-menu-btn:focus, #ch-promo-prmt-menu-btn.show { height: 31px; padding: 0 11px 0 6px; border: 0; border-left: 1px solid rgba(255,255,255,.35); border-radius: 0 999px 999px 0; background: #14b8a6; color: #fff; }
         .amz-ng .ebay-dg-hist-dot, .amz-ng .ch-sp-hist-dot { display: inline-block; vertical-align: middle; flex: 0 0 9px; width: 9px; height: 9px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(20,16,60,.14); }
         .amz-ng .ebay-dg-hist-dot:hover, .amz-ng .ch-sp-hist-dot:hover { transform: scale(1.35); }
@@ -52,10 +54,21 @@
         #chPromoDilVsPrmtModal .ng-add { align-self: center; }
         #chPromoDilVsPrmtModal #ch-promo-dil-prmt-count-total { font-size: 12px; }
 
+        /* 0 Sold (Walmart, eBay 2 OP) */
+        #chPromoZeroSoldVsDilModal { --w: 580px; }
+        #chPromoZeroSoldVsDilModal .ch-zs-pie-wrap { margin: 0; padding: 10px 14px; border: 1.5px solid var(--line); border-radius: 14px; background: #fff; }
+        #chPromoZeroSoldVsDilModal .ch-zs-pie-canvas-wrap { width: 110px; height: 110px; flex-basis: 110px; }
+        #chPromoZeroSoldVsDilModal .ch-zs-pie-swatch { border-radius: 50%; }
+        #chPromoZeroSoldVsDilModal .ch-zs-hist-wrap.is-open { margin: 0; padding: 12px 16px; border: 1.5px solid var(--line); border-radius: 16px; }
+        #chPromoZeroSoldVsDilModal .ch-zs-hist-canvas-wrap { height: 200px; }
+        #chPromoZeroSoldVsDilModal .ng-table td { padding: 6px; }
+        #chPromoZeroSoldVsDilModal #ch-promo-zero-sold-dil-table .form-control { margin: 0 0 0 auto; text-align: center; }
+
         /* Std prc vs dil */
         #chStdPrcModal { --w: min(1500px, 97vw); --h: clamp(18px, 2.5vh, 24px); --gap: clamp(5px, .9vh, 10px); }
         #chStdPrcModal .modal-body { padding: calc(var(--gap) - 2px) 14px; }
         #chStdPrcModal .ch-sp-margins { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
+        #chStdPrcModal .ch-sp-margins.ng-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
         #chStdPrcModal .ch-sp-margin > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; }
         #chStdPrcModal .ch-sp-margin > div > div:first-child { font-size: 10.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         #chStdPrcModal .ch-sp-margin strong { font-size: 17px; font-weight: 800; line-height: 1.15; letter-spacing: -.3px; white-space: nowrap; }
@@ -102,6 +115,12 @@
         #chStdPrcModal .ch-sp-when-up2 { color: #14532d; }
         /* The MOQ column only repeats From and To. */
         #chStdPrcModal [data-ch-sp-panel="moqm"] .ng-table :is(th, td):nth-child(3) { display: none; }
+        /* The ROI table has seven columns, so its column is a little wider and its cells tighter. */
+        #chStdPrcModal .ng-stack:has(> [data-ch-sp-panel="roi"]) { flex-grow: 1.15; }
+        #chStdPrcModal [data-ch-sp-panel="roi"] .ng-table :is(th, td) { padding-left: 1px; padding-right: 1px; }
+        #chStdPrcModal [data-ch-sp-panel="roi"] .ch-sp-input { width: 40px; padding: 0; font-size: 11.5px; }
+        #chStdPrcModal [data-ch-sp-panel="roi"] td .ch-sp-leg-pct { display: none; }
+        #chStdPrcModal [data-ch-sp-panel="roi"] .ch-sp-del { width: 16px; }
         #chStdPrcModal .ng-opts { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 8px; border-radius: 9px; background: var(--soft); font-size: 11.5px; font-weight: 700; }
         #chStdPrcModal .ng-opts label { font-size: 11.5px; }
         #chStdPrcModal .ng-opts .ch-sp-input { background: #fff; }
@@ -127,6 +146,8 @@
         /* Sprc Dil */
         #ebayDilGroiModal { --w: min(1400px, 97vw); --h: clamp(20px, 2.9vh, 27px); }
         #ebayDilGroiModal .ebay-dg-pies { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
+        #ebayDilGroiModal .ebay-dg-pies.ng-one { grid-template-columns: 1fr; }
+        #ebayDilGroiModal .ebay-dg-pies.ng-one .ebay-dg-pie-legend { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
         #ebayDilGroiModal .ebay-dg-pie-wrap { display: flex; align-items: center; gap: 12px; }
         #ebayDilGroiModal .ebay-dg-pie-canvas-wrap { --s: clamp(60px, 9.5vh, 88px); position: relative; width: var(--s); height: var(--s); flex: 0 0 var(--s); }
         #ebayDilGroiModal .ebay-dg-pie-legend { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 18px; }
@@ -320,7 +341,7 @@
             #chStdPrcModal .ch-sp-badge-val { font-size: 11.5px; }
         }
         @media (max-width: 1100px) {
-            #chShipSlabModal .ch-ship-cols, #chStdPrcModal .ch-sp-margins { grid-template-columns: 1fr; }
+            #chShipSlabModal .ch-ship-cols, #chStdPrcModal .ch-sp-margins, #chStdPrcModal .ch-sp-margins.ng-four { grid-template-columns: 1fr; }
             #chStdPrcModal, #ebayDilGroiModal { --w: 100vw; }
         }
         @media (max-width: 800px) {
@@ -519,6 +540,8 @@
 
             /* ---------- Prmt% ---------- */
             (function() {
+                // Walmart and eBay 2 OP show this button without a click handler. Leave it as it was.
+                if (typeof chPromoHideDilPrmt === 'function' && chPromoHideDilPrmt()) return;
                 const d = drawer('ch-promo-dil-vs-prmt-btn', 'chPromoDilVsPrmtModal', 'cvr', 'fa-percent', 'Dil vs PRMT', 'Shared by all marketplaces. Save on any page updates every page.');
                 if (!d) return;
                 const icon = byId('ch-promo-dil-vs-prmt-btn').querySelector('i');
@@ -530,6 +553,17 @@
                 add.parentNode.classList.remove('mt-2');
                 cls(byId('ch-promo-dil-prmt-restore-btn'), 'ng-add d-none');
                 d.m.querySelector('thead th:last-child').className = 'text-center';
+            })();
+
+            /* ---------- 0 Sold ---------- */
+            (function() {
+                const d = drawer('ch-promo-zero-sold-vs-dil-btn', 'chPromoZeroSoldVsDilModal', 'rev', 'fa-ban', '0 Sold', 'Dil color vs Target GROI% for SKUs with no sales.');
+                if (!d) return;
+                help(d, cls(byId('ch-promo-zero-sold-dil-help'), ''));
+                hist(d, 'ch-promo-zs-hist-wrap');
+                status(d, 'ch-promo-zero-sold-dil-status');
+                toStatus(d, 'ch-promo-zero-sold-dil-progress');
+                card(d.body.querySelector('.table-responsive'));
             })();
 
             /* ---------- Std prc vs dil ---------- */
@@ -544,6 +578,13 @@
                 status(d, 'ch-sp-status');
                 hist(d, 'ch-sp-hist-wrap');
                 all(m, '.ch-sp-margin').forEach(card);
+                if (all(m, '.ch-sp-margin').length > 3) {
+                    m.querySelector('.ch-sp-margins').classList.add('ng-four');
+                    all(m, '.ch-sp-margin > div > div:first-child').forEach(function(l) {
+                        if (!l.title) l.title = text(l);
+                        l.textContent = text(l).replace('Projected with ', 'Proj. ').replace(' Sales Data', '');
+                    });
+                }
                 const panels = all(m, '.ch-sp-col').filter(function(p) { return p.style.display !== 'none'; });
                 panels.forEach(function(p) {
                     card(p);
@@ -621,6 +662,7 @@
                 status(d, 'ebay-dil-groi-model-note');
                 status(d, 'ebay-dil-groi-status');
                 all(m, '.ebay-dg-pie-wrap').forEach(card);
+                if (all(m, '.ebay-dg-pie-wrap').length === 1) m.querySelector('.ebay-dg-pies').classList.add('ng-one');
                 const rules = m.querySelector('.ebay-dg-rules');
                 help(d, cls(rules, 'ebay-dg-rules'), 'Rules');
 
@@ -691,7 +733,10 @@
                 const wrap = el('div', 'ebay-dg-grid');
                 cards.forEach(function(c) { wrap.appendChild(c); });
                 cols.replaceWith(wrap);
-                const layout = stacker(wrap, cards, 390, 3);
+                // Pages with fewer rules use a narrower drawer.
+                const maxCols = cards.length <= 4 ? 2 : 3;
+                if (maxCols === 2) m.style.setProperty('--w', '1000px');
+                const layout = stacker(wrap, cards, 390, maxCols);
                 m.addEventListener('shown.bs.modal', function() { setTimeout(layout, 0); });
                 window.addEventListener('resize', layout);
             })();
