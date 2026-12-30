@@ -389,6 +389,71 @@ class Amz1DataController extends Ebay1DataController
             }
         }
 
+        // Still no product type (a listing Amazon has not typed yet, or one never listed, that is its own parent):
+        // take the product type of the SKUs that start with the same code (MS ..., WM ...) when they agree.
+        foreach ($this->typesByPrefix($listing, $out, $pulled) as $key => $type) {
+            $out[$key] = $type;
+        }
+
+        return $out;
+    }
+
+    /** The leading code of a SKU ("MS RBL 2PCS" => "MS", "WM 1001" => "WM"); '' when it has none. */
+    private function skuPrefix(string $sku): string
+    {
+        $first = preg_split('/[\s_\-]+/', strtoupper(trim($sku)), 2)[0] ?? '';
+
+        return preg_match('/^[A-Z]{2,6}$/', $first) === 1 ? $first : '';
+    }
+
+    /**
+     * SKU key => product type for the SKUs that have none yet, from the SKUs with the same leading code.
+     * A type is used only when at least 2 typed SKUs share the code and 75% or more of them have that type, so a code
+     * that is spread over many product types never moves anything. Nothing is written: it is the tab the SKU shows under.
+     *
+     * @param  array<string, string>  $typed   SKU key => product type already known
+     * @param  array<string, array{category_path: string, specifics: array<string, mixed>}>  $pulled
+     * @return array<string, string>
+     */
+    private function typesByPrefix(iterable $listing, array $typed, array $pulled): array
+    {
+        $counts = [];
+        $untyped = [];
+        foreach ($listing as $item) {
+            $sku = trim((string) ($item->sku ?? ''));
+            if ($sku === '' || $this->isParentRow($sku, (string) ($item->parent ?? ''))) {
+                continue;
+            }
+            $prefix = $this->skuPrefix($sku);
+            if ($prefix === '') {
+                continue;
+            }
+            $key = $this->skuKey($sku);
+            $type = $this->typeFromCategory((string) ($pulled[$key]['category_path'] ?? ''));
+            if ($type === '') {
+                $type = $typed[$key] ?? '';
+            }
+            if ($type === '') {
+                $untyped[$key] = $prefix;
+            } else {
+                $counts[$prefix][$type] = ($counts[$prefix][$type] ?? 0) + 1;
+            }
+        }
+
+        $out = [];
+        foreach ($untyped as $key => $prefix) {
+            $byType = $counts[$prefix] ?? [];
+            $total = array_sum($byType);
+            if ($total < 2) {
+                continue;
+            }
+            arsort($byType);
+            $type = (string) array_key_first($byType);
+            if ($byType[$type] / $total >= 0.75) {
+                $out[$key] = $type;
+            }
+        }
+
         return $out;
     }
 
