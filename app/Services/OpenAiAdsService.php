@@ -72,6 +72,23 @@ class OpenAiAdsService
         return (array) $res->json();
     }
 
+    /**
+     * POST a JSON body (reporting endpoints such as conversions/insights).
+     *
+     * @param  array<string, mixed>  $body
+     * @return array<string, mixed>
+     */
+    public function post(string $path, array $body): array
+    {
+        $res = $this->client()->post($this->baseUrl().'/'.ltrim($path, '/'), $body);
+        if ($res->failed()) {
+            $msg = (string) ($res->json('error.message') ?? $res->json('message') ?? $res->body());
+            throw new RuntimeException('ChatGPT Ads API '.$res->status().' on POST /'.ltrim($path, '/').': '.mb_substr($msg, 0, 300));
+        }
+
+        return (array) $res->json();
+    }
+
     /** GET /ad_account — also confirms the key works. */
     public function adAccount(): array
     {

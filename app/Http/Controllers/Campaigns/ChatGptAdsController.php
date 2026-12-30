@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Campaigns;
 use App\Models\ProductMaster;
 use App\Services\OpenAiAdsService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
@@ -124,6 +125,128 @@ class ChatGptAdsController extends AdsTabulatorController
             'clicks' => $tot['clicks'],
             'spend' => round($tot['spend'], 2),
         ]);
+    }
+
+    /** Raw Tabulator page (/chatgpt-ads/raw): API rows exactly as returned. */
+    public function raw(OpenAiAdsService $ads)
+    {
+        return view('campaign.chatgpt.chatgpt-ads-raw', [
+            'accountId' => $ads->accountId(),
+            'dataUrl' => route('chatgpt.ads.raw.data'),
+        ]);
+    }
+
+    public function rawData(Request $request, OpenAiAdsService $ads): JsonResponse
+    {
+        $input = $request->validate([
+            'dataset' => 'nullable|in:campaign,ad_group,ad,campaigns,conversions',
+            'days' => 'nullable|in:7,30,90',
+            'granularity' => 'nullable|in:daily,none',
+        ]);
+        $dataset = $input['dataset'] ?? 'campaign';
+        $days = (int) ($input['days'] ?? self::INSIGHT_DAYS);
+        $granularity = $input['granularity'] ?? 'daily';
+
+        if (! $ads->isConfigured()) {
+            return response()->json(['data' => [], 'message' => 'ChatGPT Ads API key is not configured.']);
+        }
+
+        try {
+            // Cached briefly so switching datasets or reloading doesn't burn the API rate limit.
+            $payload = Cache::remember("chatgpt_ads:raw:{$dataset}:{$days}:{$granularity}", now()->addMinutes(5), function () use ($ads, $dataset, $days, $granularity) {
+                $range = $ads->lastDaysRange($days);
+                $rows = match ($dataset) {
+                    'campaigns' => $ads->campaigns(),
+                    'conversions' => $this->rawConversions($ads, $range),
+                    default => $this->rawInsights($ads, $dataset, $granularity, $range),
+                };
+                $dates = json_decode($range, true);
+
+                return [
+                    'data' => array_map(fn (array $row) => $this->flattenRow($row), $rows),
+                    'range' => $dataset === 'campaigns' ? null : $dates['since'].' to '.$dates['until'].' ('.$dates['timezone'].')',
+                ];
+            });
+        } catch (\Throwable $e) {
+            Log::warning('ChatGPT Ads raw data failed: '.$e->getMessage());
+
+            return response()->json(['data' => [], 'message' => $e->getMessage()]);
+        }
+
+        return response()->json($payload);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function rawInsights(OpenAiAdsService $ads, string $level, string $granularity, string $range): array
+    {
+        $fields = ['campaign.id', 'campaign.name', 'campaign.status'];
+        if ($level !== 'campaign') {
+            array_push($fields, 'ad_group.id', 'ad_group.name', 'ad_group.status');
+        }
+        if ($level === 'ad') {
+            array_push($fields, 'ad.id', 'ad.name', 'ad.status');
+        }
+        foreach (['impressions', 'clicks', 'spend', 'ctr', 'cpc', 'cpm'] as $metric) {
+            $fields[] = "{$level}.{$metric}";
+        }
+        if ($granularity === 'daily') {
+            array_unshift($fields, 'metadata.readable_time');
+        }
+
+        return $ads->paginate('ad_account/insights', [
+            'aggregation_level' => $level,
+            'time_granularity' => $granularity,
+            'time_ranges' => [$range],
+            'fields' => $fields,
+            'limit' => 2000,
+        ]);
+    }
+
+    /**
+     * Attributed conversions per campaign (period totals).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function rawConversions(OpenAiAdsService $ads, string $range): array
+    {
+        $names = array_column($ads->campaigns(), 'name', 'id');
+        if ($names === []) {
+            return [];
+        }
+
+        $res = $ads->post('conversions/insights', [
+            'aggregation_level' => 'campaign',
+            'entity_ids' => array_keys($names),
+            'time_ranges' => [$range],
+            'group_by_entity' => true,
+            'time_granularity' => 'none',
+            'include' => ['attributed_events'],
+        ]);
+
+        return array_map(
+            fn ($row) => ['campaign_name' => $names[$row['entity_id'] ?? ''] ?? null] + (array) $row,
+            (array) ($res['data'] ?? [])
+        );
+    }
+
+    /**
+     * Nested objects become parent_child columns; lists are shown as JSON.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private function flattenRow(array $row, string $prefix = ''): array
+    {
+        $out = [];
+        foreach ($row as $key => $value) {
+            if (is_array($value) && $value !== [] && ! array_is_list($value)) {
+                $out += $this->flattenRow($value, $prefix.$key.'_');
+            } else {
+                $out[$prefix.$key] = is_array($value) ? json_encode($value) : $value;
+            }
+        }
+
+        return $out;
     }
 
     /**

@@ -1286,6 +1286,9 @@
                             <a href="{{ route('chatgpt.ads') }}">ChatGPT Ads</a>
                         </li>
                         <li>
+                            <a href="{{ route('chatgpt.ads.raw') }}">ChatGPT Ads Raw Data</a>
+                        </li>
+                        <li>
                             <a href="{{ route('pinterest.ads') }}">Pinterest Ads</a>
                         </li>
                         <li>
@@ -2790,6 +2793,9 @@
                         </li>
                         <li>
                             <a href="{{ route('chatgpt.ads') }}">ChatGPT Ads</a>
+                        </li>
+                        <li>
+                            <a href="{{ route('chatgpt.ads.raw') }}">ChatGPT Ads Raw Data</a>
                         </li>
                         <li>
                             <a href="{{ route('reddit.ads') }}">Reddit Ads</a>

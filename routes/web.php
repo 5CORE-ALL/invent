@@ -8482,6 +8482,8 @@ Route::post('/amz-competitor-analysis/lmp-status', [\App\Http\Controllers\Market
         Route::get('/chatgpt-ads', 'index')->name('chatgpt.ads');
         Route::get('/chatgpt-ads/data', 'data')->name('chatgpt.ads.data');
         Route::get('/chatgpt-ads/summary', 'summary')->name('chatgpt.ads.summary');
+        Route::get('/chatgpt-ads/raw', 'raw')->name('chatgpt.ads.raw');
+        Route::get('/chatgpt-ads/raw/data', 'rawData')->name('chatgpt.ads.raw.data');
     });
 
     Route::get('/fb-shop-ads', [\App\Http\Controllers\Campaigns\FbShopAdsController::class, 'index'])->name('fb.shop.ads');

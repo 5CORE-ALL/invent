@@ -1,0 +1,140 @@
+@extends('layouts.vertical', ['title' => 'ChatGPT Ads Raw Data', 'sidenav' => 'condensed', 'skipHighcharts' => true])
+
+@section('css')
+    <link href="https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
+@endsection
+
+@section('content')
+    @include('layouts.shared.page-title', [
+        'page_title' => 'ChatGPT Ads Raw Data',
+        'sub_title' => 'Ad account ' . $accountId,
+    ])
+
+    <div class="card shadow-sm">
+        <div class="card-body py-3">
+            <div class="d-flex align-items-center flex-wrap gap-2">
+                <select id="gpt-raw-dataset" class="form-select form-select-sm w-auto">
+                    <option value="campaign">Insights by campaign</option>
+                    <option value="ad_group">Insights by ad group</option>
+                    <option value="ad">Insights by ad</option>
+                    <option value="campaigns">Campaign settings</option>
+                    <option value="conversions">Conversions by campaign</option>
+                </select>
+                <select id="gpt-raw-days" class="form-select form-select-sm w-auto">
+                    <option value="7">Last 7 days</option>
+                    <option value="30" selected>Last 30 days</option>
+                    <option value="90">Last 90 days</option>
+                </select>
+                <select id="gpt-raw-granularity" class="form-select form-select-sm w-auto">
+                    <option value="daily">Daily rows</option>
+                    <option value="none">Period totals</option>
+                </select>
+                <input type="search" id="gpt-raw-search" class="form-control form-control-sm w-auto" placeholder="Search all columns…">
+                <span class="badge bg-primary fs-6" id="gpt-raw-count">Rows 0</span>
+                <span class="badge bg-info text-dark fs-6 d-none" id="gpt-raw-totals"></span>
+                <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="gpt-raw-csv">Download CSV</button>
+            </div>
+            <div class="small text-muted mt-2" id="gpt-raw-note"></div>
+        </div>
+        <div class="card-body p-0">
+            <div id="gpt-raw-table" style="height: calc(100vh - 290px); min-height: 320px;"></div>
+        </div>
+    </div>
+@endsection
+
+@section('script')
+    <script src="https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
+@endsection
+
+@section('script-bottom')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const dataUrl = @json($dataUrl);
+    const byId = id => document.getElementById('gpt-raw-' + id);
+    const dataset = byId('dataset'), days = byId('days'), granularity = byId('granularity'), search = byId('search');
+    let requestNo = 0;
+
+    const table = new Tabulator('#gpt-raw-table', {
+        layout: 'fitDataFill',
+        pagination: true,
+        paginationSize: 100,
+        paginationSizeSelector: [50, 100, 500],
+        placeholder: 'No rows',
+        columns: [],
+    });
+
+    function columnsFor(rows) {
+        // Date, name and metrics first; the long internal id last; everything else in API order.
+        const first = ['readable_time', 'campaign_name', 'ad_group_name', 'ad_name', 'name', 'status',
+            'impressions', 'clicks', 'spend', 'ctr', 'cpc', 'cpm'];
+        const rank = key => first.includes(key) ? first.indexOf(key) : (key === 'id' ? first.length + 1 : first.length);
+        const keys = [...new Set(rows.flatMap(Object.keys))].sort((a, b) => rank(a) - rank(b));
+        return keys.map(function (key) {
+            const numeric = rows.every(r => r[key] === undefined || r[key] === null || typeof r[key] === 'number');
+            return {
+                title: key,
+                field: key,
+                sorter: numeric ? 'number' : 'string',
+                hozAlign: numeric ? 'right' : 'left',
+                maxInitialWidth: 320,
+                tooltip: true,
+            };
+        });
+    }
+
+    function showTotals(rows) {
+        const badge = byId('totals');
+        const has = rows.length && rows[0].impressions !== undefined;
+        badge.classList.toggle('d-none', !has);
+        if (!has) return;
+        const sum = key => rows.reduce((total, r) => total + (Number(r[key]) || 0), 0);
+        badge.textContent = 'Impressions ' + sum('impressions').toLocaleString('en-US')
+            + ' · Clicks ' + sum('clicks').toLocaleString('en-US')
+            + ' · Spend $' + sum('spend').toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function load() {
+        const mine = ++requestNo;
+        days.disabled = dataset.value === 'campaigns';
+        granularity.disabled = dataset.value === 'campaigns' || dataset.value === 'conversions';
+        byId('note').textContent = 'Loading…';
+        table.alert('Loading…');
+
+        const params = new URLSearchParams({ dataset: dataset.value, days: days.value, granularity: granularity.value });
+        fetch(dataUrl + '?' + params, { headers: { Accept: 'application/json' } })
+            .then(res => res.ok ? res.json() : Promise.reject(new Error('Request failed (' + res.status + ')')))
+            .catch(err => ({ data: [], message: err.message }))
+            .then(function (res) {
+                if (mine !== requestNo) return;
+                const rows = res.data || [];
+                table.clearFilter(true);
+                table.setColumns(columnsFor(rows));
+                table.setData(rows).then(applySearch);
+                table.clearAlert();
+                byId('note').textContent = res.message
+                    || (res.range ? res.range + '. CTR is a ratio: 0.0167 means 1.67%.' : 'Current campaign settings from the API.');
+            });
+    }
+
+    function applySearch() {
+        const q = search.value.trim().toLowerCase();
+        if (q) {
+            table.setFilter(row => Object.values(row).some(v => String(v ?? '').toLowerCase().includes(q)));
+        } else {
+            table.clearFilter(true);
+        }
+    }
+
+    table.on('dataFiltered', function (filters, rows) {
+        const data = rows.map(r => r.getData());
+        byId('count').textContent = 'Rows ' + data.length.toLocaleString('en-US');
+        showTotals(data);
+    });
+
+    table.on('tableBuilt', load);
+    [dataset, days, granularity].forEach(el => el.addEventListener('change', load));
+    search.addEventListener('input', applySearch);
+    byId('csv').addEventListener('click', () => table.download('csv', 'chatgpt_ads_' + dataset.value + '.csv'));
+});
+</script>
+@endsection
