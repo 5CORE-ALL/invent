@@ -939,17 +939,50 @@
             box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.2);
         }
         #summary-stats .amm-inv-block-hist-dot:hover { transform: scale(1.4); }
-        /* History dot in the Inv@SP table rows (under the value, so all columns fit the card width) */
-        #amm-inv-sp-tabulator .amm-inv-row-hist-dot,
-        #amm-inv-sp-tabulator .amm-inv-row-hist-dot-spacer {
-            display: inline-block;
+        /* Inv@SP table: a plain full-width table. Header names wrap on spaces and are never clipped. */
+        .amm-inv-sp-tabulator-wrap {
+            overflow-x: auto;
+            max-width: 100%;
+        }
+        #amm-inv-sp-tabulator table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #fff;
+            color: #333;
+            font-size: 12px;
+            line-height: 1.3;
+        }
+        #amm-inv-sp-tabulator th,
+        #amm-inv-sp-tabulator td {
+            border: 1px solid #d5dbe3;
+            text-align: center;
+            vertical-align: middle;
+            padding: 4px 2px;
+            height: auto;
+            writing-mode: horizontal-tb;
+        }
+        #amm-inv-sp-tabulator th {
+            background: #dbeafe;
+            color: #0f172a;
+            font-size: 12px;
+            font-weight: 700;
+            white-space: normal;
+            padding: 6px 3px;
+        }
+        #amm-inv-sp-tabulator th.amm-inv-group-head { background: #bfdbfe; font-size: 13px; }
+        #amm-inv-sp-tabulator td { white-space: nowrap; }
+        #amm-inv-sp-tabulator td:first-child { text-align: left; padding: 4px; }
+        #amm-inv-sp-tabulator tbody tr:nth-child(even) td { background: #f5f7fa; }
+        #amm-inv-sp-tabulator tfoot td { background: #f8f9fa; font-weight: 700; border-top: 2px solid #94a3b8; padding: 6px 2px; }
+        #amm-inv-sp-tabulator .amm-inv-group-start { border-left: 2px solid #64748b; }
+        #amm-inv-sp-tabulator .amm-inv-row-val { display: block; }
+        #amm-inv-sp-tabulator .amm-inv-row-val > span { padding: 0 2px; }
+        /* History dot under the value, so all columns fit the card width. */
+        #amm-inv-sp-tabulator .amm-inv-row-hist-dot {
+            display: block;
             width: 9px;
             height: 9px;
-            margin: 3px auto 1px;
-            vertical-align: middle;
-            flex: 0 0 9px;
-        }
-        #amm-inv-sp-tabulator .amm-inv-row-hist-dot {
+            margin: 4px auto 1px;
             border-radius: 50%;
             border: 1px solid #fff;
             padding: 0;
@@ -957,52 +990,6 @@
             box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.2);
         }
         #amm-inv-sp-tabulator .amm-inv-row-hist-dot:hover { transform: scale(1.4); }
-        /* Names wrap on spaces inside the card. The table stays the card width, so it does not scroll sideways. */
-        .amm-inv-sp-tabulator-wrap {
-            overflow-x: hidden;
-            max-width: 100%;
-        }
-        #amm-inv-sp-tabulator,
-        #amm-inv-sp-tabulator .tabulator-tableholder {
-            overflow-x: hidden !important;
-        }
-        #amm-inv-sp-tabulator .tabulator-header .tabulator-col {
-            height: auto !important;
-            overflow: hidden !important;
-        }
-        #amm-inv-sp-tabulator .tabulator-header .tabulator-col .tabulator-col-content {
-            height: auto !important;
-            padding: 4px 1px !important;
-        }
-        #amm-inv-sp-tabulator .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title,
-        #amm-inv-sp-tabulator .tabulator-header .tabulator-col.tabulator-sortable .tabulator-col-title {
-            writing-mode: horizontal-tb !important;
-            text-orientation: mixed !important;
-            transform: none !important;
-            height: auto !important;
-            display: block !important;
-            white-space: normal !important;
-            overflow: visible !important;
-            text-overflow: clip !important;
-            text-align: center;
-            line-height: 1.15;
-            font-size: 10px;
-            padding: 0 !important;
-        }
-        #amm-inv-sp-tabulator .tabulator-row .tabulator-cell {
-            white-space: nowrap;
-            padding: 3px 1px !important;
-            font-size: 11px;
-            line-height: 1.3;
-            text-overflow: clip;
-            vertical-align: middle;
-        }
-        #amm-inv-sp-tabulator .amm-inv-row-val { display: block; }
-        #amm-inv-sp-tabulator .amm-inv-row-hist-dot { display: block; }
-        #amm-inv-sp-tabulator .amm-inv-row-hist-dot-spacer { display: none; }
-        #amm-inv-sp-tabulator .amm-inv-row-val > span { padding: 0 1px; }
-        #amm-inv-sp-tabulator .tabulator-header .tabulator-col { padding: 0 !important; }
-        #amm-inv-sp-tabulator .amm-inv-group-start { border-left: 2px solid #94a3b8 !important; }
         #ammInvModal .amm-inv-hist-wrap {
             display: none;
             margin: 0 0 6px;
@@ -9614,22 +9601,10 @@
                 ammInvRenderSpTabulator(slices);
             }
 
-            // Inv@SP Tabulator: one row per DIL band, same badge colours / numbers as the cards above.
-            var ammInvSpTable = null;
-            // Grouped columns do not always refit on their own when the card width changes.
-            var ammInvRefitTimer = null;
-            function ammInvRefitSpTable() {
-                clearTimeout(ammInvRefitTimer);
-                ammInvRefitTimer = setTimeout(function() {
-                    const holder = document.querySelector('#amm-inv-sp-tabulator .tabulator-tableholder');
-                    const inner = holder && holder.querySelector('.tabulator-table');
-                    if (!ammInvSpTable || !inner || !holder.clientWidth) return;
-                    if (Math.abs(inner.offsetWidth - holder.clientWidth) > 2) ammInvSpTable.redraw(true);
-                }, 150);
-            }
+            // Inv@SP table: one row per DIL band, same badge colours / numbers as the cards above.
             function ammInvRenderSpTabulator(slices) {
                 const el = document.getElementById('amm-inv-sp-tabulator');
-                if (!el || typeof Tabulator === 'undefined') return;
+                if (!el) return;
                 const total = slices.reduce(function(sum, s) { return sum + (Number(s.inv_at_sp) || 0); }, 0);
                 const tones = {
                     zero: { bg: '#e5e7eb', fg: '#374151' },
@@ -9661,7 +9636,7 @@
                     return row;
                 });
                 // One number cell + the standard history dot (colour = latest saved day vs the day before;
-                // click opens the standard metric history graph). Total row gets a spacer to stay aligned.
+                // click opens the standard metric history graph).
                 const intText = function(v) { return (Math.round(Number(v) || 0)).toLocaleString('en-US'); };
                 const countFit = function(v) {
                     const n = Math.round(Number(v) || 0);
@@ -9687,14 +9662,12 @@
                 };
                 const dotColumn = function(title, field, metric, text, extra) {
                     return Object.assign({
-                        title: title, field: field, hozAlign: 'center', headerSort: false, headerWordWrap: true, minWidth: 30,
-                        formatter: function(cell) {
-                            return '<span class="amm-inv-row-val">' + text(cell.getValue()) + '</span>' + ammInvRowDotHtml(cell.getData(), metric);
+                        title: title, field: field,
+                        cell: function(row) {
+                            return '<span class="amm-inv-row-val">' + text(row[field]) + '</span>' + ammInvRowDotHtml(row, metric);
                         },
-                        bottomCalc: 'sum',
-                        bottomCalcFormatter: function(cell) {
-                            return '<span class="amm-inv-row-val">' + text(cell.getValue()) + '</span><span class="amm-inv-row-hist-dot-spacer"></span>';
-                        },
+                        bottomCalc: function(values) { return values.reduce(function(a, b) { return a + (Number(b) || 0); }, 0); },
+                        total: function(v) { return '<span class="amm-inv-row-val">' + text(v) + '</span>'; },
                     }, extra || {});
                 };
                 // Sales total: blank ("—") when no band has order data.
@@ -9718,16 +9691,10 @@
                         return sp > 0 ? (sales / sp) * 100 : 0;
                     };
                 };
-                if (ammInvSpTable) {
-                    ammInvSpTable.setData(rows);
-                    ammInvRefitSpTable();
-                    return;
-                }
                 const bandColumn = function() {
                     return {
-                        title: 'Band', field: 'band', headerSort: false, widthGrow: 2.3, minWidth: 100,
-                        formatter: function(cell) {
-                            const d = cell.getData();
+                        title: 'Band', field: 'band',
+                        cell: function(d) {
                             const t = tones[d.key] || tones.red1;
                             return '<span style="display:inline-block;padding:2px 4px;border-radius:6px;font-weight:800;background:'
                                 + t.bg + ';color:' + t.fg + ';">'
@@ -9735,6 +9702,7 @@
                                 + d.band + '</span>';
                         },
                         bottomCalc: function() { return 'Total'; },
+                        total: function(v) { return v; },
                     };
                 };
                 const colorMetric = { gpft: 'gprofit', npft: 'npft', groi: 'groi', nroi: 'nroi' };
@@ -9768,35 +9736,55 @@
                     const p = ammInvMarginPeriods.find(function(x) { return x.key === key; });
                     const cols = lead.concat(ammInvMarginKeys.filter(function(m) { return m.period === p; }).map(marginColumn));
                     cols[0].cssClass = 'amm-inv-group-start';
-                    return { title: p.label, columns: cols };
+                    return { title: p.label, columns: cols, cssClass: 'amm-inv-group-start amm-inv-group-head' };
                 };
-                ammInvSpTable = new Tabulator(el, {
-                    layout: 'fitColumns',
-                    data: rows,
-                    height: false,
-                    columns: [
-                        bandColumn(),
-                        dotColumn('SKUs', 'count', 'inv_cnt', intText),
-                        salesColumn('Selling SKUs', 'selling', 'inv_sell', nullableIntText, 'Active SKUs in this slab with marketplace sales in the last 30 days.'),
-                        dotColumn('Inv', 'units', 'inv_units', countFit),
-                        dotColumn('Inv@SP $', 'inv_at_sp', 'inv_sp', ammInvMoneyCompact),
-                        dotColumn('Inv@LP $', 'inv_at_lp', 'inv_lp', ammInvMoneyCompact),
-                        dotColumn('% of Total', 'pct', 'inv_pct', function(v) { return (Number(v) || 0) + '%'; }, {
-                            bottomCalc: function(values) { return values.some(function(v) { return v > 0; }) ? 100 : 0; },
-                        }),
-                        periodGroup('t', [salesColumn('Today Sales', 'sales_today', 'inv_today')]),
-                        periodGroup('y', [salesColumn('Y Sales', 'sales_y', 'inv_y')]),
-                        periodGroup('p', []),
-                        Object.assign(salesColumn('L30 Sales', 'sales_l30', 'inv_l30'), { cssClass: 'amm-inv-group-start' }),
-                        // Sales ÷ band Inv@SP $; the Total row is Σ sales ÷ Σ Inv@SP $.
-                        dotColumn('Y Sales Inv %', 'y_pct', 'inv_ypct', pctText, { bottomCalc: totalSalesPct('sales_y') }),
-                        dotColumn('T Sales Inv %', 't_pct', 'inv_tpct', pctText, { bottomCalc: totalSalesPct('sales_today') }),
-                    ],
+                const columns = [
+                    bandColumn(),
+                    dotColumn('SKUs', 'count', 'inv_cnt', intText),
+                    salesColumn('Selling SKUs', 'selling', 'inv_sell', nullableIntText, 'Active SKUs in this slab with marketplace sales in the last 30 days.'),
+                    dotColumn('Inv', 'units', 'inv_units', countFit),
+                    dotColumn('Inv@SP $', 'inv_at_sp', 'inv_sp', ammInvMoneyCompact),
+                    dotColumn('Inv@LP $', 'inv_at_lp', 'inv_lp', ammInvMoneyCompact),
+                    dotColumn('% of Total', 'pct', 'inv_pct', function(v) { return (Number(v) || 0) + '%'; }, {
+                        bottomCalc: function(values) { return values.some(function(v) { return v > 0; }) ? 100 : 0; },
+                    }),
+                    periodGroup('t', [salesColumn('Today Sales', 'sales_today', 'inv_today')]),
+                    periodGroup('y', [salesColumn('Y Sales', 'sales_y', 'inv_y')]),
+                    periodGroup('p', []),
+                    Object.assign(salesColumn('L30 Sales', 'sales_l30', 'inv_l30'), { cssClass: 'amm-inv-group-start' }),
+                    // Sales ÷ band Inv@SP $; the Total row is Σ sales ÷ Σ Inv@SP $.
+                    dotColumn('Y Sales Inv %', 'y_pct', 'inv_ypct', pctText, { bottomCalc: totalSalesPct('sales_y') }),
+                    dotColumn('T Sales Inv %', 't_pct', 'inv_tpct', pctText, { bottomCalc: totalSalesPct('sales_today') }),
+                ];
+                // Plain HTML table: Tabulator mis-measures grouped columns inside the zoomed summary block.
+                const attr = function(c, span) {
+                    return span + (c.cssClass ? ' class="' + c.cssClass + '"' : '')
+                        + (c.headerTooltip ? ' title="' + c.headerTooltip.replace(/"/g, '&quot;') + '"' : '');
+                };
+                // Keep a trailing "$" / "%" on the same line as the word before it.
+                const headText = function(c) { return c.title.replace(/ ([$%])$/, '&nbsp;$1'); };
+                let head1 = '', head2 = '';
+                const leaves = [];
+                columns.forEach(function(c) {
+                    if (!c.columns) {
+                        head1 += '<th' + attr(c, ' rowspan="2"') + '>' + headText(c) + '</th>';
+                        leaves.push(c);
+                        return;
+                    }
+                    head1 += '<th' + attr(c, ' colspan="' + c.columns.length + '"') + '>' + c.title + '</th>';
+                    c.columns.forEach(function(sub) {
+                        head2 += '<th' + attr(sub, '') + '>' + headText(sub) + '</th>';
+                        leaves.push(sub);
+                    });
                 });
-                ammInvSpTable.on('tableBuilt', ammInvRefitSpTable);
-                window.addEventListener('resize', ammInvRefitSpTable);
-                if (typeof ResizeObserver !== 'undefined') new ResizeObserver(ammInvRefitSpTable).observe(el);
-
+                const tr = function(fn) {
+                    return '<tr>' + leaves.map(function(c) { return '<td' + attr({ cssClass: c.cssClass }, '') + '>' + fn(c) + '</td>'; }).join('') + '</tr>';
+                };
+                el.innerHTML = '<table><thead><tr>' + head1 + '</tr><tr>' + head2 + '</tr></thead><tbody>'
+                    + rows.map(function(row) { return tr(function(c) { return c.cell(row); }); }).join('')
+                    + '</tbody><tfoot>'
+                    + tr(function(c) { return c.total(c.bottomCalc(rows.map(function(row) { return row[c.field]; }), rows)); })
+                    + '</tfoot></table>';
             }
             function ammInvDrawColumn(canvasId, slices, valueKey) {
                 const canvas = document.getElementById(canvasId);
