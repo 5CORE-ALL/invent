@@ -3100,6 +3100,7 @@
             };
             walk(typeof fullDataset !== 'undefined' ? fullDataset : null);
         }
+        window.temuSyncSpriceUi = temuSyncSpriceUi; // the Decrease/Increase Rule adapter (outside this closure) calls it
         function temuSyncSpriceUi(sku, sprice, row, extra) {
             extra = extra || {};
             const n = parseFloat(sprice);

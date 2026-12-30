@@ -440,7 +440,8 @@
             }
 
             $(document).ready(function () {
-                amzDecPaintBadge();
+                /* A page adapter error must never leave the buttons without their click handlers. */
+                try { amzDecPaintBadge(); } catch (e) { if (window.console) console.error('{{ $Word }} Rule badge:', e); }
                 $('#{{ $rp }}-rule-btn').off('click.{{ $ns }}').on('click.{{ $ns }}', function (e) {
                     e.preventDefault();
                     amzDecRender((amzDecRules || []).map(function (r) { return JSON.parse(JSON.stringify(r)); }));
