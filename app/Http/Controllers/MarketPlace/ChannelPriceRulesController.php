@@ -34,6 +34,20 @@ class ChannelPriceRulesController extends Controller
         'mercari_with_ship' => 'Mercari (with ship)',
         'mercari_without_ship' => 'Mercari (without ship)',
         'fb_marketplace' => 'FB Marketplace',
+        'temu1' => 'Temu 1',
+        'temu2' => 'Temu 2',
+        'temu3' => 'Temu 3',
+        'shein' => 'Shein',
+        'aliexpress' => 'AliExpress',
+        'faire' => 'Faire',
+        'wayfair' => 'Wayfair',
+        'depop' => 'Depop',
+        'vinted' => 'Vinted',
+        'instagram' => 'Instagram Shop',
+        'alibaba' => 'Alibaba',
+        'cjdropshipping' => 'CJ Dropshipping',
+        'pls' => 'PLS',
+        'walmart_sheet' => 'Walmart (sheet upload)',
     ];
 
     private static function isInc(string $mode): bool

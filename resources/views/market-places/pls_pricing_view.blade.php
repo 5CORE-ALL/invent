@@ -184,6 +184,8 @@
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
                     </div>
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'pls', 'amzRuleMode' => 'dec'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'pls', 'amzRuleMode' => 'inc'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'pls'])
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'pls'])
                     @include('partials.pls-zero-sold-coupon', ['plsCpnPart' => 'button'])
@@ -319,6 +321,8 @@
             </div>
         </div>
     </div>
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'pls', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'pls', 'amzRuleMode' => 'inc'])
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'pls'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'pls'])
     @include('partials.pls-zero-sold-coupon', ['plsCpnPart' => 'modal'])
@@ -2064,6 +2068,38 @@
                 });
             });
         }
+
+        // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only (/save-pls-sprice), never the push.
+        const chRuleAdapter = {
+            table: () => table,
+            sku: d => d && d.sku,
+            isParent: d => plsIsParentRow(d),
+            inv: d => plsInv(d),
+            // same base the page's own Prc Mode Decrease / Increase Apply takes the % off (Price column)
+            price: d => parseFloat(d && d.price) || 0,
+            // DIL column = OV L30 / INV
+            l30: d => parseFloat(d && d.l30) || 0,
+            // no CVR and no CVR trend on this page (the PPLS L30 arrow is a sales pace, not a CVR trend)
+            npft: d => parseFloat(d && d.npft_pct != null ? d.npft_pct : (d && d.gpft_pct)) || 0,
+            nroi: d => parseFloat(d && d.nroi_pct != null ? d.nroi_pct : (d && d.roi_pct)) || 0,
+            // sold L30 = PLS L30 (same number the 0 Sold / > 0 Sold badges use)
+            sold: d => parseInt(d && d.pls_l30, 10) || 0,
+            save: (sku, price, row) => plsSaveSpriceWithRetry(sku, price, row),
+            applySaved: (row, sku, price, response) => {
+                const saved = (response && parseFloat(response.data) > 0) ? parseFloat(response.data) : parseFloat(price);
+                row.update({
+                    sprice: saved,
+                    sgpft: response && response.sgpft_percent != null ? response.sgpft_percent : 0,
+                    sroi: response && response.sroi_percent != null ? response.sroi_percent : 0,
+                    has_custom_sprice: true
+                });
+                try { row.reformat(); } catch (e) { /* ignore */ }
+            },
+            // page showToast(message, type): types success | error | info
+            toast: (type, message) => showToast(message, type === 'warning' ? 'info' : type)
+        };
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'pls', 'amzRuleMode' => 'dec'])
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'pls', 'amzRuleMode' => 'inc'])
 
         // Target SNROI% / SGROI%: S = (LP*(1+T/100) + ship) / PLS_PERCENTAGE (PLS has no ads, SNROI = SGROI).
         // Exact price (2 decimals, no .99 retail rounding), saved through plsSaveSpriceWithRetry.

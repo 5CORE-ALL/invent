@@ -230,6 +230,8 @@
                         </a>
                         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'depop'])
                         @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'depop'])
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'depop', 'amzRuleMode' => 'dec'])
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'depop', 'amzRuleMode' => 'inc'])
 
                         {{-- Prc Mode dropdown (same UI as /amazon-tabulator-view) --}}
                         <div class="btn-group">
@@ -299,6 +301,8 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'depop'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'depop'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'depop', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'depop', 'amzRuleMode' => 'inc'])
 
     <div class="modal fade" id="dpOpSpriceModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog dp-op-modal-dialog">
@@ -1721,6 +1725,60 @@
             }
         });
     }
+
+    // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only, never a push.
+    const chRuleAdapter = {
+        table: () => table,
+        sku: d => d && d.sku,
+        isParent: d => dpIsParentRow(d),
+        inv: d => dpInv(d),
+        price: d => parseFloat(d && d.price) || 0,
+        // Same as the Dil column: OV L30 / INV
+        l30: d => parseFloat(d && d.ov_l30) || 0,
+        // Same field the page's CVR filter reads (D L30 / OV L30 x 100, from the server)
+        cvr: d => parseFloat(d && d.cvr) || 0,
+        // PFT% and ROI% columns (Boost already included, no Ads% / Ship on this page)
+        npft: d => parseFloat(d && d.gpft) || 0,
+        nroi: d => parseFloat(d && d.groi) || 0,
+        // Same as the D L30 column
+        sold: d => dpSoldQty(d),
+        save: (sku, price, row) => {
+            // Same final-price step the page's Apply runs before saving (LMP / Std cap + channel rounding)
+            const sprice = (row && Number(price) > 0) ? chPromoFinalSpriceToSave(row.getData(), price) : 0;
+            if (!Number.isFinite(sprice) || !(sprice > 0)) return Promise.reject(new Error('A positive S PRC is required'));
+            return new Promise(function(resolve, reject) {
+                $.ajax({
+                    url: "{{ route('depop.pricing.save.sprice') }}",
+                    method: 'POST',
+                    dataType: 'json',
+                    data: { _token: '{{ csrf_token() }}', updates: [{ sku: sku, sprice: sprice }] },
+                    success: function(res) {
+                        if (!res || res.success !== true || res.updated !== 1) { reject(new Error((res && res.message) || 'Depop did not save the S PRC')); return; }
+                        resolve(Object.assign({}, res, { _chRulePrice: sprice }));
+                    },
+                    error: function(xhr) { reject({ error: true, xhr: xhr }); }
+                });
+            });
+        },
+        applySaved: (row, sku, price, response) => {
+            const sprice = (response && response._chRulePrice) || price;
+            const m = dpSpriceMetrics(row.getData() || {}, sprice);
+            // Same patch as the page's Apply (+ has_custom_sprice like the rule persist)
+            const patch = Object.assign({ sprice: sprice, SPRICE: sprice, sgpft: m.sgpft, SGPFT: m.sgpft, sroi: m.sroi, SROI: m.sroi },
+                (typeof chPromoSpricePatch === 'function') ? chPromoSpricePatch(sprice) : { has_custom_sprice: true });
+            row.update(patch);
+            try { row.reformat(); } catch (e) { /* ignore */ }
+            if (typeof chPromoPatchDatasetSprice === 'function') chPromoPatchDatasetSprice(sku, patch);
+            // One refresh after a burst of saves, not one per SKU.
+            clearTimeout(window._dpRuleRefreshT);
+            window._dpRuleRefreshT = setTimeout(function() {
+                try { dpRefreshSpriceCells(); } catch (e) { /* ignore */ }
+            }, 400);
+        },
+        toast: (type, message) => showToast(message, type)
+    };
+    @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'depop', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'depop', 'amzRuleMode' => 'inc'])
 
     let dpOpModalRow = null;
     let dpOpModalCalc = { lp: 0, margin: DP_MARGIN, ads: 0 };

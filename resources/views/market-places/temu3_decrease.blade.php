@@ -436,6 +436,8 @@
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
                     </div>
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'temu3', 'amzRuleMode' => 'dec'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'temu3', 'amzRuleMode' => 'inc'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'temu3'])
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'temu3'])
 
@@ -980,6 +982,8 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'temu3'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'temu3'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'temu3', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'temu3', 'amzRuleMode' => 'inc'])
 @endsection
 
 @section('script-bottom')
@@ -2352,6 +2356,69 @@
         bsToast.show();
         toast.addEventListener('hidden.bs.toast', () => toast.remove());
     }
+
+    // Decrease / Increase Rule (generic partial): Price base = base_price (what the Prc Mode Apply takes the % off),
+    // S PRC saved with the page's own endpoint (/temu3-pricing/save-sprice) and the same LMP / rule caps as Apply.
+    // skip_push: the listing push queue (enqueueTemuListingPushAfterSave) is deliberately NOT used here.
+    const chRuleAdapter = {
+        table: () => table,
+        sku: d => d && d.sku,
+        isParent: d => isTemu3ParentRow(d),
+        inv: d => parseFloat(d && d.inventory) || 0,
+        price: d => parseFloat(d && d.base_price) || 0,
+        // DIL% column: OV L30 / INV (same OV L30 fallbacks as chPromoDil)
+        l30: d => {
+            const raw = (d && d.ov_l30 != null && d.ov_l30 !== '') ? d.ov_l30
+                : ((d && d.L30 != null && d.L30 !== '') ? d.L30 : (d && d.ovl30));
+            return parseFloat(raw) || 0;
+        },
+        // CVR 30 column (CVR trend filter reads the same cvr_30 / cvr_percent)
+        cvr: d => parseFloat(d && (d.cvr_30 || d.cvr_percent)) || 0,
+        npft: d => { const v = temu2NpftPercent(d); return v == null ? 0 : v; },
+        nroi: d => { const v = temu2NroiPercent(d); return v == null ? 0 : v; },
+        sold: d => parseInt(d && d.temu_l30, 10) || 0,
+        // CVR trend filter: CVR 30 vs CVR 60, within 0.1 counts as the same
+        trend: d => {
+            const c30 = parseFloat(d && (d.cvr_30 || d.cvr_percent)) || 0;
+            const c60 = parseFloat(d && d.cvr_60) || 0;
+            if (c30 > c60 + 0.1) return 'up';
+            if (c60 > c30 + 0.1) return 'down';
+            return 'equal';
+        },
+        // Same price preparation + save as the Apply button (temuClearAndPrepareSprice -> /temu3-pricing/save-sprice), no push queue.
+        save: (sku, price, row) => {
+            const original = row ? (parseFloat((row.getData() || {}).sprice) || 0) : 0;
+            let ruled = parseFloat(price) || 0;
+            if (typeof temuClearAndPrepareSprice === 'function') {
+                const v = temuClearAndPrepareSprice(row, ruled);
+                if (v > 0) ruled = v;
+            }
+            ruled = parseFloat(Number(ruled).toFixed(2));
+            temuSyncSpriceUi(sku, ruled, row, { sprice_status: 'processing' });
+            return $.ajax({
+                url: '/temu3-pricing/save-sprice',
+                method: 'POST',
+                data: { sku: sku, sprice: ruled, skip_push: 1, _token: '{{ csrf_token() }}' }
+            }).then(function (res) {
+                return $.extend({}, res, { chRuleSprice: ruled });
+            }, function (xhr) {
+                try { if (row) { row.update({ sprice: original > 0 ? original : null, SPRICE: original > 0 ? original : null, sprice_status: 'error' }); row.reformat(); } } catch (e) { /* ignore */ }
+                return $.Deferred().reject(xhr);
+            });
+        },
+        applySaved: (row, sku, price, response) => {
+            const saved = (response && response.chRuleSprice > 0) ? response.chRuleSprice : price;
+            temuSyncSpriceUi(sku, saved, row, {
+                sprice_status: 'saved',
+                sgprft_percent: response && response.sgprft_percent,
+                sroi_percent: response && response.sroi_percent
+            });
+        },
+        // showToast(message, type): only 'success' / 'error' have their own colour, anything else is blue
+        toast: (type, message) => showToast(message, type === 'warning' ? 'error' : type)
+    };
+    @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'temu3', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'temu3', 'amzRuleMode' => 'inc'])
 
     function initAvgViewsChart() {
         const ctx = document.getElementById('avgViewsChart').getContext('2d');

@@ -641,6 +641,8 @@
                         <button type="button" id="nto-prc-apply" class="btn btn-sm btn-primary"><i class="fas fa-check"></i> Apply</button>
                         <span id="nto-prc-count" class="small text-muted"></span>
                     </span>
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'temu2', 'amzRuleMode' => 'dec'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'temu2', 'amzRuleMode' => 'inc'])
                     @include('partials.channel-std-prc-vs-dil', ['channelStdPrcPart' => 'buttons', 'channelPromoChannel' => 'newtemutwo'])
                     @include('partials.ebay-sprc-dil', [
                         'ebaySprcDilPart' => 'buttons',
@@ -787,6 +789,9 @@
             </div>
         </div>
     </div>
+
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'temu2', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'temu2', 'amzRuleMode' => 'inc'])
 
     <div class="modal fade" id="newTemutwoEditLinksModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
@@ -1516,6 +1521,51 @@
     window.CH_BG_SPRICE_URL = '{{ route("newtemutwo.save.sprice") }}';
     // After Save and Apply succeeds, reload the page so S PRC, S Base Prc, SNROI% and Push show the new rules.
     window.CH_STD_RELOAD_AFTER_APPLY = true;
+
+    // Decrease / Increase Rule (generic partial): the same per-SKU S PRC save the Prc Mode Apply uses (hand-set S PRC, nothing is pushed to Temu).
+    let chRuleRepaintTimer = null;
+    const chRuleAdapter = {
+        table: () => table,
+        sku: d => chPromoSku(d),
+        isParent: d => !chPromoIsChildRow(d),
+        inv: d => chPromoInv(d),
+        // Price = the Temu Price column (the same base the Prc Mode Decrease / Increase takes the % off)
+        price: d => ntoTemuLivePrice(d),
+        // Dil% column: OV L30 / INV (chPromoDil)
+        l30: d => parseFloat(d && d.L30) || 0,
+        // CVR 30 column
+        cvr: d => parseFloat(d && (d.cvr_30 != null ? d.cvr_30 : d.cvr_percent)) || 0,
+        // NPFT% / NROI% columns (a dash on the page counts as 0, like the page's own filters)
+        npft: d => { const v = temuNpftPercent(d); return (v == null || !isFinite(v)) ? 0 : v; },
+        nroi: d => { const v = temuNroiPercent(d); return (v == null || !isFinite(v)) ? 0 : v; },
+        // Temu L30 column
+        sold: d => parseFloat(d && d.temu_l30) || 0,
+        // Same CVR trend as the page's CVR trend filter (CVR 30 vs CVR 60, within TEMU_CVR_TREND_TOL counts as equal)
+        trend: d => {
+            const c30 = parseFloat(d && (d.cvr_30 != null ? d.cvr_30 : d.cvr_percent)) || 0;
+            const c60 = parseFloat(d && d.cvr_60) || 0;
+            const tol = (typeof TEMU_CVR_TREND_TOL === 'number') ? TEMU_CVR_TREND_TOL : 0.1;
+            if (c30 > c60 + tol) return 'up';
+            if (c60 > c30 + tol) return 'down';
+            return 'equal';
+        },
+        // Same payload the Prc Mode Apply sends (manual S PRC, no push); ntoSaveSpriceChunks rejects on an HTTP error
+        save: (sku, price, row) => {
+            const d = row.getData() || {};
+            return ntoSaveSpriceChunks([{ sku: sku, sprice: price, lp: parseFloat(d.lp) || 0, ship: parseFloat(d.temu_ship) || 0, sprc_dil: 0, manual: true }]);
+        },
+        // Same row patch as the Prc Mode Apply; the grid is repainted once, shortly after the last save
+        applySaved: (row, sku, price) => {
+            row.update(Object.assign(chPromoSpricePatch(price), { nto_manual_sprice: true, sprc_dil: price }));
+            try { row.reformat(); } catch (e) { /* ignore */ }
+            clearTimeout(chRuleRepaintTimer);
+            chRuleRepaintTimer = setTimeout(ntoRepaintNow, 700);
+        },
+        // showToast(message, type): 'success' is green, 'error' is red, anything else is blue
+        toast: (type, message) => showToast(message, type === 'success' ? 'success' : (type === 'error' ? 'error' : 'info'))
+    };
+    @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'temu2', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'temu2', 'amzRuleMode' => 'inc'])
     async function ntoSaveSpriceChunks(updates) {
         const size = 200;
         for (let i = 0; i < updates.length; i += size) {

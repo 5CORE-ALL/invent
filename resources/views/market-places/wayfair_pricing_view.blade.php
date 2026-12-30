@@ -244,6 +244,8 @@
                         </div>
                         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'wayfair'])
                         @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'wayfair'])
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'wayfair', 'amzRuleMode' => 'dec'])
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'wayfair', 'amzRuleMode' => 'inc'])
 
                         <!-- Play / Pause parent navigation -->
                         <div class="btn-group align-items-center" role="group" aria-label="Parent navigation">
@@ -353,6 +355,8 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'wayfair'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'wayfair'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'wayfair', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'wayfair', 'amzRuleMode' => 'inc'])
 @endsection
 
 @section('script-bottom')
@@ -775,6 +779,67 @@
                 }
             });
         }
+
+        // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only, never a push.
+        const chRuleAdapter = {
+            table: () => table,
+            sku: d => d && d.sku,
+            isParent: d => isWayfairParentRow(d),
+            inv: d => parseFloat(d && d.inv) || 0,
+            price: d => parseFloat(d && d.price) || 0,
+            // Same as the Dil column: OV L30 / INV
+            l30: d => parseFloat(d && d.ov_l30) || 0,
+            // Same as the CVR column and filter: W L30 (al30) / OV L30 x 100
+            cvr: d => {
+                const ov = parseFloat(d && d.ov_l30) || 0;
+                return ov === 0 ? 0 : ((parseFloat(d && d.al30) || 0) / ov) * 100;
+            },
+            // Wayfair has no Ads%: PFT% = GPFT% and NROI% = GROI% (same as the page's columns and filters)
+            npft: d => parseFloat(d && d.gpft) || 0,
+            nroi: d => parseFloat(d && d.groi) || 0,
+            // Same as the W L30 column
+            sold: d => parseFloat(d && d.al30) || 0,
+            save: (sku, price, row) => {
+                // Same final-price step the page's Apply runs before saving (LMP / Std cap + channel rounding)
+                const sprice = (row && Number(price) > 0) ? chPromoFinalSpriceToSave(row.getData(), price) : 0;
+                if (!Number.isFinite(sprice) || !(sprice > 0)) return Promise.reject(new Error('A positive S PRC is required'));
+                return new Promise(function(resolve, reject) {
+                    $.ajax({
+                        url: '{{ route("wayfair.pricing.save.sprice") }}',
+                        method: 'POST',
+                        dataType: 'json',
+                        headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                        data: { _token: '{{ csrf_token() }}', updates: [{ sku: sku, sprice: sprice }] },
+                        success: function(res) {
+                            if (!res || !res.success || res.updated !== 1) { reject(new Error('Wayfair did not save the S PRC')); return; }
+                            resolve(Object.assign({}, res, { _chRulePrice: sprice }));
+                        },
+                        error: function(xhr) { reject({ error: true, xhr: xhr }); }
+                    });
+                });
+            },
+            applySaved: (row, sku, price, response) => {
+                const sprice = (response && response._chRulePrice) || price;
+                const d = row.getData() || {};
+                const margin = wayfairMarginFromRow(d);
+                const lp = parseFloat(d.lp) || 0;
+                // Same patch as the page's Apply
+                row.update({
+                    sprice: sprice,
+                    sgpft: sprice > 0 ? Math.round(((sprice * margin - lp) / sprice) * 100) : 0,
+                    sroi: lp > 0 ? Math.round(((sprice * margin - lp) / lp) * 100) : 0
+                });
+                try { row.reformat(); } catch (e) { /* ignore */ }
+                // One refresh after a burst of saves, not one per SKU.
+                clearTimeout(window._wfRuleRefreshT);
+                window._wfRuleRefreshT = setTimeout(function() {
+                    try { wfRefreshSpriceCells(); } catch (e) { /* ignore */ }
+                }, 400);
+            },
+            toast: (type, message) => chPromoToast(type, message)
+        };
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'wayfair', 'amzRuleMode' => 'dec'])
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'wayfair', 'amzRuleMode' => 'inc'])
 
         function normalizeRows(rowsInput) {
             if (Array.isArray(rowsInput)) {
