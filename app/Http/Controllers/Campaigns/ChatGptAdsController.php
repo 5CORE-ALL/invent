@@ -164,7 +164,7 @@ class ChatGptAdsController extends AdsTabulatorController
         $days = (int) ($input['days'] ?? self::INSIGHT_DAYS);
         $breakdown = isset(self::RAW_DATASETS['Breakdowns'][$dataset]);
         // Daily segmented reports drop most rows, so breakdowns are always period totals.
-        $granularity = $breakdown ? 'none' : ($input['granularity'] ?? 'daily');
+        $granularity = $breakdown ? 'none' : ($input['granularity'] ?? 'none');
 
         if (! $ads->isConfigured()) {
             return response()->json(['data' => [], 'message' => 'ChatGPT Ads API key is not configured.']);

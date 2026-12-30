@@ -28,8 +28,8 @@
                     <option value="90">Last 90 days</option>
                 </select>
                 <select id="gpt-raw-granularity" class="form-select form-select-sm w-auto">
-                    <option value="daily">Daily rows</option>
-                    <option value="none">Period totals</option>
+                    <option value="none" selected>Period totals (one row each)</option>
+                    <option value="daily">Daily rows (one row per day)</option>
                 </select>
                 <input type="search" id="gpt-raw-search" class="form-control form-control-sm w-auto" placeholder="Search all columns…">
                 <span class="badge bg-primary fs-6" id="gpt-raw-count">Rows 0</span>
