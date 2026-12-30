@@ -54,6 +54,7 @@
             if (e.target.classList && e.target.classList.contains('ng-pr')) e.target.querySelector('details.ng-help').open = false;
         });
     </script>
+    @include('partials.rule-drawers-extra')
     @endonce
     <div class="modal fade amz-ng amz-ng-{{ $prTheme }} ng-pr" id="{{ $modalId }}" tabindex="-1" aria-labelledby="{{ $modalId }}Label" aria-hidden="true">
         <div class="modal-dialog">

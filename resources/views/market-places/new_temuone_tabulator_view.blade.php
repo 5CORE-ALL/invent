@@ -5671,7 +5671,9 @@
         }, { once: true });
         bootstrap.Modal.getOrCreateInstance(recomEl).hide();
     });
-    $(document).on('hidden.bs.modal', '#ntoTargetModal', function() {
+    // Native listener: this page loads a second jQuery, which never receives Bootstrap's modal events.
+    document.addEventListener('hidden.bs.modal', function(e) {
+        if (!e.target || e.target.id !== 'ntoTargetModal') return;
         if (!ntoTargetFromRecom) return;
         ntoTargetFromRecom = false;
         ntoRecomRender();
