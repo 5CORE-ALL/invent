@@ -224,9 +224,14 @@
 
         /* Equal-size toolbar badges / filters / refresh */
         #amz-cvr-toolbar {
-            --amz-cvr-ctrl-h: 32px;
-            --amz-cvr-ctrl-fs: 13px;
+            --amz-cvr-ctrl-h: 30px;
+            --amz-cvr-ctrl-fs: 12px;
             --amz-cvr-ctrl-radius: 6px;
+            gap: 5px;
+            white-space: nowrap;
+        }
+        #amz-cvr-toolbar > * {
+            flex-shrink: 0;
         }
         #amz-cvr-toolbar > .badge,
         #amz-cvr-toolbar > .form-select,
@@ -246,18 +251,23 @@
             vertical-align: middle;
         }
         #amz-cvr-toolbar > .badge {
-            padding: 0 0.75rem !important;
+            padding: 0 8px !important;
             justify-content: center;
+            gap: 3px;
         }
         #amz-cvr-toolbar > .form-select {
-            padding: 0 2rem 0 0.65rem !important;
+            padding: 0 22px 0 7px !important;
             width: auto !important;
-            min-width: 8.5rem;
+            min-width: 0;
+            field-sizing: content;
+            background-position: right 5px center;
+            background-size: 12px 10px;
         }
         #amz-cvr-toolbar > .form-control {
-            padding: 0 0.65rem !important;
-            width: 160px !important;
-            min-width: 140px;
+            padding: 0 8px !important;
+            width: 150px !important;
+            min-width: 90px;
+            flex: 0 1 150px;
             font-weight: 500 !important;
         }
         #amz-cvr-toolbar > .btn {
@@ -268,7 +278,7 @@
         #amz-cvr-toolbar > .amz-cvr-keep-wrap {
             height: var(--amz-cvr-ctrl-h) !important;
             margin: 0 !important;
-            padding: 0 0.55rem !important;
+            padding: 0 7px !important;
             display: inline-flex !important;
             align-items: center !important;
             gap: 0.35rem;
@@ -310,7 +320,7 @@
             display: inline-flex !important;
             align-items: center !important;
             gap: 0.35rem;
-            padding: 0 0.7rem !important;
+            padding: 0 9px !important;
             width: auto !important;
             box-sizing: border-box !important;
             margin: 0 !important;
@@ -345,8 +355,8 @@
     <div class="row">
         <div class="col-12">
             <div class="card">
-                <div class="card-body">
-                    <div id="amz-cvr-toolbar" class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <div class="card-body p-2">
+                    <div id="amz-cvr-toolbar" class="d-flex flex-wrap align-items-center mb-2">
                         <span id="amz-cvr-issues-rows" class="badge bg-dark"
                             style="color: #fff;"
                             title="Rows currently shown after filters">Rows: —</span>
