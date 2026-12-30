@@ -9,6 +9,20 @@
         .ar-period .btn.active { background: #0d6efd; color: #fff; border-color: #0d6efd; }
         .ar-cp-head { background: #eef2f7; }
         .ar-ret-head { background: #fff3e0; }
+        .ar-toolbar { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; white-space: nowrap; }
+        .ar-toolbar > * { flex-shrink: 0; }
+        .ar-toolbar .btn-sm { padding: 3px 8px; font-size: 12px; }
+        .ar-toolbar #ar-search { flex: 0 1 200px; min-width: 120px; max-width: 240px; padding: 3px 8px; font-size: 12px; }
+        .ar-toolbar .form-switch { min-height: 0; }
+        .ar-toolbar .form-check-label { font-size: 12px; }
+        #ar-badges { display: flex; align-items: center; gap: 4px; }
+        #ar-badges .badge { font-size: 12px; padding: 6px 8px; }
+        .ar-toolbar #ar-note { flex: 1 1 0; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; font-size: 11px; margin-left: auto; }
+        @media (max-width: 1199.98px) {
+            .ar-toolbar, #ar-badges { flex-wrap: wrap; }
+            .ar-toolbar #ar-badges { flex-shrink: 1; }
+            .ar-toolbar #ar-note { flex: 0 1 auto; margin-left: 0; text-align: left; }
+        }
     </style>
 @endsection
 
@@ -19,33 +33,31 @@
     ])
 
     <div class="row">
-        <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <h4 class="mb-2">AMZ Returns</h4>
-
-                <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+        <div class="card shadow-sm mb-0">
+            <div class="card-body py-2">
+                <div class="ar-toolbar">
                     <div class="btn-group ar-period" role="group" aria-label="Period">
                         <button type="button" class="btn btn-sm btn-outline-primary active" data-period="l30">L30</button>
                         <button type="button" class="btn btn-sm btn-outline-primary" data-period="l90">L90</button>
                         <button type="button" class="btn btn-sm btn-outline-primary" data-period="lifetime">Lifetime</button>
                     </div>
-                    <input type="text" id="ar-search" class="form-control form-control-sm" style="max-width: 280px;" placeholder="Search SKU / parent / reason" autocomplete="off">
+                    <input type="text" id="ar-search" class="form-control form-control-sm" placeholder="Search SKU / parent / reason" autocomplete="off">
                     <div class="form-check form-switch mb-0">
                         <input class="form-check-input" type="checkbox" id="ar-show-all">
-                        <label class="form-check-label small" for="ar-show-all">Show SKUs with no returns</label>
+                        <label class="form-check-label" for="ar-show-all" title="Show SKUs with no returns">Show no returns</label>
                     </div>
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="ar-reload" title="Reload"><i class="mdi mdi-refresh"></i></button>
-                    <button type="button" class="btn btn-sm btn-success" id="ar-export"><i class="mdi mdi-download"></i> Export CSV</button>
-                </div>
+                    <button type="button" class="btn btn-sm btn-success" id="ar-export" title="Export CSV"><i class="mdi mdi-download"></i> CSV</button>
 
-                <div class="d-flex flex-wrap gap-2 mb-3" id="ar-badges">
-                    <span class="badge bg-danger fs-6 p-2" id="ar-b-qty">Returned units: 0</span>
-                    <span class="badge bg-primary fs-6 p-2" id="ar-b-skus">SKUs with returns: 0</span>
-                    <span class="badge bg-info fs-6 p-2" id="ar-b-orders">Return orders: 0</span>
-                    <span class="badge bg-secondary fs-6 p-2" id="ar-b-fba">FBA: 0</span>
-                    <span class="badge bg-secondary fs-6 p-2" id="ar-b-mfn">Merchant fulfilled: 0</span>
+                    <div id="ar-badges">
+                        <span class="badge bg-danger" id="ar-b-qty" title="Returned units">Returned: 0</span>
+                        <span class="badge bg-primary" id="ar-b-skus" title="SKUs with returns">SKUs: 0</span>
+                        <span class="badge bg-info" id="ar-b-orders" title="Return orders">Orders: 0</span>
+                        <span class="badge bg-secondary" id="ar-b-fba">FBA: 0</span>
+                        <span class="badge bg-secondary" id="ar-b-mfn" title="Merchant fulfilled">Merchant: 0</span>
+                    </div>
+                    <div class="text-muted" id="ar-note"></div>
                 </div>
-                <div class="small text-muted mb-2" id="ar-note"></div>
                 <div class="alert alert-warning py-2 d-none" id="ar-msg"></div>
 
                 <div id="amz-returns-table"></div>
@@ -79,25 +91,31 @@
             qty += r.ret_qty; orders += r.ret_orders; fba += r.ret_fba; mfn += r.ret_mfn;
             if (r.ret_qty > 0) skus++;
         });
-        $('#ar-b-qty').text('Returned units (' + periodLabel() + '): ' + qty.toLocaleString());
-        $('#ar-b-skus').text('SKUs with returns: ' + skus.toLocaleString());
-        $('#ar-b-orders').text('Return orders: ' + orders.toLocaleString());
+        $('#ar-b-qty').text('Returned (' + periodLabel() + '): ' + qty.toLocaleString());
+        $('#ar-b-skus').text('SKUs: ' + skus.toLocaleString());
+        $('#ar-b-orders').text('Orders: ' + orders.toLocaleString());
         $('#ar-b-fba').text('FBA: ' + fba.toLocaleString());
-        $('#ar-b-mfn').text('Merchant fulfilled: ' + mfn.toLocaleString());
+        $('#ar-b-mfn').text('Merchant: ' + mfn.toLocaleString());
         var note = [];
-        if (meta.earliest) note.push('Return data from ' + String(meta.earliest).substring(0, 10));
-        if (meta.last_sync) note.push('last synced ' + String(meta.last_sync).substring(0, 16).replace('T', ' ') + ' UTC');
-        if (meta.total_rows != null) note.push(Number(meta.total_rows).toLocaleString() + ' return lines stored');
-        $('#ar-note').text(note.join(' \u00b7 '));
+        if (meta.last_sync) note.push('Synced ' + String(meta.last_sync).substring(0, 16).replace('T', ' ') + ' UTC');
+        if (meta.earliest) note.push('Data from ' + String(meta.earliest).substring(0, 10));
+        if (meta.total_rows != null) note.push(Number(meta.total_rows).toLocaleString() + ' lines');
+        var noteText = note.join(' \u00b7 ');
+        $('#ar-note').text(noteText).attr('title', noteText);
     }
 
     function numFmt(cell) { var v = cell.getValue(); return v == null || v === '' ? '' : Number(v).toLocaleString(); }
+
+    function tableHeight() {
+        var top = document.getElementById('amz-returns-table').getBoundingClientRect().top + window.scrollY;
+        return Math.max(420, Math.floor(window.innerHeight - top - 75)) + 'px';
+    }
 
     function buildTable() {
         table = new Tabulator('#amz-returns-table', {
             data: [],
             layout: 'fitDataStretch',
-            height: Math.max(420, window.innerHeight - 330) + 'px',
+            height: tableHeight(),
             pagination: true,
             paginationSize: 100,
             paginationSizeSelector: [50, 100, 250, 500],
@@ -140,6 +158,7 @@
         var rows = visibleRows();
         table.setData(rows);
         applySearch();
+        table.setHeight(tableHeight());
     }
 
     function applySearch() {
@@ -195,7 +214,7 @@
         $('#ar-show-all').on('change', render);
         $('#ar-reload').on('click', load);
         $('#ar-export').on('click', exportCsv);
-        $(window).on('resize', function () { table.setHeight(Math.max(420, window.innerHeight - 330) + 'px'); });
+        $(window).on('resize', function () { table.setHeight(tableHeight()); });
         load();
     });
 })();
