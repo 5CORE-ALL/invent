@@ -2156,7 +2156,8 @@
     const chRuleAdapter = {
         table: () => (typeof table !== 'undefined' && table) ? ebay3RuleTable : null,
         sku: d => d && d['(Child) sku'],
-        isParent: d => ebay3IsAlertParentRow(d),
+        // Same test as ebay3IsAlertParentRow, which lives inside $(document).ready and is out of reach here.
+        isParent: d => !d || !!(d.is_parent_summary || d.is_parent_row || d.is_parent) || String(d['(Child) sku'] || '').toUpperCase().includes('PARENT'),
         inv: d => parseFloat(d && d.INV) || 0,
         price: d => parseFloat(d && d['eBay Price']) || 0,
         l30: d => (typeof chPromoOvL30 === 'function') ? chPromoOvL30(d) : (parseFloat(d && d['L30']) || 0),

@@ -3,7 +3,7 @@
   right-side drawers as /amazon-tabulator-view. The shared partials keep their markup and ids (other pages use them);
   this layer rearranges that markup in the browser. channel-std-prc-vs-dil loads this layer on its own.
   A page that passes 'ruleDrawers' => true to the shared partials includes this layer itself.
-  Parts: css, script. ebayDrawerPriceRules => true also converts Decrease Rule and Increase Rule.
+  Parts: css, script.
 --}}
 @if(($ebayDrawerPart ?? '') === 'css')
         @include('partials.amazon-rule-drawers', ['amzDrawerPart' => 'css'])
@@ -299,34 +299,6 @@
         #ebayCatModal .ebay-cat-add-item[data-category=""] { order: -1; grid-column: 1 / -1; background: #fff0f2; font-weight: 800; text-align: center; }
         #ebayCatModal .ebay-cat-add-item[data-category=""]:hover:not(:disabled) { background: #fee2e2; box-shadow: inset 0 0 0 1.5px #dc2626; }
         @media (max-width: 560px) { #ebay-cat-add-list { grid-template-columns: 1fr; } }
-
-        /* Decrease Rule / Increase Rule */
-        .amz-ng-dec { --a: #e11d48; --b: #f97316; }
-        .amz-ng-inc { --a: #059669; --b: #3b82f6; }
-        .ng-pr { --w: min(1240px, 97vw); --h: clamp(24px, 3.4vh, 30px); }
-        .ng-pr .ng-table { table-layout: fixed; }
-        .ng-pr .ng-table td { padding: 6px 5px; }
-        .ng-pr .ng-table .form-control, .ng-pr .ng-table .form-select { width: 100%; min-width: 0; max-width: none; margin: 0; font-size: 12px; }
-        .ng-pr .ng-table .form-select { padding: 0 22px 0 8px; background-position: right 7px center; background-size: 12px; }
-        .ng-pr .ng-table.no-trend :is(th, td):nth-child(6) { display: none; }
-        .ng-pr :is(.amz-dec-cond, .amz-inc-cond) { display: flex; flex-direction: column; gap: 3px; }
-        .ng-pr :is(.amz-dec-range, .amz-inc-range) { display: flex; gap: 3px; }
-        .ng-pr .ng-table :is(.amz-dec-range, .amz-inc-range) input { width: 50%; padding: 0 2px; }
-        .ng-pr .ng-table :is(td:first-child, td:nth-child(8), td:last-child) { text-align: center !important; }
-        .ng-pr .ng-table td:first-child { color: var(--acc); font-weight: 800; }
-        .ng-pr .input-group { flex-wrap: nowrap; }
-        .ng-pr .input-group .form-control { border-radius: 9px 0 0 9px; }
-        .ng-pr .input-group-text { height: var(--h); padding: 0 8px; border: 1.5px solid var(--line); border-left: 0; border-radius: 0 9px 9px 0; background: var(--soft); color: var(--acc); font-weight: 800; }
-        .ng-pr :is(.amz-dec-count, .amz-inc-count) { display: inline-block; min-width: 38px; padding: 2px 9px; border-radius: 99px; background: var(--soft); color: var(--acc); font-weight: 800; }
-        .ng-pr .amz-gz-del { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: #a3a2b5; font-size: 12px; }
-        .ng-pr .amz-gz-del:hover { background: #fee2e2; color: #dc2626; }
-        .ng-pr .ng-pr-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-        .ng-pr .ng-pr-bar .form-check { min-height: 0; font-size: 12.5px; }
-        .ng-pr .ng-pr-why .input-group { max-width: 380px; }
-        .ng-pr .ng-pr-why .ng-btn { padding: 0 14px; border-radius: 0 9px 9px 0; font-size: 12.5px; }
-        .ng-pr .ng-pr-out { margin-top: 8px; font-size: 12px; }
-        .ng-pr .ng-pr-out:empty { display: none; }
-        @media (max-width: 1000px) { .ng-pr .ng-table { min-width: 960px; } }
 
         @media (max-width: 1400px) {
             #chStdPrcModal .ch-sp-input { width: 44px; }
@@ -866,54 +838,5 @@
                 });
                 m.addEventListener('shown.bs.modal', function() { search.focus(); });
             })();
-@if(!empty($ebayDrawerPriceRules))
-
-            /* ---------- Decrease Rule / Increase Rule ---------- */
-            [['dec', 'amzDecRuleModal', 'Decrease', 'fa-arrow-down', 'minus'], ['inc', 'amzIncRuleModal', 'Increase', 'fa-arrow-up', 'plus']].forEach(function(r) {
-                const id = function(k) { return byId('amz-' + r[0] + '-' + k); };
-                const m = byId(r[1]), b = id('rule-btn');
-                if (!m || !b) return;
-                const style = m.previousElementSibling;
-                if (style && style.tagName === 'STYLE') style.remove();
-                b.firstChild.textContent = ' ' + r[2] + ' Rule ';
-                const h = cls(m.querySelector('.amz-gz-head'), 'modal-header');
-                const t = cls(h.querySelector('h5'), 'modal-title');
-                const close = h.querySelector('.btn-close');
-                h.replaceChildren(t, close);
-                all(m, '.modal-footer button').forEach(function(x) { x.classList.add('btn'); });
-                id('save-fill').textContent = 'Save & fill S PRC';
-                const d = drawer(b.id, r[1], r[0], r[3], r[2] + ' Rule', 'SKUs that match a rule get S PRC = Price ' + r[4] + ' the %. The first matching rule from the top wins.');
-                m.classList.add('ng-pr');
-                const table = id('table');
-                const wrap = el('div', 'ng-card table-responsive');
-                table.before(wrap);
-                wrap.appendChild(table);
-                const bar = el('div', 'ng-pr-bar');
-                wrap.after(bar);
-                const add = cls(id('add'), 'ng-add');
-                add.innerHTML = '<i class="fas fa-plus"></i> Add rule';
-                const only = cls(id('only-shown').parentNode, 'form-check form-switch');
-                only.querySelector('label').removeAttribute('style');
-                bar.append(add, only);
-                const why = cls(id('why-box'), 'ng-card ng-pr-why');
-                const row = el('div', 'ng-row');
-                row.style.flexWrap = 'wrap';
-                const label = cls(why.firstElementChild, 'ng-label');
-                label.removeAttribute('style');
-                label.textContent = 'Why is a SKU filled or skipped?';
-                const group = why.querySelector('.input-group');
-                group.removeAttribute('style');
-                id('why-sku').removeAttribute('style');
-                cls(id('why-btn'), 'ng-btn ng-btn-ghost').removeAttribute('style');
-                row.append(label, group);
-                why.prepend(row);
-                cls(id('why-out'), 'ng-pr-out').removeAttribute('style');
-                const note = cls(id('note'), '');
-                note.removeAttribute('style');
-                const old = note.parentNode;
-                help(d, note);
-                old.remove();
-            });
-@endif
         })();
 @endif

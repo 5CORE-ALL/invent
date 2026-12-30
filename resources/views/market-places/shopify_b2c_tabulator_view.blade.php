@@ -3121,7 +3121,7 @@
         };
         @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'shopify_b2c', 'amzRuleMode' => 'dec'])
         @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'shopify_b2c', 'amzRuleMode' => 'inc'])
-        @include('partials.ebay-rule-drawers', ['ebayDrawerPart' => 'script', 'ebayDrawerPriceRules' => true])
+        @include('partials.ebay-rule-drawers', ['ebayDrawerPart' => 'script'])
 
         function shopifyB2cTableWrapHeight() {
             const wrap = document.getElementById('reverb-table-wrapper');

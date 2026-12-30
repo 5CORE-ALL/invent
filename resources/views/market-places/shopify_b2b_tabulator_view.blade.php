@@ -1179,7 +1179,7 @@
     };
     @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'shopify_b2b', 'amzRuleMode' => 'dec'])
     @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'shopify_b2b', 'amzRuleMode' => 'inc'])
-    @include('partials.ebay-rule-drawers', ['ebayDrawerPart' => 'script', 'ebayDrawerPriceRules' => true])
+    @include('partials.ebay-rule-drawers', ['ebayDrawerPart' => 'script'])
     
     // Toast notification function
     function showToast(message, type = 'info') {

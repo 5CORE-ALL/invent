@@ -7,122 +7,17 @@
     $modalId = $isInc ? 'amzIncRuleModal' : 'amzDecRuleModal';
     $Word = $isInc ? 'Increase' : 'Decrease';
     $word = $isInc ? 'increase' : 'decrease';
-    $emoji = $isInc ? '📈' : '📉';
     $maxPct = $isInc ? 500 : 100;
     $c1 = $isInc ? '#00c48c' : '#ff3d77';
     $c2 = $isInc ? '#3d8bff' : '#ff8a3d';
-    $glow = $isInc ? 'rgba(0,196,140,.45)' : 'rgba(255,61,119,.45)';
 @endphp
 
 @if($amazonDecRulePart === 'buttons' || $amazonDecRulePart === 'all')
-                    <button type="button" class="btn btn-sm" id="{{ $rp }}-rule-btn"
-                        style="font-weight:700;color:#fff;border:0;border-radius:999px;padding:4px 14px;background:linear-gradient(135deg,{{ $c1 }},{{ $c2 }});box-shadow:0 4px 14px {{ $glow }};"
-                        title="Rules: up to 4 column conditions, a CVR trend and a {{ $word }} %. SKUs that match a rule get S PRC = Price {{ $isInc ? 'plus' : 'minus' }} the {{ $word }}.">
-                        {{ $emoji }} {{ $Word }} Rule
-                        <span class="badge ms-1" id="{{ $rp }}-rule-count" style="display:none;background:rgba(255,255,255,.3);border-radius:999px;">0</span>
-                    </button>
+                    @include('partials.price-rule-drawer', ['priceRuleUiPart' => 'button'])
 @endif
 
 @if($amazonDecRulePart === 'modals' || $amazonDecRulePart === 'all')
-    <style>
-        #{{ $modalId }} { --a1: {{ $c1 }}; --a2: {{ $c2 }}; }
-        #{{ $modalId }} .modal-dialog { max-width: min(1180px, 96vw); width: 96vw; }
-        #{{ $modalId }} .modal-content { border: 0; border-radius: 26px; overflow: hidden; background: #faf9ff; box-shadow: 0 30px 80px rgba(20, 10, 60, .45); }
-        #{{ $modalId }} .amz-gz-head { position: relative; padding: 18px 26px 16px; color: #fff; background: linear-gradient(135deg, var(--a1), var(--a2)); }
-        #{{ $modalId }} .amz-gz-head:after { content: ""; position: absolute; right: -40px; top: -60px; width: 220px; height: 220px; border-radius: 50%; background: rgba(255,255,255,.14); pointer-events: none; }
-        #{{ $modalId }} .amz-gz-title { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -.4px; }
-        #{{ $modalId }} .amz-gz-sub { margin-top: 3px; font-size: 13px; opacity: .95; font-weight: 500; }
-        #{{ $modalId }} .amz-gz-chips span { display: inline-block; margin: 9px 6px 0 0; padding: 3px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: rgba(255,255,255,.22); }
-        #{{ $modalId }} .amz-gz-head .btn-close { position: absolute; top: 16px; right: 18px; z-index: 2; filter: invert(1) grayscale(1) brightness(2); opacity: .9; }
-        #{{ $modalId }} .modal-body { padding: 10px 22px 6px; }
-        #{{ $modalId }} .amz-gz-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0 10px; margin: 0; }
-        #{{ $modalId }} .amz-gz-table thead th { border: 0; background: none; padding: 0 6px; font-size: 10.5px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: #8a87a8; }
-        #{{ $modalId }} .amz-gz-table tbody td { background: #fff; padding: 10px 6px; vertical-align: middle; border-top: 1.5px solid #ece9ff; border-bottom: 1.5px solid #ece9ff; }
-        #{{ $modalId }} .amz-gz-table tbody td:first-child { border-left: 1.5px solid #ece9ff; border-radius: 16px 0 0 16px; text-align: center; padding-left: 4px; }
-        #{{ $modalId }} .amz-gz-table tbody td:last-child { border-right: 1.5px solid #ece9ff; border-radius: 0 16px 16px 0; text-align: center; }
-        #{{ $modalId }} .amz-gz-table tbody tr:hover td { background: #fcfbff; border-color: #d9d3ff; }
-        #{{ $modalId }} .{{ $rp }}-num { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; font-weight: 800; font-size: 13px; color: #fff; background: linear-gradient(135deg, var(--a1), var(--a2)); }
-        #{{ $modalId }} .{{ $rp }}-cond { display: flex; flex-direction: column; gap: 4px; }
-        #{{ $modalId }} .{{ $rp }}-cond select { width: 100%; min-width: 0; }
-        #{{ $modalId }} .{{ $rp }}-cond .{{ $rp }}-range { display: flex; gap: 4px; }
-        #{{ $modalId }} .{{ $rp }}-cond .{{ $rp }}-range input { width: 50%; min-width: 0; padding-left: 8px; padding-right: 4px; }
-        #{{ $modalId }} .form-control, #{{ $modalId }} .form-select { border: 1.5px solid #e4e1f7; border-radius: 12px; background-color: #fbfaff; font-size: 12.5px; font-weight: 600; color: #2b2750; }
-        #{{ $modalId }} select.form-select-sm { padding-right: 24px; }
-        #{{ $modalId }} .form-control:focus, #{{ $modalId }} .form-select:focus { border-color: var(--a1); background-color: #fff; box-shadow: 0 0 0 3px rgba(130, 110, 255, .18); }
-        #{{ $modalId }} .input-group-text { border: 1.5px solid #e4e1f7; border-left: 0; border-radius: 0 12px 12px 0; background: #f1eeff; font-weight: 800; color: #5b4de0; }
-        #{{ $modalId }} .input-group .form-control { border-radius: 12px 0 0 12px; font-size: 15px; font-weight: 800; text-align: center; }
-        #{{ $modalId }} .{{ $rp }}-trend { width: 100%; min-width: 0; }
-        #{{ $modalId }} .{{ $rp }}-count { display: inline-block; min-width: 40px; padding: 3px 11px; border-radius: 999px; background: #f1eeff; color: #4b3fd0; font-weight: 800; font-size: 14px; }
-        #{{ $modalId }} .{{ $rp }}-skip { margin-top: 3px; }
-        #{{ $modalId }} .amz-gz-del { width: 32px; height: 32px; border: 0; border-radius: 50%; background: #fff0f3; color: #ff3d77; line-height: 1; }
-        #{{ $modalId }} .amz-gz-del:hover { background: #ff3d77; color: #fff; }
-        #{{ $modalId }} .amz-gz-add { border: 2px dashed #c9c2ff; background: transparent; color: #5b4de0; font-weight: 800; border-radius: 999px; padding: 6px 18px; }
-        #{{ $modalId }} .amz-gz-add:hover { background: #f1eeff; }
-        #{{ $modalId }} .amz-gz-card { border-radius: 18px; background: #fff; border: 1.5px solid #ece9ff; padding: 12px 14px; }
-        #{{ $modalId }} .modal-footer { border: 0; padding: 8px 22px 18px; gap: 8px; background: #faf9ff; }
-        #{{ $modalId }} .amz-gz-btn { border-radius: 999px; padding: 8px 20px; font-weight: 800; font-size: 13px; border: 2px solid transparent; }
-        #{{ $modalId }} .amz-gz-btn-ghost { background: transparent; color: #7c7a96; }
-        #{{ $modalId }} .amz-gz-btn-ghost:hover { background: #f1eeff; }
-        #{{ $modalId }} .amz-gz-btn-outline { background: #fff; color: #4b3fd0; border-color: #cfc8ff; }
-        #{{ $modalId }} .amz-gz-btn-outline:hover { background: #f1eeff; }
-        #{{ $modalId }} .amz-gz-btn-main { color: #fff; background: linear-gradient(135deg, var(--a1), var(--a2)); box-shadow: 0 8px 22px {{ $glow }}; }
-        #{{ $modalId }} .amz-gz-btn-main:hover { color: #fff; filter: brightness(1.07); transform: translateY(-1px); }
-        #{{ $modalId }} details summary { cursor: pointer; font-weight: 700; font-size: 12px; color: #6a67c9; }
-    </style>
-    <div class="modal fade" id="{{ $modalId }}" tabindex="-1" aria-labelledby="{{ $modalId }}Label" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-            <div class="modal-content">
-                <div class="amz-gz-head">
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                    <h5 class="amz-gz-title" id="{{ $modalId }}Label">{{ $emoji }} {{ $Word }} Rule</h5>
-                    <div class="amz-gz-sub">Pick who qualifies, pick how much to {{ $isInc ? 'raise' : 'cut' }}, hit fill. S PRC does the rest ✨</div>
-                    <div class="amz-gz-chips">
-                        <span>1 · pick columns</span><span>2 · from → to (inclusive)</span><span>3 · CVR trend (optional)</span><span>4 · {{ $word }} %</span><span>top rule wins 🏆</span>
-                    </div>
-                </div>
-                <div class="modal-body">
-                    <table class="amz-gz-table" id="{{ $rp }}-table">
-                        <thead>
-                            <tr>
-                                <th style="width:4%;text-align:center;">#</th>
-                                <th style="width:16%;">Condition 1</th>
-                                <th style="width:16%;">Condition 2</th>
-                                <th style="width:16%;">Condition 3</th>
-                                <th style="width:16%;">Condition 4</th>
-                                <th style="width:10%;" title="CVR L30 vs the prior period L31-L60 (same as the CVR trend filter, within 0.1% counts as Same)">CVR trend</th>
-                                <th style="width:10%;text-align:center;">{{ $Word }} %</th>
-                                <th style="width:8%;text-align:center;">SKUs</th>
-                                <th style="width:4%;"></th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                    </table>
-                    <button type="button" class="amz-gz-add mt-1" id="{{ $rp }}-add">＋ add another rule</button>
-                    <div class="amz-gz-card mt-3" id="{{ $rp }}-why-box">
-                        <div class="fw-bold mb-2" style="font-size:13px;color:#2b2750;">🔍 Why is a SKU (not) filled?</div>
-                        <div class="input-group input-group-sm" style="max-width:440px;">
-                            <input type="text" class="form-control" id="{{ $rp }}-why-sku" placeholder="Type a SKU, e.g. CONGO 2 BLU" autocomplete="off" style="text-align:left;font-size:12.5px;font-weight:600;">
-                            <button type="button" class="btn btn-sm" id="{{ $rp }}-why-btn" style="border-radius:0 12px 12px 0;background:#f1eeff;color:#4b3fd0;font-weight:800;border:1.5px solid #e4e1f7;border-left:0;">Check</button>
-                        </div>
-                        <div id="{{ $rp }}-why-out" class="mt-2" style="font-size:12px;"></div>
-                    </div>
-                    <div class="form-check form-switch mt-3">
-                        <input class="form-check-input" type="checkbox" role="switch" id="{{ $rp }}-only-shown" checked>
-                        <label class="form-check-label fw-semibold" for="{{ $rp }}-only-shown" style="font-size:13px;">Only the SKUs shown in the table (respects your filters)</label>
-                    </div>
-                    <details class="mt-2 mb-2">
-                        <summary>How it works</summary>
-                        <div class="mt-2" style="font-size:12px;color:#6b6890;" id="{{ $rp }}-note">A SKU matches a rule when it meets every condition you filled in (From / To are both inclusive, a blank side means no limit). The first matching rule from the top is used. Counts are child SKUs with INV &gt; 0 and a Price (clearance SKUs included). A rule with no condition filled in is ignored, so it can never match every SKU by accident. "Save &amp; fill S PRC" overwrites the S PRC of every matching SKU with Price {{ $isInc ? 'plus' : 'minus' }} the {{ $word }} %, rounded to a retail ending, and it never ends {{ $isInc ? 'below' : 'above' }} the current Price.</div>
-                    </details>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="amz-gz-btn amz-gz-btn-ghost" data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" class="amz-gz-btn amz-gz-btn-outline" id="{{ $rp }}-save">Save rules</button>
-                    <button type="button" class="amz-gz-btn amz-gz-btn-main" id="{{ $rp }}-save-fill">Save &amp; fill S PRC 🚀</button>
-                </div>
-            </div>
-        </div>
-    </div>
+    @include('partials.price-rule-drawer', ['priceRuleUiPart' => 'modal'])
 @endif
 
 @if($amazonDecRulePart === 'script' || $amazonDecRulePart === 'all')
