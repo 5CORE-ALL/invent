@@ -96,6 +96,9 @@ class AppServiceProvider extends ServiceProvider
         StoragePathGuard::ensure();
         AlibabaEnv::apply();
         $this->registerAcePageComposer();
+        View::composer(\App\Support\AnalyticsTopScroll::VIEWS, function (ViewInstance $view) {
+            $view->with('analyticsTopScroll', true);
+        });
 
         // Override default "file" driver so missing shard dirs retry instead of 500.
         Cache::extend('file', function ($app, array $config) {

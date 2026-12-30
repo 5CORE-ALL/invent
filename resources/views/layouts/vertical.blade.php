@@ -1580,6 +1580,7 @@
             @include('partials.attendance-agent-update-modal')
         @endif
     @endauth
+    @include('partials.analytics-top-scroll')
 </body>
 
 </html>
