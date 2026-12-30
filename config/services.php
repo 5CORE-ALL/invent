@@ -500,8 +500,13 @@ return [
         'api_base'      => env('GOFO_API_BASE', 'https://dmsapi.gofoexpress.com'),
         'product_code'  => env('GOFO_PRODUCT_CODE', 'GOFO Parcel Pickup'),
         'http_timeout'  => (int) env('GOFO_HTTP_TIMEOUT', 30),
-        // GOFO entry port (3-letter hub the parcels are tendered to, e.g. LAX). Blank = the hub nearest the ship-from state.
-        'entry_port'    => env('GOFO_ENTRY_PORT', ''),
+        // GOFO entry port (3-letter hub the parcels are tendered to). ORD = Chicago. Allowed: EWR PHX IAH DFW SEA SFO LAX ORD JFK ATL MCO MIA.
+        'entry_port'    => env('GOFO_ENTRY_PORT', 'ORD'),
+        // Products priced / bought, tried in this order: small parcels, then large-parcel ground pickup.
+        'product_codes' => env('GOFO_PRODUCT_CODES', 'GOFO Parcel Pickup,GOFO Ground Pickup'),
+        // Declared value (USD, GOFO accepts 0.0001 - 100) when the order has none; item name sent in the item list.
+        'declared_value' => (float) env('GOFO_DECLARED_VALUE', 20),
+        'item_name'     => env('GOFO_ITEM_NAME', 'General merchandise'),
     ],
 
     /*

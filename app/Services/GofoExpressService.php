@@ -47,37 +47,328 @@ class GofoExpressService
         return $this->productCode;
     }
 
-    /** Hubs GOFO accepts parcels at (the "entry port"). */
-    public const ENTRY_PORTS = ['ATL', 'CLT', 'DEN', 'DFW', 'EWR', 'IAH', 'JFK', 'LAX', 'MIA', 'ORD', 'SEA', 'SFO', 'SLC'];
+    /** Entry ports (hubs) GOFO accepts parcels at, from the GOFO Open API documentation. */
+    public const ENTRY_PORTS = ['EWR', 'PHX', 'IAH', 'DFW', 'SEA', 'SFO', 'LAX', 'ORD', 'JFK', 'ATL', 'MCO', 'MIA'];
+
+    /** Entry port used when none is configured: our parcels are tendered at Chicago. */
+    public const DEFAULT_ENTRY_PORT = 'ORD';
 
     /**
-     * GOFO refuses estimates and orders without an entry port. GOFO_ENTRY_PORT in .env wins; otherwise the hub
-     * nearest the ship-from state is used.
+     * GOFO refuses estimates and orders without an entry port. It is ORD (Chicago) unless GOFO_ENTRY_PORT in .env
+     * names another port from ENTRY_PORTS.
      *
-     * @param  array<string, mixed>  $from  warehouse address (needs 'state')
+     * @param  array<string, mixed>  $from  unused, kept so existing callers keep working
      */
     public function entryPort(array $from = []): string
     {
-        $set = strtoupper(trim((string) config('services.gofo.entry_port', '')));
-        if ($set !== '') {
-            return $set;
+        $set = strtoupper(trim((string) config('services.gofo.entry_port', self::DEFAULT_ENTRY_PORT)));
+
+        return in_array($set, self::ENTRY_PORTS, true) ? $set : self::DEFAULT_ENTRY_PORT;
+    }
+
+    /** Product codes quoted / bought, in the order tried: small parcels first, then large-parcel ground pickup. */
+    public function productCodes(): array
+    {
+        $codes = array_values(array_filter(array_map('trim', explode(',', (string) config('services.gofo.product_codes', '')))));
+
+        return $codes !== [] ? $codes : [$this->productCode];
+    }
+
+    private const STATE_NAMES = [
+        'AL' => 'Alabama', 'AK' => 'Alaska', 'AZ' => 'Arizona', 'AR' => 'Arkansas', 'CA' => 'California', 'CO' => 'Colorado',
+        'CT' => 'Connecticut', 'DE' => 'Delaware', 'DC' => 'District of Columbia', 'FL' => 'Florida', 'GA' => 'Georgia',
+        'HI' => 'Hawaii', 'ID' => 'Idaho', 'IL' => 'Illinois', 'IN' => 'Indiana', 'IA' => 'Iowa', 'KS' => 'Kansas',
+        'KY' => 'Kentucky', 'LA' => 'Louisiana', 'ME' => 'Maine', 'MD' => 'Maryland', 'MA' => 'Massachusetts',
+        'MI' => 'Michigan', 'MN' => 'Minnesota', 'MS' => 'Mississippi', 'MO' => 'Missouri', 'MT' => 'Montana',
+        'NE' => 'Nebraska', 'NV' => 'Nevada', 'NH' => 'New Hampshire', 'NJ' => 'New Jersey', 'NM' => 'New Mexico',
+        'NY' => 'New York', 'NC' => 'North Carolina', 'ND' => 'North Dakota', 'OH' => 'Ohio', 'OK' => 'Oklahoma',
+        'OR' => 'Oregon', 'PA' => 'Pennsylvania', 'RI' => 'Rhode Island', 'SC' => 'South Carolina', 'SD' => 'South Dakota',
+        'TN' => 'Tennessee', 'TX' => 'Texas', 'UT' => 'Utah', 'VT' => 'Vermont', 'VA' => 'Virginia', 'WA' => 'Washington',
+        'WV' => 'West Virginia', 'WI' => 'Wisconsin', 'WY' => 'Wyoming', 'PR' => 'Puerto Rico',
+    ];
+
+    private static function stateName(string $state): string
+    {
+        $state = trim($state);
+
+        return self::STATE_NAMES[strtoupper($state)] ?? $state;
+    }
+
+    private static function zip5(string $zip): string
+    {
+        return substr(preg_replace('/\D/', '', $zip) ?? '', 0, 5);
+    }
+
+    private static function clip(string $value, int $max): string
+    {
+        $value = trim(preg_replace('/\s+/', ' ', $value) ?? $value);
+
+        return mb_substr($value, 0, $max);
+    }
+
+    /** First usable phone (10-14 digits, a leading US "1" dropped); '' when none. */
+    private static function phoneDigits(string ...$candidates): string
+    {
+        foreach ($candidates as $candidate) {
+            $digits = preg_replace('/\D/', '', $candidate) ?? '';
+            if (strlen($digits) === 11 && $digits[0] === '1') {
+                $digits = substr($digits, 1);
+            }
+            if (strlen($digits) >= 10 && strlen($digits) <= 14) {
+                return $digits;
+            }
         }
-        $names = ['ALABAMA' => 'AL', 'ALASKA' => 'AK', 'ARIZONA' => 'AZ', 'ARKANSAS' => 'AR', 'CALIFORNIA' => 'CA', 'COLORADO' => 'CO', 'CONNECTICUT' => 'CT', 'DELAWARE' => 'DE', 'FLORIDA' => 'FL', 'GEORGIA' => 'GA', 'HAWAII' => 'HI', 'IDAHO' => 'ID', 'ILLINOIS' => 'IL', 'INDIANA' => 'IN', 'IOWA' => 'IA', 'KANSAS' => 'KS', 'KENTUCKY' => 'KY', 'LOUISIANA' => 'LA', 'MAINE' => 'ME', 'MARYLAND' => 'MD', 'MASSACHUSETTS' => 'MA', 'MICHIGAN' => 'MI', 'MINNESOTA' => 'MN', 'MISSISSIPPI' => 'MS', 'MISSOURI' => 'MO', 'MONTANA' => 'MT', 'NEBRASKA' => 'NE', 'NEVADA' => 'NV', 'NEW HAMPSHIRE' => 'NH', 'NEW JERSEY' => 'NJ', 'NEW MEXICO' => 'NM', 'NEW YORK' => 'NY', 'NORTH CAROLINA' => 'NC', 'NORTH DAKOTA' => 'ND', 'OHIO' => 'OH', 'OKLAHOMA' => 'OK', 'OREGON' => 'OR', 'PENNSYLVANIA' => 'PA', 'RHODE ISLAND' => 'RI', 'SOUTH CAROLINA' => 'SC', 'SOUTH DAKOTA' => 'SD', 'TENNESSEE' => 'TN', 'TEXAS' => 'TX', 'UTAH' => 'UT', 'VERMONT' => 'VT', 'VIRGINIA' => 'VA', 'WASHINGTON' => 'WA', 'WEST VIRGINIA' => 'WV', 'WISCONSIN' => 'WI', 'WYOMING' => 'WY'];
-        $state = strtoupper(trim((string) ($from['state'] ?? '')));
-        $state = $names[$state] ?? $state;
-        $byState = [
-            'CA' => 'LAX', 'NV' => 'LAX', 'AZ' => 'LAX', 'HI' => 'LAX', 'NM' => 'LAX',
-            'OR' => 'SEA', 'WA' => 'SEA', 'ID' => 'SEA', 'AK' => 'SEA', 'MT' => 'SEA',
-            'UT' => 'SLC', 'WY' => 'SLC', 'CO' => 'DEN', 'NE' => 'DEN', 'KS' => 'DEN', 'SD' => 'DEN', 'ND' => 'DEN',
-            'TX' => 'DFW', 'OK' => 'DFW', 'AR' => 'DFW', 'LA' => 'IAH',
-            'IL' => 'ORD', 'IN' => 'ORD', 'WI' => 'ORD', 'MN' => 'ORD', 'IA' => 'ORD', 'MO' => 'ORD', 'MI' => 'ORD', 'OH' => 'ORD', 'KY' => 'ORD',
-            'GA' => 'ATL', 'AL' => 'ATL', 'MS' => 'ATL', 'TN' => 'ATL', 'SC' => 'CLT', 'NC' => 'CLT', 'VA' => 'CLT', 'WV' => 'CLT',
-            'FL' => 'MIA',
-            'NJ' => 'EWR', 'PA' => 'EWR', 'DE' => 'EWR', 'MD' => 'EWR', 'DC' => 'EWR',
-            'NY' => 'JFK', 'CT' => 'JFK', 'RI' => 'JFK', 'MA' => 'JFK', 'VT' => 'JFK', 'NH' => 'JFK', 'ME' => 'JFK',
+
+        return '';
+    }
+
+    /**
+     * The body of costEstimation / create, in the shape the GOFO Open API documents: the weight in kg and the sizes in
+     * cm inside orderGoods, a declared value in USD (0.0001 - 100), an item list, the entry port and a 5 digit ZIP.
+     *
+     * @param  array<string, mixed>  $spec  Label Studio shipment spec (from, to, weight_oz, length, width, height in inches, value, order_number)
+     * @return array<string, mixed>
+     *
+     * @throws \RuntimeException when the address or the parcel cannot be sent to GOFO
+     */
+    public function buildPayload(array $spec, string $productCode, bool $forOrder = false): array
+    {
+        $from = (array) ($spec['from'] ?? []);
+        $to = (array) ($spec['to'] ?? []);
+        $str = static fn (array $a, string $k): string => trim((string) ($a[$k] ?? ''));
+
+        $lb = max(0.01, ((float) ($spec['weight_oz'] ?? 0)) / 16);
+        $kg = min(99.0, max(0.001, round($lb * 0.45359237, 3)));
+        $cm = static fn ($inches): float => min(999.0, max(1.0, round(((float) $inches) * 2.54, 2)));
+        $declared = (float) ($spec['value'] ?? 0);
+        if ($declared <= 0) {
+            $declared = (float) config('services.gofo.declared_value', 20);
+        }
+        $declared = round(min(100.0, max(0.01, $declared)), 2);
+
+        $shipperPhone = self::phoneDigits($str($from, 'phone'));
+        $consigneePhone = self::phoneDigits($str($to, 'phone'), $str($from, 'phone'));
+        if ($shipperPhone === '' || $consigneePhone === '') {
+            throw new \RuntimeException('GOFO needs a 10 digit phone for the shipper and the consignee (set SHIP_FROM_PHONE in .env).');
+        }
+        $toZip = self::zip5($str($to, 'zip'));
+        $fromZip = self::zip5($str($from, 'zip'));
+        if (strlen($toZip) !== 5 || strlen($fromZip) !== 5) {
+            throw new \RuntimeException('GOFO needs a 5 digit ZIP for both the ship-from and the ship-to address.');
+        }
+        $street1 = $str($to, 'street1');
+        if ($street1 === '') {
+            throw new \RuntimeException('GOFO needs the street address of the consignee.');
+        }
+
+        $consignee = [
+            'consigneeName' => self::clip($str($to, 'name') !== '' ? $str($to, 'name') : 'Customer', 100),
+            'consigneePhone' => $consigneePhone,
+            'consigneeCountry' => 'US',
+            'consigneeState' => self::clip(self::stateName($str($to, 'state')), 35),
+            'consigneeCity' => self::clip($str($to, 'city'), 50),
+            'consigneeStreet' => self::clip(trim($street1.' '.$str($to, 'street2')), 130),
+            'address1' => self::clip($street1, 130),
+            'consigneeCode' => $toZip,
+        ];
+        if ($str($to, 'street2') !== '') {
+            $consignee['address2'] = self::clip($str($to, 'street2'), 130);
+        }
+        if ($str($to, 'email') !== '') {
+            $consignee['consigneeEmail'] = self::clip($str($to, 'email'), 100);
+        }
+        $shipper = [
+            'shipperName' => self::clip($str($from, 'name') !== '' ? $str($from, 'name') : ($str($from, 'company') !== '' ? $str($from, 'company') : 'Warehouse'), 50),
+            'shipperPhone' => $shipperPhone,
+            'shipperCountry' => 'US',
+            'shipperState' => self::clip(self::stateName($str($from, 'state')), 35),
+            'shipperCity' => self::clip($str($from, 'city'), 50),
+            'shipperStreet' => self::clip(trim($str($from, 'street1').' '.$str($from, 'street2')), 100),
+            'shipperCode' => $fromZip,
         ];
 
-        return $byState[$state] ?? 'LAX';
+        $payload = [
+            'productCode' => $productCode,
+            'entryPort' => $this->entryPort($from),
+            'declaredValue' => $declared,
+            'orderGoods' => [
+                'weight' => $kg,
+                'length' => $cm($spec['length'] ?? 0),
+                'width' => $cm($spec['width'] ?? 0),
+                'height' => $cm($spec['height'] ?? 0),
+            ],
+            'orderShipper' => $shipper,
+            'orderConsignee' => $consignee,
+            'orderItemList' => [[
+                'itemNameEn' => self::clip((string) (($spec['item_name'] ?? '') !== '' ? $spec['item_name'] : config('services.gofo.item_name', 'General merchandise')), 128),
+                'itemQty' => 1,
+            ]],
+        ];
+        if ($forOrder) {
+            $ref = trim((string) ($spec['order_number'] ?? ''));
+            $ref = $ref !== '' ? $ref : 'LS-'.now()->format('ymdHis');
+            $payload['cOrderNo'] = self::clip(preg_replace('/[^A-Za-z0-9._\-]/', '', $ref) ?: 'LS-'.now()->format('ymdHis'), 30);
+        }
+
+        return $payload;
+    }
+
+    /** "refused (reason) [code N, HTTP N]" from a failed GOFO answer. */
+    public static function describeFailure(array $res, string $fallback): string
+    {
+        $msg = '';
+        foreach (['msgEn', 'msg', 'error'] as $k) {
+            if (trim((string) ($res[$k] ?? '')) !== '') {
+                $msg = trim((string) $res[$k]);
+                break;
+            }
+        }
+        if ($msg === '') {
+            $raw = trim((string) ($res['raw'] ?? ''));
+            $msg = $raw !== '' ? mb_substr($raw, 0, 160) : $fallback;
+        }
+
+        return 'refused ('.$msg.') [code '.($res['code'] ?? '?').', HTTP '.($res['http_status'] ?? '?').']';
+    }
+
+    /** The first value found under one of these keys, anywhere in a decoded answer (key match ignores case). */
+    private static function pick(mixed $data, array $keys): mixed
+    {
+        if (! is_array($data)) {
+            return null;
+        }
+        $wanted = array_map('strtolower', $keys);
+        foreach ($data as $k => $v) {
+            if (is_string($k) && in_array(strtolower($k), $wanted, true) && $v !== null && $v !== '' && ! is_array($v)) {
+                return $v;
+            }
+        }
+        foreach ($data as $v) {
+            $hit = self::pick($v, $keys);
+            if ($hit !== null) {
+                return $hit;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * What each GOFO product charges for this parcel (costEstimation). One entry per product GOFO priced.
+     *
+     * @param  array<string, mixed>  $spec
+     * @param  list<string>|null  $productCodes  default: productCodes()
+     * @return list<array{product_code: string, amount: float, currency: string, raw: mixed}>
+     *
+     * @throws \RuntimeException when GOFO priced none of the products (the reason is in the message)
+     */
+    public function quoteLabel(array $spec, ?array $productCodes = null): array
+    {
+        if (! $this->isConfigured()) {
+            throw new \RuntimeException('GOFO credentials are not configured (GOFO_USERNAME / GOFO_PASSWORD).');
+        }
+        $out = [];
+        $errors = [];
+        foreach ($productCodes ?? $this->productCodes() as $code) {
+            $res = $this->costEstimation($this->buildPayload($spec, $code, false));
+            if (! empty($res['ok'])) {
+                $amount = self::pick($res['data'] ?? null, ['totalTaxAmount', 'totalAmount', 'totalFee', 'totalCost', 'estimateFee', 'freight', 'total', 'cost', 'fee', 'amount']);
+                if (is_numeric($amount) && (float) $amount > 0) {
+                    $out[] = [
+                        'product_code' => $code,
+                        'amount' => round((float) $amount, 2),
+                        'currency' => strtoupper((string) (self::pick($res['data'] ?? null, ['currencyName', 'currency']) ?? 'USD')),
+                        'raw' => $res['data'] ?? null,
+                    ];
+
+                    continue;
+                }
+                $errors[] = $code.': answered without a price';
+
+                continue;
+            }
+            $errors[] = $code.': '.self::describeFailure($res, 'cost estimate failed');
+            // The service itself is down or refuses our login: asking for the next product would fail the same way.
+            if (in_array((int) ($res['code'] ?? 0), [401, 500], true)) {
+                break;
+            }
+        }
+        if ($out === []) {
+            throw new \RuntimeException(implode('; ', $errors) ?: 'GOFO did not return a price.');
+        }
+
+        return $out;
+    }
+
+    /**
+     * Create the GOFO order (this buys the label) and download the label PDF.
+     *
+     * @param  array<string, mixed>  $spec
+     * @return array{tracking: string, order_no: string, customer_order_no: string, verification_pin: ?string, label_base64: ?string, label_ext: string, product_code: string, raw: mixed}
+     *
+     * @throws \RuntimeException when GOFO refuses the order
+     */
+    public function buyLabel(array $spec, ?string $productCode = null): array
+    {
+        if (! $this->isConfigured()) {
+            throw new \RuntimeException('GOFO credentials are not configured (GOFO_USERNAME / GOFO_PASSWORD).');
+        }
+        $productCode = trim((string) $productCode) !== '' ? trim((string) $productCode) : $this->productCode;
+        $payload = $this->buildPayload($spec, $productCode, true);
+        $res = $this->createOrder($payload);
+        if (empty($res['ok'])) {
+            throw new \RuntimeException(self::describeFailure($res, 'order was refused'));
+        }
+        $data = $res['data'] ?? null;
+        $waybill = (string) (self::pick($data, ['waybillNo', 'thirdWaybillNo', 'trackingNo', 'trackingNumber', 'orderNo']) ?? '');
+        $customerNo = (string) (self::pick($data, ['cOrderNo', 'customerOrderNo']) ?? $payload['cOrderNo']);
+        $orderNo = $waybill !== '' ? $waybill : $customerNo;
+        if ($orderNo === '') {
+            throw new \RuntimeException('GOFO accepted the order but returned no waybill number.');
+        }
+        $label = $this->fetchLabel($orderNo, $customerNo);
+
+        return [
+            'tracking' => $waybill !== '' ? $waybill : $orderNo,
+            'order_no' => $orderNo,
+            'customer_order_no' => $customerNo,
+            'verification_pin' => ($pin = self::pick($data, ['verificationPin'])) !== null ? (string) $pin : null,
+            'label_base64' => $label['base64'],
+            'label_ext' => 'pdf',
+            'product_code' => $productCode,
+            'raw' => ['create' => $data, 'label' => $label['error'] ?? null],
+        ];
+    }
+
+    /**
+     * The label PDF of an order, base64 encoded (getOrderLabelUrlV2 -> data.base64code). GOFO makes the file a moment
+     * after the order, so it is asked again a few times.
+     *
+     * @return array{base64: ?string, error: ?string}
+     */
+    public function fetchLabel(string $orderNo, string $alternateNo = ''): array
+    {
+        $error = null;
+        foreach ([0, 1, 2] as $attempt) {
+            if ($attempt > 0) {
+                usleep(1_200_000);
+            }
+            foreach (array_values(array_unique(array_filter([$orderNo, $alternateNo]))) as $no) {
+                $res = $this->getLabel($no);
+                if (! empty($res['ok'])) {
+                    $b64 = self::pick($res['data'] ?? null, ['base64code', 'base64', 'labelBase64']);
+                    if (! is_string($b64) && is_string($res['data'] ?? null)) {
+                        $b64 = $res['data'];
+                    }
+                    if (is_string($b64) && strlen($b64) > 100) {
+                        return ['base64' => $b64, 'error' => null];
+                    }
+                }
+                $error = self::describeFailure($res, 'no label file yet');
+            }
+        }
+
+        return ['base64' => null, 'error' => $error];
     }
 
     /**
