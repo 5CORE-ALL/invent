@@ -608,6 +608,7 @@
             /* Summary blocks shown at 0.8x size (badges, text, INV chart). Layout still spans the full width. */
             zoom: 0.8;
         }
+        #summary-stats.amm-summary-collapsed { display: none !important; }
         #summary-stats .amm-badge-block {
             min-width: 0;
             border-radius: 12px;
@@ -1194,6 +1195,11 @@
                         <i class="fas fa-plus-circle" style="color: #000;"></i>
                     </button>
 
+                    <button id="ammSummaryToggle" class="btn btn-sm btn-outline-dark" type="button"
+                        aria-controls="summary-stats" aria-expanded="true" title="Hide summary" aria-label="Hide summary">
+                        <i class="fas fa-chevron-up" style="color: #000;"></i>
+                    </button>
+
                 </div>
 
                 <!-- Summary Stats -->
@@ -1422,6 +1428,30 @@
                     </div>
                     @endunless
                 </div>
+                <script>
+                    // Show / hide the whole summary section; the choice is remembered in this browser.
+                    (function() {
+                        var btn = document.getElementById('ammSummaryToggle');
+                        var box = document.getElementById('summary-stats');
+                        var key = 'ammSummaryCollapsed';
+                        function apply(collapsed) {
+                            var label = collapsed ? 'Show summary' : 'Hide summary';
+                            box.classList.toggle('amm-summary-collapsed', collapsed);
+                            btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+                            btn.setAttribute('aria-label', label);
+                            btn.title = label;
+                            btn.querySelector('i').className = 'fas ' + (collapsed ? 'fa-chevron-down' : 'fa-chevron-up');
+                        }
+                        try { apply(localStorage.getItem(key) === '1'); } catch (e) {}
+                        btn.addEventListener('click', function() {
+                            var collapsed = !box.classList.contains('amm-summary-collapsed');
+                            apply(collapsed);
+                            try { localStorage.setItem(key, collapsed ? '1' : '0'); } catch (e) {}
+                            // Let the table header below re-measure its position.
+                            window.dispatchEvent(new Event('resize'));
+                        });
+                    })();
+                </script>
             </div>
 
             <div class="card-body amm-table-card-body">
