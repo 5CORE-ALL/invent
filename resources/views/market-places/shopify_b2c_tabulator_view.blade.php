@@ -472,9 +472,10 @@
         .shopify-b2c-search-group #sku-search:focus,
         .shopify-b2c-search-group #parent-search:focus { outline: none; border: 0; }
 
-        @include('partials.channel-pef-promo', ['channelPromoPart' => 'css', 'channelPromoChannel' => 'shopify_b2c'])
-        @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'css', 'ebaySprcDilChannel' => 'shopify_b2c'])
+        @include('partials.channel-pef-promo', ['channelPromoPart' => 'css', 'channelPromoChannel' => 'shopify_b2c', 'ruleDrawers' => true])
+        @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'css', 'ebaySprcDilChannel' => 'shopify_b2c', 'ruleDrawers' => true])
         @include('partials.lmp-ignore', ['lmpIgnorePart' => 'css'])
+        @include('partials.ebay-rule-drawers', ['ebayDrawerPart' => 'css'])
     </style>
     @include('partials.lazy-chart-js')
 @endsection
@@ -852,7 +853,7 @@
         </div>
     </div>
     </div>
-    @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'shopify_b2c'])
+    @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'shopify_b2c', 'ruleDrawers' => true])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'shopify_b2c'])
     @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'modals', 'ebayCvrRuleChannel' => 'shopify_b2c'])
     @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'shopify_b2c', 'amzRuleMode' => 'dec'])
@@ -3024,10 +3025,10 @@
         // Clearance SKUs (Inv days clearance = YES) are priced only from the Clearance Target NROI% (Sprc Dil modal, last row), in both modes, and
         // pushed like any other SKU, with a red C after the price. Read by channel-std-prc-vs-dil, ebay-sprc-dil and temu-rule-hover.
         window.CH_CLEARANCE_KEEPS_RULES = true;
-        @include('partials.channel-pef-promo', ['channelPromoPart' => 'script', 'channelPromoChannel' => 'shopify_b2c', 'channelPromoTakehome' => 0.95])
+        @include('partials.channel-pef-promo', ['channelPromoPart' => 'script', 'channelPromoChannel' => 'shopify_b2c', 'ruleDrawers' => true, 'channelPromoTakehome' => 0.95])
         @include('partials.lmp-ignore', ['lmpIgnorePart' => 'script'])
         @include('partials.channel-clearance-badge', ['chClrPart' => 'script'])
-        @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'script', 'ebaySprcDilChannel' => 'shopify_b2c'])
+        @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'script', 'ebaySprcDilChannel' => 'shopify_b2c', 'ruleDrawers' => true])
         @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'script', 'ebayCvrRuleChannel' => 'shopify_b2c'])
         // CVR Price Rule: the server saves S PRC with the rule's % already in it (shopify-b2c:sprc-dil-auto-push). After a save the
         // page waits for that re-save, then reloads. The modal's Capped count works from the rule price before the caps.
@@ -3120,6 +3121,7 @@
         };
         @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'shopify_b2c', 'amzRuleMode' => 'dec'])
         @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'shopify_b2c', 'amzRuleMode' => 'inc'])
+        @include('partials.ebay-rule-drawers', ['ebayDrawerPart' => 'script', 'ebayDrawerPriceRules' => true])
 
         function shopifyB2cTableWrapHeight() {
             const wrap = document.getElementById('reverb-table-wrapper');

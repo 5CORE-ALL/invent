@@ -376,10 +376,11 @@
             width: 16px; height: 16px; border-radius: 50%; background: #dc2626; color: #fff;
             font-size: 11px; font-weight: 700; line-height: 1; cursor: help;
         }
-        @include('partials.channel-pef-promo', ['channelPromoPart' => 'css', 'channelPromoChannel' => 'ebay3'])
-        @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'css', 'ebaySprcDilChannel' => 'ebay3'])
+        @include('partials.channel-pef-promo', ['channelPromoPart' => 'css', 'channelPromoChannel' => 'ebay3', 'ruleDrawers' => true])
+        @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'css', 'ebaySprcDilChannel' => 'ebay3', 'ruleDrawers' => true])
         @include('partials.lmp-ignore', ['lmpIgnorePart' => 'css'])
 @include('market-places.partials.ebay-pmt-multibuy', ['pmtPart' => 'css', 'pmtAccount' => 'ebay3'])
+        @include('partials.ebay-rule-drawers', ['ebayDrawerPart' => 'css'])
     </style>
 @endsection
 
@@ -819,7 +820,7 @@
         </div>
     </div>
 
-    @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'ebay3'])
+    @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'ebay3', 'ruleDrawers' => true])
 @include('market-places.partials.ebay-pmt-multibuy', ['pmtPart' => 'modals', 'pmtAccount' => 'ebay3'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'ebay3'])
     @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'modals', 'ebayCvrRuleChannel' => 'ebay3'])
@@ -842,14 +843,15 @@
     window.CH_STD_SERVER_OWNED = true;
         // A clearance SKU is priced only from the Clearance Target NROI% (Sprc Dil modal, last row), in both modes.
         window.CH_CLEARANCE_KEEPS_RULES = true;
-    @include('partials.channel-pef-promo', ['channelPromoPart' => 'script', 'channelPromoChannel' => 'ebay3'])
+    @include('partials.channel-pef-promo', ['channelPromoPart' => 'script', 'channelPromoChannel' => 'ebay3', 'ruleDrawers' => true])
     @include('partials.channel-clearance-badge', ['chClrPart' => 'script'])
         $(function () {
 @include('market-places.partials.ebay-pmt-multibuy', ['pmtPart' => 'script', 'pmtAccount' => 'ebay3'])
         });
     @include('partials.ebay-zero-sold-coupon', ['ebayZeroSoldPart' => 'script', 'ebayZeroSoldChannel' => 'ebay3'])
-    @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'script', 'ebaySprcDilChannel' => 'ebay3'])
+    @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'script', 'ebaySprcDilChannel' => 'ebay3', 'ruleDrawers' => true])
     @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'script', 'ebayCvrRuleChannel' => 'ebay3'])
+    @include('partials.ebay-rule-drawers', ['ebayDrawerPart' => 'script'])
     @include('partials.lmp-ignore', ['lmpIgnorePart' => 'script'])
     let table = null;
 
