@@ -1246,10 +1246,10 @@
             if (!wrap || !wrap.clientWidth) return;
             const panels = amzStdLayoutPanels.panels || (amzStdLayoutPanels.panels = Array.from(wrap.querySelectorAll('.amz-sp-col')));
             const n = Math.max(1, Math.min(3, Math.floor((wrap.clientWidth + 10) / 330)));
-            // Row edits keep panels in place; only opening, resizing or minimizing deals them again.
-            const sig = n + '|' + panels.map(function(p) { return p.classList.contains('is-min') ? 'm' : 'o'; }).join(',');
-            if (sig === amzStdLayoutPanels.sig) return;
-            amzStdLayoutPanels.sig = sig;
+            // Panels keep their column: minimizing, editing or reopening never moves them. Only a change in the number of columns does.
+            const key = n + (document.querySelector('#amz-sp-dil-tbody tr') ? ':ready' : ':empty');
+            if (key === amzStdLayoutPanels.key) return;
+            amzStdLayoutPanels.key = key;
             const focused = wrap.contains(document.activeElement) ? document.activeElement : null;
             const stacks = [];
             const heights = [];
@@ -1262,7 +1262,14 @@
                 heights.push(0);
             }
             panels.forEach(function(p, i) { stacks[i % n].appendChild(p); });
-            const sizes = panels.map(function(p) { return p.offsetHeight + 10; });
+            // Measure every panel at its open height, so minimized panels get the same place they would have when open.
+            const sizes = panels.map(function(p) {
+                const wasMin = p.classList.contains('is-min');
+                p.classList.remove('is-min');
+                const h = p.offsetHeight + 10;
+                if (wasMin) p.classList.add('is-min');
+                return h;
+            });
             // Search for the split with the lowest tallest column (a handful of panels, so this is cheap).
             const pick = [];
             let best = null;
@@ -1774,7 +1781,6 @@
                 const cb = document.querySelector('#column-dropdown-menu .col-vis-field-toggle[data-field="' + panel.field + '"]');
                 if (cb) cb.checked = !minimized;
             }
-            amzStdLayoutPanels();
             if (!minimized) requestAnimationFrame(function() { amzStdRefreshModal(); });
         }
         function amzStdSyncPanelsFromMenu() {
@@ -1837,7 +1843,6 @@
                 if (el && window.bootstrap && bootstrap.Modal) bootstrap.Modal.getOrCreateInstance(el).show();
             });
             $('#amzStdPrcModal').off('shown.bs.modal.amzsp').on('shown.bs.modal.amzsp', function() {
-                amzStdLayoutPanels.sig = '';
                 amzStdRefreshModal();
                 amzStdSaveDailyHistory();
             });
