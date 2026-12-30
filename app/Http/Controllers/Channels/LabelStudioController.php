@@ -424,16 +424,15 @@ class LabelStudioController extends Controller
         $record->status = 'purchased';
         $record->response = mb_substr((string) json_encode($bought['raw']), 0, 60000);
         $record->save();
+        // Every bought label is kept on our server (Purchased labels tab), whichever carrier sold it.
         if (! empty($bought['label_base64'])) {
             $pdf = base64_decode((string) $bought['label_base64'], true);
             if ($pdf !== false && $pdf !== '') {
-                $ext = strtolower((string) ($bought['label_ext'] ?? 'pdf'));
-                $ext = in_array($ext, ['pdf', 'gif', 'png'], true) ? $ext : 'pdf';
-                $path = 'shipping-labels/'.$record->id.'.'.$ext;
-                Storage::disk('local')->put($path, $pdf);
-                $record->label_path = $path;
-                $record->save();
+                $this->storeLabelFile($record, $pdf, strtolower((string) ($bought['label_ext'] ?? 'pdf')));
             }
+        }
+        if (! $record->label_path && $record->label_url) {
+            $this->storeLabelFromUrl($record);
         }
         Cache::forget(self::ORDERS_CACHE);
 
@@ -454,9 +453,122 @@ class LabelStudioController extends Controller
         return response()->json(['data' => $rows]);
     }
 
+    /** Save label bytes next to the purchase record. */
+    private function storeLabelFile(ShippingLabelPurchase $record, string $bytes, string $ext): bool
+    {
+        if ($bytes === '') {
+            return false;
+        }
+        // The real format wins over what the carrier says it is.
+        if (str_starts_with($bytes, '%PDF')) {
+            $ext = 'pdf';
+        } elseif (str_starts_with($bytes, "\x89PNG")) {
+            $ext = 'png';
+        } elseif (str_starts_with($bytes, 'GIF8')) {
+            $ext = 'gif';
+        } else {
+            $ext = in_array($ext, ['pdf', 'gif', 'png'], true) ? $ext : 'pdf';
+        }
+        $path = 'shipping-labels/'.$record->id.'.'.$ext;
+        Storage::disk('local')->put($path, $bytes);
+        $record->label_path = $path;
+        $record->save();
+
+        return true;
+    }
+
+    /** Download a label that only exists as a link (Veeqo, Shippo, FedEx) and keep a copy. */
+    private function storeLabelFromUrl(ShippingLabelPurchase $record): bool
+    {
+        $url = trim((string) $record->label_url);
+        if ($url === '') {
+            return false;
+        }
+        try {
+            $req = \Illuminate\Support\Facades\Http::withoutVerifying()->timeout(25)->retry(2, 800, throw: false);
+            if (str_contains((string) parse_url($url, PHP_URL_HOST), 'veeqo')) {
+                $req = $req->withHeaders(['x-api-key' => trim((string) config('services.veeqo.api_key', ''))]);
+            }
+            $res = $req->get($url);
+            if (! $res->successful() || $res->body() === '') {
+                return false;
+            }
+            $type = strtolower((string) $res->header('Content-Type'));
+            $ext = str_contains($type, 'png') ? 'png' : (str_contains($type, 'gif') ? 'gif' : 'pdf');
+            // a web page (login or error) is not a label
+            if (str_contains($type, 'html') || str_starts_with(ltrim($res->body()), '<')) {
+                return false;
+            }
+
+            return $this->storeLabelFile($record, $res->body(), $ext);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
+        }
+    }
+
+    /** Download labels of the given purchases (or all) as one ZIP file. */
+    public function downloadAll(Request $request)
+    {
+        if (! Schema::hasTable('shipping_label_purchases')) {
+            abort(404, 'No labels yet.');
+        }
+        @set_time_limit(300);
+        $ids = array_values(array_filter(array_map('intval', explode(',', (string) $request->input('ids', '')))));
+        $q = ShippingLabelPurchase::query()->where('status', 'purchased')->orderBy('id');
+        if ($ids !== []) {
+            $q->whereIn('id', array_slice($ids, 0, 1000));
+        } else {
+            $q->limit(1000);
+        }
+        $rows = $q->get();
+
+        $dir = storage_path('app/tmp');
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        $zipPath = $dir.'/labels-'.date('Ymd-His').'-'.bin2hex(random_bytes(3)).'.zip';
+        $zip = new \ZipArchive;
+        if ($zip->open($zipPath, \ZipArchive::CREATE) !== true) {
+            abort(500, 'Could not create the ZIP file.');
+        }
+        $added = 0;
+        $used = [];
+        foreach ($rows as $r) {
+            if ((! $r->label_path || ! Storage::disk('local')->exists($r->label_path)) && $r->label_url) {
+                $this->storeLabelFromUrl($r);
+            }
+            if (! $r->label_path || ! Storage::disk('local')->exists($r->label_path)) {
+                continue;
+            }
+            $ext = strtolower(pathinfo($r->label_path, PATHINFO_EXTENSION)) ?: 'pdf';
+            $base = preg_replace('/[^A-Za-z0-9._-]+/', '_', trim(($r->order_number ?: 'order'.$r->id).'_'.($r->carrier ?: '').'_'.($r->tracking_number ?: ''), '_')) ?: 'label'.$r->id;
+            $name = $base.'.'.$ext;
+            for ($n = 2; isset($used[$name]); $n++) {
+                $name = $base.'-'.$n.'.'.$ext;
+            }
+            $used[$name] = true;
+            $zip->addFile(Storage::disk('local')->path($r->label_path), $name);
+            $added++;
+        }
+        if ($added === 0) {
+            $zip->close();
+            @unlink($zipPath);
+            abort(404, 'None of the selected purchases has a label file stored.');
+        }
+        $zip->close();
+
+        return response()->download($zipPath, 'labels-'.date('Y-m-d-His').'.zip')->deleteFileAfterSend(true);
+    }
+
     public function label(int $id)
     {
         $row = ShippingLabelPurchase::query()->findOrFail($id);
+        // Older purchases only kept a link: save the file the first time it is opened.
+        if ((! $row->label_path || ! Storage::disk('local')->exists($row->label_path)) && $row->label_url) {
+            $this->storeLabelFromUrl($row);
+        }
         if ($row->label_path && Storage::disk('local')->exists($row->label_path)) {
             $type = match (strtolower(pathinfo($row->label_path, PATHINFO_EXTENSION))) {
                 'gif' => 'image/gif',
