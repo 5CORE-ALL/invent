@@ -371,17 +371,43 @@
                 const rowBySku = {};
                 try { table.getRows().forEach(function (r) { const s = r.getData()['(Child) sku']; if (s) rowBySku[s] = r; }); } catch (e) { /* ignore */ }
                 const jobs = [];
+                // Every SKU in the pool that is NOT filled is tallied under one reason, so the numbers add up to the Row count.
+                const skipped = { noInv: [], noPrice: [], clearance: [], noRule: [], noLower: [], noRow: [] };
+                let poolChildren = 0;
                 amzDecPool().forEach(function (d) {
-                    if (!amzDecEligible(d)) return;
+                    if (!d || d.is_parent_summary) return;
+                    const sku = String(d['(Child) sku'] || '').trim();
+                    const up = sku.toUpperCase();
+                    if (!sku || up === 'PARENT' || up.indexOf('PARENT ') === 0) return;
+                    poolChildren++;
+                    if (!(parseFloat(d['INV']) > 0)) { skipped.noInv.push(sku); return; }
+                    if (!(parseFloat(d.price) > 0)) { skipped.noPrice.push(sku); return; }
+                    if (typeof amzIsClearanceSku === 'function' && amzIsClearanceSku(d)) { skipped.clearance.push(sku); return; }
                     const i = amzDecFirstRule(rules, d);
-                    if (i < 0) return;
+                    if (i < 0) { skipped.noRule.push(sku); return; }
                     const price = amzDecNewPrice(d, amzDecRulePct(rules[i]));
-                    const sku = d['(Child) sku'];
-                    if (price === null || !rowBySku[sku]) return;
-                    jobs.push({ sku: sku, price: price, row: rowBySku[sku] });
+                    if (price === null) { skipped.noLower.push(sku); return; }
+                    if (!rowBySku[d['(Child) sku']]) { skipped.noRow.push(sku); return; }
+                    jobs.push({ sku: d['(Child) sku'], price: price, row: rowBySku[d['(Child) sku']] });
                 });
-                if (!jobs.length) { showToast('warning', 'No SKU matches a saved rule (or none needs a lower price).'); return; }
-                if (!window.confirm('Fill S PRC for ' + jobs.length + ' SKU(s) from the Decrease Rule? Their current S PRC is overwritten.')) return;
+                const reasonLines = [];
+                const addReason = function (arr, label) {
+                    if (!arr.length) return;
+                    reasonLines.push('  - ' + arr.length + ' ' + label + ': ' + arr.slice(0, 8).join(', ') + (arr.length > 8 ? ', ...' : ''));
+                };
+                addReason(skipped.noInv, 'have INV 0');
+                addReason(skipped.noPrice, 'have no Price');
+                addReason(skipped.clearance, 'are clearance SKUs');
+                addReason(skipped.noRule, 'match none of the rules (conditions / trend / missing Decrease %)');
+                addReason(skipped.noLower, 'cannot get a price below the current Price');
+                addReason(skipped.noRow, 'were not found in the table');
+                const skipTotal = poolChildren - jobs.length;
+                try { console.log('[Decrease Rule] shown ' + poolChildren + ', fill ' + jobs.length + ', skipped ' + skipTotal, skipped); } catch (e) { /* ignore */ }
+                if (!jobs.length) {
+                    window.alert('Nothing to fill. Of the ' + poolChildren + ' SKU(s) in scope, none can be filled:\n' + reasonLines.join('\n'));
+                    return;
+                }
+                if (!window.confirm('SKUs in scope (Row count): ' + poolChildren + '\nWill be filled: ' + jobs.length + '\nLeft out: ' + skipTotal + (skipTotal ? '\n' + reasonLines.join('\n') : '') + '\n\nFill S PRC for ' + jobs.length + ' SKU(s)? Their current S PRC is overwritten.')) return;
                 let done = 0, failed = 0, next = 0;
                 const failList = [];
                 window._amzDecRunning = true;
