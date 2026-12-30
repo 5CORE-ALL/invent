@@ -132,8 +132,9 @@
             el.classList.add('has-top-scroll');
             size();
             // No room for a visible scrollbar (overlay scrollbars on touch screens): keep the native one.
+            // Give up for good only where the browser draws its own scrollbar; a styled one can be measured too early.
             if (bar.offsetHeight - bar.clientHeight < 6) {
-                var measured = bar.clientWidth > 0 && range() > 1;
+                var measured = !webkit && bar.clientWidth > 0 && bar.scrollWidth - bar.clientWidth > 1;
                 hide();
                 off = measured;
                 return false;

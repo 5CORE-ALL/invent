@@ -47,6 +47,13 @@ class AmmColumnHistory
         'inv_tpft_zero', 'inv_tpft_red1', 'inv_tpft_red2', 'inv_tpft_green', 'inv_tpft_pink',
     ];
 
+    /** True for FIELDS and the per-band margin % keys (inv_tgpft_zero, inv_pnroi_pink, ...). */
+    public static function isField(string $metric): bool
+    {
+        return in_array($metric, self::FIELDS, true)
+            || (bool) preg_match('/^inv_[typ](gpft|npft|groi|nroi)_(zero|red1|red2|green|pink)$/', $metric);
+    }
+
     /**
      * Channels whose yesterday ad spend comes from a real per-day campaign report
      * (see YesterdayMarketplaceMetricsService: Amazon, eBay 1/2/3, Temu 1/2, Shopify).
@@ -215,6 +222,16 @@ class AmmColumnHistory
             }
             if (isset($s['pft_y'])) {
                 $yesterday['inv_ypft_'.$key] = (float) $s['pft_y'];
+            }
+            foreach ((array) ($s['margins'] ?? []) as $m => $margin) {
+                if (! isset($margin['pct'])) {
+                    continue;
+                }
+                if (str_starts_with((string) $m, 'y')) {
+                    $yesterday['inv_'.$m.'_'.$key] = (float) $margin['pct'];
+                } else {
+                    $data['inv_'.$m.'_'.$key] = (float) $margin['pct'];
+                }
             }
         }
         if ($data !== []) {

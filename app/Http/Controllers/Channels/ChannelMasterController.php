@@ -184,7 +184,7 @@ class ChannelMasterController extends Controller
     private ?array $closedDayOrderYSalesByKey = null;
 
     /** Bump when Inv / Inv@SP / Inv@LP / Dil% formulas change so stale cache is recomputed. */
-    private const INV_METRICS_VERSION = 7;
+    private const INV_METRICS_VERSION = 8;
 
     /** @var array<string, mixed>|null */
     private ?array $shopifyInvLpMetricsCache = null;
@@ -203,6 +203,13 @@ class ChannelMasterController extends Controller
      * @var array<string, float>|null
      */
     private ?array $invSkuNpftRates = null;
+
+    /**
+     * Latest Pricing Master GPFT% / NPFT% / GROI% / NROI% per compact SKU key, for slab margin %.
+     *
+     * @var array<string, array<string, float>>
+     */
+    private array $invSkuMarginRates = [];
 
     public function __construct(ApiController $apiController)
     {
@@ -6842,6 +6849,8 @@ class ChannelMasterController extends Controller
                 'selling' => $bandSales[$key]['selling'] ?? null,
                 'pft_today' => $bandSales[$key]['pft_today'] ?? null,
                 'pft_y' => $bandSales[$key]['pft_y'] ?? null,
+                // Today / Yesterday / Projected GPFT% / NPFT% / GROI% / NROI% (see InvBandMargins).
+                'margins' => (object) ($bandSales[$key]['margins'] ?? []),
             ];
         }
         $this->rememberInventoryDilHistory($slices);
@@ -6857,7 +6866,7 @@ class ChannelMasterController extends Controller
      * from the same per-SKU order roll-up the Sales by Dil Slab page uses, plus the count of those SKUs
      * that sold in L30 and yesterday / today net profit $ (sales × Pricing Master NPFT%).
      *
-     * @return array<string, array{today: float, yesterday: float, l30: float, selling: int, pft_today: float|null, pft_y: float|null}>|null
+     * @return array<string, array{today: float, yesterday: float, l30: float, selling: int, pft_today: float|null, pft_y: float|null, margins: array<string, array{pct: float, sales: float}>}>|null
      *               null when the order data could not be built
      */
     private function invBandSalesFromWindow(): ?array
@@ -6879,6 +6888,7 @@ class ChannelMasterController extends Controller
                 $pftToday = 0.0;
                 $pftY = 0.0;
                 $sawNpft = false;
+                $margins = new \App\Support\Marketplace\InvBandMargins;
                 foreach (array_unique($this->invBandSkuKeys[$band] ?? []) as $skuKey) {
                     if (! isset($bySku[$skuKey])) {
                         continue;
@@ -6891,6 +6901,9 @@ class ChannelMasterController extends Controller
                     $sum['l30'] += $l30;
                     if ($l30 > 0) {
                         $selling++;
+                    }
+                    if (isset($this->invSkuMarginRates[$skuKey])) {
+                        $margins->add($bySku[$skuKey], $this->invSkuMarginRates[$skuKey]);
                     }
                     if (! isset($npft[$skuKey])) {
                         continue;
@@ -6908,6 +6921,7 @@ class ChannelMasterController extends Controller
                     // No sold SKU → profit is $0. Sold SKUs with no NPFT rate → unknown (null), not a fake $0.
                     'pft_today' => ($selling === 0 || $sawNpft) ? round($pftToday, 2) : null,
                     'pft_y' => ($selling === 0 || $sawNpft) ? round($pftY, 2) : null,
+                    'margins' => $margins->result(),
                 ];
             }
 
@@ -6941,16 +6955,25 @@ class ChannelMasterController extends Controller
             if (! $latest) {
                 return $this->invSkuNpftRates = [];
             }
+            $cols = array_values(array_intersect(
+                \App\Support\Marketplace\InvBandMargins::METRICS,
+                Schema::getColumnListing('pricing_master_daily_snapshots_sku')
+            ));
             foreach (DB::table('pricing_master_daily_snapshots_sku')
                 ->where('snapshot_date', $latest)
-                ->whereNotNull('avg_pft')
-                ->select(['sku', 'avg_pft'])
+                ->select(array_merge(['sku'], $cols))
                 ->cursor() as $r) {
                 $key = ShopifySku::compactSkuForLookup((string) $r->sku);
                 if ($key === '') {
                     continue;
                 }
-                $out[$key] = (float) $r->avg_pft;
+                $rates = \App\Support\Marketplace\InvBandMargins::ratesFromSnapshot($r);
+                if ($rates !== []) {
+                    $this->invSkuMarginRates[$key] = $rates;
+                }
+                if ($r->avg_pft !== null) {
+                    $out[$key] = (float) $r->avg_pft;
+                }
             }
         } catch (\Throwable $e) {
             Log::warning('INV band NPFT lookup failed: '.$e->getMessage());
@@ -7069,6 +7092,9 @@ class ChannelMasterController extends Controller
             }
             $fields = [];
             foreach (array_keys($this->invDilBandDefs()) as $band) {
+                foreach (\App\Support\Marketplace\InvBandMargins::keys() as $m) {
+                    $fields['inv_'.$m.'_'.$band] = $band.'_'.$m;
+                }
                 $fields['inv_sp_'.$band] = $band.'_sp';
                 $fields['inv_lp_'.$band] = $band.'_lp';
                 $fields['inv_amz_'.$band] = $band.'_amz';
@@ -19701,7 +19727,7 @@ class ChannelMasterController extends Controller
                 \App\Support\Badges\AllMarketplaceMasterBadgeAggregator::PROJECTED_BADGE_FIELDS
             );
             if (in_array($metric, $ammBadgeFields, true)
-                || in_array($metric, \App\Support\Marketplace\AmmColumnHistory::FIELDS, true)) {
+                || \App\Support\Marketplace\AmmColumnHistory::isField((string) $metric)) {
                 $live = $request->input('badge_value');
                 // T Orders / T Views / T CVR cells: the cell value is today's point (per channel too).
                 $isTodayColumn = in_array($metric, ['t_orders', 't_views', 't_cvr', 't_ads_pct', 't_spend'], true);
@@ -19752,7 +19778,7 @@ class ChannelMasterController extends Controller
                             'tone' => 'gray',
                         ];
                     }
-                } elseif (in_array($metric, \App\Support\Marketplace\AmmColumnHistory::FIELDS, true)
+                } elseif (\App\Support\Marketplace\AmmColumnHistory::isField((string) $metric)
                     && $live !== null && $live !== '' && is_numeric($live)) {
                     if ($points !== []) {
                         $points[array_key_last($points)]['value'] = round((float) $live, 2);
