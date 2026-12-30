@@ -3359,7 +3359,7 @@ class OverallAmazonController extends Controller
      */
     public static function amazonNormalizeDecreaseRules(mixed $raw): array
     {
-        $cols = ['dil', 'cvr', 'gpft', 'groi', 'npft', 'nroi', 'inv', 'sold', 'views', 'price'];
+        $cols = ['dil', 'cvr', 'npft', 'nroi', 'sold'];
         $num = static fn ($v): ?float => (is_numeric($v) && $v !== '') ? round((float) $v, 4) : null;
         $rules = [];
         foreach (is_array($raw) ? $raw : [] as $rule) {

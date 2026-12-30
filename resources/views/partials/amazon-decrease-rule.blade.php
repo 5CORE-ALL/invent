@@ -74,28 +74,18 @@
             const AMZ_DEC_COLS = [
                 { key: 'dil', label: 'DIL%' },
                 { key: 'cvr', label: 'CVR% (L30)' },
-                { key: 'gpft', label: 'GPFT%' },
-                { key: 'groi', label: 'GROI%' },
                 { key: 'npft', label: 'NPFT%' },
                 { key: 'nroi', label: 'NROI%' },
-                { key: 'inv', label: 'INV' },
-                { key: 'sold', label: 'A L30 (sold)' },
-                { key: 'views', label: 'Views L30' },
-                { key: 'price', label: 'Price $' }
+                { key: 'sold', label: 'A L30 (sold)' }
             ];
             /** Value of a column for a row (same numbers the table columns / filters use). */
             function amzDecValue(key, d) {
                 switch (key) {
                     case 'dil': { const inv = parseFloat(d['INV']) || 0; return inv === 0 ? 0 : ((parseFloat(d['L30']) || 0) / inv) * 100; }
                     case 'cvr': return amazonRowCvrL30(d);
-                    case 'gpft': return parseFloat(d['GPFT%']) || 0;
-                    case 'groi': return parseFloat(d['GROI%']) || 0;
                     case 'npft': return parseFloat(amazonRowNpftPct(d)) || 0;
                     case 'nroi': return parseFloat(amazonRowNroiPct(d)) || 0;
-                    case 'inv': return parseFloat(d['INV']) || 0;
                     case 'sold': return parseFloat(d['A_L30']) || 0;
-                    case 'views': return parseFloat(d['Sess30']) || 0;
-                    case 'price': return parseFloat(d.price) || 0;
                 }
                 return 0;
             }
