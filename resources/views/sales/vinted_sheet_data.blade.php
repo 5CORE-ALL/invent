@@ -19,6 +19,17 @@
             text-align: center !important;
             justify-content: center !important;
         }
+
+        #vinted-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 0; white-space: nowrap; }
+        #vinted-toolbar > * { flex-shrink: 0; }
+        #vinted-toolbar .btn-sm { padding: 3px 8px; font-size: 12px; }
+        #vinted-toolbar #sku-search { flex: 0 1 130px; min-width: 100px; padding: 3px 8px; font-size: 12px; }
+        #vinted-toolbar .badge { font-size: 12px; padding: 7px 6px; }
+        #vinted-toolbar #summary-stats { display: contents; }
+        #vinted-toolbar #fluf-sync-status { flex: 1 1 0; min-width: 14px; overflow: hidden; text-overflow: ellipsis; text-align: right; margin: 0 !important; font-size: 11px; cursor: help; }
+        @media (max-width: 1199.98px) { #vinted-toolbar #fluf-sync-status { flex: 0 1 auto; } }
+        #fluf-sync-alerts:not(:empty) { margin-bottom: 8px; font-size: 12px; }
+        #vinted-table { height: calc(100vh - 260px); min-height: 420px; }
     </style>
 @endsection
 
@@ -29,37 +40,35 @@
     ])
     <div class="toast-container"></div>
     <div class="row">
-        <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <h4>Vinted Sales Data — Margin {{ number_format($vintedPercentage ?? 95, 0) }}%</h4>
-                <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-                    <a href="{{ route('vinted.analytics') }}" class="btn btn-sm btn-outline-primary">
-                        <i class="fa fa-tags"></i> Analytics / Pricing
-                    </a>
-                    <button type="button" class="btn btn-sm btn-success" id="export-btn"><i class="fa fa-file-excel"></i> Export</button>
-                    <span class="text-muted small">Syncs automatically from Shopify (Fluf) every hour; updates L30 on the Analytics page by SKU</span>
+        <div class="card shadow-sm mb-0">
+            <div id="vinted-toolbar" data-tcb-toolbar>
+                <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search by SKU...">
+                <a href="{{ route('vinted.analytics') }}" class="btn btn-sm btn-outline-primary" title="Analytics / Pricing">
+                    <i class="fa fa-tags"></i> Analytics
+                </a>
+                <button type="button" class="btn btn-sm btn-success" id="export-btn" title="Export CSV" aria-label="Export"><i class="fa fa-file-excel"></i></button>
+                <div id="summary-stats">
+                    <span class="badge bg-primary" id="total-rows-badge">Rows: 0</span>
+                    <span class="badge bg-success" id="total-quantity-badge" title="Total Qty">Qty: 0</span>
+                    <span class="badge" id="total-sales-badge" style="background-color: #17a2b8; color: white;">Sales: $0</span>
+                    <span class="badge bg-dark" id="pft-total-badge" title="GPFT Total (margin {{ number_format($vintedPercentage ?? 95, 0) }}%)">GPFT: $0</span>
+                    <span class="badge" id="gpft-pct-badge" style="background-color: #6f42c1; color: white;">GPFT %: 0%</span>
+                    <span class="badge" id="groi-pct-badge" style="background-color: #fd7e14; color: white;"
+                          title="GROI % = GPFT Total ÷ COGS (LP × qty), for the rows shown">GROI %: 0%</span>
+                    <span class="badge bg-secondary" id="total-cogs-badge">COGS: $0</span>
+                    <span class="badge" id="guessed-sku-badge" style="background-color:#ffc107;color:#212529;cursor:pointer;"
+                          title="Rows whose SKU was guessed from the product title. Click to show only these, click again to show all.">Guessed SKU: 0</span>
                 </div>
-                @include('partials.fluf-sync-status', ['channel' => 'vinted'])
-                <div id="summary-stats" class="mt-2 p-3 bg-light rounded">
-                    <div class="d-flex flex-wrap gap-2">
-                        <span class="badge bg-primary fs-6 p-2" id="total-rows-badge">Rows: 0</span>
-                        <span class="badge bg-success fs-6 p-2" id="total-quantity-badge">Total Qty: 0</span>
-                        <span class="badge fs-6 p-2" id="total-sales-badge" style="background-color: #17a2b8; color: white;">Sales: $0</span>
-                        <span class="badge bg-dark fs-6 p-2" id="pft-total-badge">GPFT Total: $0</span>
-                        <span class="badge fs-6 p-2" id="gpft-pct-badge" style="background-color: #6f42c1; color: white;">G PFT %: 0%</span>
-                        <span class="badge fs-6 p-2" id="groi-pct-badge" style="background-color: #fd7e14; color: white;"
-                              title="G ROI % = GPFT Total ÷ COGS (LP × qty), for the rows shown">G ROI %: 0%</span>
-                        <span class="badge bg-secondary fs-6 p-2" id="total-cogs-badge">COGS: $0</span>
-                        <span class="badge fs-6 p-2" id="guessed-sku-badge" style="background-color:#ffc107;color:#212529;cursor:pointer;"
-                              title="Rows whose SKU was guessed from the product title. Click to show only these, click again to show all.">Guessed SKU: 0</span>
-                    </div>
-                </div>
+                @include('partials.fluf-sync-status', [
+                    'channel' => 'vinted',
+                    'compact' => true,
+                    'alertsTarget' => 'fluf-sync-alerts',
+                    'note' => 'Margin ' . number_format($vintedPercentage ?? 95, 0) . '%. Syncs automatically from Shopify (Fluf) every hour; updates L30 on the Analytics page by SKU',
+                ])
             </div>
+            <div id="fluf-sync-alerts"></div>
             <div class="card-body" style="padding: 0;">
-                <div class="p-2 bg-light border-bottom">
-                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search by SKU...">
-                </div>
-                <div id="vinted-table" style="height: calc(100vh - 280px);"></div>
+                <div id="vinted-table"></div>
             </div>
         </div>
     </div>
@@ -212,12 +221,12 @@
             });
             var gpftPct = totalSales > 0 ? ((totalPft / totalSales) * 100).toFixed(1) : '0';
             $('#total-rows-badge').text('Rows: ' + data.length);
-            $('#total-quantity-badge').text('Total Qty: ' + totalQty.toLocaleString());
+            $('#total-quantity-badge').text('Qty: ' + totalQty.toLocaleString());
             $('#total-sales-badge').text('Sales: $' + Math.round(totalSales).toLocaleString());
-            $('#pft-total-badge').text('GPFT Total: $' + Math.round(totalPft).toLocaleString());
-            $('#gpft-pct-badge').text('G PFT %: ' + gpftPct + '%');
+            $('#pft-total-badge').text('GPFT: $' + Math.round(totalPft).toLocaleString());
+            $('#gpft-pct-badge').text('GPFT %: ' + gpftPct + '%');
             var groiPct = totalCogs > 0 ? ((totalPft / totalCogs) * 100).toFixed(1) : '0';
-            $('#groi-pct-badge').text('G ROI %: ' + groiPct + '%');
+            $('#groi-pct-badge').text('GROI %: ' + groiPct + '%');
             $('#total-cogs-badge').text('COGS: $' + Math.round(totalCogs).toLocaleString());
             var guessed = table.getData().filter(function(r) { return r.sku_source === 'guess'; }).length;
             $('#guessed-sku-badge').text('Guessed SKU: ' + guessed);
@@ -226,9 +235,16 @@
         $('#guessed-sku-badge').on('click', function() {
             guessedOnly = !guessedOnly;
             if (guessedOnly) { table.setFilter("sku_source", "=", "guess"); } else { table.clearFilter(true); }
-            $(this).css('outline', guessedOnly ? '3px solid #212529' : 'none');
+            $(this).css('outline', guessedOnly ? '2px solid #212529' : 'none');
             setTimeout(updateSummary, 100);
         });
+        function fitTable() {
+            var top = document.getElementById('vinted-table').getBoundingClientRect().top + window.scrollY;
+            table.setHeight(Math.max(420, Math.floor(window.innerHeight - top - 70)) + 'px');
+        }
+        $(window).on('resize', fitTable);
+        table.on('dataProcessed', function() { setTimeout(fitTable, 0); });
+        new MutationObserver(fitTable).observe(document.getElementById('fluf-sync-alerts'), { childList: true });
         table.on('dataProcessed', updateSummary);
         table.on('dataFiltered', updateSummary);
         $('#export-btn').on('click', function() { table.download("csv", "vinted_sheet_data.csv"); });
