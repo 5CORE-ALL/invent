@@ -1659,7 +1659,8 @@
                                 });
                             }
                             if (typeof window.ebayPmtRefresh === 'function') window.ebayPmtRefresh();
-                            bootstrap.Dropdown.getOrCreateInstance(btnEl).hide();
+                            if (typeof btnEl.ebayCatClose === 'function') btnEl.ebayCatClose(); // shown as a drawer
+                            else bootstrap.Dropdown.getOrCreateInstance(btnEl).hide();
                             notify('success', (category ? '"' + category + '" set on ' : 'Category cleared on ') + withId.length + ' SKU(s)'
                                 + (noId ? ' (' + noId + ' skipped: no item id)' : '') + '. PMT BID updated.');
                         })

@@ -259,6 +259,26 @@
             #adsRulePmtModal .arp-body { flex: none; grid-template-columns: 1fr; overflow: visible; }
         }
 
+        /* Category */
+        .amz-ng-cat { --a: #b45309; --b: #eab308; }
+        #ebayCatModal { --w: 640px; --h: 36px; }
+        #ebayCatModal .modal-body { overflow: hidden; }
+        #ebay-cat-add-menu { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
+        #ebay-cat-add-info { flex: none; padding: 9px 12px; border-radius: 12px; background: var(--soft); color: var(--acc); font-size: 13px; font-weight: 800; }
+        #ebay-cat-add-info:has(.text-danger) { background: #fff0f2; }
+        #ebayCatModal .ng-cat-search { position: relative; flex: none; }
+        #ebayCatModal .ng-cat-search i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #a3a2b5; font-size: 12px; }
+        #ebayCatModal #ebay-cat-add-search { padding-left: 32px; background: #fff; }
+        #ebay-cat-add-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 4px 8px; }
+        #ebay-cat-add-list > div { grid-column: 1 / -1; padding: 8px; }
+        #ebay-cat-add-list .dropdown-divider { display: none; }
+        #ebayCatModal .ebay-cat-add-item { min-height: 30px; padding: 5px 10px !important; border-radius: 9px !important; background: #f6f6f9; color: var(--ink); font-size: 12.5px; font-weight: 600; line-height: 1.25; white-space: normal; }
+        #ebayCatModal .ebay-cat-add-item:hover:not(:disabled), #ebayCatModal .ebay-cat-add-item:focus-visible { background: var(--soft); color: var(--acc); box-shadow: inset 0 0 0 1.5px var(--acc); }
+        #ebayCatModal .ebay-cat-add-item:disabled { opacity: 1; color: #8b8aa0; cursor: not-allowed; }
+        #ebayCatModal .ebay-cat-add-item[data-category=""] { order: -1; grid-column: 1 / -1; background: #fff0f2; font-weight: 800; text-align: center; }
+        #ebayCatModal .ebay-cat-add-item[data-category=""]:hover:not(:disabled) { background: #fee2e2; box-shadow: inset 0 0 0 1.5px #dc2626; }
+        @media (max-width: 560px) { #ebay-cat-add-list { grid-template-columns: 1fr; } }
+
         @media (max-width: 1400px) {
             #chStdPrcModal .ch-sp-input { width: 44px; }
             #chStdPrcModal .ch-sp-col { padding-left: 6px; padding-right: 6px; }
@@ -722,6 +742,42 @@
                 toStatus(d, 'multi-buy-status');
                 toStatus(d, 'multi-buy-error');
                 inner.remove();
+            })();
+
+            /* ---------- Category: the dropdown becomes a drawer ---------- */
+            (function() {
+                const b = byId('ebay-cat-add-btn'), menu = byId('ebay-cat-add-menu');
+                if (!b || !menu) return;
+                b.removeAttribute('data-bs-toggle');
+                b.removeAttribute('data-bs-auto-close');
+                b.removeAttribute('aria-expanded');
+                b.classList.remove('btn-warning', 'fw-bold');
+                const m = el('div', 'modal fade', '<div class="modal-dialog"><div class="modal-content">'
+                    + '<div class="modal-header"><h5 class="modal-title" id="ebayCatModalLabel"></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>'
+                    + '<div class="modal-body"></div>'
+                    + '<div class="modal-footer"><button type="button" class="btn" data-bs-dismiss="modal">Close</button></div></div></div>');
+                m.id = 'ebayCatModal';
+                m.tabIndex = -1;
+                m.setAttribute('aria-hidden', 'true');
+                m.setAttribute('aria-labelledby', 'ebayCatModalLabel');
+                document.body.appendChild(m);
+                const d = drawer('ebay-cat-add-btn', 'ebayCatModal', 'cat', 'fa-plus', 'Category', 'Set the category of the ticked SKUs. PMT BID follows it.');
+                d.status.textContent = 'Click a category to save it on the ticked SKUs.';
+                cls(menu, '').removeAttribute('style');
+                cls(byId('ebay-cat-add-info'), '');
+                const search = cls(byId('ebay-cat-add-search'), 'form-control');
+                const box = el('div', 'ng-cat-search', '<i class="fas fa-search"></i>');
+                search.before(box);
+                box.appendChild(search);
+                card(byId('ebay-cat-add-list'));
+                d.body.appendChild(menu);
+                const modal = function() { return bootstrap.Modal.getOrCreateInstance(m); };
+                b.ebayCatClose = function() { modal().hide(); };
+                b.addEventListener('click', function() {
+                    b.dispatchEvent(new Event('show.bs.dropdown')); // fills the list
+                    modal().show();
+                });
+                m.addEventListener('shown.bs.modal', function() { search.focus(); });
             })();
         })();
 @endif
