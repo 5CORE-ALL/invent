@@ -160,7 +160,6 @@
                 if (!sku || sku === 'PARENT' || sku.indexOf('PARENT ') === 0) return false;
                 if (!(parseFloat(d['INV']) > 0)) return false;
                 if (!(parseFloat(d.price) > 0)) return false;
-                if (typeof amzIsClearanceSku === 'function' && amzIsClearanceSku(d)) return false;
                 return true;
             }
             /** First rule (top to bottom, with a usable % and condition) that matches the row, as an index; -1 for none. */
@@ -209,7 +208,6 @@
                 if (d.is_parent_summary) probs.push('it is a parent row');
                 if (!(parseFloat(d['INV']) > 0)) probs.push('INV is 0');
                 if (!(parseFloat(d.price) > 0)) probs.push('it has no Price');
-                if (typeof amzIsClearanceSku === 'function' && amzIsClearanceSku(d)) probs.push('it is a clearance SKU');
                 if ($('#amz-dec-only-shown').is(':checked') && !inActive) probs.push('it is hidden by the current table filters and "Only fill the SKUs currently shown" is ticked');
                 out.push(probs.length ? '<span class="text-danger">Skipped because ' + probs.join(', ') + '.</span>' : '<span class="text-success">Eligible.</span>');
                 const trendNow = (typeof amazonCvrTrend === 'function') ? amazonCvrTrend(d, 0.1) : '?';
@@ -238,7 +236,7 @@
                 });
                 if (winner >= 0) {
                     const np = amzDecNewPrice(d, amzDecRulePct(rules[winner]));
-                    out.push('<b>Rule ' + (winner + 1) + ' would set S PRC to ' + (np === null ? 'nothing (price cannot go lower)' : '$' + np.toFixed(2)) + '.</b>');
+                    out.push('<b>Rule ' + (winner + 1) + ' (' + amzDecRulePct(rules[winner]) + '% off $' + (parseFloat(d.price) || 0).toFixed(2) + ' = $' + ((parseFloat(d.price) || 0) * (1 - amzDecRulePct(rules[winner]) / 100)).toFixed(2) + ') would set S PRC to ' + (np === null ? 'nothing (price cannot go lower)' : '$' + np.toFixed(2) + ' = ' + (((parseFloat(d.price) - np) / parseFloat(d.price)) * 100).toFixed(1) + '% below Price, retail-rounded') + '.</b>');
                 }
                 return out.join('<br>');
             }
@@ -382,7 +380,6 @@
                     poolChildren++;
                     if (!(parseFloat(d['INV']) > 0)) { skipped.noInv.push(sku); return; }
                     if (!(parseFloat(d.price) > 0)) { skipped.noPrice.push(sku); return; }
-                    if (typeof amzIsClearanceSku === 'function' && amzIsClearanceSku(d)) { skipped.clearance.push(sku); return; }
                     const i = amzDecFirstRule(rules, d);
                     if (i < 0) { skipped.noRule.push(sku); return; }
                     const price = amzDecNewPrice(d, amzDecRulePct(rules[i]));
@@ -397,7 +394,6 @@
                 };
                 addReason(skipped.noInv, 'have INV 0');
                 addReason(skipped.noPrice, 'have no Price');
-                addReason(skipped.clearance, 'are clearance SKUs');
                 addReason(skipped.noRule, 'match none of the rules (conditions / trend / missing Decrease %)');
                 addReason(skipped.noLower, 'cannot get a price below the current Price');
                 addReason(skipped.noRow, 'were not found in the table');
@@ -423,7 +419,8 @@
                     if (next >= jobs.length) { if (done >= jobs.length) finish(); return; }
                     const j = jobs[next++];
                     amazonPersistClearThenSave(j.sku, j.price, j.row).done(function (response) {
-                        const upd = { SPRICE: j.price, has_custom_sprice: true, SPRICE_STATUS: (response && response.SPRICE_STATUS != null) ? response.SPRICE_STATUS : null };
+                        const savedPrice = (response && parseFloat(response.data) > 0) ? parseFloat(response.data) : j.price;
+                        const upd = { SPRICE: savedPrice, has_custom_sprice: true, SPRICE_STATUS: (response && response.SPRICE_STATUS != null) ? response.SPRICE_STATUS : null };
                         if (response && response.sgpft_percent !== undefined) upd['SGPFT'] = response.sgpft_percent;
                         if (response && response.spft_percent !== undefined) upd['Spft%'] = response.spft_percent;
                         if (response && response.sroi_percent !== undefined) upd['SROI'] = response.sroi_percent;

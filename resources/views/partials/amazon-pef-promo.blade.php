@@ -4810,6 +4810,9 @@
                 // Not before the saved modal has loaded, so a not-yet-read adjustment is never pushed.
                 return !amzRuleIsOn('clearance') || amzClearanceNroiLoaded;
             }
+            // Both rules OFF: a clearance SKU whose S PRC was filled by hand / by the Decrease Rule keeps and shows that saved price.
+            if (typeof window.spriceActiveRule === 'function' && window.spriceActiveRule() === 'none'
+                && d.has_custom_sprice && (parseFloat(d.SPRICE) || 0) > 0) return true;
             return typeof amzStdClearanceTarget === 'function' && amzStdClearanceTarget(d) != null;
         }
         window.amzClearanceHasPrice = amzClearanceHasPrice;
