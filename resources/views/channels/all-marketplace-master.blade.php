@@ -677,24 +677,24 @@
             border-color: #a16207;
             background: #fff;
         }
-        /* Forecast sits directly below Others (right-hand column); INV spans the three columns to their left. */
+        /* INV takes the full second row; Others and Forecast share the row below it. */
         #summary-stats .amm-badge-block--forecast {
-            grid-column: 4;
+            grid-column: 2 / -1;
             grid-row: 3;
             background: #fef9c3;
             border-color: #facc15;
         }
         #summary-stats .amm-badge-block--forecast .amm-badge-block-title { color: #854d0e; }
         #summary-stats .amm-badge-block--others {
-            grid-column: 4;
-            grid-row: 2;
+            grid-column: 1;
+            grid-row: 3;
             background: #fef9c3;
             border-color: #facc15;
         }
         #summary-stats .amm-badge-block--others .amm-badge-block-title { color: #854d0e; }
         #summary-stats .amm-badge-block--inv {
-            grid-column: 1 / 4;
-            grid-row: 2 / 4;
+            grid-column: 1 / -1;
+            grid-row: 2;
             background: #fef9c3;
             border-color: #facc15;
         }
@@ -783,6 +783,10 @@
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
             align-items: stretch;
+        }
+        @media (min-width: 1200px) {
+            #summary-stats .amm-badge-block--inv .ebay2-summary-badge-row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+            #summary-stats .amm-badge-block--forecast .ebay2-summary-badge-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
         }
         #summary-stats .ebay2-summary-badge-row {
             display: flex;
@@ -1067,11 +1071,11 @@
                 grid-row: 3;
             }
             #summary-stats .amm-badge-block--forecast {
-                grid-column: 1;
+                grid-column: 2;
                 grid-row: 4;
             }
             #summary-stats .amm-badge-block--others {
-                grid-column: 2;
+                grid-column: 1;
                 grid-row: 4;
             }
         }
@@ -1107,6 +1111,8 @@
                 grid-column: 1;
                 grid-row: auto;
             }
+            #summary-stats .amm-badge-block--others { order: 1; }
+            #summary-stats .amm-badge-block--forecast { order: 2; }
             #summary-stats .ebay2-summary-badge-row {
                 flex-wrap: wrap;
                 overflow: visible;
