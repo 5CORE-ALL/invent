@@ -147,9 +147,9 @@
                 return true;
             }
             /** First rule (top to bottom, with a usable % and condition) that matches the row, as an index; -1 for none. */
-            function amzDecFirstRule(rules, d) {
+            function amzDecFirstRule(rules, d, ignorePct) {
                 for (let i = 0; i < rules.length; i++) {
-                    if (amzDecRulePct(rules[i]) === null) continue;
+                    if (!ignorePct && amzDecRulePct(rules[i]) === null) continue;
                     if (amzDecRuleMatches(rules[i], d)) return i;
                 }
                 return -1;
@@ -174,7 +174,8 @@
                 const counts = rules.map(function () { return 0; });
                 amzDecPool().forEach(function (d) {
                     if (!amzDecEligible(d)) return;
-                    const i = amzDecFirstRule(rules, d);
+                    // The preview counts the SKUs a rule matches even before its Decrease % is typed.
+                    const i = amzDecFirstRule(rules, d, true);
                     if (i >= 0) counts[i]++;
                 });
                 return counts;
@@ -233,9 +234,12 @@
                 const rules = amzDecRead();
                 const counts = amzDecCounts(rules);
                 $('#amz-dec-table tbody tr').each(function (i) {
-                    const usable = amzDecHasCondition(rules[i]) && amzDecRulePct(rules[i]) !== null;
-                    $(this).find('.amz-dec-count').text(usable ? counts[i].toLocaleString() : '—')
-                        .attr('title', usable ? '' : 'Needs at least one condition (a column with from/to, or a CVR trend) and a Decrease % above 0');
+                    const hasCond = amzDecHasCondition(rules[i]);
+                    const hasPct = amzDecRulePct(rules[i]) !== null;
+                    $(this).find('.amz-dec-count').text(hasCond ? counts[i].toLocaleString() : '—')
+                        .attr('title', !hasCond ? 'Pick at least one condition (a column with from/to, or a CVR trend)'
+                            : (hasPct ? 'SKUs this rule matches' : 'SKUs this rule matches. Type a Decrease % above 0 for it to be used when filling S PRC.'))
+                        .css('color', hasCond && !hasPct ? '#b45309' : '');
                     $(this).find('.amz-dec-num').text(i + 1);
                 });
             }
