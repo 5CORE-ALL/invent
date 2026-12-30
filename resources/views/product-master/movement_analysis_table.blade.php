@@ -14,15 +14,7 @@
         #movement-analysis-table .tabulator-col .tabulator-col-content { padding: 4px 3px; }
         .mat-img { width: 36px; height: 36px; object-fit: contain; border-radius: 4px; background: #f1f5f9; }
 
-        /* Row count sits to the left of the Dil slab badge; both follow the filters. */
-        .mat-badge-row { display: flex; align-items: stretch; gap: 10px; margin: 0 0 14px; }
-        .mat-rows-badge {
-            flex: 0 0 92px; display: flex; flex-direction: column; align-items: center; justify-content: center;
-            border: 1px solid #e2e8f0; border-radius: 8px; background: #eef2ff; color: #312e81; padding: 6px 8px;
-        }
-        .mat-rows-badge .lbl { font-size: 11px; font-weight: 600; color: #6366f1; text-transform: uppercase; letter-spacing: .03em; }
-        .mat-rows-badge .num { font-size: 1.35rem; font-weight: 800; line-height: 1.15; }
-        .mat-rows-badge .sub { font-size: 10px; color: #64748b; text-align: center; }
+        .mat-badge-row { display: flex; align-items: stretch; margin: 0 0 14px; }
         .mat-badge-row.is-collapsed { display: none; }
         /* Fixed height: the Columns button copies the size of the last toolbar button before icons load. */
         #mat-badge-toggle { min-height: 31px; }
@@ -97,11 +89,6 @@
                     </div>
 
                     <div class="mat-badge-row" id="mat-badge-row">
-                        <div class="mat-rows-badge" id="mat-rows-badge" title="Rows in the table after the current filters">
-                            <span class="lbl">Rows</span>
-                            <span class="num" id="mat-rows-num">0</span>
-                            <span class="sub" id="mat-rows-sub"></span>
-                        </div>
                         <div class="mat-sbadge" id="mat-sales-badge"></div>
                     </div>
 
@@ -788,8 +775,6 @@
                 document.getElementById('mat-filter').value = activeBand || '';
                 const shown = table.getDataCount('active');
                 document.getElementById('mat-count').textContent = shown + ' of ' + allRows.length + ' SKUs';
-                document.getElementById('mat-rows-num').textContent = shown.toLocaleString('en-US');
-                document.getElementById('mat-rows-sub').textContent = shown === allRows.length ? 'all SKUs' : 'of ' + allRows.length.toLocaleString('en-US');
             }
             function setBand(key) {
                 activeBand = (key && activeBand === key) ? null : (key || null);
