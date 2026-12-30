@@ -201,7 +201,7 @@
                         <option value="0">All orders (incl. old)</option>
                     </select>
                     <button type="button" class="ls-btn" id="lsFetchRules" title="Choose which carriers are asked for each weight slab, so the automatic fetch is faster">Fetch Rules</button>
-                    <button type="button" class="ls-btn pri" id="lsFetchRates" title="Get the cheapest rate for every listed order, or only the ticked orders when some are ticked">Fetch rates</button>
+                    <span class="ls-sub" id="lsFetchRates" title="Best rates are fetched automatically"></span>
                     <button type="button" class="ls-btn buy" id="lsBulkBuy" title="Tick orders, then buy all their labels at once. You see every price first and can change the carrier.">Buy labels in bulk</button>
                     <span class="ls-spacer"></span>
                     <span class="ls-sub" id="lsOrdersNote"></span>
@@ -477,7 +477,9 @@
                 if (!res.ok) { btn.disabled = false; btn.textContent = 'Save rules'; toast(res.message || 'Could not save the rules', 'err'); return; }
                 window.LS.fetchRules = { slabs: res.slabs, updated_by: res.updated_by, updated_at: res.updated_at };
                 closeModal(); $('#lsModal').classList.remove('wide');
-                toast(res.message + ' Click Fetch rates to re-price with them.', 'ok');
+                toast(res.message + ' Re-pricing the orders with them...', 'ok');
+                if (fetchingRates) { fetchRun++; fetchingRates = false; }
+                fetchAllRates(false);
             };
             draw();
         }
@@ -572,12 +574,12 @@
             const n = selectedOrders().length;
             const bb = $('#lsBulkBuy'); if (bb) bb.textContent = n ? 'Buy ' + n + ' labels' : 'Buy labels in bulk';
             if (fetchingRates) return;
-            $('#lsFetchRates').textContent = n ? 'Fetch rates (' + n + ' ticked)' : 'Fetch rates';
+            $('#lsFetchRates').textContent = '';
         }
         async function fetchAllRates(auto) {
             const btn = $('#lsFetchRates');
             if (fetchingRates) {
-                if (auto !== true) { fetchRun++; fetchingRates = false; refreshFetchLabel(); toast('Stopped. Click Fetch rates to continue.'); }
+                if (auto !== true) { fetchRun++; fetchingRates = false; refreshFetchLabel(); toast('Stopped.'); }
                 return;
             }
             if (!(window.LS.providers || []).some((p) => p.configured)) { if (auto !== true) toast('No shipping API is connected.', 'err'); return; }
@@ -589,7 +591,7 @@
             const run = ++fetchRun;
             fetchingRates = true;
             let done = 0, found = 0, next = 0, firstErr = '';
-            const tick = () => { lastProgress = Date.now(); btn.textContent = 'Stop (' + done + '/' + todo.length + ')'; };
+            const tick = () => { lastProgress = Date.now(); btn.textContent = 'Getting best rates ' + done + '/' + todo.length + '...'; };
             tick();
             const worker = async () => {
                 while (run === fetchRun && next < todo.length) {
@@ -608,7 +610,6 @@
             if (auto === true && found === done) { return; }
             toast('Done. ' + found + ' of ' + done + ' orders priced.' + (found < done ? ' Orders showing "no rate" have the reason on hover' + (firstErr ? ' (first one: ' + firstErr + ')' : '') + '.' : ''), found ? '' : 'err');
         }
-        $('#lsFetchRates').addEventListener('click', () => fetchAllRates(false));
         $('#lsFetchRules').addEventListener('click', openFetchRules);
 
         /* ---------- purchased ---------- */
