@@ -1,5 +1,5 @@
 {{--
-  /ebay-tabulator-view only: gives Std prc vs dil, Ship, Prmt%, Sprc Dil and CVR Price Rule the same buttons and
+  /ebay-tabulator-view only: gives Std prc vs dil, Ship, Prmt%, Sprc Dil, CVR Price Rule, Ads Rule PMT and Multi Buy the same buttons and
   right-side drawers as /amazon-tabulator-view. The shared partials keep their markup and ids (other pages use them);
   this layer rearranges that markup in the browser. Pass 'ruleDrawers' => true to the shared partials so their old styles are skipped.
   Parts: css, script.
@@ -187,6 +187,78 @@
         #ebayCvrRuleModal #ebay-cvr-rule-table th:first-child { width: 46% !important; }
         #ebayCvrRuleModal #ebay-cvr-rule-table th:nth-child(3) { width: 20% !important; }
 
+        /* Ads Rule PMT */
+        .amz-ng-ads { --a: #0e7490; --b: #06b6d4; }
+        .amz-ng-multi { --a: #be185d; --b: #ec4899; }
+        #adsRulePmtModal { --w: min(1320px, 97vw); --h: clamp(22px, 3.2vh, 28px); }
+        #adsRulePmtModal .modal-body { overflow: hidden; }
+        #adsRulePmtModal .arp-pause { border: 1.5px solid var(--line); border-radius: 14px; overflow: hidden; }
+        #adsRulePmtModal .arp-pause-head { gap: 10px; padding: 6px 12px; background: #fff; }
+        #adsRulePmtModal .arp-pause-head .fw-bold { font-size: 13px; font-weight: 800 !important; }
+        #adsRulePmtModal .arp-pause-icon { width: 24px; height: 24px; background: var(--soft); color: var(--acc); font-size: 10px; }
+        #adsRulePmtModal .arp-muted { color: var(--mute); }
+        #adsRulePmtModal .arp-pause-body { max-height: 27vh; padding: 6px 12px 8px; border-top: 1px solid var(--line); }
+        #adsRulePmtModal .arp-pause-table { margin-bottom: 6px !important; }
+        #adsRulePmtModal .arp-pause-table td { padding: 2px 5px; }
+        #adsRulePmtModal .arp-pause-table .form-control { max-width: none; margin: 0; }
+        #adsRulePmtModal .arp-pause-table .badge { padding: 4px 10px; border-radius: 99px; background: var(--soft) !important; color: var(--acc) !important; font-weight: 800; }
+        #adsRulePmtModal .pz-del { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: #a3a2b5; font-size: 11px; }
+        #adsRulePmtModal .pz-del:hover:not(:disabled) { background: #fee2e2; color: #dc2626; }
+        #adsRulePmtModal .arp-body { flex: 1 1 auto; grid-template-columns: 320px minmax(0, 1fr); gap: var(--gap); padding: 0; background: none; }
+        #adsRulePmtModal .arp-rules, #adsRulePmtModal .arp-cats { padding: var(--pad) 12px; border: 1.5px solid var(--line); border-radius: 14px; }
+        #adsRulePmtModal .arp-section-title { margin-bottom: 6px; font-size: 13px; font-weight: 800; letter-spacing: 0; text-transform: none; color: var(--ink); }
+        #adsRulePmtModal .arp-mode-note { margin-bottom: 8px; padding: 5px 10px; border-radius: 10px; }
+        #adsRulePmtModal .arp-rule-list { gap: 6px; }
+        #adsRulePmtModal .arp-rule { grid-template-columns: 24px 1fr auto; gap: 9px; padding: 7px 9px; border: 1.5px solid var(--line); border-radius: 12px; background: #fcfcfe; }
+        #adsRulePmtModal .arp-rule-num { width: 24px; height: 24px; font-weight: 800; }
+        #adsRulePmtModal .arp-rule-cond { font-size: 12px; font-weight: 700; color: var(--ink); }
+        #adsRulePmtModal .arp-rule-bid { border-radius: 8px; background: var(--soft); color: var(--acc); font-size: 10.5px; font-weight: 700; }
+        #adsRulePmtModal .arp-rule-count { min-width: 40px; padding: 0; border: 0; background: none; text-align: right; font-weight: 800; color: var(--ink); }
+        #adsRulePmtModal .arp-rule.is-click:hover, #adsRulePmtModal .arp-rule.is-active { box-shadow: none; border-color: var(--acc); }
+        #adsRulePmtModal .arp-rule.is-active { background: var(--soft); }
+        #adsRulePmtModal .arp-rule-total { margin-top: 0; padding: 7px 12px; border-radius: 12px; background: var(--grad); font-weight: 800; }
+        #adsRulePmtModal .arp-toolbar { gap: 8px; margin-bottom: 8px; }
+        #adsRulePmtModal .arp-search { flex: 1 1 150px; max-width: 220px; }
+        #adsRulePmtModal .arp-search input { padding-left: 28px; }
+        #adsRulePmtModal .arp-filter { flex: 0 1 170px; }
+        #adsRulePmtModal .arp-bulk { flex: 0 1 270px; width: auto; flex-wrap: nowrap; }
+        #adsRulePmtModal .arp-bulk .form-control { min-width: 0; font-size: 12px; }
+        #adsRulePmtModal #ads-rule-pmt-apply-all { padding: 0 12px; border-radius: 0 9px 9px 0; font-size: 12px; }
+        #adsRulePmtModal #ads-rule-pmt-bench-fill { align-self: center; }
+        #adsRulePmtModal .arp-summary { flex: none; margin: 0; padding: 3px 11px; background: var(--soft); color: var(--acc); font-size: 11.5px; font-weight: 800; white-space: nowrap; }
+        #adsRulePmtModal .arp-summary:empty, #adsRulePmtModal #ads-rule-pmt-bench-status:empty { display: none; }
+        #adsRulePmtModal .arp-table-wrap { border: 0; border-radius: 0; }
+        #adsRulePmtModal .arp-table thead th { padding: 5px 6px; background: #fff; color: #8b8aa0; font-size: 10.5px; letter-spacing: .05em; border-bottom: 0; }
+        #adsRulePmtModal .arp-table th.arp-sortable:hover { background: #fff; color: var(--acc); }
+        #adsRulePmtModal .arp-table th.arp-sortable .arp-sort-ind { color: var(--acc); }
+        #adsRulePmtModal .arp-table :is(th, td):not(:first-child) { text-align: center; }
+        #adsRulePmtModal .arp-table td { padding: 2px 6px; font-size: 12.5px; }
+        #adsRulePmtModal .arp-table td:first-child { font-weight: 600; white-space: normal; }
+        #adsRulePmtModal .arp-table tbody tr:hover { background: var(--soft); }
+        #adsRulePmtModal .arp-table input.arp-bench { background: #dcfce7; border-color: #86efac; }
+        #adsRulePmtModal .arp-table input.arp-default { background: #fef3c7; border-color: #fcd34d; }
+        #adsRulePmtModal .ng-status > *, #multiBuyModal .ng-status > * { margin: 0 !important; font-size: 12px; }
+
+        /* Multi Buy */
+        #multiBuyModal { --w: 540px; --h: 38px; }
+        #multiBuyModal .mb-buy-card > .ng-grow { flex: 1 1 auto; min-width: 0; }
+        #multiBuyModal .mb-buy-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+        #multiBuyModal .ng-mb-qty { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--soft); color: var(--acc); font-size: 18px; font-weight: 800; }
+        #multiBuyModal .mb-buy-title { margin: 0; font-size: 14px; font-weight: 800; color: var(--ink); }
+        #multiBuyModal .mb-buy-hint { margin: 0; font-size: 11.5px; letter-spacing: 0; text-transform: none; color: var(--mute); }
+        #multiBuyModal .input-group { flex: 0 0 150px; width: 150px; }
+        #multiBuyModal .input-group .form-control { border-radius: 10px 0 0 10px; font-size: 16px; }
+        #multiBuyModal .input-group-text { height: var(--h); padding: 0 12px; border: 1.5px solid var(--line); border-left: 0; border-radius: 0 10px 10px 0; background: var(--soft); color: var(--acc); font-weight: 800; }
+        #multiBuyModal .ng-mb-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--mute); }
+        #multiBuyModal #multi-buy-reset { margin-top: 4px; }
+        #multiBuyModal #multi-buy-warning { margin: 0 !important; border-radius: 12px !important; font-size: 12px; }
+        #multiBuyModal .ng-btn-ghost { padding: 7px 16px; }
+        #multiBuyModal .ng-btn-main { padding: 7px 20px; }
+        @media (max-width: 900px) {
+            #adsRulePmtModal .modal-body { overflow-y: auto; }
+            #adsRulePmtModal .arp-body { flex: none; grid-template-columns: 1fr; overflow: visible; }
+        }
+
         @media (max-width: 1400px) {
             #chStdPrcModal .ch-sp-input { width: 44px; }
             #chStdPrcModal .ch-sp-col { padding-left: 6px; padding-right: 6px; }
@@ -199,7 +271,7 @@
             #chStdPrcModal .ch-sp-margin-badges .badge { padding: 2px 3px; }
             #chStdPrcModal .ch-sp-badge-val { font-size: 11.5px; }
         }
-         @media (max-width: 1100px) {
+        @media (max-width: 1100px) {
             #chShipSlabModal .ch-ship-cols, #chStdPrcModal .ch-sp-margins { grid-template-columns: 1fr; }
             #chStdPrcModal, #ebayDilGroiModal { --w: 100vw; }
         }
@@ -578,6 +650,78 @@
                 const caps = el('div', 'ng-caps');
                 w.after(caps);
                 ['ebay-cvr-cap-box', 'ebay-cvr-ucap-box'].forEach(function(id) { if (byId(id)) caps.appendChild(byId(id)); });
+            })();
+
+            /** The Ads Rule PMT and Multi Buy windows have their own frame. Give them the standard one drawer() expects. */
+            function reframe(id) {
+                const m = byId(id);
+                if (!m) return null;
+                const c = cls(m.querySelector('.modal-content'), 'modal-content');
+                c.removeAttribute('style');
+                const h = cls(c.querySelector('.arp-header'), 'modal-header');
+                h.removeAttribute('style');
+                const t = h.querySelector('h5');
+                const sub = text(h.querySelector('.arp-subtitle'));
+                t.classList.add('modal-title');
+                const sw = h.querySelector('.arp-switch');
+                if (sw) h.prepend(cls(sw, 'form-check form-switch sprice-rule-sw-single'));
+                h.appendChild(h.querySelector('.btn-close'));
+                const foot = cls(c.querySelector('.arp-footer'), 'modal-footer');
+                const body = el('div', 'modal-body');
+                h.after(body);
+                while (body.nextElementSibling && body.nextElementSibling !== foot) body.appendChild(body.nextElementSibling);
+                return { m: m, body: body, sub: sub };
+            }
+            function toStatus(d, id) { const s = byId(id); if (s) d.status.appendChild(s); }
+
+            /* ---------- Ads Rule PMT ---------- */
+            (function() {
+                const f = reframe('adsRulePmtModal');
+                if (!f) return;
+                const d = drawer('ads-rule-pmt-btn', 'adsRulePmtModal', 'ads', 'fa-bullhorn', 'Ads Rule PMT', f.sub);
+                byId('ads-rule-pmt-btn').classList.remove('btn-primary');
+                const note = f.m.querySelector('#arp-pause-head .me-auto > .arp-muted');
+                const saved = byId('arp-pause-add').nextElementSibling;
+                helpList(d, sentences(text(note)).concat([text(saved)]));
+                note.remove();
+                saved.remove();
+                cls(byId('arp-pause-add'), 'ng-add').removeAttribute('style');
+                byId('arp-pause-rows').closest('table').classList.add('arp-pause-table');
+                f.m.querySelector('#ads-rule-pmt-body').closest('table').classList.add('arp-table');
+                cls(byId('ads-rule-pmt-apply-all'), 'ng-btn ng-btn-ghost');
+                cls(byId('ads-rule-pmt-bench-fill'), 'ng-add');
+                d.status.after(byId('ads-rule-pmt-summary'));
+                toStatus(d, 'ads-rule-pmt-bench-status');
+                toStatus(d, 'ads-rule-pmt-error');
+            })();
+
+            /* ---------- Multi Buy ---------- */
+            (function() {
+                const f = reframe('multiBuyModal');
+                if (!f) return;
+                const d = drawer('multi-buy-btn', 'multiBuyModal', 'multi', 'fa-tags', 'Multi Buy Rule', f.sub);
+                byId('multi-buy-btn').classList.remove('btn-success');
+                const inner = f.body.firstElementChild;
+                all(inner, '.mb-buy-card').forEach(function(c) {
+                    const input = c.querySelector('input');
+                    const title = c.querySelector('.mb-buy-title');
+                    const hint = c.querySelector('.mb-buy-hint');
+                    const qty = el('span', 'ng-mb-qty');
+                    qty.textContent = input.id.slice(-1);
+                    qty.setAttribute('aria-hidden', 'true');
+                    input.setAttribute('aria-label', text(title) + ' discount %');
+                    hint.textContent = 'Default ' + input.getAttribute('data-default') + '%';
+                    const box = el('div', 'ng-grow');
+                    box.append(title, hint);
+                    c.prepend(qty, box);
+                    f.body.appendChild(card(c));
+                });
+                f.body.appendChild(cls(inner.querySelector('.text-muted'), 'ng-mb-note'));
+                f.body.appendChild(byId('multi-buy-warning'));
+                f.body.appendChild(cls(byId('multi-buy-reset'), 'ng-add'));
+                toStatus(d, 'multi-buy-status');
+                toStatus(d, 'multi-buy-error');
+                inner.remove();
             })();
         })();
 @endif
