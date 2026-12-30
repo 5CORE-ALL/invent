@@ -1042,7 +1042,7 @@
                 let $parts = $();
                 if (k === 'dil') $parts = $('#amz-dil-groi-table').closest('.table-responsive').add('#amz-dil-groi-add-btn');
                 else if (k === 'cvr') $parts = $('#amz-cvr-groi-table').closest('.table-responsive');
-                else if (k === 'age') $parts = $('#amz-age-adj-table').closest('.table-responsive').prev('.small').add($('#amz-age-adj-table').closest('.table-responsive')).add('#amz-age-adj-add-btn');
+                else if (k === 'age') $parts = $('#amz-age-adj-table').closest('.table-responsive').prevAll(':not(.plain-top-scroll)').first().filter('.small').add($('#amz-age-adj-table').closest('.table-responsive')).add('#amz-age-adj-add-btn');
                 else if (k === 'lmp') $parts = $('#amz-lmp-cap-table').closest('.table-responsive');
                 else if (k === 'clearance') $parts = $('#amzDilGroiModal .amz-dg-clearance-wrap > .small.text-muted').add('#amz-dg-clearance-block');
                 $parts.toggleClass('amz-dg-dim', !on);

@@ -4,7 +4,8 @@
  * The up/down scrollbar stays on the table body. The bar lives inside the table,
  * so pages that fix the table's height keep their layout.
  * A table that brings its own top scrollbar opts out with data-own-top-scroll.
- * A plain HTML table in the page markup opts in with data-top-scroll on its scrolling container.
+ * Plain HTML tables inside a scrolling container get the same bar automatically.
+ * data-top-scroll on a container forces it on; data-own-top-scroll turns it off.
  */
 (function () {
     'use strict';
@@ -18,7 +19,7 @@
     var F = S + '.tab-top-scroll-fit';
     var H = S + ' > .tabulator-tableholder';
     var PB = '.plain-top-scroll:not(#_)';
-    var PH = '[data-top-scroll].has-top-scroll:not(#_)';
+    var PH = '.plain-top-scroll-on:not(#_)';
     function each(sel, suffix) { return sel.split(',').map(function (x) { return x + suffix; }).join(','); }
     var BARS = B + ',.amm-table-hscroll,' + PB;
     var HOLDERS = H + ',' + PH;
@@ -233,21 +234,40 @@
     }
 
     // Plain HTML tables: the bar sits just above the scrolling container.
-    function bindPlain(holder) {
+    var SKIP = '.tabulator,[data-own-top-scroll],.leftside-menu,.navbar-custom,.footer,.datepicker,.daterangepicker,' +
+        '.ui-datepicker,.bootstrap-datetimepicker-widget,.tempus-dominus-widget,.flatpickr-calendar,.fc,.tox,.ql-editor,' +
+        '.note-editable,.ck-content,.mce-content-body,[contenteditable="true"],.apexcharts-canvas,.swal2-container,' +
+        '.dataTables_scrollHead,.dt-scroll-head,.dataTables_scrollFoot,.dt-scroll-foot';
+    var STOP = 'body,.wrapper,.content-page,.content,.content>.container-fluid,.modal,.modal-dialog,.modal-content,.modal-body,.offcanvas,.offcanvas-body';
+    var live = [];
+
+    function scrolls(el) {
+        var ox = getComputedStyle(el).overflowX;
+        return ox === 'auto' || ox === 'scroll';
+    }
+    function setImp(el, prop, value) {
+        if (el.style.getPropertyValue(prop) !== value) el.style.setProperty(prop, value, 'important');
+    }
+
+    function bindPlain(holder, auto) {
         if (bound.has(holder) || !holder.parentNode) return;
         bound.add(holder);
+        // DataTables keeps its header in a separate block above the scrolling body.
+        var anchor = (holder.matches('.dataTables_scrollBody,.dt-scroll-body') && holder.parentElement) || holder;
 
         var bar = document.createElement('div');
         bar.className = 'plain-top-scroll';
         bar.setAttribute('aria-label', 'Scroll table left and right');
         bar.hidden = true;
         var inner = bar.appendChild(document.createElement('div'));
-        holder.parentNode.insertBefore(bar, holder);
+        if (!auto) anchor.parentNode.insertBefore(bar, anchor);
 
         var lastLeft = 0;
         var echo = new Map();
         var queued = 0;
         var off = false;
+        var fitted = '';
+        var freed = 0;
 
         function range() { return holder.scrollWidth - holder.clientWidth; }
         function move(target, left) {
@@ -268,23 +288,72 @@
         }
         function hide() {
             bar.hidden = true;
-            holder.classList.remove('has-top-scroll');
+            holder.classList.remove('has-top-scroll', 'plain-top-scroll-on');
+            if (auto) { bar.remove(); fitted = ''; }
         }
+
+        // Only a container that mainly holds the table, stacked in normal flow, can take a bar above it.
+        function suitable() {
+            var parent = anchor.parentElement;
+            if (!parent || !scrolls(holder)) return false;
+            var ps = getComputedStyle(parent);
+            var column = /flex/.test(ps.display) && ps.flexDirection === 'column';
+            if (!column && !/^(block|flow-root|list-item)$/.test(ps.display)) return false;
+            var as = getComputedStyle(anchor);
+            if (as.position === 'absolute' || as.position === 'fixed' || as.cssFloat !== 'none' || /^inline/.test(as.display)) return false;
+            if (holder.querySelector('.tabulator')) return false;
+            var table = holder.tagName === 'TABLE' ? holder : holder.querySelector('table');
+            if (!table || !table.offsetHeight) return false;
+            var above = table.getBoundingClientRect().top - holder.getBoundingClientRect().top + holder.scrollTop;
+            return above <= 120;
+        }
+
+        // Line the bar up with the container, whatever margins or width the page gives it.
+        function align() {
+            var as = getComputedStyle(anchor);
+            var key = [anchor.offsetWidth, anchor.offsetLeft, as.marginTop, as.marginLeft, anchor.parentElement.clientWidth].join();
+            if (key === fitted) return;
+            fitted = key;
+            setImp(bar, 'width', '100%');
+            setImp(bar, 'margin', '0');
+            setImp(bar, 'align-self', 'flex-start');
+            var b = bar.getBoundingClientRect(), a = anchor.getBoundingClientRect();
+            var k = b.width / (parseFloat(getComputedStyle(bar).width) || b.width) || 1;
+            var top = parseFloat(as.marginTop) || 0;
+            var left = Math.max(0, (a.left - b.left) / k);
+            var gap = (a.top - b.bottom) / k;
+            setImp(bar, 'width', (Math.round(a.width / k * 100) / 100) + 'px');
+            setImp(bar, 'margin', top + 'px 0px ' + (-Math.round(gap * 100) / 100) + 'px ' + (Math.round(left * 100) / 100) + 'px');
+            // Margins can collapse with the neighbours; correct what is left.
+            var rest = (anchor.getBoundingClientRect().top - bar.getBoundingClientRect().bottom) / k;
+            if (Math.abs(rest) > 0.5) setImp(bar, 'margin-bottom', (Math.round((-gap - rest) * 100) / 100) + 'px');
+        }
+
         function resize() {
             if (queued) cancelAnimationFrame(queued);
             queued = 0;
-            if (off || !holder.isConnected) return;
-            if (bar.nextElementSibling !== holder) holder.parentNode.insertBefore(bar, holder);
+            if (off) return;
+            if (!holder.isConnected) { if (auto) drop(); return; }
+            if (!auto && bar.nextElementSibling !== anchor) anchor.parentNode.insertBefore(bar, anchor);
             // A hidden container has no width, so its bar hides with it.
-            if (!holder.clientWidth || range() <= 1) {
+            // Hiding the bottom bar can free the width of a side scrollbar. Keep the top bar
+            // while the table would overflow again without it, so the two never flicker.
+            if (!holder.clientWidth || range() + (bar.hidden ? 0 : freed) <= 1) {
+                if (!bar.hidden) hide();
+                return;
+            }
+            if (auto && !suitable()) {
                 if (!bar.hidden) hide();
                 return;
             }
             if (bar.hidden) {
-                var ox = getComputedStyle(holder).overflowX;
-                if (ox !== 'auto' && ox !== 'scroll') return;
+                if (!scrolls(holder)) return;
+                if (auto) anchor.parentNode.insertBefore(bar, anchor);
+                var before = holder.clientWidth;
                 bar.hidden = false;
-                holder.classList.add('has-top-scroll');
+                holder.classList.add('has-top-scroll', 'plain-top-scroll-on');
+                freed = auto ? Math.min(20, Math.max(0, holder.clientWidth - before)) : 0;
+                if (auto) align();
                 size();
                 var borders = bar.clientTop + (parseFloat(getComputedStyle(bar).borderBottomWidth) || 0);
                 if (bar.offsetHeight - bar.clientHeight - borders < 6) {
@@ -293,6 +362,9 @@
                     off = measured;
                     return;
                 }
+            } else if (auto) {
+                if (bar.nextElementSibling !== anchor) { anchor.parentNode.insertBefore(bar, anchor); fitted = ''; }
+                align();
             }
             size();
             lastLeft = holder.scrollLeft;
@@ -328,18 +400,98 @@
 
         var observer = new ResizeObserver(queue);
         observer.observe(holder);
-        for (var c = holder.firstElementChild; c; c = c.nextElementSibling) observer.observe(c);
+        function watch(el) { if (el && el !== holder) observer.observe(el); queue(); }
+        function drop() {
+            if (holder.isConnected) return;
+            off = true;
+            observer.disconnect();
+            hide();
+            bound.delete(holder);
+            live.splice(live.indexOf(entry), 1);
+        }
+        var entry = { holder: holder, watch: watch, drop: drop };
+        if (auto) live.push(entry);
+        else for (var c = holder.firstElementChild; c; c = c.nextElementSibling) observer.observe(c);
         resize();
+        return entry;
     }
 
-    function scanPlain() {
-        document.querySelectorAll('[data-top-scroll]').forEach(function (el) {
-            try { bindPlain(el); } catch (e) { if (window.console) console.warn('[top-scroll]', e); }
-        });
+    function findHolder(table) {
+        if (table.parentElement && table.parentElement.closest('table')) return null;
+        if (table.closest(SKIP) || table.closest('[data-top-scroll]')) return null;
+        var n = table;
+        for (var i = 0; n && i < 5; i++, n = n.parentElement) {
+            if (n.matches(STOP)) return null;
+            if (scrolls(n)) return n;
+        }
+        return null;
     }
+
+    var entries = new WeakMap();
+    function scanPlain(root) {
+        if (!root) {
+            live.slice().forEach(function (e) { e.drop(); });
+            document.querySelectorAll('[data-top-scroll]').forEach(function (el) {
+                try { bindPlain(el, false); } catch (e) { if (window.console) console.warn('[top-scroll]', e); }
+            });
+            root = document.body;
+            if (!root) return;
+        }
+        var list = root.tagName === 'TABLE' ? [root] : root.getElementsByTagName('table');
+        for (var i = 0; i < list.length; i++) {
+            try {
+                var holder = findHolder(list[i]);
+                if (!holder) continue;
+                var entry = entries.get(holder);
+                if (!entry || live.indexOf(entry) < 0) {
+                    entry = bindPlain(holder, true);
+                    if (!entry) continue;
+                    entries.set(holder, entry);
+                }
+                entry.watch(list[i]);
+            } catch (e) { if (window.console) console.warn('[top-scroll]', e); }
+        }
+    }
+
+    var pending = [], pendingTimer = 0;
+    function later(node) {
+        if (node) pending.push(node);
+        if (pendingTimer) return;
+        pendingTimer = setTimeout(function () {
+            pendingTimer = 0;
+            var nodes = pending;
+            pending = [];
+            live.slice().forEach(function (e) { e.drop(); });
+            if (nodes.length > 50) { scanPlain(); return; }
+            nodes.forEach(function (n) { if (n.isConnected) scanPlain(n); });
+        }, 100);
+    }
+    function noticePlain(records) {
+        if (document.readyState === 'loading') return;
+        for (var i = 0; i < records.length; i++) {
+            var r = records[i], t = r.target;
+            if (t.nodeType !== 1 || /^(TABLE|TBODY|THEAD|TFOOT|TR|TD|TH)$/.test(t.tagName)) continue;
+            if (live.length && r.removedNodes.length && !t.closest('.tabulator')) {
+                for (var k = 0; k < r.removedNodes.length; k++) {
+                    var gone = r.removedNodes[k];
+                    if (gone.nodeType === 1 && gone.firstElementChild && !gone.classList.contains('plain-top-scroll')) { later(null); break; }
+                }
+            }
+            for (var j = 0; j < r.addedNodes.length; j++) {
+                var n = r.addedNodes[j];
+                if (n.nodeType !== 1 || n.classList.contains('plain-top-scroll')) continue;
+                if (n.tagName === 'TABLE' || (n.firstElementChild && n.getElementsByTagName('table').length)) {
+                    if (!t.closest('.tabulator')) later(n);
+                }
+            }
+        }
+    }
+    window.addEventListener('resize', function () {
+        clearTimeout(noticePlain.timer);
+        noticePlain.timer = setTimeout(scanPlain, 250);
+    });
 
     function scan() {
-        scanPlain();
         if (!window.Tabulator) return;
         document.querySelectorAll('.tabulator').forEach(function (el) {
             try { bind(el); } catch (e) { if (window.console) console.warn('[top-scroll]', e); }
@@ -351,6 +503,7 @@
     function start() {
         // Tables can be built late or rebuilt after being destroyed.
         new MutationObserver(function (records) {
+            noticePlain(records);
             if (!window.Tabulator) return;
             for (var i = 0; i < records.length; i++) {
                 var t = records[i].target;
@@ -368,6 +521,8 @@
     }
 
     start();
-    document.addEventListener('DOMContentLoaded', scan);
-    window.addEventListener('load', scan);
+    function scanAll() { scan(); scanPlain(); }
+    if (document.readyState !== 'loading') scanPlain();
+    document.addEventListener('DOMContentLoaded', scanAll);
+    window.addEventListener('load', scanAll);
 })();

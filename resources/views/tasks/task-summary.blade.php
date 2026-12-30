@@ -1491,7 +1491,7 @@
                         @endforeach
                     </div>
                     <div class="ts-top-scroll" id="ts-top-scroll" hidden><div></div></div>
-                    <div class="table-responsive" id="ts-table-scroll">
+                    <div class="table-responsive" id="ts-table-scroll" data-own-top-scroll>
                         <table class="table table-hover table-striped table-bordered mb-0 task-summary-table">
                             <thead class="table-light">
                                 <tr>
