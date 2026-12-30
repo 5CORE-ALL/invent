@@ -374,6 +374,8 @@
                                 <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                             </ul>
                         </div>
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'aliexpress', 'amzRuleMode' => 'dec'])
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'aliexpress', 'amzRuleMode' => 'inc'])
                         <button id="clear-sprice-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
                         <span id="ae-discount-container" class="ms-1" style="display:none;">
                             <span class="d-inline-flex align-items-center gap-1">
@@ -676,6 +678,8 @@
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'aliexpress'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'aliexpress'])
     @include('partials.aliexpress-zero-sold-automation', ['zsPart' => 'modal'])
+@include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'aliexpress', 'amzRuleMode' => 'dec'])
+@include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'aliexpress', 'amzRuleMode' => 'inc'])
 @endsection
 
 @section('script-bottom')
@@ -1457,6 +1461,58 @@
             e.preventDefault();
             clearSpriceForSelected();
         });
+
+        // Decrease / Increase Rule (generic partial): Price base = Price (`price`) like the Prc Mode Apply;
+        // S PRC saved with the page's own endpoint (aliexpress.pricing.save.sprice) as a one-element batch. No push (the Ali push button is untouched).
+        // AliExpress has no CVR / CVR trend data on this page, so those rule columns show as n/a.
+        const chRuleAdapter = {
+            table: () => table,
+            sku: d => d && d.sku,
+            isParent: d => aeIsParentRow(d),
+            inv: d => aeInvQty(d),
+            price: d => parseFloat(d && d.price) || 0,
+            // Dil column: OV L30 / INV
+            l30: d => parseFloat(d && d.ov_l30) || 0,
+            // No Ads% on AliExpress: NPFT% = GPFT% and NROI% = GROI% (same as the NPFT% / NROI% filters)
+            npft: d => parseFloat(d && d.gpft) || 0,
+            nroi: d => parseFloat(d && d.groi) || 0,
+            // AL30 column
+            sold: d => parseFloat(d && d.al30) || 0,
+            // Same price prep + row patch as saveSpriceUpdates (LMP cap, wipe, clear flags), then the same POST.
+            save: (sku, price, row) => {
+                const d = (row && row.getData) ? (row.getData() || {}) : {};
+                const prev = { sprice: d.sprice, SPRICE: d.SPRICE, sgpft: d.sgpft, sroi: d.sroi, has_custom_sprice: d.has_custom_sprice, SPRICE_STATUS: d.SPRICE_STATUS, SPRICE_PUSHED_VALUE: d.SPRICE_PUSHED_VALUE };
+                const prepared = aePrepareSpriceToSave(d, price);
+                if (!(prepared.sprice > 0)) return Promise.reject(new Error('no valid S PRC'));
+                if (window.amzSpriceClearedSkus) window.amzSpriceClearedSkus.delete(String(sku).trim().toUpperCase());
+                if (typeof chPromoWipeSpriceRow === 'function') chPromoWipeSpriceRow(row);
+                row.update({ sprice: prepared.sprice, sgpft: prepared.sgpft, sroi: prepared.sroi, SPRICE_STATUS: null, SPRICE_PUSHED_VALUE: null });
+                const post = function () {
+                    return $.ajax({
+                        url: '{{ route("aliexpress.pricing.save.sprice") }}',
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                        data: { updates: [{ sku: sku, sprice: prepared.sprice }] }
+                    });
+                };
+                const run = (typeof chPromoEnqueueSpriceSave === 'function') ? chPromoEnqueueSpriceSave(post) : post();
+                return Promise.resolve(run).then(function (res) {
+                    if (!res || !res.success || !(parseInt(res.updated, 10) > 0)) {
+                        return Promise.reject(new Error((res && (res.error || res.message)) || 'server did not update the S PRC'));
+                    }
+                    return Object.assign({}, res, { chRuleSprice: prepared.sprice });
+                }).catch(function (err) {
+                    try { row.update(prev); row.reformat(); } catch (e) { /* ignore */ }
+                    throw err;
+                });
+            },
+            // The row was already patched in save() (same as Apply); just repaint it.
+            applySaved: (row) => { try { row.reformat(); } catch (e) { /* ignore */ } },
+            // aeNotify(msg, type): success / warning / error
+            toast: (type, message) => aeNotify(message, type)
+        };
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'aliexpress', 'amzRuleMode' => 'dec'])
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'aliexpress', 'amzRuleMode' => 'inc'])
 
         function applyAeDiscount() {
             const discountType = $('#ae-discount-type').val();

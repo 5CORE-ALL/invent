@@ -292,6 +292,8 @@
                         <button type="button" id="export-pricing-btn" class="btn btn-sm btn-success pricing-filter-item" title="Export">
                             <i class="fas fa-file-excel"></i>
                         </button>
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'shein', 'amzRuleMode' => 'dec'])
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'shein', 'amzRuleMode' => 'inc'])
                         @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'shein'])
                         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'shein'])
                         @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'button', 'zsChannel' => 'shein'])
@@ -549,6 +551,8 @@
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'shein'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'shein'])
     @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'modal', 'zsChannel' => 'shein'])
+@include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'shein', 'amzRuleMode' => 'dec'])
+@include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'shein', 'amzRuleMode' => 'inc'])
 @endsection
 
 @section('script-bottom')
@@ -1096,6 +1100,53 @@
                 }
             });
         }
+
+        // Decrease / Increase Rule (generic partial): Price base = Sp. Price (special_offer, else original_price) like the Prc Mode Apply;
+        // S PRC saved with the page's own endpoint (shein.pricing.save.sprice) as a one-element batch. No push (the Push button is untouched).
+        // Shein has no CVR / CVR trend data on this page, so those rule columns show as n/a.
+        const chRuleAdapter = {
+            table: () => table,
+            sku: d => d && d.sku,
+            isParent: d => sheinIsParentRow(d),
+            inv: d => sheinInvQty(d),
+            price: d => parseFloat(d && d.special_offer) || parseFloat(d && d.original_price) || 0,
+            // Dil column: OV L30 / INV
+            l30: d => parseFloat(d && d.ov_l30) || 0,
+            // NPFT% = GPFT% and NROI% = GROI% (Shein has no Ads%; same as the NPFT% / NROI% filters)
+            npft: d => parseFloat(d && d.gpft) || 0,
+            nroi: d => parseFloat(d && d.groi) || 0,
+            // Sh L30 column
+            sold: d => parseFloat(d && d.al30) || 0,
+            // Same price prep as Apply (LMP cap), same row patch, then the same POST saveSpriceUpdates sends.
+            save: (sku, price, row) => {
+                const d = (row && row.getData) ? (row.getData() || {}) : {};
+                const prev = { sprice: d.sprice, SPRICE: d.SPRICE, sgpft: d.sgpft, sroi: d.sroi, has_custom_sprice: d.has_custom_sprice };
+                const prepared = sheinPrepareSpriceToSave(d, price);
+                if (!(prepared.sprice > 0)) return Promise.reject(new Error('no valid S PRC'));
+                if (typeof chPromoWipeSpriceRow === 'function') chPromoWipeSpriceRow(row);
+                row.update({ sprice: prepared.sprice, sgpft: prepared.sgpft, sroi: prepared.sroi });
+                return $.ajax({
+                    url: '{{ route("shein.pricing.save.sprice") }}',
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    data: { updates: [{ sku: sku, sprice: prepared.sprice }] }
+                }).then(function (res) {
+                    if (!res || !res.success || !(parseInt(res.updated, 10) > 0)) {
+                        return $.Deferred().reject(new Error((res && (res.error || res.message)) || 'server did not update the S PRC'));
+                    }
+                    return $.extend({}, res, { chRuleSprice: prepared.sprice, chRuleSgpft: prepared.sgpft, chRuleSroi: prepared.sroi });
+                }).then(null, function (err) {
+                    try { row.update(prev); row.reformat(); } catch (e) { /* ignore */ }
+                    return $.Deferred().reject(err);
+                });
+            },
+            // The row was already patched in save() (same as Apply); just repaint it.
+            applySaved: (row) => { try { row.reformat(); } catch (e) { /* ignore */ } },
+            // sheinLinksNotify(message, type): success / warning / error
+            toast: (type, message) => sheinLinksNotify(message, type)
+        };
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'shein', 'amzRuleMode' => 'dec'])
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'shein', 'amzRuleMode' => 'inc'])
 
         /**
          * Prc Mode target: exact S PRC (to the cent, no .99 / retail rounding) that makes SGROI% (= SNROI%, Shein has no Ads%) equal the target.

@@ -1022,9 +1022,11 @@
 
                     <select id="dil-filter" class="form-select form-select-sm" style="width: auto; display: inline-block;">
                         <option value="all">DIL%</option>
-                        <option value="red">Red &lt;25%</option>
+                        <option value="d0_10">0-10%</option>
+                        <option value="d10_25">10-25%</option>
                         <option value="green">Green 25-50%</option>
-                        <option value="pink">Pink 50%+</option>
+                        <option value="d50_100">50-100%</option>
+                        <option value="d100plus">&gt;100%</option>
                     </select>
 
                     <select id="rating-filter" class="form-select form-select-sm" style="width: auto; display: inline-block;"
@@ -1062,6 +1064,8 @@
 
                     @include('partials.amazon-pef-promo', ['amazonPefPromoPart' => 'buttons'])
                     @include('partials.amazon-cvr-price-rule', ['amazonCvrRulePart' => 'buttons'])
+                    @include('partials.amazon-decrease-rule', ['amazonDecRulePart' => 'buttons', 'amzRuleMode' => 'dec'])
+                    @include('partials.amazon-decrease-rule', ['amazonDecRulePart' => 'buttons', 'amzRuleMode' => 'inc'])
                     @include('partials.amazon-basket-promo', ['amazonBasketPromoPart' => 'buttons'])
                     @include('partials.amazon-multi-buy', ['amazonMultiBuyPart' => 'buttons'])
 
@@ -1645,6 +1649,8 @@
 
     @include('partials.amazon-pef-promo', ['amazonPefPromoPart' => 'modals'])
     @include('partials.amazon-cvr-price-rule', ['amazonCvrRulePart' => 'modals'])
+    @include('partials.amazon-decrease-rule', ['amazonDecRulePart' => 'modals', 'amzRuleMode' => 'dec'])
+    @include('partials.amazon-decrease-rule', ['amazonDecRulePart' => 'modals', 'amzRuleMode' => 'inc'])
     @include('partials.amazon-basket-promo', ['amazonBasketPromoPart' => 'modals'])
     @include('partials.amazon-multi-buy', ['amazonMultiBuyPart' => 'modals'])
 
@@ -4715,6 +4721,9 @@
                 }
             });
 
+            @include('partials.amazon-decrease-rule', ['amazonDecRulePart' => 'script', 'amzRuleMode' => 'dec'])
+            @include('partials.amazon-decrease-rule', ['amazonDecRulePart' => 'script', 'amzRuleMode' => 'inc'])
+
             /** CVR slab/trend helpers for toolbar filters (not tied to bulk SPRICE rules). */
             function amazonCvrIsZero(cvr) {
                 const v = parseFloat(cvr);
@@ -6909,12 +6918,14 @@
                 const nroiFilter = $('#nroi-filter').val();
                 const npftFilter = $('#npft-filter').val();
                 const diffFilter = $('#diff-filter').val();
-                const cvrFilter = $('#cvr-filter').val();
+                const cvrFilters = (($('#cvr-filter').val() || [])).filter(function (v) { return v !== 'all'; });
+                const cvrFilter = cvrFilters.length ? 'multi' : 'all';
                 const cvrTrendFilter = $('#cvr-trend-filter').val();
                 const al30TrendFilter = $('#al30-trend-filter').val();
                 const pal30TrendFilter = $('#pal30-trend-filter').val();
                 const cvrDeltaFilter = $('#cvr-delta-filter').val();
-                const dilFilter = $('#dil-filter').val();
+                const dilFilters = (($('#dil-filter').val() || [])).filter(function (v) { return v !== 'all'; });
+                const dilFilter = dilFilters.length ? 'multi' : 'all';
                 const ratingFilter = $('#rating-filter').val();
                 const parentFilter = $('#parent-filter').val();
                 // Parents mode: only parent rows, and every filter is evaluated on the PARENT row's own values
@@ -7106,23 +7117,24 @@
                             ? amazonCvrIsZero(cvr)
                             : (!isFinite(cvr) || Math.abs(cvr) < 0.005);
 
-                        if (cvrFilter === 'zero' || cvrFilter === '0-0') return isZero;
-                        if (isZero) return false;
-
-                        // Legacy option values → new slab keys
-                        let key = cvrFilter;
-                        if (key === '0-3') key = 'yellow';
-                        else if (key === '3-7') key = 'blue';
-                        else if (key === '7-13') key = 'green';
-                        else if (key === '13plus') key = 'pink';
-
                         const slab = (typeof amazonCvrSlab === 'function')
                             ? amazonCvrSlab(cvr, slabs.low, slabs.mid, slabs.high)
                             : (cvr <= slabs.low ? 'red' : (cvr <= slabs.mid ? 'blue' : (cvr <= (slabs.high + 0.01) ? 'green' : 'pink')));
-                        // Yellow band uses internal key "red" in amazonCvrSlab
-                        if (key === 'yellow') return slab === 'red';
-                        if (key === 'blue' || key === 'green' || key === 'pink') return slab === key;
-                        return true;
+                        // A row passes when it matches ANY ticked band.
+                        return cvrFilters.some(function (sel) {
+                            if (sel === 'zero' || sel === '0-0') return isZero;
+                            if (isZero) return false;
+                            // Legacy option values → new slab keys
+                            let key = sel;
+                            if (key === '0-3') key = 'yellow';
+                            else if (key === '3-7') key = 'blue';
+                            else if (key === '7-13') key = 'green';
+                            else if (key === '13plus') key = 'pink';
+                            // Yellow band uses internal key "red" in amazonCvrSlab
+                            if (key === 'yellow') return slab === 'red';
+                            if (key === 'blue' || key === 'green' || key === 'pink') return slab === key;
+                            return true;
+                        });
                     });
                 }
 
@@ -7187,10 +7199,14 @@
                         const l30 = parseFloat(data['L30']) || 0;
                         const dil = inv === 0 ? 0 : (l30 / inv) * 100;
 
-                        if (dilFilter === 'red') return dil < 25;
-                        if (dilFilter === 'green') return dil >= 25 && dil < 50;
-                        if (dilFilter === 'pink') return dil >= 50;
-                        return true;
+                        return dilFilters.some(function (sel) {
+                            if (sel === 'd0_10') return dil >= 0 && dil < 10;
+                            if (sel === 'd10_25') return dil >= 10 && dil < 25;
+                            if (sel === 'green') return dil >= 25 && dil < 50;
+                            if (sel === 'd50_100') return dil >= 50 && dil <= 100;
+                            if (sel === 'd100plus') return dil > 100;
+                            return true;
+                        });
                     });
                 }
 
@@ -7329,6 +7345,92 @@
                     updateRowSelectAllCheckbox();
                 }, 100);
             }
+
+            // Tick-box (multi-select) dropdown over a <select>; the select stays as the data holder (.val() = array).
+            (function () {
+                if (!document.getElementById('amz-ms-style')) {
+                    const st = document.createElement('style');
+                    st.id = 'amz-ms-style';
+                    st.textContent = '.amz-ms-btn{width:auto;display:inline-block;text-align:left;cursor:pointer;min-width:84px}.amz-ms-btn.has-sel{border-color:#1a56b7;background-color:#eef4ff;font-weight:600}'
+                        + '.amz-ms-panel{position:fixed;z-index:3000;min-width:170px;max-height:340px;overflow-y:auto;background:#fff;border:1px solid #b6c2d9;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:4px 0;font-size:13px}'
+                        + '.amz-ms-panel label{display:flex;align-items:center;gap:8px;margin:0;padding:5px 12px;cursor:pointer;font-weight:400;color:#222}.amz-ms-panel label:hover{background:#eef4ff}.amz-ms-panel label.is-on{background:#dbe8ff;font-weight:600}'
+                        + '.amz-ms-panel .amz-ms-clear{border-bottom:1px solid #e3e8f0;font-weight:600;color:#1a56b7}';
+                    document.head.appendChild(st);
+                }
+                function makeMulti(sel) {
+                    if (!sel || sel.dataset.ms === '1') return;
+                    sel.dataset.ms = '1';
+                    sel.multiple = true;
+                    Array.prototype.forEach.call(sel.options, function (o) { o.selected = false; });
+                    sel.style.display = 'none';
+                    const allLabel = (sel.querySelector('option[value="all"]') || {}).textContent || 'All';
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'form-select form-select-sm amz-ms-btn';
+                    sel.insertAdjacentElement('afterend', btn);
+                    let panel = null;
+                    const label = function () {
+                        const on = Array.prototype.filter.call(sel.options, function (o) { return o.selected && o.value !== 'all'; });
+                        btn.classList.toggle('has-sel', on.length > 0);
+                        btn.textContent = on.length === 0 ? allLabel : (on.length === 1 ? on[0].textContent : on.length + ' selected');
+                        btn.title = on.length ? on.map(function (o) { return o.textContent; }).join(', ') : (sel.title || '');
+                    };
+                    const onScroll = function (e) { if (panel && !panel.contains(e.target)) close(); };
+                    const outside = function (e) { if (panel && !panel.contains(e.target) && e.target !== btn) close(); };
+                    function close() {
+                        if (panel) { panel.remove(); panel = null; }
+                        document.removeEventListener('mousedown', outside, true);
+                        window.removeEventListener('resize', close);
+                        window.removeEventListener('scroll', onScroll, true);
+                    }
+                    const changed = function () { label(); $(sel).trigger('change'); };
+                    btn.addEventListener('click', function () {
+                        if (panel) { close(); return; }
+                        panel = document.createElement('div');
+                        panel.className = 'amz-ms-panel';
+                        const clear = document.createElement('label');
+                        clear.className = 'amz-ms-clear';
+                        clear.textContent = allLabel + ' (clear selection)';
+                        clear.addEventListener('click', function (e) {
+                            e.preventDefault();
+                            Array.prototype.forEach.call(sel.options, function (o) { o.selected = false; });
+                            panel.querySelectorAll('input').forEach(function (i) { i.checked = false; });
+                            panel.querySelectorAll('label.is-on').forEach(function (l) { l.classList.remove('is-on'); });
+                            changed();
+                        });
+                        panel.appendChild(clear);
+                        Array.prototype.forEach.call(sel.options, function (o) {
+                            if (o.value === 'all') return;
+                            const l = document.createElement('label');
+                            const cb = document.createElement('input');
+                            cb.type = 'checkbox';
+                            cb.checked = o.selected;
+                            l.classList.toggle('is-on', o.selected);
+                            l.appendChild(cb);
+                            l.appendChild(document.createTextNode(o.textContent));
+                            cb.addEventListener('change', function () {
+                                o.selected = cb.checked;
+                                l.classList.toggle('is-on', cb.checked);
+                                changed();
+                            });
+                            panel.appendChild(l);
+                        });
+                        document.body.appendChild(panel);
+                        const r = btn.getBoundingClientRect();
+                        const ph = Math.min(panel.offsetHeight, 340);
+                        let top = r.bottom + 2;
+                        if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 2);
+                        panel.style.top = top + 'px';
+                        panel.style.left = Math.max(8, Math.min(r.left, window.innerWidth - panel.offsetWidth - 8)) + 'px';
+                        document.addEventListener('mousedown', outside, true);
+                        window.addEventListener('resize', close);
+                        window.addEventListener('scroll', onScroll, true);
+                    });
+                    label();
+                }
+                makeMulti(document.getElementById('cvr-filter'));
+                makeMulti(document.getElementById('dil-filter'));
+            })();
 
             $('#inventory-filter, #gpft-filter, #roi-filter, #nroi-filter, #npft-filter, #diff-filter, #cvr-filter, #cvr-trend-filter, #al30-trend-filter, #pal30-trend-filter, #cvr-delta-filter, #dil-filter, #rating-filter, #parent-filter, #status-filter, #sold-filter, #sprice-filter').on('change', function() {
                 applyFilters();

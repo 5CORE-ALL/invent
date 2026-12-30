@@ -744,6 +744,8 @@
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'reverb'])
                     @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'button', 'zsChannel' => 'reverb'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'reverb'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'reverb', 'amzRuleMode' => 'dec'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'reverb', 'amzRuleMode' => 'inc'])
 
                     <div class="btn-group flex-shrink-0">
                         <button type="button" class="btn btn-sm dropdown-toggle" id="reverb-s-bump-menu-btn"
@@ -936,6 +938,8 @@
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'reverb'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'reverb'])
     @include('partials.mirakl-zero-sold-automation', ['zsPart' => 'modal', 'zsChannel' => 'reverb'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'reverb', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'reverb', 'amzRuleMode' => 'inc'])
 
     <div class="modal fade" id="reverbDilVsSBumpModal" tabindex="-1" aria-labelledby="reverbDilVsSBumpModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-md">
@@ -3931,6 +3935,34 @@
                 }
             });
         }
+
+        // Decrease / Increase Rule (generic partial): the same per-SKU S PRC save the Prc Mode Apply uses (no push).
+        const chRuleAdapter = {
+            table: () => table,
+            sku: d => reverbRowSku(d),
+            isParent: d => isReverbParentRow(d),
+            inv: d => parseFloat(d && d.INV) || 0,
+            price: d => parseFloat(d && d['RV Price']) || 0,
+            // Dil column: OV L30 / INV
+            l30: d => parseFloat(d && d['L30']) || 0,
+            // CVR% column: RV L30 / Views x 100 (0 without views)
+            cvr: d => {
+                const views = parseFloat(d && d['Views']) || 0;
+                return views === 0 ? 0 : ((parseFloat(d && d['RV L30']) || 0) / views) * 100;
+            },
+            // NPFT% column: GPFT% - Ads%
+            npft: d => (parseFloat(d && d['GPFT%']) || 0) - (parseFloat(REVERB_CHANNEL_ADS_PCT) || 0),
+            // NROI% column (null / not finite counts as 0, like the NROI% filter)
+            nroi: d => { const v = reverbComputeNetRoi(d); return (v == null || !isFinite(v)) ? 0 : v; },
+            sold: d => parseFloat(d && d['RV L30']) || 0,
+            save: (sku, price, row) => reverbSaveHandSprice(row, sku, price),
+            // reverbSaveHandSprice already patched the row (SPRICE + metrics + dataset) when the save returned
+            applySaved: (row) => { try { row.reformat(); } catch (e) { /* ignore */ } },
+            // showToast(message, type): no warning colour, so a warning is shown as an error (red)
+            toast: (type, message) => showToast(message, type === 'success' ? 'success' : 'error')
+        };
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'reverb', 'amzRuleMode' => 'dec'])
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'reverb', 'amzRuleMode' => 'inc'])
 
         $('#reverb-prc-apply-btn').on('click', function() {
             const $applyBtn = $(this);

@@ -445,6 +445,13 @@
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
                     </div>
+                    {{-- Decrease / Increase Rule (TikTok 1 only; TikTok 2 has no rule storage key) --}}
+                    @if ($tiktokPromoChannel === 'tiktok')
+                    <div class="d-inline-flex align-items-center gap-1 flex-shrink-0">
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'tiktok', 'amzRuleMode' => 'dec'])
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'tiktok', 'amzRuleMode' => 'inc'])
+                    </div>
+                    @endif
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => $tiktokPromoChannel])
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => $tiktokPromoChannel])
                     @include('partials.tiktok-zero-sold-automation', ['zsPart' => 'button', 'zsChannel' => $tiktokPromoChannel])
@@ -993,6 +1000,10 @@
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => $tiktokPromoChannel])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => $tiktokPromoChannel])
     @include('partials.tiktok-zero-sold-automation', ['zsPart' => 'modal', 'zsChannel' => $tiktokPromoChannel])
+    @if ($tiktokPromoChannel === 'tiktok')
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'tiktok', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'tiktok', 'amzRuleMode' => 'inc'])
+    @endif
 
 @endsection
 
@@ -2935,6 +2946,70 @@
                     }
                 });
             }
+
+            // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only, never a push.
+            const chRuleAdapter = {
+                table: () => table,
+                sku: d => d && d['(Child) sku'],
+                isParent: d => ttIsParentRow(d),
+                inv: d => parseFloat(d && d.INV) || 0,
+                price: d => ttLivePrice(d),
+                l30: d => parseFloat(d && d['L30']) || 0,
+                cvr: d => ttListingCvr(d) || 0,
+                npft: d => parseFloat(d && d['PFT %']) || 0,
+                nroi: d => { const v = ttComputeNroi(d); return (v === null || !isFinite(v)) ? 0 : v; },
+                sold: d => parseFloat(d && d['TT L30']) || 0,
+                save: (sku, price, row) => {
+                    let sprice = price;
+                    // Same LMP / Std Prc cap the page's own Apply uses before it saves.
+                    if (row && Number(sprice) > 0 && typeof chPromoFinalSpriceToSave === 'function') {
+                        sprice = chPromoFinalSpriceToSave(row.getData(), sprice);
+                    }
+                    if (!(Number(sprice) > 0)) return Promise.reject(new Error('A positive S PRC is required'));
+                    return new Promise(function(resolve, reject) {
+                        $.ajax({
+                            url: TTP_CFG.saveSprice,
+                            method: 'POST',
+                            dataType: 'json',
+                            headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                            data: { sku: sku, sprice: sprice },
+                            success: function(response) {
+                                if (response && response.success === false) {
+                                    reject({ message: response.error || 'Failed to save SPRICE' });
+                                    return;
+                                }
+                                resolve(Object.assign({}, response || {}, { _chRulePrice: sprice }));
+                            },
+                            error: function(xhr) { reject({ error: true, xhr: xhr }); }
+                        });
+                    });
+                },
+                applySaved: (row, sku, price, response) => {
+                    const saved = (response && Number(response._chRulePrice) > 0) ? Number(response._chRulePrice) : price;
+                    const d = row.getData() || {};
+                    const lp = parseFloat(d.LP_productmaster) || 0;
+                    const ship = parseFloat(d.Ship_productmaster) || 0;
+                    const margin = getRowMarginFactor(d);
+                    const sgpft = (response && response.sgpft_percent !== undefined) ? response.sgpft_percent
+                        : (saved > 0 ? Math.round(((saved * margin - ship - lp) / saved) * 100 * 100) / 100 : 0);
+                    const spft = (response && response.spft_percent !== undefined) ? response.spft_percent : sgpft;
+                    const sroi = (response && response.sroi_percent !== undefined) ? response.sroi_percent
+                        : (lp > 0 ? Math.round(((saved * margin - lp - ship) / lp) * 100 * 100) / 100 : 0);
+                    const patch = (typeof chPromoSpricePatch === 'function')
+                        ? chPromoSpricePatch(saved)
+                        : { SPRICE: saved, sprice: saved, has_custom_sprice: true };
+                    Object.assign(patch, { SPRICE: saved, SGPFT: sgpft, SPFT: spft, SROI: sroi, has_custom_sprice: true });
+                    row.update(patch);
+                    if (typeof chPromoPatchDatasetSprice === 'function') chPromoPatchDatasetSprice(sku, patch);
+                    try { row.reformat(); } catch (e) { /* ignore */ }
+                },
+                // showToast(message, type): only error / success / info have a colour here, so a warning shows as info.
+                toast: (type, message) => showToast(message, type === 'warning' ? 'info' : type)
+            };
+            @if ($tiktokPromoChannel === 'tiktok')
+            @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'tiktok', 'amzRuleMode' => 'dec'])
+            @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'tiktok', 'amzRuleMode' => 'inc'])
+            @endif
 
             // Initialize Tabulator
             table = new Tabulator("#tiktok-table", {

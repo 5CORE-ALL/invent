@@ -272,6 +272,8 @@
                         </div>
                         @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'faire'])
                         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'faire'])
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'faire', 'amzRuleMode' => 'dec'])
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'faire', 'amzRuleMode' => 'inc'])
                         <button type="button" id="fr-push-to-faire-btn" class="btn btn-sm btn-primary pricing-filter-item" style="display: none;"
                             title="Push SPRICE for selected SKUs to Faire (or all with SPRICE if none selected)">
                             <i class="fas fa-upload"></i> Push to Faire
@@ -443,6 +445,8 @@
 
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'faire'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'faire'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'faire', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'faire', 'amzRuleMode' => 'inc'])
 
     <div class="modal fade" id="uploadFaireViewsModal" tabindex="-1">
         <div class="modal-dialog">
@@ -1541,6 +1545,61 @@
             });
             if (updates.length) saveFaireSpriceUpdates(updates);
         }
+
+        // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only (skip_push, no queue), never a push.
+        const chRuleAdapter = {
+            table: () => table,
+            sku: d => d && d.sku,
+            isParent: d => frIsParentRow(d),
+            inv: d => parseFloat(d && d.inv) || 0,
+            price: d => parseFloat(d && d.price) || 0,
+            // Same as the Dil column: OV L30 / INV
+            l30: d => parseFloat(d && d.ov_l30) || 0,
+            // Same as the CVR column (field cvr, else units sold / views)
+            cvr: d => {
+                let v = parseFloat(d && d.cvr);
+                if (!Number.isFinite(v) || v < 0) {
+                    const views = parseFloat(d && d.views) || 0;
+                    const units = parseFloat(d && d.units_sold) || 0;
+                    v = views > 0 ? (units / views) * 100 : 0;
+                }
+                return v;
+            },
+            // Faire Ads% = 0 and Ship is not used, so NPFT% = GPFT% and NROI% = GROI% (the page's SNPFT / SNROI are defined the same way)
+            npft: d => parseFloat(d && d.gpft) || 0,
+            nroi: d => parseFloat(d && d.groi) || 0,
+            // Same as the Sold column (al30)
+            sold: d => parseFloat(d && d.al30) || 0,
+            save: (sku, price, row) => {
+                // Same final-price step as the page's Apply (saveFaireSpriceUpdates)
+                const sprice = (row && Number(price) > 0) ? chPromoFinalSpriceToSave(row.getData(), price) : 0;
+                if (!Number.isFinite(sprice) || !(sprice > 0)) return Promise.reject(new Error('A positive S PRC is required'));
+                return new Promise(function(resolve, reject) {
+                    saveChannelSpriceBatch([{ sku: sku, sprice: sprice }], { skip_push: true, queue_push: false }).then(function(res) {
+                        resolve(Object.assign({}, res || {}, { _chRulePrice: sprice }));
+                    }, function(err) {
+                        reject((err && err.status) ? { xhr: err } : new Error(String(err || 'save failed')));
+                    });
+                });
+            },
+            applySaved: (row, sku, price, response) => {
+                const sprice = (response && response._chRulePrice) || price;
+                // Same patch as saveFaireSpriceUpdates
+                const metrics = frFaireSpriceMetrics(row.getData() || {}, sprice);
+                const patch = { ...metrics, SNPFT: metrics.sgpft, sprice: sprice, SPRICE: sprice, push_status: null };
+                row.update(patch);
+                try { row.reformat(); } catch (e) { /* ignore */ }
+                allTableData.forEach(d => { if (d && d.sku === sku) Object.assign(d, patch); });
+                // One refresh after a burst of saves, not one per SKU.
+                clearTimeout(window._frRuleRefreshT);
+                window._frRuleRefreshT = setTimeout(function() {
+                    try { frRefreshSpriceCells(); updateSummary(); } catch (e) { /* ignore */ }
+                }, 400);
+            },
+            toast: (type, message) => chPromoToast(type, message)
+        };
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'faire', 'amzRuleMode' => 'dec'])
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'faire', 'amzRuleMode' => 'inc'])
 
         function normalizeRows(rowsInput) {
             if (Array.isArray(rowsInput)) {

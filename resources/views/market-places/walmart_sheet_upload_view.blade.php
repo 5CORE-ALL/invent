@@ -429,6 +429,8 @@
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
                     </div>
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'walmart_sheet', 'amzRuleMode' => 'dec'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'walmart_sheet', 'amzRuleMode' => 'inc'])
                     <div id="summary-stats">
                     <div class="d-flex flex-wrap gap-2">
                         <!-- Top Metrics -->
@@ -615,6 +617,9 @@
             </div>
         </div>
     </div>
+
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'walmart_sheet', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'walmart_sheet', 'amzRuleMode' => 'inc'])
 @endsection
 
 @section('script-bottom')
@@ -1388,6 +1393,43 @@
             
             $('#select-all-checkbox').prop('checked', allFilteredSelected);
         }
+
+        // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only (/walmart-sheet-update-cell), never a push.
+        const chRuleAdapter = {
+            table: () => table,
+            sku: d => d && d.sku,
+            isParent: d => String((d && d.sku) || '').trim().toUpperCase().indexOf('PARENT') === 0,
+            inv: d => parseFloat(d && d.INV) || 0,
+            // same base the page's own Prc Mode Decrease / Increase Apply takes the % off (W Prc = API price)
+            price: d => parseFloat(d && d.api_price) || 0,
+            // DIL column = OV L30 / INV
+            l30: d => parseFloat(d && d.L30) || 0,
+            cvr: d => parseFloat(d && d.cvr_percent) || 0,
+            npft: d => parseFloat(d && d.pft) || 0,
+            nroi: d => parseFloat(d && d.roi) || 0,
+            // sold L30 = W L30 (same number the W 0 Sold / W >0 Sold badges use)
+            sold: d => parseFloat(d && d.total_qty) || 0,
+            // no CVR trend (no prior-period CVR) on this page
+            save: (sku, price, row) => fetch('/walmart-sheet-update-cell', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                },
+                body: JSON.stringify({ sku: sku, field: 'sprice', value: Number(price) })
+            }).then(r => r.json().catch(() => ({})).then(j => {
+                if (!r.ok || !j || !j.success) throw new Error((j && (j.error || j.message)) || ('HTTP ' + r.status));
+                return j;
+            })),
+            applySaved: (row, sku, price, response) => {
+                row.update({ sprice: Number(price) });
+                try { row.reformat(); } catch (e) { /* ignore */ }
+            },
+            // page showToast(message, type): success | error | anything else = info
+            toast: (type, message) => showToast(message, type)
+        };
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'walmart_sheet', 'amzRuleMode' => 'dec'])
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'walmart_sheet', 'amzRuleMode' => 'inc'])
 
         // Custom price rounding function to round to .99 endings
         function roundToRetailPrice(price) {

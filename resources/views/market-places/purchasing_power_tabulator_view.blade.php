@@ -176,6 +176,8 @@
                     <button type="button" id="pp-clear-sprice-top-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'purchasing_power'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'purchasing_power'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'purchasing_power', 'amzRuleMode' => 'dec'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'purchasing_power', 'amzRuleMode' => 'inc'])
                     <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent..." title="Search Parent">
                     <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU..." title="Search SKU">
 
@@ -265,6 +267,8 @@
 
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'purchasing_power'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'purchasing_power'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'purchasing_power', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'purchasing_power', 'amzRuleMode' => 'inc'])
 @endsection
 
 @section('script-bottom')
@@ -926,6 +930,62 @@
                 $applyBtn.prop('disabled', false).html(applyHtml);
             });
         });
+
+        // Decrease / Increase Rule (generic partial): the same S PRC batch save the Prc Mode Apply uses (a batch of one SKU, no push).
+        const chRuleAdapter = {
+            table: () => table,
+            sku: d => d && d['(Child) sku'],
+            isParent: d => ppIsParentRow(d),
+            inv: d => parseFloat(d && d.INV) || 0,
+            price: d => parseFloat(d && d['PP Price']) || 0,
+            // Dil column: OV L30 / INV
+            l30: d => parseFloat(d && d['L30']) || 0,
+            // CVR filter on this page: PP L30 / OV L30 x 100 (the page has no Views / CVR column)
+            cvr: d => {
+                const ov = parseFloat(d && d['L30']) || 0;
+                return ov > 0 ? ((parseFloat(d && d['PP L30']) || 0) / ov) * 100 : 0;
+            },
+            // NPFT% column: no ads on Purchasing Power, so NPFT% = GPFT%
+            npft: d => { const p = parseFloat(d && d['GPFT%']); return isFinite(p) ? p : 0; },
+            // NROI% column: no ads, so NROI% = ROI% (GROI%)
+            nroi: d => { const p = parseFloat(d && d['ROI%']); return isFinite(p) ? p : 0; },
+            sold: d => parseFloat(d && d['PP L30']) || 0,
+            save: (sku, price, row) => new Promise(function(resolve, reject) {
+                // A Price floor, as in Prc Mode Apply
+                const p = row ? ppAmzFloor(row.getData(), price) : price;
+                $.ajax({
+                    url: '/pp-save-sprice-batch',
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    data: { updates: [{ sku: sku, sprice: p }] }
+                }).done(function(resp) {
+                    if (!resp || resp.success === false || !(Number(resp.updated) >= 1)) {
+                        reject({ message: (resp && (resp.message || resp.error)) || 'S PRC was not saved' });
+                        return;
+                    }
+                    resolve(Object.assign({}, resp, { _chRulePrice: p }));
+                }).fail(function(xhr) {
+                    reject({ xhr: xhr });
+                });
+            }),
+            applySaved: (row, sku, price, response) => {
+                const p = Number((response && response._chRulePrice) || price);
+                ppForgetClearedSprice(sku);
+                const m = ppSpriceMetrics(row.getData(), p);
+                const patch = (typeof chPromoSpricePatch === 'function')
+                    ? chPromoSpricePatch(p)
+                    : { SPRICE: p, sprice: p, has_custom_sprice: true };
+                row.update(Object.assign(patch, {
+                    SGPFT: m.sgpft, SPFT: m.sgpft, SROI: m.sroi, SNROI: m.sroi, SGROI: m.sroi,
+                    sprice_manual: true, SPRICE_STATUS: 'applied', push_status: 'applied'
+                }));
+                try { row.reformat(); } catch (e) { /* ignore */ }
+            },
+            // showToast(message, type): no warning colour, so a warning is shown as an error (red)
+            toast: (type, message) => showToast(message, type === 'success' ? 'success' : 'error')
+        };
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'purchasing_power', 'amzRuleMode' => 'dec'])
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'purchasing_power', 'amzRuleMode' => 'inc'])
 
         function updateSelectAllCheckbox() {
             if (!table) return;

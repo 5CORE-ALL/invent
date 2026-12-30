@@ -207,6 +207,8 @@
                                 <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                             </ul>
                         </div>
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'instagram', 'amzRuleMode' => 'dec'])
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'instagram', 'amzRuleMode' => 'inc'])
 
                         <form id="import-form" class="d-flex align-items-center gap-1 mb-0">
                             @csrf
@@ -261,6 +263,8 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'instagram'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'instagram'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'instagram', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'instagram', 'amzRuleMode' => 'inc'])
 @include('partials.tabulator-column-box-auto')
 @endsection
 
@@ -1298,5 +1302,50 @@
             }
         });
     }
+
+    // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only, never a push.
+    // No CVR trend (L30 vs prior period) on this page, so the trend option is left out (the modal hides it).
+    const chRuleAdapter = {
+        table: () => table,
+        sku: d => d && d.sku,
+        isParent: d => dpIsParentRow(d),
+        inv: d => dpInv(d),
+        price: d => parseFloat(d && d.price) || 0,          // same base as the Prc Mode Apply
+        l30: d => parseFloat(d && d.ov_l30) || 0,           // OV L30, same as the Dil column
+        cvr: d => parseFloat(d && d.cvr) || 0,              // same field as the CVR% filter
+        npft: d => parseFloat(d && d.gpft) || 0,            // NPFT = GPFT (no ads), same as the NPFT filter
+        nroi: d => parseFloat(d && d.groi) || 0,            // NROI = GROI (no ads), same as the NROI filter
+        sold: d => dpSoldQty(d),                            // sold L30 (al30), same as the Sold filter
+        save: (sku, price, row) => new Promise(function(resolve, reject) {
+            // Same LMP cap as the Prc Mode Apply (saveSpriceUpdates), S PRC save only, no wipe, no push.
+            const rd = row ? row.getData() : null;
+            const val = (rd && typeof chPromoFinalSpriceToSave === 'function') ? chPromoFinalSpriceToSave(rd, price) : price;
+            if (!(Number(val) > 0)) { reject(new Error('A positive S PRC is required')); return; }
+            $.ajax({
+                url: "{{ route('instagram.analytics.save.sprice') }}",
+                method: 'POST',
+                dataType: 'json',
+                data: { _token: '{{ csrf_token() }}', updates: [{ sku: sku, sprice: val }] },
+                success: function(res) {
+                    if (res && res.success === true) resolve(Object.assign({}, res, { _chRulePrice: val }));
+                    else reject(new Error((res && res.message) || 'Failed to save SPRICE'));
+                },
+                error: function(xhr) { reject({ error: true, xhr: xhr }); }
+            });
+        }),
+        applySaved: (row, sku, price, response) => {
+            const p = (response && response._chRulePrice) || price;
+            const d = row.getData() || {};
+            const m = dpSpriceMetrics(d, p);
+            const patch = (typeof chPromoSpricePatch === 'function') ? chPromoSpricePatch(p) : { sprice: p, SPRICE: p, has_custom_sprice: true };
+            Object.assign(patch, { sgpft: m.sgpft, SGPFT: m.sgpft, sroi: m.sroi, SROI: m.sroi });
+            row.update(patch);
+            if (typeof chPromoPatchDatasetSprice === 'function') chPromoPatchDatasetSprice(sku, patch);
+            try { row.reformat(); } catch (e) { /* ignore */ }
+        },
+        toast: (type, message) => showToast(message, type === 'warning' ? 'info' : type)   // page toast: showToast(message, type)
+    };
+    @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'instagram', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'instagram', 'amzRuleMode' => 'inc'])
 </script>
 @endsection

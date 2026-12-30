@@ -38,8 +38,12 @@ class GofoProbeCommand extends Command
         $from = (string) $this->option('from');
         $consignee = ['consigneeCountry' => 'US', 'consigneeState' => (string) $this->option('state'), 'consigneeCity' => (string) $this->option('city'), 'consigneeCode' => $to, 'consigneeStreet' => '9876 Wilshire Blvd'];
         $shipper = ['shipperCountry' => 'US', 'shipperState' => 'California', 'shipperCity' => 'Ontario', 'shipperCode' => $from, 'shipperStreet' => '1 Warehouse Way'];
-        $parcel = ['weight' => 2.5, 'weightUnit' => 'LB', 'length' => 10, 'width' => 8, 'height' => 6, 'sizeUnit' => 'IN'];
+        $parcel = ['entryPort' => $api->entryPort(['state' => 'California']), 'weight' => 2.5, 'weightUnit' => 'LB', 'length' => 10, 'width' => 8, 'height' => 6, 'sizeUnit' => 'IN'];
 
+        // "Entry port is required": find which JSON key GOFO reads (estimate only, nothing is ordered).
+        foreach (['entryPort', 'entry_port', 'cntryPort', 'originHub', 'inboundPort'] as $key) {
+            $show('E: costEstimation with '.$key.'='.$api->entryPort(['state' => 'California']), $api->costEstimation(['orderConsignee' => $consignee, 'orderShipper' => $shipper, $key => $api->entryPort(['state' => 'California'])] + array_diff_key($parcel, ['entryPort' => 1])));
+        }
         $show('Auth + ZIP check (verifyDelivery)', $api->verifyDelivery($consignee));
         $show('A: costEstimation, consignee only (what Label Studio sent before)', $api->costEstimation(['orderConsignee' => $consignee] + $parcel));
         $show('B: costEstimation, consignee + shipper (what Label Studio sends now)', $api->costEstimation(['orderConsignee' => $consignee, 'orderShipper' => $shipper] + $parcel));

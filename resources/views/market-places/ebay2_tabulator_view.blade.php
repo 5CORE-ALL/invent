@@ -508,6 +508,8 @@
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'ebay2'])
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'ebay2'])
                     @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'buttons', 'ebayCvrRuleChannel' => 'ebay2'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'ebay2', 'amzRuleMode' => 'dec'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'ebay2', 'amzRuleMode' => 'inc'])
 @include('market-places.partials.ebay-pmt-multibuy', ['pmtPart' => 'buttons', 'pmtAccount' => 'ebay2'])
                     @include('partials.ebay-zero-sold-coupon', ['ebayZeroSoldPart' => 'button', 'ebayZeroSoldChannel' => 'ebay2'])
 
@@ -898,6 +900,8 @@
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'ebay2'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'ebay2'])
     @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'modals', 'ebayCvrRuleChannel' => 'ebay2'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'ebay2', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'ebay2', 'amzRuleMode' => 'inc'])
 @include('market-places.partials.ebay-pmt-multibuy', ['pmtPart' => 'modals', 'pmtAccount' => 'ebay2'])
     @include('partials.ebay-zero-sold-coupon', ['ebayZeroSoldPart' => 'modal', 'ebayZeroSoldChannel' => 'ebay2'])
 
@@ -2774,6 +2778,64 @@
                     }
                 });
             }
+
+            // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only, never a push.
+            const chRuleAdapter = {
+                table: () => table,
+                sku: d => d && d['(Child) sku'],
+                isParent: d => isEbay2TabulatorParentRow(d),
+                inv: d => (typeof chPromoShopifyInv === 'function') ? chPromoShopifyInv(d) : (parseFloat(d && d.INV) || 0),
+                price: d => parseFloat(d && d['eBay Price']) || 0,
+                l30: d => (typeof chPromoOvL30 === 'function') ? chPromoOvL30(d) : (parseFloat(d && d['L30']) || 0),
+                cvr: d => parseFloat(d && d.SCVR) || 0,
+                npft: d => (parseFloat(d && d['GPFT%']) || 0) - (parseFloat(EBAY2_CHANNEL_ADS_PCT) || 0),
+                nroi: d => { const v = ebay2ComputeNetRoi(d, 'eBay Price'); return (v === null || !isFinite(v)) ? 0 : v; },
+                sold: d => parseFloat(d && d['eBay L30']) || 0,
+                trend: d => {
+                    const c30 = parseFloat(d && d.SCVR) || 0, c60 = parseFloat(d && d.CVR_60) || 0, tol = 0.1;
+                    return c30 > c60 + tol ? 'up' : (c30 < c60 - tol ? 'down' : 'equal');
+                },
+                save: (sku, price, row) => {
+                    let sprice = price;
+                    if (row && Number(sprice) > 0) {
+                        sprice = (typeof chPromoFinalSpriceToSave === 'function')
+                            ? chPromoFinalSpriceToSave(row.getData(), sprice)
+                            : (typeof ebay2CapSpriceToLmp === 'function'
+                                ? ebay2CapSpriceToLmp(row.getData(), sprice)
+                                : (window.SpriceLmpCap ? SpriceLmpCap.prepare(row.getData(), sprice) : sprice));
+                    }
+                    if (!(Number(sprice) > 0)) return Promise.reject(new Error('A positive S PRC is required'));
+                    const attempt = function(n) {
+                        return new Promise(function(resolve, reject) {
+                            if (row) ebay2SafeRowUpdate(row, { SPRICE_STATUS: 'processing' });
+                            $.ajax({
+                                url: '/save-ebay2-sprice',
+                                method: 'POST',
+                                dataType: 'json',
+                                data: { sku: sku, sprice: sprice, skip_push: 1, manual: 1, _token: '{{ csrf_token() }}' },
+                                success: function(response) {
+                                    resolve(Object.assign({}, response || {}, { _chRulePrice: sprice }));
+                                },
+                                error: function(xhr) {
+                                    if (n < 1) {
+                                        setTimeout(function() { attempt(n + 1).then(resolve, reject); }, 2000);
+                                    } else {
+                                        if (row) ebay2SafeRowUpdate(row, { SPRICE_STATUS: 'error' });
+                                        reject({ error: true, xhr: xhr });
+                                    }
+                                }
+                            });
+                        });
+                    };
+                    return attempt(0);
+                },
+                applySaved: (row, sku, price, response) => {
+                    ebay2ApplySavedSprice(row, sku, (response && response._chRulePrice) || price, response || {});
+                },
+                toast: (type, message) => showToast(type, message)
+            };
+            @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'ebay2', 'amzRuleMode' => 'dec'])
+            @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'ebay2', 'amzRuleMode' => 'inc'])
 
             // Sold dropdown (Sold / Sold > 0 / 0 Sold): drives the same filter as the 0 Sold / > 0 Sold badges
             (function() {

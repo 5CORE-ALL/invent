@@ -293,6 +293,10 @@
                     </button>
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'newegg'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'newegg'])
+                    <span class="d-inline-flex align-items-center gap-1 flex-shrink-0">
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'newegg', 'amzRuleMode' => 'dec'])
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'newegg', 'amzRuleMode' => 'inc'])
+                    </span>
 
                     <button type="button" id="sugg-amz-prc-btn" class="btn btn-sm btn-info flex-shrink-0"
                         title="Suggest Amazon Price: copy A Prc to S PRC for checked SKUs. Skips clearance and missing prices.">
@@ -471,6 +475,8 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'newegg'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'newegg'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'newegg', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'newegg', 'amzRuleMode' => 'inc'])
 
     <div class="modal fade" id="uploadViewsModal" tabindex="-1">
         <div class="modal-dialog">
@@ -3093,6 +3099,71 @@
                     }
                 });
             }
+
+            // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only, never a push.
+            // NPFT% / NROI% are what the NPFT% / NROI% columns show (neLivePriceMetrics: GPFT / GROI, Newegg has no ads).
+            const chRuleAdapter = {
+                table: () => table,
+                sku: d => d && d.sku,
+                isParent: d => neIsParentRow(d),
+                inv: d => parseFloat(d && (d.inv != null ? d.inv : d.INV)) || 0,
+                price: d => parseFloat(d && d.price) || 0,
+                l30: d => parseFloat(d && d.ovl30) || 0, // DIL% column = OVL30 / INV
+                cvr: d => { const v = neCvrValue(d); return isFinite(v) ? v : 0; },
+                npft: d => { const m = neLivePriceMetrics(d); return (m.gpft !== null && isFinite(m.gpft)) ? m.gpft : 0; },
+                nroi: d => { const m = neLivePriceMetrics(d); return (m.groi !== null && isFinite(m.groi)) ? m.groi : 0; },
+                sold: d => parseFloat(d && d.l30) || 0,
+                trend: d => { const t = neCvrTrend(d); return t === 'flat' ? 'equal' : t; },
+                save: (sku, price, row) => new Promise(function(resolve, reject) {
+                    const rd = row ? row.getData() : null;
+                    const live = rd ? (Math.round((Number(rd.price) || 0) * 100) / 100) : 0;
+                    // Above the live Newegg price = the page's Increase mode (no rule caps, from_price check, increase flag).
+                    // Below it = the page's Decrease mode (LMP / Std caps, A Price floor).
+                    const isInc = live > 0 && Number(price) > live + 0.004;
+                    let item;
+                    if (isInc) {
+                        item = { sku: sku, sprice: Math.round(Number(price) * 100) / 100, from_price: live };
+                    } else {
+                        const capped = rd
+                            ? ((typeof chPromoFinalSpriceToSave === 'function') ? chPromoFinalSpriceToSave(rd, price) : neApplyAmzFloor(rd, price))
+                            : price;
+                        item = { sku: sku, sprice: capped };
+                    }
+                    if (!(Number(item.sprice) > 0)) { reject(new Error('A positive S PRC is required')); return; }
+                    $.ajax({
+                        url: "{{ route('newegg.pricing.save.sprice.bulk') }}",
+                        method: 'POST',
+                        dataType: 'json',
+                        headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' },
+                        contentType: 'application/json',
+                        data: JSON.stringify({ updates: [item], suggest_amazon: false, increase: isInc }),
+                        success: function(res) {
+                            const errs = (res && Array.isArray(res.errors)) ? res.errors : [];
+                            const results = (res && Array.isArray(res.results)) ? res.results : [];
+                            const hit = results.find(function(r) { return r && r.sku === sku; }) || results[0];
+                            if (!res || !res.success || errs.length || !hit) {
+                                const first = errs[0];
+                                reject(new Error(first ? (first.error || String(first)) : ((res && res.error) || 'save failed')));
+                                return;
+                            }
+                            resolve({ _chRuleResult: hit, _chRuleIncrease: isInc, _chRulePrice: item.sprice });
+                        },
+                        error: function(xhr) { reject({ error: true, xhr: xhr }); }
+                    });
+                }),
+                applySaved: (row, sku, price, response) => {
+                    // Same reconcile as saveSpriceUpdates: the server's authoritative SPRICE / SPFT / SROI.
+                    const r = (response && response._chRuleResult) || {};
+                    const sp = (r.sprice != null) ? r.sprice : ((response && response._chRulePrice) || price);
+                    const patch = { SPRICE: sp, sprice: sp, spft: r.spft, sroi: r.sroi, increase_sprice: r.increase_sprice ?? null };
+                    if (response && response._chRuleIncrease) Object.assign(patch, { push_status: 'saved', SPRICE_STATUS: 'saved', SPRICE_ERROR: null });
+                    row.update(patch);
+                    try { row.reformat(); } catch (e) { /* ignore */ }
+                },
+                toast: (type, message) => showToast(message, type)
+            };
+            @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'newegg', 'amzRuleMode' => 'dec'])
+            @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'newegg', 'amzRuleMode' => 'inc'])
 
             function updateSummary() {
                 const data = table.getData("active");

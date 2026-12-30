@@ -152,6 +152,21 @@
             min-width: 10em;
             max-width: 16em;
         }
+        .wt-ms-btn {
+            display: block; width: 12em; min-width: 10em; max-width: 16em; margin-top: 4px; padding: 2px 18px 2px 4px;
+            font-size: 9px; line-height: 1.5; text-align: left; background: #fff; color: #333; border: 1px solid #ced4da;
+            border-radius: 4px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative;
+        }
+        .wt-ms-btn::after { content: '\25BE'; position: absolute; right: 5px; top: 1px; }
+        .wt-ms-btn.has-sel { border-color: #1a56b7; background: #eef4ff; font-weight: 600; }
+        .wt-ms-panel {
+            position: fixed; z-index: 3000; min-width: 230px; max-height: 340px; overflow-y: auto; background: #fff;
+            border: 1px solid #b6c2d9; border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.2); padding: 4px 0; font-size: 12px;
+        }
+        .wt-ms-panel label { display: flex; align-items: center; gap: 8px; margin: 0; padding: 4px 12px; cursor: pointer; font-weight: 400; color: #222; }
+        .wt-ms-panel label:hover { background: #eef4ff; }
+        .wt-ms-panel label.is-on { background: #dbe8ff; font-weight: 600; }
+        .wt-ms-panel .wt-ms-clear { border-bottom: 1px solid #e3e8f0; font-weight: 600; color: #1a56b7; }
         .table-responsive thead th.th-wt-act-lb-filter,
         .table-responsive thead th.item-dim-decl-header[data-col-key="wt_decl"] {
             min-width: 10em;
@@ -4127,9 +4142,9 @@
                 if (lb === null) return '-';
                 if (lb < 1) {
                     const oz = itemWeightActOzFromLb(lb);
-                    return oz === null ? '-' : `${formatNumber(oz, 1)} OZ`;
+                    return oz === null ? '-' : `${Math.round(oz)} OZ`;
                 }
-                return `${formatNumber(lb, 1)} LB`;
+                return `${Math.round(lb)} LB`;
             }
 
             /** Dedicated OZ column: fill only when LB < 1; otherwise blank. */
@@ -4296,9 +4311,9 @@
                 if (lb === null) return '-';
                 if (lb < 1) {
                     const oz = itemWeightActOzFromLb(lb);
-                    return oz === null ? '-' : `${formatNumber(oz, 1)} OZ`;
+                    return oz === null ? '-' : `${Math.round(oz)} OZ`;
                 }
-                return `${formatNumber(lb, 1)} LB`;
+                return `${Math.round(lb)} LB`;
             }
 
             function wtActLbBandOzMin(lb) {
@@ -4356,6 +4371,90 @@
             function populateWtActLbFilterOptions() {
                 populateWeightSlabFilterSelect(document.getElementById('filterWtAct'));
                 populateWeightSlabFilterSelect(document.getElementById('filterWtDecl'));
+                makeWtSlabMultiSelect(document.getElementById('filterWtAct'));
+                makeWtSlabMultiSelect(document.getElementById('filterWtDecl'));
+            }
+
+            /** Selected slab values of a weight filter ([] = All). */
+            function getWtSlabFilterValues(id) {
+                const el = document.getElementById(id);
+                if (!el) return [];
+                return Array.from(el.options).filter(o => o.selected && o.value !== 'all').map(o => o.value);
+            }
+
+            /** Turns the weight slab <select> into a tick-box (multi-select) dropdown; the select stays as the data holder. */
+            function makeWtSlabMultiSelect(sel) {
+                if (!sel || sel.dataset.ms === '1') return;
+                sel.dataset.ms = '1';
+                sel.multiple = true;
+                Array.from(sel.options).forEach(o => { o.selected = false; });
+                sel.style.display = 'none';
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'wt-ms-btn';
+                sel.insertAdjacentElement('afterend', btn);
+                let panel = null;
+
+                const label = () => {
+                    const on = Array.from(sel.options).filter(o => o.selected && o.value !== 'all');
+                    btn.classList.toggle('has-sel', on.length > 0);
+                    btn.textContent = on.length === 0 ? 'All' : (on.length === 1 ? on[0].textContent : on.length + ' selected');
+                    btn.title = on.length ? on.map(o => o.title || o.textContent).join('\n') : (sel.title || '');
+                };
+                const close = () => {
+                    if (panel) { panel.remove(); panel = null; }
+                    document.removeEventListener('mousedown', outside, true);
+                    window.removeEventListener('resize', close);
+                    window.removeEventListener('scroll', onScroll, true);
+                };
+                const onScroll = e => { if (panel && !panel.contains(e.target)) close(); };
+                const outside = e => { if (panel && !panel.contains(e.target) && e.target !== btn) close(); };
+                const changed = () => { label(); sel.dispatchEvent(new Event('change', { bubbles: true })); };
+                const open = () => {
+                    if (panel) { close(); return; }
+                    panel = document.createElement('div');
+                    panel.className = 'wt-ms-panel';
+                    const clear = document.createElement('label');
+                    clear.className = 'wt-ms-clear';
+                    clear.textContent = 'All (clear selection)';
+                    clear.addEventListener('click', e => {
+                        e.preventDefault();
+                        Array.from(sel.options).forEach(o => { o.selected = false; });
+                        panel.querySelectorAll('input').forEach(i => { i.checked = false; });
+                        panel.querySelectorAll('label.is-on').forEach(l => l.classList.remove('is-on'));
+                        changed();
+                    });
+                    panel.appendChild(clear);
+                    Array.from(sel.options).forEach(o => {
+                        if (o.value === 'all') return;
+                        const l = document.createElement('label');
+                        const cb = document.createElement('input');
+                        cb.type = 'checkbox';
+                        cb.checked = o.selected;
+                        l.classList.toggle('is-on', o.selected);
+                        l.appendChild(cb);
+                        l.appendChild(document.createTextNode(o.textContent));
+                        l.title = o.title || '';
+                        cb.addEventListener('change', () => {
+                            o.selected = cb.checked;
+                            l.classList.toggle('is-on', cb.checked);
+                            changed();
+                        });
+                        panel.appendChild(l);
+                    });
+                    document.body.appendChild(panel);
+                    const r = btn.getBoundingClientRect();
+                    const ph = Math.min(panel.offsetHeight, 340);
+                    let top = r.bottom + 2;
+                    if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 2);
+                    panel.style.top = top + 'px';
+                    panel.style.left = Math.min(r.left, window.innerWidth - panel.offsetWidth - 8) + 'px';
+                    document.addEventListener('mousedown', outside, true);
+                    window.addEventListener('resize', close);
+                    window.addEventListener('scroll', onScroll, true);
+                };
+                btn.addEventListener('click', open);
+                label();
             }
 
             /** Decl filter — billable Declared slab (same bands as column / Slab Rates). */
@@ -4464,8 +4563,8 @@
                 const filterSTATUS = document.getElementById('filterSTATUS');
                 const filterStatusValue = filterSTATUS ? filterSTATUS.value : 'all';
                 const filterWtActKg = document.getElementById('filterWtActKg').value;
-                const filterWtAct = document.getElementById('filterWtAct').value;
-                const filterWtDecl = document.getElementById('filterWtDecl').value;
+                const filterWtAct = getWtSlabFilterValues('filterWtAct');
+                const filterWtDecl = getWtSlabFilterValues('filterWtDecl');
                 const filterL = document.getElementById('filterL').value;
                 const filterW = document.getElementById('filterW').value;
                 const filterH = document.getElementById('filterH').value;
@@ -4483,7 +4582,7 @@
                 const filterUpsCol = document.getElementById('filterUpsCol')?.value || 'all';
                 const filterUspsCol = document.getElementById('filterUspsCol')?.value || 'all';
                 const filterUniCol = document.getElementById('filterUniCol')?.value || 'all';
-                const hasMissingDataFilter = filterStatusValue === 'missing' || filterLabelQty === 'missing' || filterWtActKg === 'missing' || filterWtAct === 'missing' || filterWtAct === 'lb_0' || filterWtDecl === 'missing' || filterWtDecl === 'lb_0' ||
+                const hasMissingDataFilter = filterStatusValue === 'missing' || filterLabelQty === 'missing' || filterWtActKg === 'missing' || filterWtAct.includes('missing') || filterWtAct.includes('lb_0') || filterWtDecl.includes('missing') || filterWtDecl.includes('lb_0') ||
                                             filterL === 'missing' || filterW === 'missing' ||
                                             filterH === 'missing' || filterLDecl === 'missing' || filterWDecl === 'missing' || filterHDecl === 'missing';
 
@@ -4543,12 +4642,12 @@
                     }
 
                     // WT ACT (lb) filter — resolved lb (from lb or converted kg)
-                    if (filterWtAct !== 'all' && !matchesWtActLbBand(item, filterWtAct)) {
+                    if (filterWtAct.length && !filterWtAct.some(v => matchesWtActLbBand(item, v))) {
                         return false;
                     }
 
                     // WT DECL filter — billable Declared slab bands (or Missing)
-                    if (filterWtDecl !== 'all' && !matchesWtDeclLbBand(item, filterWtDecl)) {
+                    if (filterWtDecl.length && !filterWtDecl.some(v => matchesWtDeclLbBand(item, v))) {
                         return false;
                     }
 
@@ -5694,6 +5793,17 @@
                 return Number.isFinite(n) ? n : null;
             }
 
+            // Bulk mode pre-fills the form from the first SKU. A value the user types counts as a change even when it
+            // equals that pre-filled value (the other SKUs may hold something different).
+            const bulkTouchedFields = new Set();
+            BULK_EDIT_TRACKED_FIELDS.forEach(f => {
+                const el = document.getElementById(f.id);
+                if (!el) return;
+                ['input', 'change'].forEach(ev => el.addEventListener(ev, e => {
+                    if (e.isTrusted && bulkEditList && bulkEditList.length > 1) bulkTouchedFields.add(f.id);
+                }));
+            });
+
             /** Build payload with only inputs the user changed in the bulk edit modal. */
             function getBulkChangedFormData() {
                 const data = {};
@@ -5704,7 +5814,7 @@
                     if (!el) return;
                     const now = String(el.value ?? '');
                     const was = bulkEditInitialValues[f.id] ?? '';
-                    if (now === was) return;
+                    if (now === was && !bulkTouchedFields.has(f.id)) return;
                     data[f.key] = parseBulkEditFieldValue(f, now);
                 });
 
@@ -5828,6 +5938,7 @@
 
                 // Snapshot for bulk / sibling-save "only changed" checks
                 bulkEditInitialValues = snapshotBulkEditFormValues();
+                bulkTouchedFields.clear();
 
                 const siblingsCb = document.getElementById('editSaveAlsoToSiblings');
                 if (siblingsCb) {
@@ -5845,6 +5956,93 @@
                 });
                 
                 modal.show();
+            }
+
+            // Bulk / sibling saves run here, outside the Edit window, so closing the window never stops them.
+            let bulkSaveRunning = false;
+            window.addEventListener('beforeunload', function (e) {
+                if (bulkSaveRunning) { e.preventDefault(); e.returnValue = 'A bulk save is still running.'; }
+            });
+            function bulkSaveBox(done, total, failed, current) {
+                let el = document.getElementById('bulkSaveProgress');
+                if (!el) {
+                    el = document.createElement('div');
+                    el.id = 'bulkSaveProgress';
+                    el.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2100;background:#111827;color:#fff;border-radius:14px;padding:14px 20px;width:min(460px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.45);font-size:14px;';
+                    document.body.appendChild(el);
+                }
+                const pct = total ? Math.round(done / total * 100) : 100;
+                el.innerHTML =
+                    '<div style="display:flex;justify-content:space-between;align-items:center;font-weight:700;margin-bottom:8px">' +
+                        '<span><i class="fas fa-spinner fa-spin me-2"></i>Saving ' + total + ' SKU(s)</span>' +
+                        '<span style="font-size:18px">' + pct + '%</span></div>' +
+                    '<div style="height:10px;background:#374151;border-radius:8px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#34d399,#10b981);transition:width .25s"></div></div>' +
+                    '<div style="margin-top:8px;display:flex;justify-content:space-between;font-size:12px;opacity:.85">' +
+                        '<span>' + done + ' of ' + total + ' done' + (failed ? ' &middot; <span style="color:#fca5a5">' + failed + ' failed</span>' : '') + '</span>' +
+                        '<span style="max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (current ? 'Now: ' + String(current).replace(/[<>&]/g, '') : '') + '</span></div>' +
+                    '<div style="margin-top:6px;opacity:.65;font-size:11px">Saving continues if you close the edit window. Please do not reload the page until it finishes.</div>';
+            }
+            async function runBulkSaveInBackground(targets, payloadFields, changedCount, siblingCopy) {
+                if (!targets.length) {
+                    showToast('warning', 'No saveable SKUs in the selection (parent rows are skipped).');
+                    return;
+                }
+                bulkSaveRunning = true;
+                let ok = 0, failed = 0, firstError = '';
+                const failedSkus = [];
+                bulkSaveBox(0, targets.length, 0, targets[0] && targets[0].SKU);
+                for (const product of targets) {
+                    bulkSaveBox(ok + failed, targets.length, failed, product.SKU);
+                    const formData = Object.assign({}, payloadFields, {
+                        product_id: product.id,
+                        sku: product.SKU,
+                        parent: product.Parent || ''
+                    });
+                    try {
+                        const response = await fetch('/dim-wt-master/update', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': csrfToken,
+                                'X-Requested-With': 'XMLHttpRequest'
+                            },
+                            body: JSON.stringify(formData)
+                        });
+                        if (response.ok) {
+                            ok++;
+                            // keep the in-memory row in step so the table is right even before the reload
+                            Object.keys(payloadFields).forEach(k => { product[k] = payloadFields[k]; });
+                        } else {
+                            failed++;
+                            failedSkus.push(product.SKU);
+                            if (!firstError) {
+                                const j = await response.json().catch(() => ({}));
+                                firstError = j.message
+                                    || (j.errors ? Object.values(j.errors).flat().join(' ') : '')
+                                    || ('HTTP ' + response.status);
+                            }
+                        }
+                    } catch (e) {
+                        failed++;
+                        failedSkus.push(product.SKU);
+                        if (!firstError) firstError = String((e && e.message) || e);
+                    }
+                    bulkSaveBox(ok + failed, targets.length, failed, product.SKU);
+                }
+                bulkSaveRunning = false;
+                const box = document.getElementById('bulkSaveProgress');
+                if (box) box.remove();
+                if (failedSkus.length) console.warn('Bulk save failed for:', failedSkus.join(', '), firstError);
+                if (failed === 0) {
+                    showToast('success', siblingCopy
+                        ? (ok + ' sibling SKU(s) updated successfully!')
+                        : (ok + ' item(s) updated (' + changedCount + ' field(s) only)!'));
+                } else {
+                    showToast('danger', ok + ' updated, ' + failed + ' FAILED' + (firstError ? ': ' + firstError : '') + '.');
+                }
+                loadData();
+                updatePushButtonState();
             }
 
             // Save Shipping Master (single, bulk, or + siblings when checkbox ticked)
@@ -5979,45 +6177,18 @@
                             return;
                         }
 
-                        let successCount = 0;
-                        let failCount = 0;
-                        for (const product of multiTargets) {
-                            if (isParentSkuItem(product)) continue;
-                            const formData = {
-                                ...payloadFields,
-                                product_id: product.id,
-                                sku: product.SKU,
-                                parent: product.Parent || ''
-                            };
-                            try {
-                                const response = await fetch('/dim-wt-master/update', {
-                                    method: 'POST',
-                                    headers: {
-                                        'Content-Type': 'application/json',
-                                        'X-CSRF-TOKEN': csrfToken
-                                    },
-                                    body: JSON.stringify(formData)
-                                });
-                                if (response.ok) successCount++; else failCount++;
-                            } catch (e) {
-                                failCount++;
-                            }
+                        if (bulkSaveRunning) {
+                            showToast('warning', 'The previous bulk save is still running in the background. Wait for it to finish.');
+                            return;
                         }
+                        // Close the window at once; the saving carries on in the background with a progress box.
+                        const jobTargets = multiTargets.filter(p => !isParentSkuItem(p));
                         bulkEditList = null;
                         bulkEditInitialValues = null;
                         document.getElementById('editDimWtModalLabel').textContent = 'Edit Shipping Master';
-                        if (failCount === 0) {
-                            const msg = applyToSiblings && !isBulkSelection
-                                ? (successCount + ' sibling SKU(s) updated successfully!')
-                                : (successCount + ' item(s) updated (' + changedKeys.length + ' field(s) only)!');
-                            showToast('success', msg);
-                        } else {
-                            showToast('warning', successCount + ' updated, ' + failCount + ' failed.');
-                        }
-                        const modal = bootstrap.Modal.getInstance(document.getElementById('editDimWtModal'));
-                        modal.hide();
-                        loadData();
-                        updatePushButtonState();
+                        const bulkModal = bootstrap.Modal.getInstance(document.getElementById('editDimWtModal'));
+                        if (bulkModal) bulkModal.hide();
+                        runBulkSaveInBackground(jobTargets, payloadFields, changedKeys.length, applyToSiblings && !isBulkSelection);
                         return;
                     }
                     

@@ -236,6 +236,8 @@
                             </ul>
                         </div>
                         <button id="clear-sprice-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'alibaba', 'amzRuleMode' => 'dec'])
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'alibaba', 'amzRuleMode' => 'inc'])
                         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'alibaba'])
                         @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'alibaba'])
                         <span class="badge bg-secondary" id="ab-selected-count" title="SKUs checked for bulk Push Prc">0 selected</span>
@@ -293,6 +295,8 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'alibaba'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'alibaba'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'alibaba', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'alibaba', 'amzRuleMode' => 'inc'])
 @endsection
 
 @section('script')
@@ -1367,6 +1371,43 @@
                 if (failed > 0) abToast('warning', failed + ' SKU(s) could not be saved');
             });
         }
+        // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only (alibaba.analytics.save.sprice), never a push.
+        // No CVR trend (L30 vs prior period) on this page, so the trend option is left out (the modal hides it).
+        const chRuleAdapter = {
+            table: () => abTable,
+            sku: d => d && d.sku,
+            isParent: d => isAbParentRow(d),
+            inv: d => parseFloat(d && d.INV) || 0,
+            price: d => parseFloat(d && d.price) || 0,          // same base as the Prc Mode Apply (live Alibaba Price)
+            l30: d => parseFloat(d && (d.L30 != null ? d.L30 : d.ov_l30)) || 0,   // OV L30, same as abDilValue / the Dil column
+            cvr: d => parseFloat(d && d.cvr) || 0,              // same field as the CVR% filter (AB L30 / OV L30)
+            npft: d => parseFloat(d && d.gpft) || 0,            // NPFT = GPFT (no ads), same as the NPFT filter
+            nroi: d => parseFloat(d && d.groi) || 0,            // NROI = GROI (no ads), same as the NROI filter
+            sold: d => parseInt(d && d.al30, 10) || 0,          // AB L30 column, same as the Sold filter
+            save: (sku, price, row) => {
+                // Same save call as the Prc Mode Apply (abPostSpriceChunk), one SKU per call. Native promise, rejects on failure.
+                const val = Math.round((parseFloat(price) || 0) * 100) / 100;
+                if (!(val >= 0.01)) return Promise.reject(new Error('A positive S PRC is required'));
+                return abPostSpriceChunk([{ sku: String(sku), sprice: val }]).then(function (res) {
+                    return Object.assign({}, res || {}, { _chRulePrice: val });
+                });
+            },
+            applySaved: (row, sku, price, response) => {
+                const p = (response && response._chRulePrice) || price;
+                const patch = abLocalSpricePatch(row.getData() || {}, p);   // same patch as the Prc Mode Apply (sprice_manual: shown exactly)
+                const key = String(sku || '').trim().toUpperCase();
+                (abAllRows || []).forEach(function (r) {
+                    if (r && String(r.sku || '').trim().toUpperCase() === key) Object.assign(r, patch);
+                });
+                try { if (window.amzSpriceClearedSkus) window.amzSpriceClearedSkus.delete(key); } catch (e) { /* ignore */ }
+                row.update(patch);
+                try { row.reformat(); } catch (e) { /* ignore */ }
+            },
+            toast: (type, message) => abToast(type, message)    // page toast: abToast(type, msg) -> chPromoToast
+        };
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'alibaba', 'amzRuleMode' => 'dec'])
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'alibaba', 'amzRuleMode' => 'inc'])
+
         // Clear SPRICE for the ticked rows (checkbox column = selectedSkus), saved through alibaba.analytics.save.sprice with sprice 0
         // (the controller stores 0 as NULL).
         $('#clear-sprice-btn').on('click', function () {

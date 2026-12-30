@@ -272,6 +272,8 @@
                                 <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                             </ul>
                         </div>
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'vinted', 'amzRuleMode' => 'dec'])
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'vinted', 'amzRuleMode' => 'inc'])
 
                         <form id="import-form" class="d-flex align-items-center gap-1 mb-0">
                             @csrf
@@ -326,6 +328,8 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'vinted', 'channelShipHide' => true])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'vinted'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'vinted', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'vinted', 'amzRuleMode' => 'inc'])
 
     <div class="modal fade" id="vnOpSpriceModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog vn-op-modal-dialog">
@@ -2251,6 +2255,51 @@
             }
         });
     }
+
+    // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only, never a push.
+    // No CVR trend (L30 vs prior period) on this page (PV L30 is a sales-pace arrow, not a CVR trend), so the trend option is left out.
+    const chRuleAdapter = {
+        table: () => table,
+        sku: d => d && d.sku,
+        isParent: d => dpIsParentRow(d),
+        inv: d => dpInv(d),
+        price: d => parseFloat(d && d.price) || 0,          // same base as the Prc Mode Apply
+        l30: d => parseFloat(d && d.ov_l30) || 0,           // OV L30, same as the Dil column
+        cvr: d => parseFloat(d && d.cvr) || 0,              // same field as the CVR% filter
+        npft: d => parseFloat(d && d.gpft) || 0,            // NPFT = GPFT (no ads), same as the NPFT column / filter
+        nroi: d => parseFloat(d && d.groi) || 0,            // NROI = GROI (no ads), same as the NROI column / filter
+        sold: d => dpSoldQty(d),                            // V L30 column (al30)
+        save: (sku, price, row) => new Promise(function(resolve, reject) {
+            // Same LMP cap as the Prc Mode Apply (saveSpriceUpdates), S PRC save only, no wipe, no push.
+            const rd = row ? row.getData() : null;
+            const val = (rd && typeof chPromoFinalSpriceToSave === 'function') ? chPromoFinalSpriceToSave(rd, price) : price;
+            if (!(Number(val) > 0)) { reject(new Error('A positive S PRC is required')); return; }
+            $.ajax({
+                url: "{{ route('vinted.analytics.save.sprice') }}",
+                method: 'POST',
+                dataType: 'json',
+                data: { _token: '{{ csrf_token() }}', updates: [{ sku: sku, sprice: val }] },
+                success: function(res) {
+                    if (res && res.success === true) resolve(Object.assign({}, res, { _chRulePrice: val }));
+                    else reject(new Error((res && res.message) || 'Failed to save SPRICE'));
+                },
+                error: function(xhr) { reject({ error: true, xhr: xhr }); }
+            });
+        }),
+        applySaved: (row, sku, price, response) => {
+            const p = (response && response._chRulePrice) || price;
+            const d = row.getData() || {};
+            const m = dpSpriceMetrics(d, p);
+            const patch = (typeof chPromoSpricePatch === 'function') ? chPromoSpricePatch(p) : { sprice: p, SPRICE: p, has_custom_sprice: true };
+            Object.assign(patch, { sgpft: m.sgpft, SGPFT: m.sgpft, sroi: m.sroi, SROI: m.sroi });
+            row.update(patch);
+            if (typeof chPromoPatchDatasetSprice === 'function') chPromoPatchDatasetSprice(sku, patch);
+            try { row.reformat(); } catch (e) { /* ignore */ }
+        },
+        toast: (type, message) => showToast(message, type === 'warning' ? 'info' : type)   // page toast: showToast(message, type)
+    };
+    @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'vinted', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'vinted', 'amzRuleMode' => 'inc'])
 
     let vnOpModalRow = null;
     let vnOpModalCalc = { lp: 0, margin: DP_MARGIN, ads: 0, ship: 0 };

@@ -3351,6 +3351,104 @@ class OverallAmazonController extends Controller
         ];
     }
 
+    /**
+     * Decrease Rule: a list of rules, each with up to 4 column conditions (column + from / to, inclusive) and a decrease %.
+     * The page fills S PRC = Price minus the % for SKUs that match the first matching rule.
+     *
+     * @return list<array{c: list<array{col: string, from: float|null, to: float|null}>, trend: string, pct: float|null}>
+     */
+    public static function amazonNormalizeDecreaseRules(mixed $raw, float $maxPct = 100.0): array
+    {
+        $cols = ['dil', 'cvr', 'npft', 'nroi', 'sold'];
+        $num = static fn ($v): ?float => (is_numeric($v) && $v !== '') ? round((float) $v, 4) : null;
+        $rules = [];
+        foreach (is_array($raw) ? $raw : [] as $rule) {
+            if (! is_array($rule) || count($rules) >= 50) {
+                continue;
+            }
+            $conds = [];
+            foreach (array_slice(array_values((array) ($rule['c'] ?? [])), 0, 4) as $c) {
+                $col = is_array($c) ? (string) ($c['col'] ?? '') : '';
+                $conds[] = in_array($col, $cols, true)
+                    ? ['col' => $col, 'from' => $num($c['from'] ?? null), 'to' => $num($c['to'] ?? null)]
+                    : ['col' => '', 'from' => null, 'to' => null];
+            }
+            while (count($conds) < 4) {
+                $conds[] = ['col' => '', 'from' => null, 'to' => null];
+            }
+            $pct = $num($rule['pct'] ?? null);
+            if ($pct !== null && ($pct <= 0 || $pct > $maxPct)) {
+                $pct = null;
+            }
+            // 5th condition: CVR trend (CVR L30 vs L31-L60).
+            $trend = in_array((string) ($rule['trend'] ?? ''), ['up', 'down', 'same'], true) ? (string) $rule['trend'] : '';
+            $hasAnything = $pct !== null || $trend !== '' || count(array_filter($conds, static fn ($c) => $c['col'] !== '')) > 0;
+            if ($hasAnything) {
+                $rules[] = ['c' => $conds, 'trend' => $trend, 'pct' => $pct];
+            }
+        }
+
+        return $rules;
+    }
+
+    /** Saved Decrease Rules (used to render the page and by the GET endpoint). */
+    public static function amazonDecreaseRulesConfig(): array
+    {
+        try {
+            $row = ChannelTabulatorColumnSetting::query()->where('channel_name', 'amazon_decrease_rules')->first();
+        } catch (\Throwable $e) {
+            $row = null;
+        }
+
+        return self::amazonNormalizeDecreaseRules($row?->visibility['rules'] ?? []);
+    }
+
+    public function amazonDecreaseRulesGet()
+    {
+        return response()->json(['success' => true, 'rules' => self::amazonDecreaseRulesConfig()]);
+    }
+
+    public function amazonDecreaseRulesSave(Request $request)
+    {
+        $rules = self::amazonNormalizeDecreaseRules($request->input('rules', []));
+
+        ChannelTabulatorColumnSetting::query()->updateOrCreate(
+            ['channel_name' => 'amazon_decrease_rules'],
+            ['visibility' => ['rules' => $rules], 'column_order' => ['rules']]
+        );
+
+        return response()->json(['success' => true, 'rules' => $rules]);
+    }
+
+    /** Increase Rule: same shape as the Decrease Rule, but the % raises the price (up to +500%). */
+    public static function amazonIncreaseRulesConfig(): array
+    {
+        try {
+            $row = ChannelTabulatorColumnSetting::query()->where('channel_name', 'amazon_increase_rules')->first();
+        } catch (\Throwable $e) {
+            $row = null;
+        }
+
+        return self::amazonNormalizeDecreaseRules($row?->visibility['rules'] ?? [], 500.0);
+    }
+
+    public function amazonIncreaseRulesGet()
+    {
+        return response()->json(['success' => true, 'rules' => self::amazonIncreaseRulesConfig()]);
+    }
+
+    public function amazonIncreaseRulesSave(Request $request)
+    {
+        $rules = self::amazonNormalizeDecreaseRules($request->input('rules', []), 500.0);
+
+        ChannelTabulatorColumnSetting::query()->updateOrCreate(
+            ['channel_name' => 'amazon_increase_rules'],
+            ['visibility' => ['rules' => $rules], 'column_order' => ['rules']]
+        );
+
+        return response()->json(['success' => true, 'rules' => $rules]);
+    }
+
     /** Saved CVR Price Rule (used to render the page and by the GET endpoint). */
     public static function amazonCvrPriceRuleConfig(): array
     {

@@ -170,6 +170,8 @@
                                 <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                             </ul>
                         </div>
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'cjdropshipping', 'amzRuleMode' => 'dec'])
+                        @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'cjdropshipping', 'amzRuleMode' => 'inc'])
                         <button type="button" class="btn btn-sm cj-rule-btn text-white" style="background:#6f42c1;" data-rule="Sprc Dil"
                             title="Dil-slab pricing rule — not on the CJ page yet"><i class="fas fa-sliders-h me-1"></i> Sprc Dil</button>
                         <button type="button" class="btn btn-sm cj-rule-btn fw-bold" style="background:#f0692b;color:#111;" data-rule="Std prc vs dil"
@@ -212,6 +214,9 @@
         </div>
     </div>
 @include('partials.tabulator-column-box-auto')
+
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'cjdropshipping', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'cjdropshipping', 'amzRuleMode' => 'inc'])
 
     <div class="modal fade" id="cjUploadModal" tabindex="-1">
         <div class="modal-dialog">
@@ -557,6 +562,38 @@
                     alert('S PRC not saved for ' + d.sku + ': ' + e.message);
                 });
         }
+
+        // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only (no push exists on this page).
+        const chRuleAdapter = {
+            table: () => cjTable,
+            sku: d => d && d.sku,
+            isParent: d => cjIsParent(d),
+            inv: d => cjInv(d),
+            // same base the page's own Prc Mode Increase / Decrease takes the % from (CJ Price)
+            price: d => parseFloat(d && d.cj_commodity_price) || 0,
+            // DIL column = OV L30 / INV (cjDil)
+            l30: d => parseInt(d && d.ov_l30, 10) || 0,
+            // no CVR / CVR trend on this page (no channel orders or views)
+            // NPFT% / NROI% columns = cjMetrics() of the CJ Price
+            npft: d => { const m = cjMetrics(d && d.cj_commodity_price, d || {}); return m && m.npft != null && isFinite(m.npft) ? m.npft : 0; },
+            nroi: d => { const m = cjMetrics(d && d.cj_commodity_price, d || {}); return m && m.nroi != null && isFinite(m.nroi) ? m.nroi : 0; },
+            // the only L30 sales number the page has is OV L30 (Shopify quantity)
+            sold: d => parseInt(d && d.ov_l30, 10) || 0,
+            // the page's own S PRC save (one-element batch); rejects when the server reports a failure
+            save: (sku, price, row) => cjSavePrices([{ sku: sku, sprice: Math.round(Number(price) * 100) / 100 }]),
+            applySaved: (row, sku, price, response) => { cjSetSprice(row, Math.round(Number(price) * 100) / 100); },
+            toast: (type, message) => {
+                if (window.toastr && typeof toastr[type] === 'function') { toastr[type](message); return; }
+                const el = document.createElement('div');
+                el.textContent = message;
+                el.style.cssText = 'position:fixed;top:16px;right:16px;z-index:2200;max-width:380px;padding:10px 16px;border-radius:8px;color:#fff;font-size:13px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.3);background:'
+                    + (type === 'error' ? '#dc3545' : (type === 'warning' ? '#d97706' : '#198754'));
+                document.body.appendChild(el);
+                setTimeout(function () { el.remove(); }, 4500);
+            }
+        };
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'cjdropshipping', 'amzRuleMode' => 'dec'])
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'cjdropshipping', 'amzRuleMode' => 'inc'])
 
         function cjRowMatches(data) {
             if (!data) return false;

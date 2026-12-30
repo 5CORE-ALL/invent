@@ -261,6 +261,8 @@
                         </ul>
                     </div>
                     <button id="clear-sprice-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'mercari_without_ship', 'amzRuleMode' => 'dec'])
+                    @include('partials.channel-price-rule', ['chPart' => 'buttons', 'chKey' => 'mercari_without_ship', 'amzRuleMode' => 'inc'])
                     <div id="discount-input-container" class="align-items-center gap-2" style="display: none;">
                         <span id="adjust-input-label" class="text-muted small d-none">Same Price ($):</span>
                         <span id="adjust-type-select-wrap">
@@ -357,6 +359,8 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'mercari_woship'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'mercari_woship'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'mercari_without_ship', 'amzRuleMode' => 'dec'])
+    @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'mercari_without_ship', 'amzRuleMode' => 'inc'])
 
     <div class="modal fade" id="mercWosOpSpriceModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog merc-wos-op-modal-dialog">
@@ -494,6 +498,60 @@
         applyMercWosStandardPriceToLinkedRows(sku, saved, detail.applied_skus);
     });
 
+
+        // Decrease / Increase Rule (generic partial): column conditions + % -> S PRC. S PRC save only, never a push.
+        // No CVR column / CVR trend on this page, so those options are left out (the modal hides them).
+        const chRuleAdapter = {
+            table: () => table,
+            sku: d => d && d.sku,
+            isParent: d => !!(d && (d.is_parent_summary || d.is_parent || String(d.sku || '').toUpperCase().indexOf('PARENT') === 0)),
+            inv: d => parseFloat(d && d.INV) || 0,
+            price: d => parseFloat(d && d.price) || 0,
+            l30: d => parseFloat(d && d.L30) || 0,
+            npft: d => parseFloat(d && d.PFT) || 0,   // page filter: NPFT = PFT column (PFT field)
+            nroi: d => parseFloat(d && d.ROI) || 0,   // page filter: NROI = ROI column (ROI field)
+            sold: d => parseFloat(d && d.sold) || 0,  // "L30" column (Mercari L30 sold)
+            save: (sku, price, row) => {
+                // Same endpoint + field the page's own Prc Mode Apply uses (saveMercariStatus: { sku, sprice }). No push.
+                return new Promise(function(resolve, reject) {
+                    $.ajax({
+                        url: "{{ route('mercari.woship.tabulator.save-status') }}",
+                        method: 'POST',
+                        dataType: 'json',
+                        data: { sku: sku, sprice: price, _token: '{{ csrf_token() }}' },
+                        success: function(response) {
+                            if (response && response.success === false) { reject(new Error('S PRC save failed')); return; }
+                            resolve(Object.assign({}, response || {}));
+                        },
+                        error: function(xhr) { reject({ error: true, xhr: xhr }); }
+                    });
+                });
+            },
+            applySaved: (row, sku, price, response) => {
+                const d = row.getData() || {};
+                const lp = parseFloat(d.lp) || 0;
+                let factor = parseFloat(d.factor != null ? d.factor : d._margin);
+                if (!(factor > 0)) factor = 1;
+                if (factor > 1) factor = factor / 100;
+                const spft = price > 0 ? ((price * factor - lp) / price) * 100 : 0;   // no Ship on this page
+                const sroi = lp > 0 ? ((price * factor - lp) / lp) * 100 : 0;
+                try { if (window.amzSpriceClearedSkus) window.amzSpriceClearedSkus.delete(String(sku || '').trim().toUpperCase()); } catch (e) { /* ignore */ }
+                const patch = (typeof chPromoSpricePatch === 'function') ? chPromoSpricePatch(price) : { SPRICE: price, sprice: price };
+                patch.SPFT = Math.round(spft * 100) / 100;
+                patch.SROI = Math.round(sroi * 100) / 100;
+                patch.SPRICE_STATUS = null;
+                row.update(patch);
+                if (typeof chPromoPatchDatasetSprice === 'function') chPromoPatchDatasetSprice(sku, patch);
+                try { row.reformat(); } catch (e) { /* ignore */ }
+            },
+            toast: (type, message) => {
+                if (typeof chPromoToast === 'function') return chPromoToast(type, message);   // handles the page's showToast argument order
+                if (window.toastr && typeof toastr[type] === 'function') return toastr[type](message);
+                console.log(type, message);
+            }
+        };
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'mercari_without_ship', 'amzRuleMode' => 'dec'])
+        @include('partials.channel-price-rule', ['chPart' => 'script', 'chKey' => 'mercari_without_ship', 'amzRuleMode' => 'inc'])
 
         document.addEventListener('DOMContentLoaded', function() {
             table = new Tabulator("#mercari-without-ship-table", {

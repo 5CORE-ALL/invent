@@ -187,7 +187,7 @@
                     <label class="ls-switch"><input type="checkbox" id="lsNeedsSize"> Missing weight / size</label>
                     <label class="ls-switch"><input type="checkbox" id="lsHideBought" checked> Hide label bought</label>
                     <button type="button" class="ls-btn" id="lsFetchRules" title="Choose which carriers are asked for each weight slab, so the automatic fetch is faster">Fetch Rules</button>
-                    <button type="button" class="ls-btn pri" id="lsFetchRates" title="Get the cheapest rate for every order in the list from all connected carrier APIs">Fetch rates</button>
+                    <button type="button" class="ls-btn pri" id="lsFetchRates" title="Get the cheapest rate for every listed order, or only the ticked orders when some are ticked">Fetch rates</button>
                     <span class="ls-spacer"></span>
                     <span class="ls-sub" id="lsOrdersNote"></span>
                 </div>
@@ -320,12 +320,15 @@
                 pagination: true, paginationSize: 50, paginationSizeSelector: [25, 50, 100, 250], index: 'order_id',
                 initialSort: [{ column: 'created_at', dir: 'desc' }],
                 columns: [
+                    { title: '', field: 'sel', width: 38, hozAlign: 'center', headerHozAlign: 'center', headerSort: false, titleFormatter: () => '<input type="checkbox" id="lsSelAll" title="Select every listed order">', formatter: (c) => c.getData().label_bought ? '' : '<input type="checkbox" data-sel="1"' + (c.getValue() ? ' checked' : '') + '>' },
                     { title: 'Order', field: 'number', minWidth: 118, formatter: (c) => { const r = c.getData(); const d = r.duplicates || []; return '<div><div class="ls-strong">' + esc(c.getValue()) + '</div><div class="ls-sub">' + esc(r.created_at) + '</div>' + (d.length ? '<div class="ls-sub" style="color:#6d5efc" title="Same order, merged so only one label is bought">+ ' + esc(d.map((x) => x.channel + ' ' + x.number).join(', ')) + ' (merged)</div>' : '') + '</div>'; } },
+                    { title: 'Track', field: 'label_bought', width: 58, hozAlign: 'center', headerHozAlign: 'center', sorter: (a, b) => (a ? 1 : 0) - (b ? 1 : 0), headerTooltip: 'Green = a tracking number exists (label bought or already shipped). Red = no tracking yet, still to ship.', formatter: (c) => { const v = c.getValue(); const tn = v && v !== 'yes' ? String(v) : ''; return '<span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:' + (v ? '#16a34a' : '#dc2626') + ';box-shadow:0 0 0 3px ' + (v ? 'rgba(22,163,74,.18)' : 'rgba(220,38,38,.18)') + '" title="' + esc(v ? ('Tracking: ' + (tn || 'label bought')) : 'No tracking yet') + '"></span>'; } },
                     { title: 'Channel', field: 'channel_display', minWidth: 96, formatter: (c) => { const r = c.getData(); return '<div><span class="ls-pill">' + esc(c.getValue() || r.channel || '-') + '</span>' + (r.via ? '<div class="ls-sub" title="This marketplace order was pushed to Shopify and arrives in Veeqo from there">via ' + esc(r.via) + '</div>' : '') + (r.marketplace_ref ? '<div class="ls-sub">' + esc(r.marketplace_ref) + '</div>' : '') + '</div>'; } },
                     { title: 'Customer / ship to (full address)', field: 'name', minWidth: 230, formatter: destCell },
                     { title: 'Items', field: 'items', hozAlign: 'center', headerHozAlign: 'center', minWidth: 110, formatter: (c) => '<span class="ls-strong" style="color:#000;font-weight:700" title="' + esc(c.getValue()) + '">' + esc((c.getValue() || '-').slice(0, 46)) + '</span>' },
                     { title: 'QTY', field: 'qty', width: 62, hozAlign: 'center', headerHozAlign: 'center', sorter: 'number', headerTooltip: 'Total units on the order (all lines added up).', formatter: (c) => { const q = parseInt(c.getValue(), 10) || 0; if (q <= 0) return '<span class="ls-sub">-</span>'; const d = c.getData(); const short = d.inv !== null && d.inv !== undefined && d.inv !== '' && !!d.inv_short; return '<span class="ls-strong"' + (q > 1 ? ' style="color:#6d5efc"' : '') + '>' + q + '</span>' + (short ? '<span style="color:#dc3545;margin-left:4px;font-size:13px" title="Not enough stock: INV ' + Math.round(Number(d.inv)) + ' is less than the quantity ordered">&#9650;</span>' : ''); } },
                     { title: 'INV', field: 'inv', width: 52, hozAlign: 'center', headerHozAlign: 'center', sorter: 'number', headerTooltip: 'Shopify inventory (same as INV in Shipping Master). With several SKUs it is the lowest one. Red = out of stock or less than the quantity ordered.', formatter: (c) => { const v = c.getValue(); if (v === null || v === undefined || v === '') return '<span class="ls-sub">-</span>'; const bad = Number(v) <= 0 || c.getData().inv_short; return '<span class="ls-strong"' + (bad ? ' style="color:#dc3545"' : '') + '>' + Math.round(Number(v)) + '</span>'; } },
+                    { title: 'Label qty', field: 'label_qty', cssClass: 'ls-decl', width: 66, hozAlign: 'center', headerHozAlign: 'center', sorter: 'number', headerTooltip: 'Label Qty from Shipping Master: how many labels (packages) the SKU needs. With several SKUs on one order they are added up.', formatter: (c) => { const v = c.getValue(); return v === null || v === undefined || v === '' ? '<span class="ls-sub" title="Not set in Shipping Master">-</span>' : '<span class="ls-strong"' + (Number(v) > 1 ? ' style="color:#6d5efc"' : '') + '>' + Math.round(Number(v)) + '</span>'; } },
                     { title: 'ACT', field: 'actual_weight_oz', hozAlign: 'center', headerHozAlign: 'center', width: 78, headerTooltip: 'Real weight of the items: Itm wt ACT from Shipping Master x qty.', formatter: (c) => c.getValue() > 0 ? esc(wt(c.getValue())) : '<span class="ls-sub">-</span>' },
                     { title: 'ACT L x W x H', field: 'act_length', width: 104, hozAlign: 'center', headerHozAlign: 'center', headerTooltip: 'Measured item size from Shipping Master (Item L / W / H IN). Shown for reference; rates use the DECL size.', formatter: (c) => { const r = c.getData(); const l = parseFloat(r.act_length) || 0, w = parseFloat(r.act_width) || 0, h = parseFloat(r.act_height) || 0; if (l <= 0 && w <= 0 && h <= 0) return '<span class="ls-sub">-</span>'; const f = (v) => (v > 0 ? Math.round(v) : '-'); return '<span class="ls-strong">' + f(l) + ' x ' + f(w) + ' x ' + f(h) + '</span>'; } },
                     { title: 'DECL', field: 'weight_oz', cssClass: 'ls-decl', width: 84, hozAlign: 'center', headerHozAlign: 'center', headerTooltip: 'From Shipping Master: Itm wt GW Decl x qty (the ACT weight when Decl is empty), or what you typed in the rate window. Below 1 lb shows in OZ, 1 lb and above in LB. Every carrier is priced on this.', formatter: (c) => c.getValue() > 0 ? '<span class="ls-strong">' + esc(declWt(c.getValue())) + '</span>' : '<span class="ls-pill amber" title="No weight, so no rate can be calculated. Open Rates and type it.">add</span>' },
@@ -340,6 +343,15 @@
             // Only the "Compare rates" button opens the rate window; clicking anywhere else on a row does nothing.
             ordersTable.on('cellClick', (e, cell) => {
                 if (e.target.closest('[data-compare]')) { openOrder(cell.getRow().getData()); }
+                const box = e.target.closest('[data-sel]');
+                if (box) { const d = cell.getRow().getData(); const o = orders.find((x) => x.order_id === d.order_id); if (o) o.sel = box.checked; cell.getRow().update({ sel: box.checked }); refreshFetchLabel(); }
+            });
+            // Header checkbox: tick or untick every order that is listed (respects the filters).
+            document.addEventListener('change', (e) => {
+                if (!e.target || e.target.id !== 'lsSelAll') return;
+                const on = e.target.checked;
+                ordersTable.getRows('active').forEach((r) => { const d = r.getData(); if (d.label_bought) return; const o = orders.find((x) => x.order_id === d.order_id); if (o) o.sel = on; r.update({ sel: on }); });
+                refreshFetchLabel();
             });
         }
         function applyOrderFilters() {
@@ -358,7 +370,8 @@
                 }
                 return true;
             });
-            $('#lsOrdersCount').textContent = ordersTable.getDataCount('active');
+            // Orders to ship = listed orders that still have no tracking (red dot).
+            $('#lsOrdersCount').textContent = ordersTable.getData('active').filter((r) => !r.label_bought).length;
         }
         async function loadOrders(refresh) {
             $('#lsOrdersNote').textContent = 'Loading orders from Veeqo...';
@@ -471,14 +484,21 @@
         // auto = runs by itself after the list loads and only prices orders that have no rate yet; the button re-prices everything.
         // Clicking the button while a run is going stops it at once (a slow answer can no longer keep it stuck on "Stopping...").
         let fetchRun = 0;
+        const selectedOrders = () => orders.filter((o) => o.sel && !o.label_bought);
+        function refreshFetchLabel() {
+            if (fetchingRates) return;
+            const n = selectedOrders().length;
+            $('#lsFetchRates').textContent = n ? 'Fetch rates (' + n + ' ticked)' : 'Fetch rates';
+        }
         async function fetchAllRates(auto) {
             const btn = $('#lsFetchRates');
             if (fetchingRates) {
-                if (auto !== true) { fetchRun++; fetchingRates = false; btn.textContent = 'Fetch rates'; toast('Stopped. Click Fetch rates to continue.'); }
+                if (auto !== true) { fetchRun++; fetchingRates = false; refreshFetchLabel(); toast('Stopped. Click Fetch rates to continue.'); }
                 return;
             }
             if (!(window.LS.providers || []).some((p) => p.configured)) { if (auto !== true) toast('No shipping API is connected.', 'err'); return; }
-            const todo = ordersTable.getData('active').filter((r) => !r.label_bought && (auto !== true || (!r.best && !r.best_err)));
+            const ticked = auto === true ? [] : selectedOrders();
+            const todo = ticked.length ? ticked : ordersTable.getData('active').filter((r) => !r.label_bought && (auto !== true || (!r.best && !r.best_err)));
             if (!todo.length) { if (auto !== true) toast('No orders in the list to price.', 'err'); return; }
             const run = ++fetchRun;
             fetchingRates = true;
@@ -498,7 +518,7 @@
             await Promise.all([worker(), worker()]);
             if (run !== fetchRun) return; // stopped by the button; it already reset itself
             fetchingRates = false;
-            btn.textContent = 'Fetch rates';
+            refreshFetchLabel();
             if (auto === true && found === done) { return; }
             toast('Done. ' + found + ' of ' + done + ' orders priced.' + (found < done ? ' Orders showing "no rate" have the reason on hover' + (firstErr ? ' (first one: ' + firstErr + ')' : '') + '.' : ''), found ? '' : 'err');
         }
