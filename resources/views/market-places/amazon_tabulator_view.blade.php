@@ -1064,7 +1064,8 @@
 
                     @include('partials.amazon-pef-promo', ['amazonPefPromoPart' => 'buttons'])
                     @include('partials.amazon-cvr-price-rule', ['amazonCvrRulePart' => 'buttons'])
-                    @include('partials.amazon-decrease-rule', ['amazonDecRulePart' => 'buttons'])
+                    @include('partials.amazon-decrease-rule', ['amazonDecRulePart' => 'buttons', 'amzRuleMode' => 'dec'])
+                    @include('partials.amazon-decrease-rule', ['amazonDecRulePart' => 'buttons', 'amzRuleMode' => 'inc'])
                     @include('partials.amazon-basket-promo', ['amazonBasketPromoPart' => 'buttons'])
                     @include('partials.amazon-multi-buy', ['amazonMultiBuyPart' => 'buttons'])
 
@@ -1648,7 +1649,8 @@
 
     @include('partials.amazon-pef-promo', ['amazonPefPromoPart' => 'modals'])
     @include('partials.amazon-cvr-price-rule', ['amazonCvrRulePart' => 'modals'])
-    @include('partials.amazon-decrease-rule', ['amazonDecRulePart' => 'modals'])
+    @include('partials.amazon-decrease-rule', ['amazonDecRulePart' => 'modals', 'amzRuleMode' => 'dec'])
+    @include('partials.amazon-decrease-rule', ['amazonDecRulePart' => 'modals', 'amzRuleMode' => 'inc'])
     @include('partials.amazon-basket-promo', ['amazonBasketPromoPart' => 'modals'])
     @include('partials.amazon-multi-buy', ['amazonMultiBuyPart' => 'modals'])
 
@@ -4719,7 +4721,8 @@
                 }
             });
 
-            @include('partials.amazon-decrease-rule', ['amazonDecRulePart' => 'script'])
+            @include('partials.amazon-decrease-rule', ['amazonDecRulePart' => 'script', 'amzRuleMode' => 'dec'])
+            @include('partials.amazon-decrease-rule', ['amazonDecRulePart' => 'script', 'amzRuleMode' => 'inc'])
 
             /** CVR slab/trend helpers for toolbar filters (not tied to bulk SPRICE rules). */
             function amazonCvrIsZero(cvr) {

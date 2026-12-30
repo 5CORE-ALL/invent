@@ -3357,7 +3357,7 @@ class OverallAmazonController extends Controller
      *
      * @return list<array{c: list<array{col: string, from: float|null, to: float|null}>, trend: string, pct: float|null}>
      */
-    public static function amazonNormalizeDecreaseRules(mixed $raw): array
+    public static function amazonNormalizeDecreaseRules(mixed $raw, float $maxPct = 100.0): array
     {
         $cols = ['dil', 'cvr', 'npft', 'nroi', 'sold'];
         $num = static fn ($v): ?float => (is_numeric($v) && $v !== '') ? round((float) $v, 4) : null;
@@ -3377,7 +3377,7 @@ class OverallAmazonController extends Controller
                 $conds[] = ['col' => '', 'from' => null, 'to' => null];
             }
             $pct = $num($rule['pct'] ?? null);
-            if ($pct !== null && ($pct <= 0 || $pct > 100)) {
+            if ($pct !== null && ($pct <= 0 || $pct > $maxPct)) {
                 $pct = null;
             }
             // 5th condition: CVR trend (CVR L30 vs L31-L60).
@@ -3414,6 +3414,35 @@ class OverallAmazonController extends Controller
 
         ChannelTabulatorColumnSetting::query()->updateOrCreate(
             ['channel_name' => 'amazon_decrease_rules'],
+            ['visibility' => ['rules' => $rules], 'column_order' => ['rules']]
+        );
+
+        return response()->json(['success' => true, 'rules' => $rules]);
+    }
+
+    /** Increase Rule: same shape as the Decrease Rule, but the % raises the price (up to +500%). */
+    public static function amazonIncreaseRulesConfig(): array
+    {
+        try {
+            $row = ChannelTabulatorColumnSetting::query()->where('channel_name', 'amazon_increase_rules')->first();
+        } catch (\Throwable $e) {
+            $row = null;
+        }
+
+        return self::amazonNormalizeDecreaseRules($row?->visibility['rules'] ?? [], 500.0);
+    }
+
+    public function amazonIncreaseRulesGet()
+    {
+        return response()->json(['success' => true, 'rules' => self::amazonIncreaseRulesConfig()]);
+    }
+
+    public function amazonIncreaseRulesSave(Request $request)
+    {
+        $rules = self::amazonNormalizeDecreaseRules($request->input('rules', []), 500.0);
+
+        ChannelTabulatorColumnSetting::query()->updateOrCreate(
+            ['channel_name' => 'amazon_increase_rules'],
             ['visibility' => ['rules' => $rules], 'column_order' => ['rules']]
         );
 
