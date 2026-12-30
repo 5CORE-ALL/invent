@@ -11,139 +11,249 @@
 
 @if($amazonCvrRulePart === 'modals' || $amazonCvrRulePart === 'all')
     <style>
+        /* Right-side drawer */
+        #amzCvrRuleModal { overflow: hidden; }
+        #amzCvrRuleModal .modal-dialog { position: absolute; top: 0; right: 0; bottom: 0; width: min(680px, 100vw); max-width: 100vw; height: 100%; margin: 0; transform: translateX(100%); transition: transform .32s cubic-bezier(.22, 1, .36, 1); }
+        #amzCvrRuleModal.show .modal-dialog { transform: none; }
+        #amzCvrRuleModal .modal-content { --ink: #1e1b3a; --mute: #6b6889; --line: #e9e6f8; --soft: #f3f1ff; --acc: #6d4aff; --grad: linear-gradient(120deg, #4f2fe0 0%, #7c3aed 55%, #2563eb 100%); height: 100%; display: flex; flex-direction: column; border: 0; border-radius: 24px 0 0 24px; overflow: hidden; background: #f8f7fd; color: var(--ink); box-shadow: -24px 0 70px rgba(30, 16, 80, .35); }
+        #amzCvrRuleModal .cvrx-down { --c: #d11a3a; --t: #fff0f2; }
+        #amzCvrRuleModal .cvrx-same { --c: #5b6480; --t: #f0f2f7; }
+        #amzCvrRuleModal .cvrx-up { --c: #0f9d58; --t: #e9f8f0; }
+        #amzCvrRuleModal .cvrx-pink { --c: #e0338a; --t: #fdeef6; }
+
+        /* Header */
+        #amzCvrRuleModal .cvrx-head { position: relative; flex: none; overflow: hidden; padding: 16px 22px 14px; color: #fff; background: var(--grad); }
+        #amzCvrRuleModal .cvrx-head::after { content: ""; position: absolute; right: -50px; top: -90px; width: 240px; height: 240px; border-radius: 50%; background: rgba(255,255,255,.12); pointer-events: none; }
+        #amzCvrRuleModal .cvrx-head-row { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; }
+        #amzCvrRuleModal .cvrx-logo { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: rgba(255,255,255,.2); font-size: 17px; }
+        #amzCvrRuleModal .cvrx-title { margin: 0; color: #fff; font-size: 21px; font-weight: 800; letter-spacing: -.3px; line-height: 1.2; }
+        #amzCvrRuleModal .cvrx-sub { margin-top: 2px; font-size: 12.5px; opacity: .9; }
+        #amzCvrRuleModal .cvrx-close { flex: none; margin-left: auto; width: 34px; height: 34px; border: 0; border-radius: 50%; background: rgba(255,255,255,.18); color: #fff; font-size: 15px; }
+        #amzCvrRuleModal .cvrx-close:hover { background: rgba(255,255,255,.32); }
+        #amzCvrRuleModal .cvrx-chips { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+        #amzCvrRuleModal .cvrx-chips span { padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.18); font-size: 11px; font-weight: 700; }
+
+        /* Body */
+        #amzCvrRuleModal .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 22px 16px; }
+        #amzCvrRuleModal .cvrx-section { margin: 14px 2px 6px; font-size: 11px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: #8a87a8; }
+        #amzCvrRuleModal .cvrx-card { background: #fff; border: 1.5px solid var(--line); border-radius: 16px; padding: 12px 14px; }
+        #amzCvrRuleModal .cvrx-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        #amzCvrRuleModal .cvrx-desc { font-size: 11.5px; line-height: 1.45; color: var(--mute); }
+        #amzCvrRuleModal .cvrx-label { margin: 0; font-size: 14px; font-weight: 800; color: var(--ink); cursor: pointer; }
+        #amzCvrRuleModal .cvrx-mini { display: block; margin: 0 0 4px; font-size: 11.5px; font-weight: 700; color: var(--mute); }
+        #amzCvrRuleModal label { margin-bottom: 0; }
+
+        /* On / off */
+        #amzCvrRuleModal #amz-cvr-onoff-box { display: flex; align-items: center; gap: 16px; transition: background .2s, border-color .2s; }
+        #amzCvrRuleModal #amz-cvr-onoff-box.is-on { background: #effbf4; border-color: #b5e8cb; }
+        #amzCvrRuleModal #amz-cvr-onoff-box .cvrx-label { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+        #amzCvrRuleModal #amz-cvr-onoff-txt { padding: 3px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 800; letter-spacing: .05em; color: #5b6480; background: #eceef4 !important; }
+        #amzCvrRuleModal #amz-cvr-onoff-txt.bg-success { color: #fff; background: #0f9d58 !important; }
+        #amzCvrRuleModal .cvrx-switch { appearance: none; -webkit-appearance: none; position: relative; flex: none; margin: 0 0 0 auto; width: 44px; height: 24px; border: 0; border-radius: 999px; background: #d5d2e8; cursor: pointer; transition: background .2s; }
+        #amzCvrRuleModal .cvrx-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(30,16,80,.3); transition: transform .2s; }
+        #amzCvrRuleModal .cvrx-switch:checked { background: var(--acc); }
+        #amzCvrRuleModal #amz-cvr-rule-enabled { width: 52px; height: 28px; }
+        #amzCvrRuleModal #amz-cvr-rule-enabled::after { width: 22px; height: 22px; }
+        #amzCvrRuleModal .cvrx-switch:checked::after { transform: translateX(20px); }
+        #amzCvrRuleModal #amz-cvr-rule-enabled:checked { background: #0f9d58; }
+        #amzCvrRuleModal #amz-cvr-rule-enabled:checked::after { transform: translateX(24px); }
+        #amzCvrRuleModal .cvrx-switch:focus-visible, #amzCvrRuleModal .cvrx-btn:focus-visible, #amzCvrRuleModal .cvrx-close:focus-visible { outline: 3px solid rgba(109,74,255,.4); outline-offset: 2px; }
+
+        /* Inputs */
+        #amzCvrRuleModal .cvrx-field { display: flex; align-items: center; height: 36px; padding: 0 10px; border: 1.5px solid #e2def6; border-radius: 11px; background: #fbfaff; transition: border-color .15s, box-shadow .15s; }
+        #amzCvrRuleModal .cvrx-field:focus-within { border-color: var(--c, var(--acc)); background: #fff; box-shadow: 0 0 0 3px var(--t, rgba(109,74,255,.16)); }
+        #amzCvrRuleModal .cvrx-field:has(input:disabled) { background: #f4f3f8; opacity: .65; }
+        #amzCvrRuleModal .cvrx-field input { flex: 1; width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+        #amzCvrRuleModal .cvrx-field input::-webkit-inner-spin-button, #amzCvrRuleModal .cvrx-field input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        #amzCvrRuleModal .cvrx-field input::placeholder { color: #a9a6c2; font-weight: 600; }
+        #amzCvrRuleModal .cvrx-unit, #amzCvrRuleModal .cvrx-sign { flex: none; font-size: 13px; font-weight: 800; color: var(--c, var(--acc)); }
+        #amzCvrRuleModal .cvrx-sign { margin-right: 6px; font-size: 15px; }
+
+        /* Targets */
+        #amzCvrRuleModal .cvrx-band { display: flex; align-items: center; gap: 10px; }
+        #amzCvrRuleModal .cvrx-band .cvrx-mini { flex: 1; margin: 0; line-height: 1.3; font-weight: 600; }
+        #amzCvrRuleModal .cvrx-band .cvrx-mini b { display: block; font-size: 13px; font-weight: 800; color: var(--c); }
+        #amzCvrRuleModal .cvrx-band .cvrx-field { flex: none; width: 92px; }
+        #amzCvrRuleModal .cvrx-ico { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 9px; background: var(--t); color: var(--c); font-size: 11px; font-weight: 900; }
+
+        /* Cases: the table stays for the script, each row is laid out as a card */
+        #amzCvrRuleModal #amz-cvr-rule-table, #amzCvrRuleModal #amz-cvr-rule-table tbody { display: block; width: 100%; margin: 0; }
+        #amzCvrRuleModal #amz-cvr-rule-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+        #amzCvrRuleModal #amz-cvr-rule-table tbody { display: grid; gap: 8px; }
+        #amzCvrRuleModal #amz-cvr-rule-table tr { display: grid; grid-template-columns: repeat(3, auto) 1fr 132px; grid-template-areas: "case case case case pct" "s1 s2 s3 . pct"; gap: 6px; align-items: center; padding: 9px 14px; background: #fff; border: 1.5px solid var(--line); border-left: 4px solid var(--c); border-radius: 16px; transition: box-shadow .15s; }
+        #amzCvrRuleModal #amz-cvr-rule-table tr:hover { box-shadow: 0 6px 18px rgba(60, 40, 140, .08); }
+        #amzCvrRuleModal #amz-cvr-rule-table td { display: block; padding: 0; border: 0; background: none; }
+        #amzCvrRuleModal #amz-cvr-rule-table .cvrx-case { grid-area: case; padding-right: 8px; }
+        #amzCvrRuleModal .cvrx-case-head { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+        #amzCvrRuleModal .cvrx-case-head strong { font-size: 14px; font-weight: 800; color: var(--c); }
+        #amzCvrRuleModal #amz-cvr-rule-table .cvrx-stat { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; background: #f4f3fa; color: var(--ink); font-size: 12px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        #amzCvrRuleModal #amz-cvr-rule-table td:nth-child(2) { grid-area: s1; background: var(--t); }
+        #amzCvrRuleModal #amz-cvr-rule-table td:nth-child(4) { grid-area: s2; }
+        #amzCvrRuleModal #amz-cvr-rule-table td:nth-child(5) { grid-area: s3; }
+        #amzCvrRuleModal .cvrx-stat::before { content: attr(data-label); margin-right: 6px; font-size: 11px; font-weight: 600; color: var(--mute); }
+        #amzCvrRuleModal #amz-cvr-rule-table .cvrx-pct { grid-area: pct; }
+        #amzCvrRuleModal .cvrx-pct::before { content: attr(data-label); display: block; margin-bottom: 4px; font-size: 11px; font-weight: 700; color: var(--mute); }
+        #amzCvrRuleModal .cvrx-pink-line { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 12px; font-weight: 700; color: var(--ink); }
+        #amzCvrRuleModal .cvrx-field-xs { width: 84px; height: 26px; padding: 0 8px; border-radius: 8px; }
+        #amzCvrRuleModal .cvrx-field-xs input { font-size: 12.5px; }
+
+        /* Caps and notes */
+        #amzCvrRuleModal .cvrx-cap { display: flex; flex-direction: column; gap: 8px; }
+        #amzCvrRuleModal .cvrx-cap .cvrx-grid2 { margin-top: auto; }
+        #amzCvrRuleModal .cvrx-cap-head { display: flex; align-items: center; }
+        #amzCvrRuleModal .cvrx-help { margin-top: 14px; }
+        #amzCvrRuleModal .cvrx-help summary { cursor: pointer; font-size: 12.5px; font-weight: 800; color: var(--acc); }
+        #amzCvrRuleModal .cvrx-help ul { margin: 8px 0; padding-left: 18px; font-size: 12px; line-height: 1.5; color: var(--mute); }
+
+        /* Footer */
+        #amzCvrRuleModal .modal-footer { flex: none; gap: 8px; padding: 12px 22px; border-top: 1.5px solid var(--line); background: #fff; }
+        #amzCvrRuleModal .modal-footer > * { margin: 0; }
+        #amzCvrRuleModal .cvrx-foot-note { margin-right: auto; font-size: 12px; color: var(--mute); }
+        #amzCvrRuleModal .cvrx-btn { border: 0; border-radius: 999px; padding: 9px 22px; font-size: 13px; font-weight: 800; transition: transform .15s, filter .15s, background .15s; }
+        #amzCvrRuleModal .cvrx-btn-ghost { background: var(--soft); color: #5a4fb0; }
+        #amzCvrRuleModal .cvrx-btn-ghost:hover { background: #e7e3ff; }
+        #amzCvrRuleModal .cvrx-btn-main { padding: 9px 30px; color: #fff; background: var(--grad); box-shadow: 0 8px 20px rgba(109,74,255,.35); }
+        #amzCvrRuleModal .cvrx-btn-main:hover { filter: brightness(1.08); transform: translateY(-1px); }
+        #amzCvrRuleModal .cvrx-btn-main:disabled { opacity: .6; }
+
         /* Dashboard-standard history dot (same as the summary badges): green = up, red = down, gray = same / no prior day. */
-        #amzCvrRuleModal .summary-trend-dot {
-            display: inline-block;
-            width: 6px;
-            height: 6px;
-            border-radius: 50%;
-            margin-right: 0.3rem;
-            flex-shrink: 0;
-            cursor: pointer;
-            vertical-align: 0.08em;
-            box-shadow: 0 0 0 1px rgba(255,255,255,0.85);
-            position: relative;
-            z-index: 2;
-        }
+        #amzCvrRuleModal .summary-trend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; flex-shrink: 0; cursor: pointer; box-shadow: 0 0 0 1.5px #fff; position: relative; z-index: 2; }
         #amzCvrRuleModal .summary-trend-dot:hover { transform: scale(1.25); box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.25); }
         #amzCvrRuleModal .summary-trend-dot.up { background: #22c55e; }
         #amzCvrRuleModal .summary-trend-dot.down { background: #ef4444; }
-        #amzCvrRuleModal .summary-trend-dot.flat,
-        #amzCvrRuleModal .summary-trend-dot.none { background: #9ca3af; }
+        #amzCvrRuleModal .summary-trend-dot.flat, #amzCvrRuleModal .summary-trend-dot.none { background: #9ca3af; }
+
+        @media (max-width: 600px) {
+        #amzCvrRuleModal .modal-content { border-radius: 0; }
+        #amzCvrRuleModal .modal-body, #amzCvrRuleModal .cvrx-head, #amzCvrRuleModal .modal-footer { padding-left: 14px; padding-right: 14px; }
+        #amzCvrRuleModal #amz-cvr-band-box, #amzCvrRuleModal .cvrx-caps { grid-template-columns: 1fr; }
+        #amzCvrRuleModal #amz-cvr-rule-table tr { grid-template-columns: repeat(3, auto) 1fr; grid-template-areas: "case case case case" "s1 s2 s3 ." "pct pct pct pct"; }
+        #amzCvrRuleModal .cvrx-foot-note { display: none; }
+        }
+        @media (prefers-reduced-motion: reduce) { #amzCvrRuleModal .modal-dialog { transition: none; } }
     </style>
     <div class="modal fade" id="amzCvrRuleModal" tabindex="-1" aria-labelledby="amzCvrRuleModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-dialog">
             <div class="modal-content">
-                <div class="modal-header">
-                    <div>
-                        <h5 class="modal-title fs-6 mb-0" id="amzCvrRuleModalLabel"><i class="fas fa-chart-line me-1"></i> CVR Price Rule</h5>
-                        <div class="text-muted" style="font-size:12px;">CVR L30 is compared with LT O CVR (the CVR Δ column). Set the targets, then the price change % for each case: CVR Down always lowers the price and CVR Up always raises it, whatever sign you type (type 5 or -5, the price still goes down for CVR Down). For CVR within target a positive % raises the price and a negative % lowers it. A CVR L30 between 7% and 13% is always within target (no up / down arrow).</div>
+                <div class="cvrx-head">
+                    <div class="cvrx-head-row">
+                        <span class="cvrx-logo"><i class="fas fa-chart-line"></i></span>
+                        <div>
+                            <h5 class="cvrx-title" id="amzCvrRuleModalLabel">CVR Price Rule</h5>
+                            <div class="cvrx-sub">Adjust S PRC by how CVR L30 compares with LT O CVR (the CVR Δ column).</div>
+                        </div>
+                        <button type="button" class="cvrx-close" data-bs-dismiss="modal" aria-label="Close"><i class="fas fa-times"></i></button>
                     </div>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <div class="cvrx-chips">
+                        <span>↓ Down always lowers</span><span>↑ Up always raises</span><span>± Within target follows your sign</span><span>7%–13% is always within target</span>
+                    </div>
                 </div>
                 <div class="modal-body">
-                    <div class="d-flex align-items-center justify-content-between border rounded p-2 mb-3" id="amz-cvr-onoff-box">
+                    <div class="cvrx-card" id="amz-cvr-onoff-box">
                         <div>
-                            <div class="fw-semibold">Rule <span id="amz-cvr-onoff-txt" class="badge bg-secondary">OFF</span></div>
-                            <div class="text-muted" style="font-size:12px;">ON: the SKU's price change % (by its CVR case) is taken off its S PRC, so S PRC, the profit columns, the blue triangle and Push Prc all use the new price. OFF: S PRC is left as the other rules make it. Click Save to apply.</div>
+                            <label class="cvrx-label" for="amz-cvr-rule-enabled">Rule <span id="amz-cvr-onoff-txt" class="badge bg-secondary">OFF</span></label>
+                            <div class="cvrx-desc">ON: the SKU's price change % (by its CVR case) is taken off its S PRC, so S PRC, the profit columns, the blue triangle and Push Prc all use the new price. OFF: S PRC is left as the other rules make it.</div>
                         </div>
-                        <div class="form-check form-switch mb-0 ms-3">
-                            <input class="form-check-input" type="checkbox" role="switch" id="amz-cvr-rule-enabled" style="width:2.6em;height:1.3em;cursor:pointer;" aria-label="CVR Price Rule on or off">
+                        <input class="cvrx-switch" type="checkbox" role="switch" id="amz-cvr-rule-enabled" aria-label="CVR Price Rule on or off">
+                    </div>
+
+                    <div class="cvrx-section">Targets</div>
+                    <div class="cvrx-grid2" id="amz-cvr-band-box">
+                        <div class="cvrx-card cvrx-band cvrx-down">
+                            <span class="cvrx-ico"><i class="fas fa-arrow-down"></i></span>
+                            <label class="cvrx-mini" for="amz-cvr-band-down"><b>CVR Down</b>when below LT O CVR by</label>
+                            <div class="cvrx-field"><input type="number" min="0" max="99" step="0.1" id="amz-cvr-band-down" value="20"><span class="cvrx-unit" aria-hidden="true">%</span></div>
+                        </div>
+                        <div class="cvrx-card cvrx-band cvrx-up">
+                            <span class="cvrx-ico"><i class="fas fa-arrow-up"></i></span>
+                            <label class="cvrx-mini" for="amz-cvr-band-up"><b>CVR Up</b>when above LT O CVR by</label>
+                            <div class="cvrx-field"><input type="number" min="0" max="1000" step="0.1" id="amz-cvr-band-up" value="20"><span class="cvrx-unit" aria-hidden="true">%</span></div>
                         </div>
                     </div>
-                    <div class="row g-2 mb-3" id="amz-cvr-band-box">
-                        <div class="col-6">
-                            <label class="form-label small fw-bold mb-1" for="amz-cvr-band-down"><i class="fas fa-arrow-down" style="color:#a00211;font-size:12px;"></i> CVR Down when below LT O CVR by</label>
-                            <div class="input-group input-group-sm"><input type="number" min="0" max="99" step="0.1" class="form-control" id="amz-cvr-band-down" value="20"><span class="input-group-text">%</span></div>
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label small fw-bold mb-1" for="amz-cvr-band-up"><i class="fas fa-arrow-up" style="color:#28a745;font-size:12px;"></i> CVR Up when above LT O CVR by</label>
-                            <div class="input-group input-group-sm"><input type="number" min="0" max="1000" step="0.1" class="form-control" id="amz-cvr-band-up" value="20"><span class="input-group-text">%</span></div>
-                        </div>
-                    </div>
-                    <table class="table table-sm align-middle mb-2" id="amz-cvr-rule-table">
+
+                    <div class="cvrx-section">CVR vs LT O CVR</div>
+                    <table id="amz-cvr-rule-table">
                         <thead>
                             <tr>
-                                <th style="width:32%;">CVR vs LT O CVR</th>
-                                <th style="width:12%;" class="text-end">SKUs</th>
-                                <th style="width:26%;">Price change %</th>
-                                <th style="width:15%;" class="text-end" title="SKUs whose new price is set to the Lower cap price">Low cap</th>
-                                <th style="width:15%;" class="text-end" title="SKUs whose new price is set to the Upper cap price">High cap</th>
+                                <th>CVR vs LT O CVR</th>
+                                <th>SKUs</th>
+                                <th>Price change %</th>
+                                <th>Low cap</th>
+                                <th>High cap</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr data-key="down">
-                                <td><i class="fas fa-arrow-down" style="color:#a00211;font-size:12px;"></i> <strong>CVR Down</strong><div class="text-muted" style="font-size:11px;"><span class="amz-cvr-down-more">more than <span class="amz-cvr-down-lbl">20</span>% </span>below LT O CVR, or CVR L30 = 0% (sold 0, with or without views). Not when CVR L30 is 7% to 13%.</div></td>
-                                <td class="text-end text-muted"><span class="summary-trend-dot none" data-metric="cvr_down_count" title="Rolling history"></span><span class="amz-cvr-rule-count">—</span></td>
-                                <td><div class="input-group input-group-sm"><input type="number" min="-100" max="100" step="0.1" class="form-control amz-cvr-rule-pct" placeholder="0"><span class="input-group-text">%</span></div></td>
-                                <td class="text-end text-muted amz-cvr-rule-capped-low">—</td>
-                                <td class="text-end text-muted amz-cvr-rule-capped-high">—</td>
+                            <tr data-key="down" class="cvrx-down">
+                                <td class="cvrx-case"><div class="cvrx-case-head"><span class="cvrx-ico"><i class="fas fa-arrow-down"></i></span><strong>CVR Down</strong></div><div class="cvrx-desc"><span class="amz-cvr-down-more">more than <span class="amz-cvr-down-lbl">20</span>% </span>below LT O CVR, or CVR L30 = 0% (sold 0, with or without views). Not when CVR L30 is 7% to 13%.</div></td>
+                                <td class="cvrx-stat" data-label="SKUs"><span class="summary-trend-dot none" data-metric="cvr_down_count" title="Rolling history"></span><span class="amz-cvr-rule-count">—</span></td>
+                                <td class="cvrx-pct" data-label="Price change %"><div class="cvrx-field"><span class="cvrx-sign" aria-hidden="true">−</span><input type="number" min="-100" max="100" step="0.1" class="amz-cvr-rule-pct" placeholder="0" aria-label="CVR Down price change %"><span class="cvrx-unit" aria-hidden="true">%</span></div></td>
+                                <td class="cvrx-stat amz-cvr-rule-capped-low" data-label="Low cap" title="SKUs whose new price is set to the Lower cap price">—</td>
+                                <td class="cvrx-stat amz-cvr-rule-capped-high" data-label="High cap" title="SKUs whose new price is set to the Upper cap price">—</td>
                             </tr>
-                            <tr data-key="same">
-                                <td><strong>--</strong> <strong>CVR within target</strong><div class="text-muted" style="font-size:11px;">between <span class="amz-cvr-down-lbl">20</span>% below and <span class="amz-cvr-up-lbl">20</span>% above LT O CVR</div></td>
-                                <td class="text-end text-muted"><span class="summary-trend-dot none" data-metric="cvr_same_count" title="Rolling history"></span><span class="amz-cvr-rule-count">—</span></td>
-                                <td><div class="input-group input-group-sm"><input type="number" min="-100" max="100" step="0.1" class="form-control amz-cvr-rule-pct" placeholder="0"><span class="input-group-text">%</span></div></td>
-                                <td class="text-end text-muted amz-cvr-rule-capped-low">—</td>
-                                <td class="text-end text-muted amz-cvr-rule-capped-high">—</td>
+                            <tr data-key="same" class="cvrx-same">
+                                <td class="cvrx-case"><div class="cvrx-case-head"><span class="cvrx-ico">--</span><strong>CVR within target</strong></div><div class="cvrx-desc">between <span class="amz-cvr-down-lbl">20</span>% below and <span class="amz-cvr-up-lbl">20</span>% above LT O CVR</div></td>
+                                <td class="cvrx-stat" data-label="SKUs"><span class="summary-trend-dot none" data-metric="cvr_same_count" title="Rolling history"></span><span class="amz-cvr-rule-count">—</span></td>
+                                <td class="cvrx-pct" data-label="Price change %"><div class="cvrx-field"><span class="cvrx-sign" aria-hidden="true">±</span><input type="number" min="-100" max="100" step="0.1" class="amz-cvr-rule-pct" placeholder="0" aria-label="CVR within target price change %"><span class="cvrx-unit" aria-hidden="true">%</span></div></td>
+                                <td class="cvrx-stat amz-cvr-rule-capped-low" data-label="Low cap" title="SKUs whose new price is set to the Lower cap price">—</td>
+                                <td class="cvrx-stat amz-cvr-rule-capped-high" data-label="High cap" title="SKUs whose new price is set to the Upper cap price">—</td>
                             </tr>
-                            <tr data-key="up">
-                                <td><i class="fas fa-arrow-up" style="color:#28a745;font-size:12px;"></i> <strong>CVR Up</strong><div class="text-muted" style="font-size:11px;"><span class="amz-cvr-up-more">more than <span class="amz-cvr-up-lbl">20</span>% </span>above LT O CVR. Not when CVR L30 is 7% to 13%.</div></td>
-                                <td class="text-end text-muted"><span class="summary-trend-dot none" data-metric="cvr_up_count" title="Rolling history"></span><span class="amz-cvr-rule-count">—</span></td>
-                                <td><div class="input-group input-group-sm"><input type="number" min="-100" max="100" step="0.1" class="form-control amz-cvr-rule-pct" placeholder="0"><span class="input-group-text">%</span></div></td>
-                                <td class="text-end text-muted amz-cvr-rule-capped-low">—</td>
-                                <td class="text-end text-muted amz-cvr-rule-capped-high">—</td>
+                            <tr data-key="up" class="cvrx-up">
+                                <td class="cvrx-case"><div class="cvrx-case-head"><span class="cvrx-ico"><i class="fas fa-arrow-up"></i></span><strong>CVR Up</strong></div><div class="cvrx-desc"><span class="amz-cvr-up-more">more than <span class="amz-cvr-up-lbl">20</span>% </span>above LT O CVR. Not when CVR L30 is 7% to 13%.</div></td>
+                                <td class="cvrx-stat" data-label="SKUs"><span class="summary-trend-dot none" data-metric="cvr_up_count" title="Rolling history"></span><span class="amz-cvr-rule-count">—</span></td>
+                                <td class="cvrx-pct" data-label="Price change %"><div class="cvrx-field"><span class="cvrx-sign" aria-hidden="true">+</span><input type="number" min="-100" max="100" step="0.1" class="amz-cvr-rule-pct" placeholder="0" aria-label="CVR Up price change %"><span class="cvrx-unit" aria-hidden="true">%</span></div></td>
+                                <td class="cvrx-stat amz-cvr-rule-capped-low" data-label="Low cap" title="SKUs whose new price is set to the Lower cap price">—</td>
+                                <td class="cvrx-stat amz-cvr-rule-capped-high" data-label="High cap" title="SKUs whose new price is set to the Upper cap price">—</td>
                             </tr>
-                            <tr data-key="pink">
-                                <td><i class="fas fa-arrow-up" style="color:#e83e8c;font-size:12px;"></i> <strong style="color:#e83e8c;">CVR pink arrow</strong>
-                                    <div class="text-muted" style="font-size:11px;">CVR L30 above
-                                        <span class="d-inline-flex align-items-center"><input type="number" min="0" max="1000" step="0.01" class="form-control form-control-sm d-inline-block px-1 py-0 amz-cvr-pink-above" style="width:64px;height:20px;font-size:11px;" value="12.99"></span>%
-                                        (the pink ↑ in CVR Δ). Takes the place of the three cases above and always raises the price. Leave the % blank to turn it off.</div></td>
-                                <td class="text-end text-muted"><span class="amz-cvr-rule-count">—</span></td>
-                                <td><div class="input-group input-group-sm"><input type="number" min="-100" max="100" step="0.1" class="form-control amz-cvr-rule-pct" placeholder="off"><span class="input-group-text">%</span></div></td>
-                                <td class="text-end text-muted amz-cvr-rule-capped-low">—</td>
-                                <td class="text-end text-muted amz-cvr-rule-capped-high">—</td>
+                            <tr data-key="pink" class="cvrx-pink">
+                                <td class="cvrx-case"><div class="cvrx-case-head"><span class="cvrx-ico"><i class="fas fa-arrow-up"></i></span><strong>CVR pink arrow</strong></div><label class="cvrx-pink-line">CVR L30 above <span class="cvrx-field cvrx-field-xs"><input type="number" min="0" max="1000" step="0.01" class="amz-cvr-pink-above" value="12.99" aria-label="Pink arrow CVR L30 target %"><span class="cvrx-unit" aria-hidden="true">%</span></span></label><div class="cvrx-desc">The pink ↑ in CVR Δ. Takes the place of the three cases above and always raises the price. Leave the price change % blank to turn it off.</div></td>
+                                <td class="cvrx-stat" data-label="SKUs"><span class="amz-cvr-rule-count">—</span></td>
+                                <td class="cvrx-pct" data-label="Price change %"><div class="cvrx-field"><span class="cvrx-sign" aria-hidden="true">+</span><input type="number" min="-100" max="100" step="0.1" class="amz-cvr-rule-pct" placeholder="off" aria-label="CVR pink arrow price change %"><span class="cvrx-unit" aria-hidden="true">%</span></div></td>
+                                <td class="cvrx-stat amz-cvr-rule-capped-low" data-label="Low cap" title="SKUs whose new price is set to the Lower cap price">—</td>
+                                <td class="cvrx-stat amz-cvr-rule-capped-high" data-label="High cap" title="SKUs whose new price is set to the Upper cap price">—</td>
                             </tr>
                         </tbody>
                     </table>
-                    <div class="border rounded p-2 mb-2" id="amz-cvr-cap-box">
-                        <div class="form-check form-switch mb-2">
-                            <input class="form-check-input" type="checkbox" role="switch" id="amz-cvr-cap-enabled">
-                            <label class="form-check-label fw-semibold" for="amz-cvr-cap-enabled">Lower cap</label>
-                        </div>
-                        <div class="text-muted mb-2" style="font-size:12px;">If the new price would make either NPFT% or NROI% fall below its minimum, the price is set to the Lower cap price instead. Whichever limit is hit first sets the lowest allowed price.</div>
-                        <div class="row g-2">
-                            <div class="col-6">
-                                <label class="form-label small fw-bold mb-1" for="amz-cvr-cap-npft">Min NPFT%</label>
-                                <div class="input-group input-group-sm"><input type="number" max="79" step="0.1" class="form-control" id="amz-cvr-cap-npft" placeholder="no limit"><span class="input-group-text">%</span></div>
+
+                    <div class="cvrx-section">Price caps</div>
+                    <div class="cvrx-grid2 cvrx-caps">
+                        <div class="cvrx-card cvrx-cap" id="amz-cvr-cap-box">
+                            <div class="cvrx-cap-head">
+                                <label class="cvrx-label" for="amz-cvr-cap-enabled">Lower cap</label>
+                                <input class="cvrx-switch" type="checkbox" role="switch" id="amz-cvr-cap-enabled">
                             </div>
-                            <div class="col-6">
-                                <label class="form-label small fw-bold mb-1" for="amz-cvr-cap-nroi">Min NROI%</label>
-                                <div class="input-group input-group-sm"><input type="number" step="0.1" class="form-control" id="amz-cvr-cap-nroi" placeholder="no limit"><span class="input-group-text">%</span></div>
+                            <div class="cvrx-desc">If the new price would make either NPFT% or NROI% fall below its minimum, the price is set to the Lower cap price instead. Whichever limit is hit first sets the lowest allowed price.</div>
+                            <div class="cvrx-grid2">
+                                <div><label class="cvrx-mini" for="amz-cvr-cap-npft">Min NPFT%</label><div class="cvrx-field"><input type="number" max="79" step="0.1" id="amz-cvr-cap-npft" placeholder="no limit"><span class="cvrx-unit" aria-hidden="true">%</span></div></div>
+                                <div><label class="cvrx-mini" for="amz-cvr-cap-nroi">Min NROI%</label><div class="cvrx-field"><input type="number" step="0.1" id="amz-cvr-cap-nroi" placeholder="no limit"><span class="cvrx-unit" aria-hidden="true">%</span></div></div>
                             </div>
                         </div>
-                    </div>
-                    <div class="border rounded p-2 mb-2" id="amz-cvr-ucap-box">
-                        <div class="form-check form-switch mb-2">
-                            <input class="form-check-input" type="checkbox" role="switch" id="amz-cvr-ucap-enabled">
-                            <label class="form-check-label fw-semibold" for="amz-cvr-ucap-enabled">Upper cap</label>
-                        </div>
-                        <div class="text-muted mb-2" style="font-size:12px;">If the new price would make either NPFT% or NROI% rise above its maximum, the price is set to the Upper cap price instead. Whichever limit is hit first sets the highest allowed price.</div>
-                        <div class="row g-2">
-                            <div class="col-6">
-                                <label class="form-label small fw-bold mb-1" for="amz-cvr-ucap-npft">Max NPFT%</label>
-                                <div class="input-group input-group-sm"><input type="number" max="79" step="0.1" class="form-control" id="amz-cvr-ucap-npft" placeholder="no limit"><span class="input-group-text">%</span></div>
+                        <div class="cvrx-card cvrx-cap" id="amz-cvr-ucap-box">
+                            <div class="cvrx-cap-head">
+                                <label class="cvrx-label" for="amz-cvr-ucap-enabled">Upper cap</label>
+                                <input class="cvrx-switch" type="checkbox" role="switch" id="amz-cvr-ucap-enabled">
                             </div>
-                            <div class="col-6">
-                                <label class="form-label small fw-bold mb-1" for="amz-cvr-ucap-nroi">Max NROI%</label>
-                                <div class="input-group input-group-sm"><input type="number" step="0.1" class="form-control" id="amz-cvr-ucap-nroi" placeholder="no limit"><span class="input-group-text">%</span></div>
+                            <div class="cvrx-desc">If the new price would make either NPFT% or NROI% rise above its maximum, the price is set to the Upper cap price instead. Whichever limit is hit first sets the highest allowed price.</div>
+                            <div class="cvrx-grid2">
+                                <div><label class="cvrx-mini" for="amz-cvr-ucap-npft">Max NPFT%</label><div class="cvrx-field"><input type="number" max="79" step="0.1" id="amz-cvr-ucap-npft" placeholder="no limit"><span class="cvrx-unit" aria-hidden="true">%</span></div></div>
+                                <div><label class="cvrx-mini" for="amz-cvr-ucap-nroi">Max NROI%</label><div class="cvrx-field"><input type="number" step="0.1" id="amz-cvr-ucap-nroi" placeholder="no limit"><span class="cvrx-unit" aria-hidden="true">%</span></div></div>
                             </div>
                         </div>
                     </div>
-                    <div class="text-muted" style="font-size:12px;" id="amz-cvr-rule-note"></div>
+
+                    <details class="cvrx-card cvrx-help">
+                        <summary>How this rule works</summary>
+                        <ul>
+                            <li>CVR Down always lowers the price and CVR Up always raises it, whatever sign you type (type 5 or -5, the price still goes down for CVR Down).</li>
+                            <li>For CVR within target a positive % raises the price and a negative % lowers it.</li>
+                            <li>A CVR L30 between 7% and 13% is always within target (no up / down arrow).</li>
+                        </ul>
+                        <div class="cvrx-desc" id="amz-cvr-rule-note"></div>
+                    </details>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" class="btn btn-sm btn-primary" id="amz-cvr-rule-save">Save</button>
+                    <span class="cvrx-foot-note">Click Save to apply your changes.</span>
+                    <button type="button" class="cvrx-btn cvrx-btn-ghost" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="cvrx-btn cvrx-btn-main" id="amz-cvr-rule-save">Save</button>
                 </div>
             </div>
         </div>
@@ -348,6 +458,7 @@
         function amzCvrRulePaintOnOffText() {
             const on = $('#amz-cvr-rule-enabled').is(':checked');
             $('#amz-cvr-onoff-txt').text(on ? 'ON' : 'OFF').toggleClass('bg-success', on).toggleClass('bg-secondary', !on);
+            $('#amz-cvr-onoff-box').toggleClass('is-on', on);
         }
         /**
          * The S PRC the other rules produced for a row (Sprc Dil / Std prc vs dil, Std Prc maximum done; the CVR rule adds no LMP cap of its own): the CVR
