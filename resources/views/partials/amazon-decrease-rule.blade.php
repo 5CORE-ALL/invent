@@ -52,6 +52,14 @@
                         <tbody></tbody>
                     </table>
                     <button type="button" class="btn btn-sm btn-outline-primary" id="amz-dec-add"><i class="fas fa-plus"></i> Add rule</button>
+                    <div class="border rounded p-2 mt-3" id="amz-dec-why-box">
+                        <div class="fw-semibold mb-1" style="font-size:13px;">Check a SKU: why is it (not) filled?</div>
+                        <div class="input-group input-group-sm" style="max-width:420px;">
+                            <input type="text" class="form-control" id="amz-dec-why-sku" placeholder="Type a SKU, e.g. CONGO 2 BLU" autocomplete="off">
+                            <button type="button" class="btn btn-outline-secondary" id="amz-dec-why-btn">Check</button>
+                        </div>
+                        <div id="amz-dec-why-out" class="mt-2" style="font-size:12px;"></div>
+                    </div>
                     <div class="form-check mt-3">
                         <input class="form-check-input" type="checkbox" id="amz-dec-only-shown" checked>
                         <label class="form-check-label" for="amz-dec-only-shown">Only fill the SKUs currently shown in the table (respects your filters)</label>
@@ -178,6 +186,74 @@
                 if (p > original - 0.005) p = +raw.toFixed(2);
                 if (!(p > 0) || p > original - 0.005) return null;
                 return +p.toFixed(2);
+            }
+            function amzDecEsc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+            function amzDecFmt(key, v) {
+                if (key === 'sold') return String(Math.round(v * 100) / 100);
+                return (Math.round(v * 100) / 100) + '%';
+            }
+            /** Explain, for one SKU, how every rule sees it (values, conditions passed / failed, eligibility). */
+            function amzDecWhy(text) {
+                const q = String(text || '').trim().toUpperCase().replace(/\s+/g, ' ');
+                if (!q) return 'Type a SKU first.';
+                const all = (table && table.getData) ? (table.getData('all') || []) : [];
+                const norm = function (d) { return String(d['(Child) sku'] || '').trim().toUpperCase().replace(/\s+/g, ' '); };
+                let d = all.find(function (x) { return norm(x) === q; }) || all.find(function (x) { return norm(x).indexOf(q) >= 0 && !x.is_parent_summary; });
+                if (!d) return '<span class="text-danger">No SKU like "' + amzDecEsc(text) + '" is loaded in the table.</span>';
+                const rules = amzDecRead();
+                const out = [];
+                const inActive = ((table.getData('active') || []).indexOf(d) >= 0);
+                out.push('<b>' + amzDecEsc(d['(Child) sku']) + '</b> &middot; INV ' + (parseFloat(d['INV']) || 0) + ' &middot; Price $' + (parseFloat(d.price) || 0).toFixed(2)
+                    + ' &middot; S PRC ' + ((parseFloat(d.SPRICE) || 0) > 0 ? '$' + (parseFloat(d.SPRICE)).toFixed(2) : 'blank'));
+                const probs = [];
+                if (d.is_parent_summary) probs.push('it is a parent row');
+                if (!(parseFloat(d['INV']) > 0)) probs.push('INV is 0');
+                if (!(parseFloat(d.price) > 0)) probs.push('it has no Price');
+                if (typeof amzIsClearanceSku === 'function' && amzIsClearanceSku(d)) probs.push('it is a clearance SKU');
+                if ($('#amz-dec-only-shown').is(':checked') && !inActive) probs.push('it is hidden by the current table filters and "Only fill the SKUs currently shown" is ticked');
+                out.push(probs.length ? '<span class="text-danger">Skipped because ' + probs.join(', ') + '.</span>' : '<span class="text-success">Eligible.</span>');
+                const trendNow = (typeof amazonCvrTrend === 'function') ? amazonCvrTrend(d, 0.1) : '?';
+                out.push('DIL ' + amzDecFmt('dil', amzDecValue('dil', d)) + ' &middot; CVR ' + amzDecFmt('cvr', amzDecValue('cvr', d)) + ' &middot; NPFT ' + amzDecFmt('npft', amzDecValue('npft', d))
+                    + ' &middot; NROI ' + amzDecFmt('nroi', amzDecValue('nroi', d)) + ' &middot; A L30 ' + amzDecFmt('sold', amzDecValue('sold', d)) + ' &middot; CVR trend ' + (trendNow === 'equal' ? 'same' : trendNow));
+                let winner = -1;
+                rules.forEach(function (r, i) {
+                    if (!amzDecHasCondition(r)) { out.push('Rule ' + (i + 1) + ': no condition filled in (ignored).'); return; }
+                    const lines = [];
+                    amzDecActiveConds(r).forEach(function (c) {
+                        const v = amzDecValue(c.col, d);
+                        const lo = amzDecNum(c.from), hi = amzDecNum(c.to);
+                        const ok = (lo === null || v >= lo) && (hi === null || v <= hi);
+                        const lab = (AMZ_DEC_COLS.find(function (k) { return k.key === c.col; }) || {}).label || c.col;
+                        lines.push((ok ? '&#10003; ' : '<span class="text-danger">&#10007;</span> ') + lab + ' ' + amzDecFmt(c.col, v) + ' in [' + (lo === null ? '-' : lo) + ' to ' + (hi === null ? '-' : hi) + ']');
+                    });
+                    if (amzDecTrend(r)) {
+                        const ok = amzDecTrendMatch(r, d);
+                        lines.push((ok ? '&#10003; ' : '<span class="text-danger">&#10007;</span> ') + 'CVR trend is ' + (trendNow === 'equal' ? 'same' : trendNow) + ', rule needs ' + amzDecTrend(r));
+                    }
+                    const match = amzDecRuleMatches(r, d);
+                    const pct = amzDecRulePct(r);
+                    if (match && pct === null) lines.push('<span class="text-warning">matches, but no Decrease % is typed</span>');
+                    if (match && pct !== null && winner < 0) { winner = i; }
+                    out.push('Rule ' + (i + 1) + ' (' + (match ? '<span class="text-success">matches</span>' : '<span class="text-danger">does not match</span>') + '): ' + lines.join(' &nbsp;|&nbsp; '));
+                });
+                if (winner >= 0) {
+                    const np = amzDecNewPrice(d, amzDecRulePct(rules[winner]));
+                    out.push('<b>Rule ' + (winner + 1) + ' would set S PRC to ' + (np === null ? 'nothing (price cannot go lower)' : '$' + np.toFixed(2)) + '.</b>');
+                }
+                return out.join('<br>');
+            }
+            function amzDecShowFailures(list) {
+                let el = document.getElementById('amz-dec-fail');
+                if (el) el.remove();
+                if (!list.length) return;
+                el = document.createElement('div');
+                el.id = 'amz-dec-fail';
+                el.style.cssText = 'position:fixed;left:20px;bottom:20px;z-index:2100;background:#fff;border:2px solid #dc3545;border-radius:10px;padding:10px 14px;max-width:560px;max-height:50vh;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.3);font-size:12px;';
+                el.innerHTML = '<div style="display:flex;justify-content:space-between;gap:12px;font-weight:700;margin-bottom:6px;"><span style="color:#dc3545;">' + list.length + ' SKU(s) could not be saved</span><a href="#" id="amz-dec-fail-x" style="text-decoration:none;color:#555;">&#10005;</a></div>'
+                    + list.slice(0, 25).map(function (f) { return '<div><b>' + amzDecEsc(f.sku) + '</b>: ' + amzDecEsc(f.msg) + '</div>'; }).join('')
+                    + (list.length > 25 ? '<div>... and ' + (list.length - 25) + ' more</div>' : '');
+                document.body.appendChild(el);
+                document.getElementById('amz-dec-fail-x').addEventListener('click', function (e) { e.preventDefault(); el.remove(); });
             }
             function amzDecCounts(rules) {
                 const counts = rules.map(function () { return 0; });
@@ -307,6 +383,7 @@
                 if (!jobs.length) { showToast('warning', 'No SKU matches a saved rule (or none needs a lower price).'); return; }
                 if (!window.confirm('Fill S PRC for ' + jobs.length + ' SKU(s) from the Decrease Rule? Their current S PRC is overwritten.')) return;
                 let done = 0, failed = 0, next = 0;
+                const failList = [];
                 window._amzDecRunning = true;
                 amzDecProgress(0, jobs.length, 0);
                 const finish = function () {
@@ -314,6 +391,7 @@
                     const box = document.getElementById('amz-dec-progress');
                     if (box) box.remove();
                     showToast(failed ? 'warning' : 'success', 'Decrease Rule: S PRC filled for ' + (done - failed) + ' SKU(s)' + (failed ? ', ' + failed + ' failed' : '') + '.');
+                    amzDecShowFailures(failList);
                 };
                 const worker = function () {
                     if (next >= jobs.length) { if (done >= jobs.length) finish(); return; }
@@ -326,7 +404,12 @@
                         if (response && response.sgroi_percent !== undefined) upd['SGROI'] = response.sgroi_percent;
                         j.row.update(upd);
                         try { j.row.reformat(); } catch (e) { /* ignore */ }
-                    }).fail(function () { failed++; }).always(function () {
+                    }).fail(function (xhr) {
+                        failed++;
+                        let msg = 'HTTP ' + ((xhr && xhr.status) || '?');
+                        try { if (xhr && xhr.responseJSON && (xhr.responseJSON.error || xhr.responseJSON.message)) msg = xhr.responseJSON.error || xhr.responseJSON.message; } catch (e) { /* ignore */ }
+                        failList.push({ sku: j.sku, msg: msg });
+                    }).always(function () {
                         done++;
                         amzDecProgress(done, jobs.length, failed);
                         if (done >= jobs.length) finish(); else worker();
@@ -354,6 +437,12 @@
                     amzDecPaintCounts();
                 });
                 $(document).off('input.amzdec change.amzdec').on('input.amzdec change.amzdec', '#amz-dec-table input, #amz-dec-table select, #amz-dec-only-shown', amzDecPaintCounts);
+                $('#amz-dec-why-btn').off('click.amzdec').on('click.amzdec', function () {
+                    $('#amz-dec-why-out').html(amzDecWhy($('#amz-dec-why-sku').val()));
+                });
+                $('#amz-dec-why-sku').off('keydown.amzdec').on('keydown.amzdec', function (e) {
+                    if (e.which === 13) { e.preventDefault(); $('#amz-dec-why-btn').click(); }
+                });
                 $('#amz-dec-save').off('click.amzdec').on('click.amzdec', function () {
                     const $b = $(this).prop('disabled', true);
                     amzDecSave().done(function () {
