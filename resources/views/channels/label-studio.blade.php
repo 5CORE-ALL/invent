@@ -366,7 +366,7 @@
                     { title: 'Buyer paid', field: 'buyer_paid', hozAlign: 'center', headerHozAlign: 'center', width: 96, formatter: (c) => { const m = c.getData().buyer_method || ''; const rush = /expedit|over\s*-?\s*night|next\s*-?\s*day/i.test(m); return '<div title="' + esc(m) + '"><div class="ls-strong">' + (rush ? '<span style="color:#dc3545;margin-right:4px;font-size:13px" title="Buyer chose ' + esc(m) + ': ship it fast">&#9650;</span>' : '') + money(c.getValue()) + '</div><div class="ls-sub"' + (rush ? ' style="color:#dc3545;font-weight:700"' : '') + '>' + esc(/^standard/i.test(m) ? 'Standard' : m.slice(0, 16)) + '</div></div>'; } },
                     { title: 'Ship', field: 'ship', width: 66, hozAlign: 'center', headerHozAlign: 'center', sorter: 'number', headerTooltip: 'Ship from Shipping Master (slab rate + O-Size + PR charge) for the SKUs on this order. Several units or lines are added up. Red = 20 or more.', formatter: (c) => { const v = c.getValue(); return v === null || v === undefined || v === '' ? '<span class="ls-sub">-</span>' : '<span class="ls-strong"' + (Number(v) >= 20 ? ' style="color:#dc3545"' : '') + '>' + money(v) + '</span>'; } },
                     { title: 'Temu ship', field: 'temu_ship', width: 70, hozAlign: 'center', headerHozAlign: 'center', sorter: 'number', headerTooltip: 'Temu ship from Shipping Master (slab rate + O-Size charge) for the SKUs on this order. Several units or lines are added up. Red = 20 or more.', formatter: (c) => { const v = c.getValue(); return v === null || v === undefined || v === '' ? '<span class="ls-sub">-</span>' : '<span class="ls-strong"' + (Number(v) >= 20 ? ' style="color:#dc3545"' : '') + '>' + money(v) + '</span>'; } },
-                    { title: 'Best rate', field: 'best', hozAlign: 'center', headerHozAlign: 'center', width: 110, formatter: (c) => { const b = c.getValue(); if (b) return '<div><div class="ls-best">' + money(b.amount) + '</div><div class="ls-sub">' + esc(b.label) + '</div></div>'; const e = c.getData().best_err; return e ? '<span class="ls-sub" style="color:#b45309" title="' + esc(e) + '">no rate</span>' : '<span class="ls-sub">-</span>'; } },
+                    { title: 'Best rate', field: 'best', hozAlign: 'center', headerHozAlign: 'center', width: 110, formatter: (c) => { const b = c.getValue(); if (b) { const age = b.at ? Math.max(0, Math.round((Date.now() / 1000 - b.at) / 60)) : null; const tip = age === null ? '' : 'Priced ' + (age < 60 ? age + ' min' : Math.round(age / 60) + ' h') + ' ago'; return '<div title="' + esc(tip) + '"><div class="ls-best">' + money(b.amount) + '</div><div class="ls-sub">' + esc(b.label) + '</div></div>'; } const d = c.getData(); const e = d.best_err; if (e) return '<span class="ls-sub" style="color:#b45309" title="' + esc(e) + '">no rate</span>'; return (d.weight_oz > 0 && d.zip) ? '<span class="ls-sub" style="color:#6d5efc">pricing...</span>' : '<span class="ls-sub">-</span>'; } },
                     { title: '', field: 'label_bought', width: 118, hozAlign: 'right', headerSort: false, formatter: (c) => c.getValue() ? '<span class="ls-pill green">Label bought</span>' : '<button type="button" data-compare="1" class="ls-btn pri" style="padding:6px 9px">Rates</button>' },
                 ],
             });
@@ -541,7 +541,7 @@
             // Show the best rate as soon as the first carrier answers, then improve it with each later answer.
             const apply = () => {
                 const best = top && top.rates && top.rates[0];
-                if (best) set({ best: { amount: best.amount, label: best.carrier_name + ' ' + best.service }, best_err: '' });
+                if (best) set({ best: { amount: best.amount, label: best.carrier_name + ' ' + best.service, at: Math.floor(Date.now() / 1000) }, best_err: '' });
             };
             const key = String(o.number);
             waiting[key] = new Set(providers.map((p) => PROV[p.key] || p.key));
@@ -558,6 +558,8 @@
             showWaiting();
             try { await Promise.all(providers.map(ask)); } finally { delete waiting[key]; showWaiting(); }
             if (top && top.rates && top.rates[0]) { apply(); return; }
+            // A rate that was found before stays on screen even when today's re-check fails.
+            if (o.best) { set({ err_tries: (o.err_tries || 0) + 1, recheck_at: Date.now() }); return; }
             set({ best: null, best_err: err || 'No carrier returned a rate', err_tries: (o.err_tries || 0) + 1 });
         }
         // auto = runs by itself after the list loads and only prices orders that have no rate yet; the button re-prices everything.
@@ -585,7 +587,9 @@
             if (!(window.LS.providers || []).some((p) => p.configured)) { if (auto !== true) toast('No shipping API is connected.', 'err'); return; }
             const ticked = auto === true ? [] : selectedOrders();
             // The automatic run prices every order that has no rate yet, and tries an order whose last attempt timed out or failed up to 3 times in all.
-            const needsRate = (r) => !r.best && (!r.best_err || ((r.err_tries || 0) < 3 && /timed out|did not answer|HTTP|failed|refused|No carrier/i.test(r.best_err)));
+            // A saved rate older than 12 hours is quietly checked again (the old one stays on screen meanwhile).
+            const stale = (r) => !!r.best && !!r.best.at && (Date.now() / 1000 - r.best.at) > 43200 && (r.err_tries || 0) < 3 && Date.now() - (r.recheck_at || 0) > 1800000;
+            const needsRate = (r) => stale(r) || (!r.best && (!r.best_err || ((r.err_tries || 0) < 3 && /timed out|did not answer|HTTP|failed|refused|No carrier/i.test(r.best_err))));
             const todo = ticked.length ? ticked : ordersTable.getData('active').filter((r) => !r.label_bought && (auto !== true || needsRate(r)));
             if (!todo.length) { if (auto !== true) toast('No orders in the list to price.', 'err'); return; }
             const run = ++fetchRun;

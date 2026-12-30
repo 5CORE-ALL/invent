@@ -25,7 +25,74 @@ class LabelStudioController extends Controller
     /** Best rate found for an order (key suffix = Veeqo order id), kept so a page reload shows it without asking the carriers again. */
     private const BEST_CACHE = 'label_studio_best_';
 
-    private const BEST_CACHE_MINUTES = 45;
+    private const BEST_CACHE_MINUTES = 20160; // 14 days; the database table (when migrated) keeps it for good
+
+    /** Save the best rate of an order for every user: database first, cache as a fallback (works before the migration). */
+    private function rememberBest(string $orderId, string $sig, float $amount, string $label): void
+    {
+        if ($orderId === '' || $amount <= 0) {
+            return;
+        }
+        try {
+            if (Schema::hasTable('label_studio_best_rates')) {
+                $row = \Illuminate\Support\Facades\DB::table('label_studio_best_rates')->where('order_id', $orderId)->first();
+                // A later partial answer can never be cheaper than the final one, so a dearer price for the same parcel is only
+                // taken when the saved one is old (prices drift).
+                if ($row && $row->sig === $sig && (float) $row->amount < $amount - 0.004 && $row->priced_at && now()->timestamp - (int) strtotime((string) $row->priced_at) < 6 * 3600) {
+                    return;
+                }
+                \Illuminate\Support\Facades\DB::table('label_studio_best_rates')->updateOrInsert(
+                    ['order_id' => $orderId],
+                    ['sig' => $sig, 'amount' => round($amount, 2), 'label' => mb_substr($label, 0, 190), 'priced_at' => now(), 'updated_at' => now(), 'created_at' => now()]
+                );
+
+                return;
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+        $old = Cache::get(self::BEST_CACHE.$orderId);
+        if (is_array($old) && ($old['sig'] ?? '') === $sig && (float) ($old['amount'] ?? 0) < $amount - 0.004 && now()->timestamp - (int) ($old['at'] ?? 0) < 6 * 3600) {
+            return;
+        }
+        Cache::put(self::BEST_CACHE.$orderId, ['sig' => $sig, 'amount' => $amount, 'label' => $label, 'at' => now()->timestamp], now()->addMinutes(self::BEST_CACHE_MINUTES));
+    }
+
+    /**
+     * Saved best rates for these orders.
+     *
+     * @param  list<string>  $orderIds
+     * @return array<string, array{sig: string, amount: float, label: string, at: int}>
+     */
+    private function recallBest(array $orderIds): array
+    {
+        $out = [];
+        $orderIds = array_values(array_unique(array_filter($orderIds, static fn ($v) => $v !== '')));
+        if ($orderIds === []) {
+            return $out;
+        }
+        try {
+            if (Schema::hasTable('label_studio_best_rates')) {
+                foreach (array_chunk($orderIds, 500) as $chunk) {
+                    foreach (\Illuminate\Support\Facades\DB::table('label_studio_best_rates')->whereIn('order_id', $chunk)->get() as $r) {
+                        $out[(string) $r->order_id] = ['sig' => (string) $r->sig, 'amount' => (float) $r->amount, 'label' => (string) $r->label, 'at' => $r->priced_at ? strtotime((string) $r->priced_at) : 0];
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+        foreach ($orderIds as $id) {
+            if (! isset($out[$id])) {
+                $m = Cache::get(self::BEST_CACHE.$id);
+                if (is_array($m) && isset($m['sig'], $m['amount'])) {
+                    $out[$id] = ['sig' => (string) $m['sig'], 'amount' => (float) $m['amount'], 'label' => (string) ($m['label'] ?? ''), 'at' => (int) ($m['at'] ?? 0)];
+                }
+            }
+        }
+
+        return $out;
+    }
 
     /** Same parcel + destination = same rate: a changed weight, size or ZIP drops the remembered best rate. */
     private static function rateSignature(float $weightOz, string $zip, float $length, float $width, float $height): string
@@ -166,6 +233,7 @@ class LabelStudioController extends Controller
             $groups[$key][] = $row;
         }
         $rows = [];
+        $memos = $this->recallBest(array_map(static fn ($r) => (string) ($r['order_id'] ?? ''), $payload['rows']));
         foreach ($groups as $key => $members) {
             usort($members, static fn ($a, $b) => ((int) ($a['channel_type'] === 'shopify')) <=> ((int) ($b['channel_type'] === 'shopify')));
             $primary = $members[0];
@@ -184,9 +252,9 @@ class LabelStudioController extends Controller
             // The best rate already found for this parcel (same weight, size and ZIP), so it shows without a new fetch.
             $primary['best'] = null;
             if ($primary['label_bought'] === null) {
-                $memo = Cache::get(self::BEST_CACHE.$primary['order_id']);
-                if (is_array($memo) && ($memo['sig'] ?? '') === self::rateSignature((float) $primary['weight_oz'], (string) $primary['zip'], (float) $primary['length'], (float) $primary['width'], (float) $primary['height'])) {
-                    $primary['best'] = ['amount' => (float) $memo['amount'], 'label' => (string) $memo['label']];
+                $memo = $memos[(string) $primary['order_id']] ?? null;
+                if (is_array($memo) && $memo['sig'] === self::rateSignature((float) $primary['weight_oz'], (string) $primary['zip'], (float) $primary['length'], (float) $primary['width'], (float) $primary['height'])) {
+                    $primary['best'] = ['amount' => $memo['amount'], 'label' => $memo['label'], 'at' => $memo['at']];
                 }
             }
             $rows[] = $primary;
@@ -328,11 +396,12 @@ class LabelStudioController extends Controller
             $bestOrderId = trim((string) ($input['order_id'] ?? ''));
             if ($bestOrderId !== '' && ! empty($part['rates'][0]) && is_numeric($part['rates'][0]['amount'] ?? null)) {
                 $top = $part['rates'][0];
-                Cache::put(self::BEST_CACHE.$bestOrderId, [
-                    'sig' => self::rateSignature((float) ($input['weight_oz'] ?? 0), (string) ($input['to']['zip'] ?? ''), (float) ($input['length'] ?? 0), (float) ($input['width'] ?? 0), (float) ($input['height'] ?? 0)),
-                    'amount' => (float) $top['amount'],
-                    'label' => trim((string) ($top['carrier_name'] ?? '').' '.(string) ($top['service'] ?? '')),
-                ], now()->addMinutes(self::BEST_CACHE_MINUTES));
+                $this->rememberBest(
+                    $bestOrderId,
+                    self::rateSignature((float) ($input['weight_oz'] ?? 0), (string) ($input['to']['zip'] ?? ''), (float) ($input['length'] ?? 0), (float) ($input['width'] ?? 0), (float) ($input['height'] ?? 0)),
+                    (float) $top['amount'],
+                    trim((string) ($top['carrier_name'] ?? '').' '.(string) ($top['service'] ?? ''))
+                );
             }
 
             return response()->json([
