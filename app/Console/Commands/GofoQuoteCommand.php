@@ -44,6 +44,23 @@ class GofoQuoteCommand extends Command
             $quotes = $api->quoteLabel($spec);
         } catch (\Throwable $e) {
             $this->error('Quote failed: '.$e->getMessage());
+            // Everything tech support needs: the exact request (no password) and GOFO's raw answer, plus the ZIP check.
+            try {
+                $payload = $api->buildPayload($spec, $api->productCodes()[0], false);
+                $this->line('--- REQUEST  POST '.config('services.gofo.api_base').'/open-api/v2/order/costEstimation  (Basic auth user: '.config('services.gofo.username').')');
+                $this->line(json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+                $raw = $api->call('POST', '/open-api/v2/order/costEstimation', $payload);
+                $this->line('--- RESPONSE '.json_encode($raw, JSON_UNESCAPED_SLASHES));
+                $verify = $api->verifyDelivery([
+                    'consigneeCountry' => 'US',
+                    'consigneeState' => $payload['orderConsignee']['consigneeState'],
+                    'consigneeCity' => $payload['orderConsignee']['consigneeCity'],
+                    'consigneeCode' => $payload['orderConsignee']['consigneeCode'],
+                ]);
+                $this->line('--- verifyDelivery for consignee ZIP '.$payload['orderConsignee']['consigneeCode'].': '.json_encode($verify, JSON_UNESCAPED_SLASHES));
+            } catch (\Throwable $e2) {
+                $this->warn('Could not print the request: '.$e2->getMessage());
+            }
 
             return self::FAILURE;
         }
