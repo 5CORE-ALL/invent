@@ -23,17 +23,25 @@
         .mat-rows-badge .lbl { font-size: 11px; font-weight: 600; color: #6366f1; text-transform: uppercase; letter-spacing: .03em; }
         .mat-rows-badge .num { font-size: 1.35rem; font-weight: 800; line-height: 1.15; }
         .mat-rows-badge .sub { font-size: 10px; color: #64748b; text-align: center; }
-        /* Inventory / sales badge per Dil slab (Inv@SP, Inv@LP, sales and sales ÷ Inv@SP) */
-        .mat-sbadge { flex: 1 1 auto; min-width: 0; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; padding: 6px 10px; margin: 0; overflow-x: auto; }
-        .mat-srow { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 1.3; padding: 2px 0; min-width: 960px; }
+        .mat-badge-row.is-collapsed { display: none; }
+        /* Fixed height: the Columns button copies the size of the last toolbar button before icons load. */
+        #mat-badge-toggle { min-height: 31px; }
+        /* Inventory / sales / margin % per Dil slab (same layout as the Inv@SP table on Active Channel). */
+        .mat-sbadge { flex: 1 1 auto; min-width: 0; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; padding: 4px; margin: 0; overflow-x: auto; }
+        .mat-stbl { width: 100%; border-collapse: collapse; background: #fff; color: #333; font-size: 12px; line-height: 1.3; }
+        .mat-stbl th, .mat-stbl td { border: 1px solid #d5dbe3; text-align: center; vertical-align: middle; padding: 4px 2px; }
+        .mat-stbl th { background: #dbeafe; color: #0f172a; font-weight: 700; white-space: normal; padding: 5px 2px; }
+        .mat-stbl td span[style*="padding"] { padding-left: 3px !important; padding-right: 3px !important; }
+        .mat-stbl th.mat-ghead { background: #bfdbfe; font-size: 13px; }
+        .mat-stbl td { white-space: nowrap; }
+        .mat-stbl td:first-child { text-align: left; font-weight: 700; padding-left: 6px; }
+        .mat-stbl td .mat-sdot { width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; }
+        .mat-stbl .mat-gstart { border-left: 2px solid #64748b; }
+        .mat-stbl tbody tr:nth-child(even) td { background: #f5f7fa; }
+        .mat-stbl tfoot td { background: #f8f9fa; font-weight: 700; border-top: 2px solid #94a3b8; }
         .mat-srow.is-filterable { cursor: pointer; }
-        .mat-srow.is-filterable:hover { background: #eef2ff; border-radius: 4px; }
-        .mat-srow.is-active { background: #e0e7ff; border-radius: 4px; }
-        .mat-srow.mat-shead { color: #94a3b8; font-size: 11px; font-weight: 600; }
-        .mat-srow.mat-stotal { border-top: 1px dashed #cbd5e1; margin-top: 2px; padding-top: 3px; }
-        .mat-sname { flex: 1 1 auto; min-width: 110px; font-weight: 600; color: #334155; }
-        .mat-snum { min-width: 92px; text-align: right; font-weight: 700; }
-        .mat-scnt { min-width: 50px; text-align: right; color: #64748b; }
+        .mat-stbl tr.is-filterable:hover td { background: #eef2ff; }
+        .mat-stbl tr.is-active td { background: #e0e7ff; }
         /* History dot next to Dil % 7D: the standard rolling-history dot (summary-trend-dot up / down / flat / none). */
         .mat-hist-dot { margin-left: 5px !important; margin-right: 0 !important; }
         /* Standard rolling-history graph (same look as Active Channel): full-width modal. */
@@ -85,9 +93,10 @@
                         </select>
                         <button type="button" id="mat-clear-band" class="btn btn-sm btn-outline-secondary" style="display:none;">Clear Dil filter</button>
                         <span class="text-muted small ms-auto" id="mat-count"></span>
+                        <button type="button" id="mat-badge-toggle" class="btn btn-sm btn-outline-dark" aria-controls="mat-badge-row" aria-expanded="true" title="Hide summary" aria-label="Hide summary"><i class="fas fa-chevron-up"></i></button>
                     </div>
 
-                    <div class="mat-badge-row">
+                    <div class="mat-badge-row" id="mat-badge-row">
                         <div class="mat-rows-badge" id="mat-rows-badge" title="Rows in the table after the current filters">
                             <span class="lbl">Rows</span>
                             <span class="num" id="mat-rows-num">0</span>
@@ -441,6 +450,8 @@
                     r.l15_sales = s ? num(s.l15_sales) : null;
                     r.l7_sales = s ? num(s.l7_sales) : null;
                     r.l3_sales = s ? num(s.l3_sales) : null;
+                    r.p_sales = s ? num(s.projected) : null;
+                    r.margins = (s && s.margins) ? s.margins : {};
                     const dc = daysCfg();
                     r.days_sales = (s && dc) ? num(r[dc.field]) : null;
                 });
@@ -506,10 +517,13 @@
             }
             function rowBand(d) { return num(d.INV) > 0 ? slabKey(d.dil) : null; }
 
-            // Badge on top: one row per Dil slab with Inv@SP $, Inv@LP $, % of total, sales and sales ÷ Inv@SP $.
+            // Badge on top: one row per Dil slab, same columns as the Inv@SP table on Active Channel.
+            // GPFT% / GROI% / NPFT% / NROI% = each SKU's Pricing Master %, weighted by that SKU's sales in the period.
+            const MARGIN_KINDS = ['gpft', 'groi', 'npft', 'nroi'];
+            const MARGIN_FIELDS = ['today', 'yesterday', 'p_sales', 'days_sales'];
             function drawSalesBadge() {
                 const rows = allRows.filter(passesToolbar).filter(function (r) { return num(r.INV) > 0; });
-                const zero = function () { return { n: 0, sp: 0, lp: 0, today: 0, yest: 0, l30: 0, days: 0 }; };
+                const zero = function () { return { n: 0, sell: 0, inv: 0, sp: 0, lp: 0, today: 0, yest: 0, l30: 0, days: 0, m: {} }; };
                 const dc = daysCfg();
                 const acc = {}, tot = zero();
                 SLABS.forEach(function (s) { acc[s.key] = zero(); });
@@ -517,43 +531,85 @@
                     const a = acc[slabKey(r.dil)];
                     [a, tot].forEach(function (t) {
                         t.n += 1; t.sp += num(r.inv_sp); t.lp += num(r.inv_lp);
+                        t.inv += num(r.INV);
+                        if (num(r.l30_sales) > 0) t.sell += 1;
                         t.today += num(r.today); t.yest += num(r.yesterday); t.l30 += num(r.l30_sales); t.days += num(r.days_sales);
+                        MARGIN_FIELDS.forEach(function (f) {
+                            const w = num(r[f]);
+                            if (w <= 0) return;
+                            MARGIN_KINDS.forEach(function (k) {
+                                if (r.margins[k] == null) return;
+                                const m = t.m[f + k] || (t.m[f + k] = { sum: 0, w: 0 });
+                                m.sum += num(r.margins[k]) * w; m.w += w;
+                            });
+                        });
                     });
                 });
+                const int = function (v) { return Math.round(v).toLocaleString('en-US'); };
                 const sales = function (v) { return salesLoaded ? usd(v) : '…'; };
                 const ratio = function (v, sp) { return (salesLoaded && sp > 0) ? (v / sp * 100).toFixed(2) + '%' : '—'; };
                 const share = function (sp) { return tot.sp > 0 ? Math.round(sp / tot.sp * 100) + '%' : '—'; };
-                function line(label, a, cls, color, band) {
-                    return '<div class="mat-srow ' + cls + '"' + (band ? ' data-band="' + band + '"' : '') + '>'
-                        + '<span class="mat-sname">' + esc(label) + '</span>'
-                        + '<span class="mat-scnt">' + a.n.toLocaleString('en-US') + '</span>'
-                        + '<span class="mat-snum" title="INV x Std Prc">' + money(a.sp) + '</span>'
-                        + '<span class="mat-snum" title="INV x LP">' + money(a.lp) + '</span>'
-                        + '<span class="mat-snum">' + share(a.sp) + '</span>'
-                        + (dc
-                            // A Days option is chosen: the sales columns follow that window only.
-                            ? '<span class="mat-snum">' + sales(a.days) + '</span><span class="mat-snum">' + ratio(a.days, a.sp) + '</span>'
-                            : '<span class="mat-snum">' + sales(a.today) + '</span>'
-                                + '<span class="mat-snum">' + sales(a.yest) + '</span>'
-                                + '<span class="mat-snum">' + sales(a.l30) + '</span>'
-                                + '<span class="mat-snum">' + ratio(a.yest, a.sp) + '</span>'
-                                + '<span class="mat-snum">' + ratio(a.today, a.sp) + '</span>')
-                        + '<span class="mat-sdot" style="' + (color ? 'background:' + color + ';' : 'visibility:hidden;') + '"></span></div>';
+                const margin = function (a, f, k) {
+                    if (!salesLoaded) return '…';
+                    const m = a.m[f + k];
+                    if (!m || m.w <= 0) return '—';
+                    const v = m.sum / m.w;
+                    return window.MetricPctColors ? MetricPctColors.htmlFor(k, v, { decimals: 1 }) : v.toFixed(1) + '%';
+                };
+                const col = function (title, cell, tip, cls) { return { title: title, cell: cell, tip: tip, cls: cls }; };
+                const group = function (title, f, basis, lead) {
+                    const cols = lead.concat(MARGIN_KINDS.map(function (k) {
+                        const label = k.toUpperCase() + '%';
+                        return col(label, function (a) { return margin(a, f, k); },
+                            title + ' ' + label + ' = each SKU\'s Pricing Master ' + label + ', weighted by that SKU\'s ' + basis + '.');
+                    }));
+                    cols[0].cls = 'mat-gstart';
+                    return { title: title, cols: cols, cls: 'mat-gstart mat-ghead' };
+                };
+                let columns = [
+                    col('Dil slab', function (a, s) { return s ? '<span class="mat-sdot" style="background:' + s.color + ';"></span>' + esc(s.label) : 'Total'; }),
+                    col('SKUs', function (a) { return int(a.n); }),
+                    col('Selling SKUs', function (a) { return salesLoaded ? int(a.sell) : '…'; }, 'SKUs in this slab with marketplace sales in the last 30 days.'),
+                    col('Inv', function (a) { return a.inv >= 10000 ? int(a.inv / 1000) + 'K' : int(a.inv); }),
+                    col('Inv@SP $', function (a) { return money(a.sp); }, 'INV x Std Prc'),
+                    col('Inv@LP $', function (a) { return money(a.lp); }, 'INV x LP'),
+                    col('% of Total', function (a) { return share(a.sp); }),
+                ];
+                if (dc) {
+                    // A Days option is chosen: the sales and margin columns follow that window only.
+                    columns = columns.concat([
+                        group(dc.label, 'days_sales', dc.label + ' sales', [col(dc.label + ' Sales', function (a) { return sales(a.days); }, 'Sales for the selected Days filter')]),
+                        col(dc.label + ' Inv %', function (a) { return ratio(a.days, a.sp); }, 'Selected Days sales / Inv@SP $', 'mat-gstart'),
+                    ]);
+                } else {
+                    columns = columns.concat([
+                        group('Today', 'today', 'today sales', [col('Today Sales', function (a) { return sales(a.today); })]),
+                        group('Yesterday', 'yesterday', 'yesterday sales', [col('Y Sales', function (a) { return sales(a.yest); })]),
+                        group('Projected', 'p_sales', 'projected sales (L7 ÷ 7 × 30)', []),
+                        col('L30 Sales', function (a) { return sales(a.l30); }, '', 'mat-gstart'),
+                        col('Y Sales Inv %', function (a) { return ratio(a.yest, a.sp); }, 'Yesterday sales / Inv@SP $'),
+                        col('T Sales Inv %', function (a) { return ratio(a.today, a.sp); }, 'Today sales / Inv@SP $'),
+                    ]);
                 }
-                let html = '<div class="mat-srow mat-shead">'
-                    + '<span class="mat-sname">Dil slab</span><span class="mat-scnt">SKU</span>'
-                    + '<span class="mat-snum">Inv@SP $</span><span class="mat-snum">Inv@LP $</span><span class="mat-snum">% of total</span>'
-                    + (dc
-                        ? '<span class="mat-snum" title="Sales for the selected Days filter">' + esc(dc.label) + ' Sales</span>'
-                            + '<span class="mat-snum" title="Selected Days sales / Inv@SP $">' + esc(dc.label) + ' Inv %</span>'
-                        : '<span class="mat-snum">Today Sales</span><span class="mat-snum">Y Sales</span><span class="mat-snum">L30 Sales</span>'
-                            + '<span class="mat-snum" title="Yesterday sales / Inv@SP $">Y Sales Inv %</span>'
-                            + '<span class="mat-snum" title="Today sales / Inv@SP $">T Sales Inv %</span>')
-                    + '<span class="mat-sdot" style="visibility:hidden;"></span></div>';
-                SLABS.forEach(function (s) {
-                    html += line(s.label, acc[s.key], 'is-filterable' + (activeBand === s.key ? ' is-active' : ''), s.color, s.key);
+                const cls = function (c) { return c.cls ? ' class="' + c.cls + '"' : ''; };
+                const th = function (c, span) {
+                    return '<th' + span + cls(c) + (c.tip ? ' title="' + esc(c.tip) + '"' : '') + '>' + esc(c.title).replace(/ ([$%])$/, '&nbsp;$1') + '</th>';
+                };
+                let head1 = '', head2 = '';
+                const leaves = [];
+                columns.forEach(function (c) {
+                    if (!c.cols) { head1 += th(c, ' rowspan="2"'); leaves.push(c); return; }
+                    head1 += th(c, ' colspan="' + c.cols.length + '"');
+                    c.cols.forEach(function (sub) { head2 += th(sub, ''); leaves.push(sub); });
                 });
-                html += line('Total', tot, 'mat-stotal', null, null);
+                const line = function (a, s, attrs) {
+                    return '<tr' + attrs + '>' + leaves.map(function (c) { return '<td' + cls(c) + '>' + c.cell(a, s) + '</td>'; }).join('') + '</tr>';
+                };
+                let html = '<table class="mat-stbl"><thead><tr>' + head1 + '</tr><tr>' + head2 + '</tr></thead><tbody>';
+                SLABS.forEach(function (s) {
+                    html += line(acc[s.key], s, ' class="mat-srow is-filterable' + (activeBand === s.key ? ' is-active' : '') + '" data-band="' + s.key + '"');
+                });
+                html += '</tbody><tfoot>' + line(tot, null, '') + '</tfoot></table>';
                 if (salesFailed) html += '<div class="text-danger" style="font-size:11px;">Could not load sales data.</div>';
                 else if (!salesLoaded) html += '<div class="text-muted" style="font-size:11px;">Loading sales from the marketplace order tables…</div>';
                 document.getElementById('mat-sales-badge').innerHTML = html;
@@ -825,6 +881,26 @@
                 if (typeof bootstrap !== 'undefined' && bootstrap.Modal) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
                 applyFilters();
             });
+
+            // Show / hide the summary section; the choice is remembered in this browser.
+            (function () {
+                const btn = document.getElementById('mat-badge-toggle'), box = document.getElementById('mat-badge-row');
+                const key = 'matSummaryCollapsed';
+                const apply = function (collapsed) {
+                    const label = collapsed ? 'Show summary' : 'Hide summary';
+                    box.classList.toggle('is-collapsed', collapsed);
+                    btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+                    btn.setAttribute('aria-label', label);
+                    btn.title = label;
+                    btn.querySelector('i').className = 'fas ' + (collapsed ? 'fa-chevron-down' : 'fa-chevron-up');
+                };
+                try { apply(localStorage.getItem(key) === '1'); } catch (e) {}
+                btn.addEventListener('click', function () {
+                    const collapsed = !box.classList.contains('is-collapsed');
+                    apply(collapsed);
+                    try { localStorage.setItem(key, collapsed ? '1' : '0'); } catch (e) {}
+                });
+            })();
 
             document.getElementById('mat-search').addEventListener('input', applyFilters);
             document.getElementById('mat-inv-filter').addEventListener('change', applyFilters);

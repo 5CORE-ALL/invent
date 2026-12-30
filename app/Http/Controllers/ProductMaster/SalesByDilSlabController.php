@@ -192,6 +192,8 @@ class SalesByDilSlabController extends Controller
                 'projected' => round(((float) ($s['l7'] ?? 0)) / 7 * 30, 2),
                 'npft' => $npft,
                 'nroi' => $nroi,
+                // GPFT% / NPFT% / GROI% / NROI% for the Movement Analysis slab summary (same rates as /active-channel).
+                'margins' => (object) ($m['margins'] ?? []),
                 'lp' => round($lp, 2),
                 'std_price' => $std > 0 ? round($std, 2) : null,
                 // $ per unit: Std price x NPFT %, and LP x NROI %.
@@ -297,7 +299,7 @@ class SalesByDilSlabController extends Controller
      * Latest per-SKU Avg NPFT % / Avg NROI % from the Pricing Master (CVR) daily snapshot,
      * the same numbers Forecast Analysis shows.
      *
-     * @return array<string, array{npft: float|null, nroi: float|null}>
+     * @return array<string, array{npft: float|null, nroi: float|null, margins: array<string, float>}>
      */
     private function npftNroiBySku(): array
     {
@@ -316,7 +318,10 @@ class SalesByDilSlabController extends Controller
             }
             $snap = DB::table('pricing_master_daily_snapshots_sku')
                 ->where('snapshot_date', $latest)
-                ->select(['sku', 'avg_pft', 'avg_nroi'])
+                ->select(array_merge(['sku'], array_values(array_intersect(
+                    \App\Support\Marketplace\InvBandMargins::METRICS,
+                    Schema::getColumnListing('pricing_master_daily_snapshots_sku')
+                ))))
                 ->get();
             foreach ($snap as $r) {
                 $key = ShopifySku::compactSkuForLookup((string) $r->sku);
@@ -326,6 +331,7 @@ class SalesByDilSlabController extends Controller
                 $out[$key] = [
                     'npft' => $r->avg_pft !== null ? (float) $r->avg_pft : null,
                     'nroi' => $r->avg_nroi !== null ? (float) $r->avg_nroi : null,
+                    'margins' => \App\Support\Marketplace\InvBandMargins::ratesFromSnapshot($r),
                 ];
             }
         } catch (\Throwable $e) {
