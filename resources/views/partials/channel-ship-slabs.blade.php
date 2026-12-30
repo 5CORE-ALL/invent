@@ -2,6 +2,7 @@
 @php $channelShipPart = $channelShipPart ?? 'all'; @endphp
 
 @if($channelShipPart === 'css' || $channelShipPart === 'all')
+@empty($ruleDrawers)
         #ch-ship-slab-btn {
             background: #0f766e;
             border-color: #0f766e;
@@ -64,6 +65,7 @@
         @media (max-width: 1100px) {
             #chShipSlabModal .ch-ship-cols { grid-template-columns: 1fr; }
         }
+@endempty
 @endif
 
 @if(($channelShipPart === 'buttons' || $channelShipPart === 'all') && empty($channelShipHide))
@@ -343,7 +345,7 @@
             const raw = slices.map(function(s) { return values[s.key] || 0; });
             const total = raw.reduce(function(sum, n) { return sum + n; }, 0);
             chShipPieCharts[id] = new Chart(canvas.getContext('2d'), {
-                type: 'pie',
+                type: '{{ empty($ruleDrawers) ? 'pie' : 'doughnut' }}',
                 data: {
                     labels: slices.map(function(s) { return s.label; }),
                     datasets: [{

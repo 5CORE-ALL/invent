@@ -142,7 +142,7 @@
     }
 @endphp
 
-@if($ebaySprcDilPart === 'css' || $ebaySprcDilPart === 'all')
+@if(($ebaySprcDilPart === 'css' || $ebaySprcDilPart === 'all') && empty($ruleDrawers))
         #ebay-dil-groi-table .ebay-dil-groi-input {
             max-width: 90px;
             margin-left: auto;
@@ -2762,7 +2762,7 @@
                     ebayDgCvrPieChart = null;
                 }
                 const chart = new Chart(canvas.getContext('2d'), {
-                    type: 'pie',
+                    type: '{{ empty($ruleDrawers) ? 'pie' : 'doughnut' }}',
                     data: {
                         labels: slices.map(function(s) { return s.label; }),
                         datasets: [{

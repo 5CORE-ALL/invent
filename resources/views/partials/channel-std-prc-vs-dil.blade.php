@@ -14,6 +14,7 @@
         }
         .ch-age-discount-badge.is-zero { color: #adb5bd; font-weight: 600; }
         .ch-age-discount-badge.is-neg { color: #dc3545; }
+@empty($ruleDrawers)
         #chStdPrcModal .modal-dialog {
             width: calc(100vw - 1.25rem);
             max-width: calc(100vw - 1.25rem);
@@ -108,6 +109,7 @@
             border-color: #e45500;
             color: #000;
         }
+@endempty
 @endif
 
 @if($channelStdPrcPart === 'buttons' || $channelStdPrcPart === 'all')

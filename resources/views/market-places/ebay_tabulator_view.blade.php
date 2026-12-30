@@ -533,8 +533,9 @@
             cursor: help;
         }
 @include('market-places.partials.ebay-pmt-multibuy', ['pmtPart' => 'css', 'pmtAccount' => 'ebay1'])
-        @include('partials.channel-pef-promo', ['channelPromoPart' => 'css', 'channelPromoChannel' => 'ebay1'])
-        @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'css', 'ebaySprcDilChannel' => 'ebay1'])
+        @include('partials.channel-pef-promo', ['channelPromoPart' => 'css', 'channelPromoChannel' => 'ebay1', 'ruleDrawers' => true])
+        @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'css', 'ebaySprcDilChannel' => 'ebay1', 'ruleDrawers' => true])
+        @include('partials.ebay-rule-drawers', ['ebayDrawerPart' => 'css'])
     </style>
 @endsection
 
@@ -1294,7 +1295,7 @@
         </div>
     </div>
 
-    @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'ebay1'])
+    @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'ebay1', 'ruleDrawers' => true])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'ebay1'])
     @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'modals'])
     @include('partials.channel-price-rule', ['chPart' => 'modals', 'chKey' => 'ebay', 'amzRuleMode' => 'dec'])
@@ -1375,10 +1376,11 @@
         window.CH_STD_SERVER_OWNED = true;
         // A clearance SKU is priced only from the Clearance Target NROI% (Sprc Dil modal, last row), in both modes.
         window.CH_CLEARANCE_KEEPS_RULES = true;
-        @include('partials.channel-pef-promo', ['channelPromoPart' => 'script', 'channelPromoChannel' => 'ebay1'])
+        @include('partials.channel-pef-promo', ['channelPromoPart' => 'script', 'channelPromoChannel' => 'ebay1', 'ruleDrawers' => true])
         @include('partials.channel-clearance-badge', ['chClrPart' => 'script'])
-        @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'script', 'ebaySprcDilChannel' => 'ebay1'])
+        @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'script', 'ebaySprcDilChannel' => 'ebay1', 'ruleDrawers' => true])
         @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'script'])
+        @include('partials.ebay-rule-drawers', ['ebayDrawerPart' => 'script'])
         /**
          * Net ROI — same shape as Amazon NROI / SNROI badge:
          *   (gross profit $ − ad spend $) / COGS × 100
