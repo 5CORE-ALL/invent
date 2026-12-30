@@ -355,7 +355,7 @@
                         + '<option value="down"' + (tr === 'down' ? ' selected' : '') + '>📉 Down</option>'
                         + '</select></td>';
                     html += '<td><div class="input-group input-group-sm"><input type="number" inputmode="decimal" min="0.01" max="{{ $maxPct }}" step="0.1" class="form-control {{ $rp }}-pct" placeholder="10" value="' + ((r.pct === null || r.pct === undefined) ? '' : r.pct) + '"><span class="input-group-text">%</span></div></td>'
-                        + '<td class="text-end text-muted"><span class="{{ $rp }}-count">—</span><div class="{{ $rp }}-skip" style="font-size:10px;color:#b45309;cursor:help;"></div></td>'
+                        + '<td class="text-end text-muted"><span class="{{ $rp }}-count">—</span></td>'
                         + '<td><button type="button" class="amz-gz-del {{ $rp }}-del" title="Delete this rule"><i class="fas fa-trash"></i></button></td></tr>';
                     $tb.append(html);
                 });
@@ -378,12 +378,6 @@
                 $('#{{ $rp }}-table tbody tr').each(function (i) {
                     const hasCond = amzDecHasCondition(rules[i]);
                     const hasPct = amzDecRulePct(rules[i]) !== null;
-                    const skip = hasCond ? amzDecSkipInfo(rules[i]) : { noStock: 0, trend: 0 };
-                    const skipTxt = [];
-                    if (skip.noStock) skipTxt.push(skip.noStock + ' with INV 0 / no price');
-                    if (skip.trend) skipTxt.push(skip.trend + ' left out by the CVR trend');
-                    $(this).find('.{{ $rp }}-skip').html(skipTxt.length ? '+' + (skip.noStock + skip.trend) + ' skipped' : '')
-                        .attr('title', skipTxt.length ? 'In the column ranges but skipped: ' + skipTxt.join(', ') : '');
                     $(this).find('.{{ $rp }}-count').text(hasCond ? counts[i].toLocaleString() : '—')
                         .attr('title', !hasCond ? 'Pick at least one condition (a column with from/to, or a CVR trend)'
                             : (hasPct ? 'SKUs this rule matches' : 'SKUs this rule matches. Type a {{ $Word }} % above 0 for it to be used when filling S PRC.'))
