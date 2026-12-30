@@ -3351,6 +3351,73 @@ class OverallAmazonController extends Controller
         ];
     }
 
+    /**
+     * Decrease Rule: a list of rules, each with up to 4 column conditions (column + from / to, inclusive) and a decrease %.
+     * The page fills S PRC = Price minus the % for SKUs that match the first matching rule.
+     *
+     * @return list<array{c: list<array{col: string, from: float|null, to: float|null}>, pct: float|null}>
+     */
+    public static function amazonNormalizeDecreaseRules(mixed $raw): array
+    {
+        $cols = ['dil', 'cvr', 'gpft', 'groi', 'npft', 'nroi', 'inv', 'sold', 'views', 'price'];
+        $num = static fn ($v): ?float => (is_numeric($v) && $v !== '') ? round((float) $v, 4) : null;
+        $rules = [];
+        foreach (is_array($raw) ? $raw : [] as $rule) {
+            if (! is_array($rule) || count($rules) >= 50) {
+                continue;
+            }
+            $conds = [];
+            foreach (array_slice(array_values((array) ($rule['c'] ?? [])), 0, 4) as $c) {
+                $col = is_array($c) ? (string) ($c['col'] ?? '') : '';
+                $conds[] = in_array($col, $cols, true)
+                    ? ['col' => $col, 'from' => $num($c['from'] ?? null), 'to' => $num($c['to'] ?? null)]
+                    : ['col' => '', 'from' => null, 'to' => null];
+            }
+            while (count($conds) < 4) {
+                $conds[] = ['col' => '', 'from' => null, 'to' => null];
+            }
+            $pct = $num($rule['pct'] ?? null);
+            if ($pct !== null && ($pct <= 0 || $pct > 100)) {
+                $pct = null;
+            }
+            $hasAnything = $pct !== null || count(array_filter($conds, static fn ($c) => $c['col'] !== '')) > 0;
+            if ($hasAnything) {
+                $rules[] = ['c' => $conds, 'pct' => $pct];
+            }
+        }
+
+        return $rules;
+    }
+
+    /** Saved Decrease Rules (used to render the page and by the GET endpoint). */
+    public static function amazonDecreaseRulesConfig(): array
+    {
+        try {
+            $row = ChannelTabulatorColumnSetting::query()->where('channel_name', 'amazon_decrease_rules')->first();
+        } catch (\Throwable $e) {
+            $row = null;
+        }
+
+        return self::amazonNormalizeDecreaseRules($row?->visibility['rules'] ?? []);
+    }
+
+    public function amazonDecreaseRulesGet()
+    {
+        return response()->json(['success' => true, 'rules' => self::amazonDecreaseRulesConfig()]);
+    }
+
+    public function amazonDecreaseRulesSave(Request $request)
+    {
+        $rules = self::amazonNormalizeDecreaseRules($request->input('rules', []));
+
+        ChannelTabulatorColumnSetting::query()->updateOrCreate(
+            ['channel_name' => 'amazon_decrease_rules'],
+            ['visibility' => ['rules' => $rules], 'column_order' => ['rules']]
+        );
+
+        return response()->json(['success' => true, 'rules' => $rules]);
+    }
+
     /** Saved CVR Price Rule (used to render the page and by the GET endpoint). */
     public static function amazonCvrPriceRuleConfig(): array
     {

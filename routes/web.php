@@ -5763,6 +5763,8 @@ Route::post('/amz-competitor-analysis/lmp-status', [\App\Http\Controllers\Market
     Route::post('/amazon-std-prc-vs-dil', [OverallAmazonController::class, 'amazonStdPrcVsDilSaveRules'])->name('amazon.std-prc-vs-dil.save');
     Route::get('/amazon-cvr-price-rule', [OverallAmazonController::class, 'amazonCvrPriceRuleGet'])->name('amazon.cvr-price-rule');
     Route::post('/amazon-cvr-price-rule', [OverallAmazonController::class, 'amazonCvrPriceRuleSave'])->name('amazon.cvr-price-rule.save');
+    Route::get('/amazon-decrease-rules', [OverallAmazonController::class, 'amazonDecreaseRulesGet'])->name('amazon.decrease-rules');
+    Route::post('/amazon-decrease-rules', [OverallAmazonController::class, 'amazonDecreaseRulesSave'])->middleware('throttle:60,1')->name('amazon.decrease-rules.save');
     Route::get('/channel-lmp-cvr-disc-rule/{channel}', [\App\Http\Controllers\MarketPlace\ChannelLmpCvrDiscRuleController::class, 'get'])->name('channel.lmp-cvr-disc-rule');
     Route::post('/channel-lmp-cvr-disc-rule/{channel}', [\App\Http\Controllers\MarketPlace\ChannelLmpCvrDiscRuleController::class, 'save'])->name('channel.lmp-cvr-disc-rule.save');
     Route::get('/amazon-std-prc-vs-dil-history', [OverallAmazonController::class, 'amazonStdPrcVsDilHistory'])->name('amazon.std-prc-vs-dil.history');

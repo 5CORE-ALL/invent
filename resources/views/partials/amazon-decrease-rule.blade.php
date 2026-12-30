@@ -1,0 +1,326 @@
+{{-- Decrease Rule: saved rules (up to 4 column conditions + a decrease %) that fill the S PRC column. Parts: buttons, modals, script. --}}
+@php $amazonDecRulePart = $amazonDecRulePart ?? 'all'; @endphp
+
+@if($amazonDecRulePart === 'buttons' || $amazonDecRulePart === 'all')
+                    <button type="button" class="btn btn-sm btn-danger" id="amz-dec-rule-btn" style="font-weight:600;"
+                        title="Rules: up to 4 column conditions and a decrease %. SKUs that match a rule get S PRC = Price minus the decrease.">
+                        <i class="fas fa-arrow-trend-down"></i> Decrease Rule
+                        <span class="badge bg-dark ms-1" id="amz-dec-rule-count" style="display:none;">0</span>
+                    </button>
+@endif
+
+@if($amazonDecRulePart === 'modals' || $amazonDecRulePart === 'all')
+    <style>
+        #amzDecRuleModal .amz-dec-cond { display:flex; gap:3px; align-items:center; }
+        #amzDecRuleModal .amz-dec-cond select { min-width:112px; }
+        #amzDecRuleModal .amz-dec-cond input { width:62px; }
+        #amzDecRuleModal table td, #amzDecRuleModal table th { vertical-align: middle; }
+        #amzDecRuleModal .amz-dec-num { font-weight:700; }
+    </style>
+    <div class="modal fade" id="amzDecRuleModal" tabindex="-1" aria-labelledby="amzDecRuleModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" style="max-width:1280px;">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title fs-6 mb-0" id="amzDecRuleModalLabel"><i class="fas fa-arrow-trend-down me-1"></i> Decrease Rule</h5>
+                        <div class="text-muted" style="font-size:12px;">Each rule has up to 4 column conditions (pick a column, then From and To, both inclusive; leave one blank for no limit) and a Decrease %. A SKU matches a rule when it meets every condition you filled in. The first matching rule (top to bottom) is used. Matching SKUs get S PRC = Price minus the decrease %.</div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <table class="table table-sm align-middle mb-2" id="amz-dec-table">
+                        <thead>
+                            <tr>
+                                <th style="width:34px;">#</th>
+                                <th>Condition 1</th>
+                                <th>Condition 2</th>
+                                <th>Condition 3</th>
+                                <th>Condition 4</th>
+                                <th style="width:120px;">Decrease %</th>
+                                <th style="width:70px;" class="text-end">SKUs</th>
+                                <th style="width:40px;"></th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="amz-dec-add"><i class="fas fa-plus"></i> Add rule</button>
+                    <div class="form-check mt-3">
+                        <input class="form-check-input" type="checkbox" id="amz-dec-only-shown" checked>
+                        <label class="form-check-label" for="amz-dec-only-shown">Only fill the SKUs currently shown in the table (respects your filters)</label>
+                    </div>
+                    <div class="text-muted mt-2" style="font-size:12px;" id="amz-dec-note">SKU counts are child SKUs with INV &gt; 0 and a Price. Clearance SKUs are skipped. A rule with no condition filled in is ignored, so it can never match every SKU by accident. "Save &amp; fill S PRC" overwrites the S PRC of every matching SKU; the price is rounded to a retail ending and never ends above the current Price.</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="amz-dec-save">Save rules</button>
+                    <button type="button" class="btn btn-sm btn-danger" id="amz-dec-save-fill">Save &amp; fill S PRC</button>
+                </div>
+            </div>
+        </div>
+    </div>
+@endif
+
+@if($amazonDecRulePart === 'script' || $amazonDecRulePart === 'all')
+            // ---- Decrease Rule: column conditions + decrease % -> S PRC ----
+            let amzDecRules = @json(\App\Http\Controllers\MarketPlace\OverallAmazonController::amazonDecreaseRulesConfig());
+            const AMZ_DEC_COLS = [
+                { key: 'dil', label: 'DIL%' },
+                { key: 'cvr', label: 'CVR% (L30)' },
+                { key: 'gpft', label: 'GPFT%' },
+                { key: 'groi', label: 'GROI%' },
+                { key: 'npft', label: 'NPFT%' },
+                { key: 'nroi', label: 'NROI%' },
+                { key: 'inv', label: 'INV' },
+                { key: 'sold', label: 'A L30 (sold)' },
+                { key: 'views', label: 'Views L30' },
+                { key: 'price', label: 'Price $' }
+            ];
+            /** Value of a column for a row (same numbers the table columns / filters use). */
+            function amzDecValue(key, d) {
+                switch (key) {
+                    case 'dil': { const inv = parseFloat(d['INV']) || 0; return inv === 0 ? 0 : ((parseFloat(d['L30']) || 0) / inv) * 100; }
+                    case 'cvr': return amazonRowCvrL30(d);
+                    case 'gpft': return parseFloat(d['GPFT%']) || 0;
+                    case 'groi': return parseFloat(d['GROI%']) || 0;
+                    case 'npft': return parseFloat(amazonRowNpftPct(d)) || 0;
+                    case 'nroi': return parseFloat(amazonRowNroiPct(d)) || 0;
+                    case 'inv': return parseFloat(d['INV']) || 0;
+                    case 'sold': return parseFloat(d['A_L30']) || 0;
+                    case 'views': return parseFloat(d['Sess30']) || 0;
+                    case 'price': return parseFloat(d.price) || 0;
+                }
+                return 0;
+            }
+            function amzDecNum(v) {
+                if (v === null || v === undefined || String(v).trim() === '') return null;
+                const n = parseFloat(v);
+                return isFinite(n) ? n : null;
+            }
+            /** Conditions of a rule that actually limit something (a column plus at least one bound). */
+            function amzDecActiveConds(rule) {
+                return ((rule && rule.c) || []).filter(function (c) {
+                    return c && c.col && (amzDecNum(c.from) !== null || amzDecNum(c.to) !== null);
+                });
+            }
+            function amzDecRuleMatches(rule, d) {
+                const conds = amzDecActiveConds(rule);
+                if (!conds.length) return false;
+                return conds.every(function (c) {
+                    const v = amzDecValue(c.col, d);
+                    const lo = amzDecNum(c.from), hi = amzDecNum(c.to);
+                    return (lo === null || v >= lo) && (hi === null || v <= hi);
+                });
+            }
+            function amzDecRulePct(rule) {
+                const p = amzDecNum(rule && rule.pct);
+                return (p !== null && p > 0 && p <= 100) ? p : null;
+            }
+            function amzDecEligible(d) {
+                if (!d || d.is_parent_summary) return false;
+                const sku = String(d['(Child) sku'] || '').trim().toUpperCase();
+                if (!sku || sku === 'PARENT' || sku.indexOf('PARENT ') === 0) return false;
+                if (!(parseFloat(d['INV']) > 0)) return false;
+                if (!(parseFloat(d.price) > 0)) return false;
+                if (typeof amzIsClearanceSku === 'function' && amzIsClearanceSku(d)) return false;
+                return true;
+            }
+            /** First rule (top to bottom, with a usable % and condition) that matches the row, as an index; -1 for none. */
+            function amzDecFirstRule(rules, d) {
+                for (let i = 0; i < rules.length; i++) {
+                    if (amzDecRulePct(rules[i]) === null) continue;
+                    if (amzDecRuleMatches(rules[i], d)) return i;
+                }
+                return -1;
+            }
+            function amzDecPool() {
+                if (!table || !table.getData) return [];
+                const onlyShown = $('#amz-dec-only-shown').is(':checked');
+                return (onlyShown ? table.getData('active') : table.getData('all')) || [];
+            }
+            /** S PRC for a row: Price minus the %, retail ending, never above the current Price. */
+            function amzDecNewPrice(d, pct) {
+                const original = parseFloat(d.price) || 0;
+                const raw = original * (1 - pct / 100);
+                if (!(raw > 0.01)) return null;
+                let p = roundToRetailPrice(raw);
+                if (p > original - 0.005) p = roundToRetailPrice49(raw);
+                if (p > original - 0.005) p = +raw.toFixed(2);
+                if (!(p > 0) || p > original - 0.005) return null;
+                return +p.toFixed(2);
+            }
+            function amzDecCounts(rules) {
+                const counts = rules.map(function () { return 0; });
+                amzDecPool().forEach(function (d) {
+                    if (!amzDecEligible(d)) return;
+                    const i = amzDecFirstRule(rules, d);
+                    if (i >= 0) counts[i]++;
+                });
+                return counts;
+            }
+            function amzDecBlankRule() {
+                return { c: [{}, {}, {}, {}], pct: '' };
+            }
+            function amzDecCondHtml(c, ci) {
+                c = c || {};
+                let opts = '<option value="">—</option>';
+                AMZ_DEC_COLS.forEach(function (col) {
+                    opts += '<option value="' + col.key + '"' + (c.col === col.key ? ' selected' : '') + '>' + col.label + '</option>';
+                });
+                const v = function (x) { return (x === null || x === undefined) ? '' : x; };
+                return '<td><div class="amz-dec-cond" data-ci="' + ci + '">'
+                    + '<select class="form-select form-select-sm amz-dec-col">' + opts + '</select>'
+                    + '<input type="number" step="any" class="form-control form-control-sm amz-dec-from" placeholder="from" value="' + v(c.from) + '">'
+                    + '<input type="number" step="any" class="form-control form-control-sm amz-dec-to" placeholder="to" value="' + v(c.to) + '">'
+                    + '</div></td>';
+            }
+            function amzDecRender(rules) {
+                const $tb = $('#amz-dec-table tbody').empty();
+                if (!rules.length) rules = [amzDecBlankRule()];
+                rules.forEach(function (r, i) {
+                    const conds = (r.c || []).slice(0, 4);
+                    while (conds.length < 4) conds.push({});
+                    let html = '<tr><td class="amz-dec-num">' + (i + 1) + '</td>';
+                    conds.forEach(function (c, ci) { html += amzDecCondHtml(c, ci); });
+                    html += '<td><div class="input-group input-group-sm"><input type="number" min="0.01" max="100" step="0.1" class="form-control amz-dec-pct" placeholder="e.g. 10" value="' + ((r.pct === null || r.pct === undefined) ? '' : r.pct) + '"><span class="input-group-text">%</span></div></td>'
+                        + '<td class="text-end text-muted amz-dec-count">—</td>'
+                        + '<td><button type="button" class="btn btn-sm btn-outline-danger amz-dec-del" title="Delete this rule"><i class="fas fa-trash"></i></button></td></tr>';
+                    $tb.append(html);
+                });
+                amzDecPaintCounts();
+            }
+            function amzDecRead() {
+                const rules = [];
+                $('#amz-dec-table tbody tr').each(function () {
+                    const conds = [];
+                    $(this).find('.amz-dec-cond').each(function () {
+                        conds.push({ col: $(this).find('.amz-dec-col').val() || '', from: $(this).find('.amz-dec-from').val(), to: $(this).find('.amz-dec-to').val() });
+                    });
+                    rules.push({ c: conds, pct: $(this).find('.amz-dec-pct').val() });
+                });
+                return rules;
+            }
+            function amzDecPaintCounts() {
+                const rules = amzDecRead();
+                const counts = amzDecCounts(rules);
+                $('#amz-dec-table tbody tr').each(function (i) {
+                    const usable = amzDecActiveConds(rules[i]).length > 0 && amzDecRulePct(rules[i]) !== null;
+                    $(this).find('.amz-dec-count').text(usable ? counts[i].toLocaleString() : '—')
+                        .attr('title', usable ? '' : 'Needs at least one condition (column + from/to) and a Decrease % above 0');
+                    $(this).find('.amz-dec-num').text(i + 1);
+                });
+            }
+            function amzDecPaintBadge() {
+                const n = (amzDecRules || []).filter(function (r) { return amzDecRulePct(r) !== null && amzDecActiveConds(r).length; }).length;
+                $('#amz-dec-rule-count').text(n).toggle(n > 0);
+            }
+            function amzDecSave() {
+                const payload = amzDecRead();
+                return $.ajax({
+                    url: @json(route('amazon.decrease-rules.save')),
+                    method: 'POST',
+                    data: JSON.stringify({ rules: payload }),
+                    contentType: 'application/json',
+                    headers: { 'X-CSRF-TOKEN': (typeof amzPefCsrf === 'function' ? amzPefCsrf() : $('meta[name="csrf-token"]').attr('content')), 'Accept': 'application/json' }
+                }).then(function (res) {
+                    if (!res || !res.success) return $.Deferred().reject();
+                    amzDecRules = res.rules || [];
+                    amzDecPaintBadge();
+                    return res;
+                });
+            }
+            function amzDecProgress(done, total, failed) {
+                let el = document.getElementById('amz-dec-progress');
+                if (!el) {
+                    el = document.createElement('div');
+                    el.id = 'amz-dec-progress';
+                    el.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2100;background:#111827;color:#fff;border-radius:14px;padding:14px 20px;width:min(460px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.45);font-size:14px;';
+                    document.body.appendChild(el);
+                }
+                const pct = total ? Math.round(done / total * 100) : 100;
+                el.innerHTML = '<div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:8px"><span><i class="fas fa-spinner fa-spin me-2"></i>Filling S PRC (Decrease Rule)</span><span>' + pct + '%</span></div>'
+                    + '<div style="height:10px;background:#374151;border-radius:8px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#f87171,#ef4444);transition:width .25s"></div></div>'
+                    + '<div style="margin-top:8px;font-size:12px;opacity:.85">' + done + ' of ' + total + ' done' + (failed ? ' &middot; <span style="color:#fca5a5">' + failed + ' failed</span>' : '') + '. Please do not reload the page until it finishes.</div>';
+            }
+            /** Fill S PRC for every SKU that matches a saved rule (same save call as the Decrease button). */
+            function amzDecFill(rules) {
+                const rowBySku = {};
+                try { table.getRows().forEach(function (r) { const s = r.getData()['(Child) sku']; if (s) rowBySku[s] = r; }); } catch (e) { /* ignore */ }
+                const jobs = [];
+                amzDecPool().forEach(function (d) {
+                    if (!amzDecEligible(d)) return;
+                    const i = amzDecFirstRule(rules, d);
+                    if (i < 0) return;
+                    const price = amzDecNewPrice(d, amzDecRulePct(rules[i]));
+                    const sku = d['(Child) sku'];
+                    if (price === null || !rowBySku[sku]) return;
+                    jobs.push({ sku: sku, price: price, row: rowBySku[sku] });
+                });
+                if (!jobs.length) { showToast('warning', 'No SKU matches a saved rule (or none needs a lower price).'); return; }
+                if (!window.confirm('Fill S PRC for ' + jobs.length + ' SKU(s) from the Decrease Rule? Their current S PRC is overwritten.')) return;
+                let done = 0, failed = 0, next = 0;
+                window._amzDecRunning = true;
+                amzDecProgress(0, jobs.length, 0);
+                const finish = function () {
+                    window._amzDecRunning = false;
+                    const box = document.getElementById('amz-dec-progress');
+                    if (box) box.remove();
+                    showToast(failed ? 'warning' : 'success', 'Decrease Rule: S PRC filled for ' + (done - failed) + ' SKU(s)' + (failed ? ', ' + failed + ' failed' : '') + '.');
+                };
+                const worker = function () {
+                    if (next >= jobs.length) { if (done >= jobs.length) finish(); return; }
+                    const j = jobs[next++];
+                    amazonPersistClearThenSave(j.sku, j.price, j.row).done(function (response) {
+                        const upd = { SPRICE: j.price, has_custom_sprice: true, SPRICE_STATUS: (response && response.SPRICE_STATUS != null) ? response.SPRICE_STATUS : null };
+                        if (response && response.sgpft_percent !== undefined) upd['SGPFT'] = response.sgpft_percent;
+                        if (response && response.spft_percent !== undefined) upd['Spft%'] = response.spft_percent;
+                        if (response && response.sroi_percent !== undefined) upd['SROI'] = response.sroi_percent;
+                        if (response && response.sgroi_percent !== undefined) upd['SGROI'] = response.sgroi_percent;
+                        j.row.update(upd);
+                        try { j.row.reformat(); } catch (e) { /* ignore */ }
+                    }).fail(function () { failed++; }).always(function () {
+                        done++;
+                        amzDecProgress(done, jobs.length, failed);
+                        if (done >= jobs.length) finish(); else worker();
+                    });
+                };
+                for (let k = 0; k < Math.min(3, jobs.length); k++) worker();
+            }
+
+            $(document).ready(function () {
+                amzDecPaintBadge();
+                $('#amz-dec-rule-btn').off('click.amzdec').on('click.amzdec', function (e) {
+                    e.preventDefault();
+                    amzDecRender((amzDecRules || []).map(function (r) { return JSON.parse(JSON.stringify(r)); }));
+                    const el = document.getElementById('amzDecRuleModal');
+                    if (el && window.bootstrap && bootstrap.Modal) bootstrap.Modal.getOrCreateInstance(el).show();
+                });
+                $('#amz-dec-add').off('click.amzdec').on('click.amzdec', function () {
+                    const rules = amzDecRead();
+                    rules.push(amzDecBlankRule());
+                    amzDecRender(rules);
+                });
+                $(document).off('click.amzdecdel').on('click.amzdecdel', '#amz-dec-table .amz-dec-del', function () {
+                    $(this).closest('tr').remove();
+                    if (!$('#amz-dec-table tbody tr').length) amzDecRender([amzDecBlankRule()]);
+                    amzDecPaintCounts();
+                });
+                $(document).off('input.amzdec change.amzdec').on('input.amzdec change.amzdec', '#amz-dec-table input, #amz-dec-table select, #amz-dec-only-shown', amzDecPaintCounts);
+                $('#amz-dec-save').off('click.amzdec').on('click.amzdec', function () {
+                    const $b = $(this).prop('disabled', true);
+                    amzDecSave().done(function () {
+                        showToast('success', 'Decrease Rule saved.');
+                        const el = document.getElementById('amzDecRuleModal');
+                        if (el && window.bootstrap && bootstrap.Modal) bootstrap.Modal.getOrCreateInstance(el).hide();
+                    }).fail(function () { showToast('error', 'Could not save the Decrease Rule.'); }).always(function () { $b.prop('disabled', false); });
+                });
+                $('#amz-dec-save-fill').off('click.amzdec').on('click.amzdec', function () {
+                    if (window._amzDecRunning) { showToast('warning', 'A Decrease Rule fill is still running.'); return; }
+                    const $b = $(this).prop('disabled', true);
+                    amzDecSave().done(function () {
+                        const el = document.getElementById('amzDecRuleModal');
+                        if (el && window.bootstrap && bootstrap.Modal) bootstrap.Modal.getOrCreateInstance(el).hide();
+                        amzDecFill(amzDecRules);
+                    }).fail(function () { showToast('error', 'Could not save the Decrease Rule.'); }).always(function () { $b.prop('disabled', false); });
+                });
+            });
+@endif
