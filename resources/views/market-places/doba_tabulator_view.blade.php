@@ -3539,7 +3539,9 @@
                     // SOLD: count all SKUs with any doba L30
                     if (dobaL30 > 0) sold++;
 
-                    totalL30Sales += dobaL30 * dobaPrice;
+                    // A SKU no longer on Doba has no PRICE; its past sales count at the price they sold for.
+                    const soldPrice = (row.is_missing_doba && !(dobaPrice > 0)) ? (parseFloat(row.l30_avg_price) || 0) : dobaPrice;
+                    totalL30Sales += dobaL30 * soldPrice;
                     totalL30COGS += dobaL30 * lp;
                     totalL30Shipping += dobaL30 * ship;
                 });

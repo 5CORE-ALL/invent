@@ -197,7 +197,7 @@ class DobaController extends Controller
 
         // 3. Related Models — keyed by NORMALIZED sku so overlay works despite case/whitespace differences
         $shopifyData = ShopifySku::mapByProductSkus($skus);
-        $dobaMetrics = DobaMetric::all()->keyBy(fn ($m) => $normalizeSku($m->sku));
+        $dobaMetrics = DobaMetric::mapBySku(DobaMetric::all());
         // NR lives in the shared doba_data_view table on both pages, but SPRICE
         // (and related SPFT/SROI/S_SELF_PICK/PUSH_STATUS) is stored separately
         // for the "without ship" page so prices set there don't overwrite the
@@ -432,6 +432,11 @@ class DobaController extends Controller
             $parent = $pm->parent;
             $shopify = $shopifyData->get($pm->sku);
             $dobaMetric = $dobaMetrics[$normSku] ?? null;
+            // Delisted on Doba: the row stays in doba_metrics, but its price and stock are stale.
+            $isDelisted = $dobaMetric !== null && ! $dobaMetric->isListed();
+            if ($isDelisted) {
+                $dobaMetric = null;
+            }
 
             $row = [];
             $row["Parent"] = $parent;
@@ -448,7 +453,7 @@ class DobaController extends Controller
                 $agePushBySku,
                 $ageLastSaleBySku
             );
-            // Missing = SKU not listed on Doba (no doba_metrics record), same idea as is_missing_amazon
+            // Missing = SKU not listed on Doba (no doba_metrics record or no item_id), same idea as is_missing_amazon
             $row["is_missing_doba"] = $dobaMetric ? false : true;
             // L30 (overall) still from Shopify
             $row["L30"] = $shopify->quantity ?? 0;
@@ -533,12 +538,14 @@ class DobaController extends Controller
                 ? $selfPickMetric
                 : floatval($row["doba Price"] ?? 0);
             $units_ordered_l30 = floatval($row["doba L30"] ?? 0);
+            // Sales made before a SKU was delisted still count in the totals, at the price they sold for.
+            $soldPrice = $isDelisted ? floatval($row["l30_avg_price"]) : $price;
 
             $row["Total_pft"] = round(
-                ($price * $percentage - $lp - $shipInFormula) * $units_ordered_l30,
+                ($soldPrice * $percentage - $lp - $shipInFormula) * $units_ordered_l30,
                 2
             );
-            $row["T_Sale_l30"] = round($price * $units_ordered_l30, 2);
+            $row["T_Sale_l30"] = round($soldPrice * $units_ordered_l30, 2);
             $row["PFT_percentage"] = round(
                 $price > 0
                     ? (($price * $percentage - $lp - $shipInFormula) / $price) * 100
@@ -546,7 +553,7 @@ class DobaController extends Controller
                 2
             );
             $row["ROI_percentage"] = round(
-                $lp > 0
+                $lp > 0 && ! $isDelisted
                     ? (($price * $percentage - $lp - $shipInFormula) / $lp) * 100
                     : 0,
                 2
