@@ -95,11 +95,10 @@
 
         /* Sprc Dil */
         #amzDilGroiModal { --w: min(1240px, 96vw); --h: clamp(22px, 3.1vh, 28px); }
-        #amzDilGroiModal .amz-dg-pies { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--gap); }
+        #amzDilGroiModal .amz-dg-pies { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
         #amzDilGroiModal .amz-dg-pie-wrap { display: flex; align-items: center; gap: 12px; }
         #amzDilGroiModal .amz-dg-pie-canvas-wrap { --s: clamp(64px, 10vh, 92px); position: relative; width: var(--s); height: var(--s); flex: 0 0 var(--s); }
-        #amzDilGroiModal .amz-dg-pie-legend { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 16px; }
-        #amzDilGroiModal #amz-dg-cvr-legend { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+        #amzDilGroiModal .amz-dg-pie-legend { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 18px; }
         #amzDilGroiModal .amz-dg-pie-row { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 1.35; white-space: nowrap; }
         #amzDilGroiModal .amz-dg-pie-row:first-child { grid-column: 1 / -1; }
         #amzDilGroiModal .amz-dg-pie-row:first-child > :not(.amz-dg-pie-name) { display: none; }
@@ -108,17 +107,23 @@
         #amzDilGroiModal .amz-dg-pie-count { font-weight: 800; min-width: 24px; text-align: right; }
         #amzDilGroiModal .amz-dg-pie-pct { color: var(--mute); min-width: 28px; text-align: right; }
         #amzDilGroiModal .amz-dg-pie-pct::after { content: "%"; }
-        #amzDilGroiModal .amz-dg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); align-items: start; }
-        #amzDilGroiModal .amz-dg-card { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: var(--pad) 12px; background: #fff; border: 1.5px solid var(--line); border-radius: 14px; }
+        #amzDilGroiModal .amz-dg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); align-items: stretch; }
+        #amzDilGroiModal .amz-dg-card { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: var(--pad) 12px; background: #fff; border: 1.5px solid var(--line); border-radius: 14px; box-shadow: 0 1px 3px rgba(30,20,80,.05); }
+        #amzDilGroiModal .ng-card { box-shadow: 0 1px 3px rgba(30,20,80,.05); }
         #amzDilGroiModal .amz-dg-card.amz-dg-gone { display: none !important; }
-        #amzDilGroiModal .amz-dg-card > .amz-dg-card-title, #amzDilGroiModal .amz-dg-card > .amz-dg-side, #amzDilGroiModal .amz-dg-card > .amz-dg-rules-title { padding-right: 58px; min-height: 24px; }
-        #amzDilGroiModal .amz-dg-card-title, #amzDilGroiModal .amz-dg-rules-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; font-weight: 800; color: var(--ink); }
+        #amzDilGroiModal .amz-dg-card > .amz-dg-card-title, #amzDilGroiModal .amz-dg-card > .amz-dg-side, #amzDilGroiModal .amz-dg-card > .amz-dg-rules-title { padding-right: 58px; padding-bottom: 6px; min-height: 31px; border-bottom: 1px solid var(--line); }
+        #amzDilGroiModal .amz-dg-card-title, #amzDilGroiModal .amz-dg-rules-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 24px; font-size: 13px; font-weight: 800; color: var(--ink); }
+        #amzDilGroiModal .amz-dg-add-btn { align-self: center; padding: 2px 11px; }
         #amzDilGroiModal .amz-dg-card-title > span:first-child { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
         #amzDilGroiModal .amz-dg-main { display: flex; flex-direction: column; gap: 6px; }
-        #amzDilGroiModal .ng-table { font-size: 12.5px; }
+        #amzDilGroiModal .ng-table { table-layout: fixed; font-size: 12.5px; }
+        #amzDilGroiModal .ng-table th, #amzDilGroiModal .ng-table td { text-align: center !important; }
         #amzDilGroiModal .ng-table td { padding: 2px 5px; }
-        #amzDilGroiModal .ng-table .form-control { display: inline-block; font-size: 12.5px; max-width: 76px; }
-        #amzDilGroiModal #amz-cvr-groi-table .form-control { margin-left: 4px; }
+        #amzDilGroiModal .ng-table tbody tr:first-child td { border-top: 0; }
+        #amzDilGroiModal #amz-dil-groi-table th:last-child, #amzDilGroiModal #amz-age-adj-table th:last-child { width: 36px; }
+        #amzDilGroiModal .ng-table .form-control { display: block; width: 100%; max-width: 96px; margin: 0 auto; font-size: 12.5px; }
+        #amzDilGroiModal #amz-cvr-groi-table .form-control { display: inline-block; width: calc(100% - 16px); vertical-align: middle; }
+        #amzDilGroiModal #amz-cvr-groi-table td:nth-child(2) .form-control { margin-left: 6px; }
         #amzDilGroiModal #amz-cvr-groi-table tr[data-row=down] td:first-child { color: #d11a3a; font-weight: 800; }
         #amzDilGroiModal #amz-cvr-groi-table tr[data-row=up] td:first-child { color: #0f9d58; font-weight: 800; }
         #amzDilGroiModal .amz-dg-count { font-weight: 800; text-align: center; }
@@ -137,19 +142,22 @@
         #amzDilGroiModal .amz-dg-rule-sw-in:checked::after { transform: translateX(13px); }
         #amzDilGroiModal .amz-dg-rule-sw-txt { min-width: 22px; font-size: 10px; font-weight: 800; color: #16a34a; }
         #amzDilGroiModal .amz-dg-rule-sw-in:not(:checked) + .amz-dg-rule-sw-txt { color: #9a99ad; }
-        #amzDilGroiModal .amz-dg-dim { opacity: .45; filter: grayscale(1); pointer-events: none; }
-        #amzDilGroiModal .amz-dg-card.is-min { cursor: pointer; }
+        #amzDilGroiModal .amz-dg-dim { opacity: .65; filter: saturate(.4); pointer-events: none; }
+        #amzDilGroiModal .amz-dg-card.is-min { cursor: pointer; align-self: start; }
+        #amzDilGroiModal .amz-dg-card.is-min > .amz-dg-card-title, #amzDilGroiModal .amz-dg-card.is-min > .amz-dg-side, #amzDilGroiModal .amz-dg-card.is-min > .amz-dg-rules-title { padding-bottom: 0; min-height: 24px; border-bottom: 0; }
         #amzDilGroiModal .amz-dg-card.is-min .amz-dg-rule-sw, #amzDilGroiModal .amz-dg-card.is-min .amz-dg-add-btn,
         #amzDilGroiModal .amz-dg-card.is-min > :not(.amz-dg-min-btn):not(.amz-dg-del-btn):not(.amz-dg-card-title):not(.amz-dg-side):not(.amz-dg-rules-title) { display: none !important; }
         /* Clearance */
         #amzDilGroiModal .amz-dg-clearance-wrap > .small { margin-bottom: 6px; font-size: 11.5px; }
-        #amzDilGroiModal #amz-dg-clearance-block { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1.2fr); gap: 8px; align-items: center; }
+        #amzDilGroiModal #amz-dg-clearance-block { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1.2fr); gap: 6px; align-items: stretch; }
         #amzDilGroiModal .amz-dg-clr-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-        #amzDilGroiModal .amz-dg-clr-stat { display: flex; flex-wrap: wrap; align-items: center; padding: 5px 10px; border-radius: 10px; background: #fff0f2; }
+        #amzDilGroiModal .amz-dg-clr-stat, #amzDilGroiModal .amz-dg-clr-input { display: flex; flex-wrap: wrap; align-items: center; align-content: center; padding: 6px 10px; border-radius: 10px; background: #fff0f2; }
+        #amzDilGroiModal .amz-dg-clr-input { background: var(--soft); gap: 2px; }
         #amzDilGroiModal .amz-dg-clr-lbl { flex: 0 0 100%; font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
         #amzDilGroiModal .amz-dg-clearance-count, #amzDilGroiModal .amz-dg-clearance-inv, #amzDilGroiModal .amz-dg-clearance-nroi { color: #d11a3a; font-size: 15px; font-weight: 800; }
-        #amzDilGroiModal .amz-dg-clr-input .form-control { text-align: center; }
+        #amzDilGroiModal .amz-dg-clr-input .form-control { background: #fff; text-align: center; }
         /* Rule notes of a card */
+        #amzDilGroiModal .amz-dg-card-rules { margin-top: auto; padding-top: 6px; border-top: 1px solid var(--line); }
         #amzDilGroiModal .amz-dg-card-rules-head { display: flex; align-items: center; gap: 8px; }
         #amzDilGroiModal .amz-dg-rules-toggle { padding: 0; border: 0; background: none; color: var(--acc); font-size: 12px; font-weight: 800; }
         #amzDilGroiModal .amz-dg-rules-toggle::after { content: " ▾"; }
@@ -560,7 +568,7 @@
                     <div class="amz-dg-card-title">
                         <span><span class="amz-dg-seq" title="Sequence number: sorts this card. The Dil slab picks the base Target NROI, so it always runs before the rules that change it. Saved with Save Only / Save All."><span class="amz-dg-seq-hash">Seq</span><input type="number" min="1" max="8" step="1" class="amz-dg-seq-in" data-amz-seq="dil" value="1"></span><span>Dil slabs</span>
                             <label class="amz-dg-rule-sw" title="ON / OFF. OFF = the Dil slabs no longer set a Target NROI, so Sprc Dil calculates no price from them."><input type="checkbox" class="amz-dg-rule-sw-in" data-amz-rule="dil" checked><span class="amz-dg-rule-sw-txt">ON</span></label></span>
-                        <button type="button" class="ng-add amz-dg-add-btn" style="align-self:center;" id="amz-dil-groi-add-btn">
+                        <button type="button" class="ng-add amz-dg-add-btn" id="amz-dil-groi-add-btn">
                             <i class="fas fa-plus me-1"></i> Add slab
                         </button>
                     </div>
@@ -568,11 +576,11 @@
                         <table class="ng-table" id="amz-dil-groi-table">
                             <thead>
                                 <tr>
-                                    <th class="text-center" style="width:90px;">From</th>
-                                    <th class="text-center" style="width:90px;">To</th>
-                                    <th class="text-center" style="width:80px;" title="Child SKUs with INV &gt; 0 whose Dil is in this slab">Count</th>
-                                    <th class="text-center" style="width:130px;">Target NROI%</th>
-                                    <th style="width:36px;"></th>
+                                    <th class="text-center">From</th>
+                                    <th class="text-center">To</th>
+                                    <th class="text-center" title="Child SKUs with INV &gt; 0 whose Dil is in this slab">Count</th>
+                                    <th class="text-center">Target NROI%</th>
+                                    <th></th>
                                 </tr>
                             </thead>
                             <tbody id="amz-dil-groi-tbody"></tbody>
@@ -596,7 +604,7 @@
                                     <th>When</th>
                                     <th class="text-center">CVR%</th>
                                     <th class="text-center">Adj NROI</th>
-                                    <th class="text-center" style="width:80px;" title="Down: CVR &lt; threshold and down-arrow only (not up or horizontal). Up: CVR &gt; threshold and up-arrow only.">Count</th>
+                                    <th class="text-center" title="Down: CVR &lt; threshold and down-arrow only (not up or horizontal). Up: CVR &gt; threshold and up-arrow only.">Count</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -638,6 +646,7 @@
                         title="Each age band (days in stock) adds its points to the Dil slab Target NROI, after the CVR overlay. Count = SKUs (INV &gt; 0) whose age is in that band.">
                         <span class="amz-dg-seq" title="Sequence number: the order this rule changes the Target NROI (lowest first, after the Dil slab). Change it to change the order. Saved with Save Only / Save All and used by the server job too."><span class="amz-dg-seq-hash">Seq</span><input type="number" min="1" max="8" step="1" class="amz-dg-seq-in" data-amz-seq="age" value="4"></span><span>Ageing Rule</span>
                         <label class="amz-dg-rule-sw" title="ON / OFF. OFF = the Ageing Rule no longer changes the Target NROI."><input type="checkbox" class="amz-dg-rule-sw-in" data-amz-rule="age" checked><span class="amz-dg-rule-sw-txt">ON</span></label>
+                        <button type="button" class="ng-add amz-dg-add-btn" id="amz-age-adj-add-btn"><i class="fas fa-plus me-1"></i> Add age band</button>
                     </div>
                     </div>
                     <div class="amz-dg-main">
@@ -645,19 +654,16 @@
                         <table class="ng-table" id="amz-age-adj-table">
                             <thead>
                                 <tr>
-                                    <th class="text-center" style="width:90px;">From (days)</th>
-                                    <th class="text-center" style="width:90px;">To (days)</th>
-                                    <th class="text-center" style="width:130px;">Adj NROI</th>
-                                    <th class="text-center" style="width:80px;" title="SKUs (INV &gt; 0) whose age in days is in this band">Count</th>
-                                    <th style="width:36px;"></th>
+                                    <th class="text-center">From (days)</th>
+                                    <th class="text-center">To (days)</th>
+                                    <th class="text-center">Adj NROI</th>
+                                    <th class="text-center" title="SKUs (INV &gt; 0) whose age in days is in this band">Count</th>
+                                    <th></th>
                                 </tr>
                             </thead>
                             <tbody id="amz-age-adj-tbody"></tbody>
                         </table>
                     </div>
-                    <button type="button" class="ng-add" id="amz-age-adj-add-btn">
-                        <i class="fas fa-plus me-1"></i> Add age band
-                    </button>
                     </div>
                     <div class="amz-dg-card-rules" data-card="age">
                         <div class="amz-dg-card-rules-head"><button type="button" class="amz-dg-rules-toggle" aria-expanded="false"><i class="fas fa-list-ul me-1"></i> Rules <span class="amz-dg-rules-n">0</span></button><button type="button" class="amz-dg-rule-add" title="Add a rule" aria-label="Add a rule">+</button></div>
