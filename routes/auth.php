@@ -83,6 +83,8 @@ Route::get('/profile', [UserProfileController::class, 'profileView'])->middlewar
 Route::put('/profile', [UserProfileController::class, 'updateProfile'])->middleware('auth')->name('profile.update');
 // Update password
 Route::put('/profile/password', [UserProfileController::class, 'updatePassword'])->middleware('auth')->name('profile.password.update');
+// Office clocks the signed-in user wants in the top bar
+Route::post('/profile/world-clocks', [\App\Http\Controllers\WorldClockPreferenceController::class, 'store'])->middleware('auth')->name('profile.world-clocks.update');
 
 // Route::get('/permissions', [PermissionController::class, 'index'])->middleware('auth')->name('permissions');
 // Add these specific routes ABOVE any catch-all routes
