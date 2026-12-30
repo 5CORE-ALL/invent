@@ -186,6 +186,12 @@
                     <select class="ls-select" id="lsChannel"><option value="">All channels</option></select>
                     <label class="ls-switch"><input type="checkbox" id="lsNeedsSize"> Missing weight / size</label>
                     <label class="ls-switch"><input type="checkbox" id="lsHideBought" checked> Hide label bought</label>
+                    <select class="ls-select" id="lsAge" title="Veeqo still lists old orders that were shipped outside Veeqo. Only recent orders are shown by default.">
+                        <option value="7">Last 7 days</option>
+                        <option value="14" selected>Last 14 days</option>
+                        <option value="30">Last 30 days</option>
+                        <option value="0">All orders (incl. old)</option>
+                    </select>
                     <button type="button" class="ls-btn" id="lsFetchRules" title="Choose which carriers are asked for each weight slab, so the automatic fetch is faster">Fetch Rules</button>
                     <button type="button" class="ls-btn pri" id="lsFetchRates" title="Get the cheapest rate for every listed order, or only the ticked orders when some are ticked">Fetch rates</button>
                     <span class="ls-spacer"></span>
@@ -360,7 +366,10 @@
             const ch = $('#lsChannel').value;
             const need = $('#lsNeedsSize').checked;
             const hide = $('#lsHideBought').checked;
+            const ageDays = parseInt($('#lsAge').value, 10) || 0;
+            const cutoff = ageDays > 0 ? new Date(Date.now() - ageDays * 86400000).toISOString().slice(0, 10) : '';
             ordersTable.setFilter((r) => {
+                if (cutoff && r.created_at && r.created_at < cutoff) return false; // old order still open in Veeqo
                 if (ch && (r.channel_display || r.channel) !== ch) return false;
                 if (need && !r.size_missing) return false;
                 if (hide && r.label_bought) return false;
@@ -390,7 +399,7 @@
             else setTimeout(() => fetchAllRates(true), 400); // price every order that has no rate yet, automatically
             $('#lsOrdersNote').textContent = (res.stale ? 'Showing the last list, updating... · ' : '') + (res.message ? res.message + ' · ' : '') + orders.length + ' orders' + (res.merged ? ' (' + res.merged + ' duplicate copies merged)' : '') + ' · updated ' + new Date(res.at || Date.now()).toLocaleTimeString();
         }
-        ['input', 'change'].forEach((ev) => ['#lsSearch', '#lsChannel', '#lsNeedsSize', '#lsHideBought'].forEach((s) => $(s).addEventListener(ev, applyOrderFilters)));
+        ['input', 'change'].forEach((ev) => ['#lsSearch', '#lsChannel', '#lsNeedsSize', '#lsHideBought', '#lsAge'].forEach((s) => $(s).addEventListener(ev, applyOrderFilters)));
         $('#lsRefresh').addEventListener('click', () => loadOrders(true));
 
         /* ---------- fetch the best rate for every order ---------- */
