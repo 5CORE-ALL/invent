@@ -84,9 +84,13 @@ class SalaryFabController extends Controller
             ? $rows->where('payroll_month_id', $next->id)->keyBy('user_id')
             : collect();
 
-        // Each user's newest row that is not after the current month.
+        // Each user's newest row that is not after the current month. An empty zero-hour row
+        // (kept on the sheet because the user is active) must not hide their last known salary.
         $latest = $rows
             ->filter(fn ($r) => ($position->get($r->payroll_month_id) ?? PHP_INT_MAX) <= $anchorPos)
+            ->reject(fn ($r) => ! $r->salary_pp_overridden
+                && (float) $r->hours_worked <= 0
+                && (float) $r->salary_pp + (float) $r->increment == 0.0)
             ->unique('user_id')
             ->keyBy('user_id');
 

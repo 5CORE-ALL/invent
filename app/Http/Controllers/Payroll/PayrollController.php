@@ -132,7 +132,7 @@ class PayrollController extends Controller
             $this->payroll->recalculateMonth($payrollMonth);
         }
 
-        // Always drop zero-hour rows (including locked months / inactive leavers).
+        // Always drop zero-hour rows of inactive users (including locked months).
         $this->payroll->removeEmployeesWithoutHours($payrollMonth);
 
         // Pull Current INR Rate (USD + CNY) once for this month sheet (1st-of-month).

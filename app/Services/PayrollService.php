@@ -141,8 +141,8 @@ class PayrollService
 
     /**
      * Users who may receive a row when back-filling a month. Includes inactive
-     * staff (so leavers who still logged hours that month can appear). Rows are
-     * only created when recorded hours for the month are greater than zero.
+     * staff (so leavers who still logged hours that month can appear). Inactive
+     * users only get a row when recorded hours for the month are greater than zero.
      */
     protected function sheetPopulationQuery(PayrollMonth $month)
     {
@@ -652,10 +652,32 @@ class PayrollService
             ->delete();
     }
 
+    /** Active accounts stay on the sheet even with no working hours. */
+    protected function isActiveEmployee(?User $user): bool
+    {
+        return \App\Support\UserAccountStatus::for($user) === \App\Support\UserAccountStatus::ACTIVE;
+    }
+
+    /**
+     * A row that is on the sheet only because the employee is active: no hours, no pay,
+     * and none of the other reasons that keep a zero-hour row.
+     */
+    protected function isZeroHourPlaceholder(PayrollEmployeeSalary $row): bool
+    {
+        return $row->user
+            && ! $row->user->isOverseasSalaryRegion()
+            && ! $row->hours_overridden
+            && (float) $row->hours_worked <= 0
+            && (float) $row->increment === 0.0
+            && (float) $row->incentive === 0.0
+            && (float) $row->gross_amount === 0.0
+            && (float) $row->net_amount === 0.0;
+    }
+
     /**
      * Drop sheet rows with no working hours for the month. Runs on locked months
-     * too — lock freezes salary edits, not ghost rows. Inactive users are kept
-     * only when they still have login hours; zero-hour rows are always removed.
+     * too — lock freezes salary edits, not ghost rows. Active users are always kept;
+     * inactive users are kept only when they still have login hours.
      *
      * @return int Number of rows removed
      */
@@ -672,6 +694,10 @@ class PayrollService
         foreach ($rows as $row) {
             // China / USA candidates stay on the sheet even without logged hours.
             if ($row->user && $row->user->isOverseasSalaryRegion()) {
+                continue;
+            }
+
+            if ($this->isActiveEmployee($row->user)) {
                 continue;
             }
 
@@ -898,10 +924,10 @@ class PayrollService
     }
 
     /**
-     * Ensure every show_in_salary user with recorded hours for this month has a
-     * sheet row, without touching rows that already exist. Users with no hours
-     * (including inactive leavers) are not added — removeEmployeesWithoutHours()
-     * drops zero-hour rows after hours refresh.
+     * Ensure every show_in_salary user who is active or has recorded hours for this
+     * month has a sheet row, without touching rows that already exist. Inactive users
+     * with no hours are not added — removeEmployeesWithoutHours() drops their
+     * zero-hour rows after hours refresh.
      */
     public function ensureSheetPopulated(PayrollMonth $month): int
     {
@@ -929,8 +955,8 @@ class PayrollService
 
         foreach ($missing as $user) {
             $attendanceHours = $this->positiveAttendanceHours($attendance, (int) $user->id);
-            // China / USA candidates always get a row (they may not use either logger).
-            if (! $user->isOverseasSalaryRegion() && $attendanceHours === null && ! $this->userHasRecordedHours($user, $teamLogger)) {
+            // Active users and China / USA candidates (who may not use either logger) always get a row.
+            if (! $this->isActiveEmployee($user) && ! $user->isOverseasSalaryRegion() && $attendanceHours === null && ! $this->userHasRecordedHours($user, $teamLogger)) {
                 continue;
             }
 
@@ -1541,6 +1567,10 @@ class PayrollService
         $count = 0;
 
         foreach ($rows as $row) {
+            if ($this->isZeroHourPlaceholder($row)) {
+                continue;
+            }
+
             $data = $this->buildPayslipData($month, $row, $format);
             if ($format === 'compact') {
                 $data['summary_only'] = true;
