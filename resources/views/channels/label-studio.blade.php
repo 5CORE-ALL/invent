@@ -491,46 +491,79 @@
             catch (e) { return { ok: false, message: e && e.name === 'AbortError' ? 'Timed out after ' + Math.round(ms / 1000) + 's' : String((e && e.message) || e) }; }
             finally { clearTimeout(timer); if (parent) parent.removeEventListener('abort', onParent); }
         }
+        // The server can only answer a few price requests at a time. Every request of every order goes through these slots,
+        // so a long list can never flood it (which is what made the run crawl or look frozen).
+        const QSLOTS = 5; let qBusy = 0; const qWait = [];
+        async function qAcquire() { if (qBusy < QSLOTS) { qBusy++; return; } await new Promise((r) => qWait.push(r)); }
+        function qRelease() { const n = qWait.shift(); if (n) n(); else qBusy--; }
+        const QUOTE_MS = 30000;
+        async function quoteCall(body, parent) {
+            await qAcquire();
+            try {
+                if (parent && parent.aborted) return { ok: false, message: 'Timed out (stopped)' };
+                let r = await apiLimited(window.LS.urls.quote, { method: 'POST', body }, QUOTE_MS, parent);
+                if (r._status === 429) { await sleep(3000); r = await apiLimited(window.LS.urls.quote, { method: 'POST', body }, QUOTE_MS, parent); }
+                return r;
+            } finally { qRelease(); }
+        }
+        // A carrier API that keeps timing out or failing is left out for 5 minutes so it cannot slow down every order.
+        const provHealth = {};
+        const provSkipped = (k) => !!provHealth[k] && provHealth[k].until > Date.now();
+        function provNote(k, ok) {
+            const h = provHealth[k] || (provHealth[k] = { fails: 0, until: 0 });
+            if (ok) { h.fails = 0; return; }
+            if (++h.fails >= 4) { h.until = Date.now() + 5 * 60000; h.fails = 0; }
+        }
+        const waiting = {}; // order number -> carriers still to answer (shown on the button)
+        function showWaiting() {
+            const btn = $('#lsFetchRates'); if (!btn) return;
+            const lines = Object.keys(waiting).slice(0, 6).map((k) => '#' + k + ': ' + [...waiting[k]].join(', '));
+            const skipped = Object.keys(provHealth).filter(provSkipped).map((k) => PROV[k] || k);
+            btn.title = (lines.length ? 'Waiting for ' + lines.join(' | ') : 'Get the cheapest rate for every listed order, or only the ticked orders when some are ticked') + (skipped.length ? ' | Skipped for now (kept failing): ' + skipped.join(', ') : '');
+        }
         async function fetchBestRate(o) {
             const row = ordersTable.getRow(o.order_id);
             const set = (u) => { Object.assign(o, u); if (row) row.update(u); };
             if (!(o.weight_oz > 0)) { set({ best: null, best_err: 'No declared weight: add it in Shipping Master' }); return; }
             if (!o.zip) { set({ best: null, best_err: 'No destination ZIP' }); return; }
-            const providers = providersFor(o);
+            let providers = providersFor(o);
+            const live = providers.filter((p) => !provSkipped(p.key));
+            if (live.length) providers = live;
             const payload = {
                 to: { name: o.name, company: o.company, street1: o.street1, street2: o.street2, city: o.city, state: o.state, zip: o.zip, country: o.country, phone: o.phone, email: o.email, residential: o.residential },
                 from: {}, weight_oz: o.weight_oz, length: o.length, width: o.width, height: o.height,
                 allocation_id: o.allocation_id, order_id: o.order_id, order_number: o.number, fresh: false,
             };
             const sid = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-            // One order can never hold the run for longer than ORDER_MS: every request of the order is cut off together.
-            const ORDER_MS = 50000;
-            const ctl = new AbortController();
-            const overall = setTimeout(() => ctl.abort(), ORDER_MS);
             let top = null, err = '';
             // Show the best rate as soon as the first carrier answers, then improve it with each later answer.
             const apply = () => {
                 const best = top && top.rates && top.rates[0];
                 if (best) set({ best: { amount: best.amount, label: best.carrier_name + ' ' + best.service }, best_err: '' });
             };
+            const key = String(o.number);
+            waiting[key] = new Set(providers.map((p) => PROV[p.key] || p.key));
             const ask = async (p) => {
                 const body = JSON.stringify(Object.assign({}, payload, { provider: p.key, session: sid }));
-                let r = await apiLimited(window.LS.urls.quote, { method: 'POST', body }, ORDER_MS, ctl.signal);
-                if (r._status === 429 && !ctl.signal.aborted) { await new Promise((res) => setTimeout(res, 3000)); r = await apiLimited(window.LS.urls.quote, { method: 'POST', body }, ORDER_MS, ctl.signal); }
+                const r = await quoteCall(body, null);
+                waiting[key].delete(PROV[p.key] || p.key); showWaiting();
+                const prow = (r.providers || []).find((x) => x.key === p.key);
+                provNote(p.key, !!r.ok && (!prow || prow.ok));
                 if (r.ok) { if (!top || (r.done || 0) >= (top.done || 0)) { top = r; apply(); } }
                 else err = err || r.message || '';
                 return r;
             };
-            try { await Promise.all(providers.map(ask)); } finally { clearTimeout(overall); }
+            showWaiting();
+            try { await Promise.all(providers.map(ask)); } finally { delete waiting[key]; showWaiting(); }
             if (top && top.rates && top.rates[0]) { apply(); return; }
             set({ best: null, best_err: err || 'No carrier returned a rate', err_tries: (o.err_tries || 0) + 1 });
         }
         // auto = runs by itself after the list loads and only prices orders that have no rate yet; the button re-prices everything.
         // Clicking the button while a run is going stops it at once (a slow answer can no longer keep it stuck on "Stopping...").
         let fetchRun = 0, lastProgress = Date.now();
-        // Safety net: when a run has made no progress for 2 minutes it is dropped and started again with what is still unpriced.
+        // Safety net: when a run has made no progress for 2.5 minutes it is dropped and started again with what is still unpriced.
         setInterval(() => {
-            if (fetchingRates && Date.now() - lastProgress > 120000) { fetchRun++; fetchingRates = false; refreshFetchLabel(); fetchAllRates(true); }
+            if (fetchingRates && Date.now() - lastProgress > 150000) { fetchRun++; fetchingRates = false; refreshFetchLabel(); fetchAllRates(true); }
             else if (!fetchingRates && ordersTable && orders.length && document.visibilityState === 'visible') { fetchAllRates(true); } // pick up orders still without a rate
         }, 45000);
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !fetchingRates && ordersTable && orders.length) fetchAllRates(true); });
@@ -895,8 +928,7 @@
             let top = null, err = '';
             await Promise.all(providers.map(async (p) => {
                 const body = JSON.stringify(Object.assign({}, payload, { provider: p.key, session: sid }));
-                let r = await apiLimited(window.LS.urls.quote, { method: 'POST', body }, 60000, signal);
-                if (r._status === 429 && !(signal && signal.aborted)) { await sleep(3000); r = await apiLimited(window.LS.urls.quote, { method: 'POST', body }, 60000, signal); }
+                const r = await quoteCall(body, signal);
                 if (r.ok) { if (!top || (r.done || 0) >= (top.done || 0)) top = r; } else err = err || r.message || '';
             }));
             if (!top || !top.rates || !top.rates.length) return { error: err || 'No carrier returned a rate' };
