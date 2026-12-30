@@ -83,6 +83,16 @@
         border-radius: 8px;
         background: #fff;
     }
+    /* Top scrollbar added by tabulator-top-scroll.js; joined to the table frame. */
+    .excel-table-wrap > .plain-top-scroll:not(#_) {
+        border: 1px solid #dadce0 !important;
+        border-bottom: 0 !important;
+        border-radius: 8px 8px 0 0;
+    }
+    .excel-scroll.has-top-scroll {
+        border-top-left-radius: 0;
+        border-top-right-radius: 0;
+    }
     .excel-grid {
         width: max-content;
         min-width: 100%;
@@ -236,7 +246,7 @@
                         <div class="spinner-border text-primary" role="status" aria-label="Loading"></div>
                     </div>
                     <div id="excel-empty" class="text-center text-muted py-5" hidden>This worksheet has no records.</div>
-                    <div class="excel-scroll" id="excel-scroll">
+                    <div class="excel-scroll" id="excel-scroll" data-top-scroll>
                         <table class="excel-grid">
                             <thead id="excel-head"></thead>
                             <tbody id="excel-body"></tbody>

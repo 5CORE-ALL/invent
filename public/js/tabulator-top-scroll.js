@@ -4,6 +4,7 @@
  * The up/down scrollbar stays on the table body. The bar lives inside the table,
  * so pages that fix the table's height keep their layout.
  * A table that brings its own top scrollbar opts out with data-own-top-scroll.
+ * A plain HTML table in the page markup opts in with data-top-scroll on its scrolling container.
  */
 (function () {
     'use strict';
@@ -16,14 +17,19 @@
     var B = '.tabulator > .tab-top-scroll:not(#_)';
     var F = S + '.tab-top-scroll-fit';
     var H = S + ' > .tabulator-tableholder';
+    var PB = '.plain-top-scroll:not(#_)';
+    var PH = '[data-top-scroll].has-top-scroll:not(#_)';
+    function each(sel, suffix) { return sel.split(',').map(function (x) { return x + suffix; }).join(','); }
+    var BARS = B + ',.amm-table-hscroll,' + PB;
+    var HOLDERS = H + ',' + PH;
     var css = [
-        B + '{display:block!important;position:relative;flex:0 0 auto!important;box-sizing:border-box!important;' +
+        B + ',' + PB + '{display:block!important;position:relative;flex:0 0 auto!important;box-sizing:border-box!important;' +
             'width:100%!important;min-width:0!important;max-width:100%!important;height:auto!important;min-height:0!important;max-height:none!important;' +
             'margin:0!important;padding:0!important;border:0!important;contain:inline-size;' +
             'overflow-x:auto!important;overflow-y:hidden!important;scroll-behavior:auto!important;' +
             'background:#f1f5f9!important;scrollbar-width:auto!important;scrollbar-color:auto!important}',
-        B + '[hidden]{display:none!important}',
-        B + '>div{display:block!important;height:1px!important;min-height:0!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important}',
+        each(B + ',' + PB, '[hidden]') + '{display:none!important}',
+        each(B + ',' + PB, '>div') + '{display:block!important;height:1px!important;min-height:0!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important}',
         // Let the body give up the bar's height so the footer stays inside a table with a set height.
         // display stays overridable so a page can still hide the table itself.
         '.tabulator.tab-top-scroll-fit{display:flex}',
@@ -33,16 +39,16 @@
         // Pages where the header sticks while the page scrolls: keep the bar stuck above it.
         S + '.tab-top-scroll-sticky>.tab-top-scroll{position:sticky!important;top:var(--tab-top-scroll-top,0px)!important;z-index:var(--tab-top-scroll-z,7)!important}',
         S + '.tab-top-scroll-sticky>.tabulator-header{top:var(--tab-top-scroll-head,13px)!important}',
-        H + '{scroll-behavior:auto!important}',
-        B + '::-webkit-scrollbar,' + '.amm-table-hscroll::-webkit-scrollbar{display:block!important;height:12px!important}',
-        B + '::-webkit-scrollbar-track,.amm-table-hscroll::-webkit-scrollbar-track,' + H + '::-webkit-scrollbar-track{background:#f1f5f9!important}',
-        B + '::-webkit-scrollbar-thumb,.amm-table-hscroll::-webkit-scrollbar-thumb,' + H + '::-webkit-scrollbar-thumb{background:#94a3b8!important;border:2px solid #f1f5f9!important;border-radius:6px!important;min-width:40px}',
-        B + '::-webkit-scrollbar-thumb:hover,.amm-table-hscroll::-webkit-scrollbar-thumb:hover,' + H + '::-webkit-scrollbar-thumb:hover{background:#64748b!important}',
+        HOLDERS + '{scroll-behavior:auto!important}',
+        each(BARS, '::-webkit-scrollbar') + '{display:block!important;height:12px!important}',
+        each(BARS + ',' + HOLDERS, '::-webkit-scrollbar-track') + '{background:#f1f5f9!important}',
+        each(BARS + ',' + HOLDERS, '::-webkit-scrollbar-thumb') + '{background:#94a3b8!important;border:2px solid #f1f5f9!important;border-radius:6px!important;min-width:40px}',
+        each(BARS + ',' + HOLDERS, '::-webkit-scrollbar-thumb:hover') + '{background:#64748b!important}',
         webkit
             // Chrome ignores ::-webkit-scrollbar while these two are set.
-            ? H + '{scrollbar-width:auto!important;scrollbar-color:auto!important}' + H + '::-webkit-scrollbar{width:12px;height:0!important}'
-            : B + ',.amm-table-hscroll{scrollbar-color:#94a3b8 #f1f5f9!important}' + H + '{overflow-x:hidden!important}',
-        '@media print{' + B + '{display:none!important}}'
+            ? HOLDERS + '{scrollbar-width:auto!important;scrollbar-color:auto!important}' + each(HOLDERS, '::-webkit-scrollbar') + '{width:12px;height:0!important}'
+            : BARS + '{scrollbar-color:#94a3b8 #f1f5f9!important}' + HOLDERS + '{overflow-x:hidden!important}',
+        '@media print{' + B + ',' + PB + '{display:none!important}}'
     ].join('\n');
     var style = document.createElement('style');
     style.textContent = css;
@@ -226,7 +232,114 @@
         resize();
     }
 
+    // Plain HTML tables: the bar sits just above the scrolling container.
+    function bindPlain(holder) {
+        if (bound.has(holder) || !holder.parentNode) return;
+        bound.add(holder);
+
+        var bar = document.createElement('div');
+        bar.className = 'plain-top-scroll';
+        bar.setAttribute('aria-label', 'Scroll table left and right');
+        bar.hidden = true;
+        var inner = bar.appendChild(document.createElement('div'));
+        holder.parentNode.insertBefore(bar, holder);
+
+        var lastLeft = 0;
+        var echo = new Map();
+        var queued = 0;
+        var off = false;
+
+        function range() { return holder.scrollWidth - holder.clientWidth; }
+        function move(target, left) {
+            var before = target.scrollLeft;
+            if (Math.abs(before - left) < 1) return;
+            target.scrollLeft = left;
+            if (target.scrollLeft !== before) echo.set(target, target.scrollLeft);
+        }
+        function isEcho(target) {
+            if (!echo.has(target)) return false;
+            var left = echo.get(target);
+            echo.delete(target);
+            return Math.abs(target.scrollLeft - left) < 1;
+        }
+        function size() {
+            var width = (bar.clientWidth + Math.max(0, range())) + 'px';
+            if (inner.style.width !== width) inner.style.width = width;
+        }
+        function hide() {
+            bar.hidden = true;
+            holder.classList.remove('has-top-scroll');
+        }
+        function resize() {
+            if (queued) cancelAnimationFrame(queued);
+            queued = 0;
+            if (off || !holder.isConnected) return;
+            if (bar.nextElementSibling !== holder) holder.parentNode.insertBefore(bar, holder);
+            // A hidden container has no width, so its bar hides with it.
+            if (!holder.clientWidth || range() <= 1) {
+                if (!bar.hidden) hide();
+                return;
+            }
+            if (bar.hidden) {
+                var ox = getComputedStyle(holder).overflowX;
+                if (ox !== 'auto' && ox !== 'scroll') return;
+                bar.hidden = false;
+                holder.classList.add('has-top-scroll');
+                size();
+                var borders = bar.clientTop + (parseFloat(getComputedStyle(bar).borderBottomWidth) || 0);
+                if (bar.offsetHeight - bar.clientHeight - borders < 6) {
+                    var measured = !webkit && bar.clientWidth > 0 && bar.scrollWidth - bar.clientWidth > 1;
+                    hide();
+                    off = measured;
+                    return;
+                }
+            }
+            size();
+            lastLeft = holder.scrollLeft;
+            move(bar, lastLeft);
+        }
+        function queue() {
+            if (!queued) queued = requestAnimationFrame(resize);
+        }
+        function stale() {
+            return Math.abs(range() - (bar.scrollWidth - bar.clientWidth)) > 1;
+        }
+        bar.addEventListener('pointerenter', queue);
+        bar.addEventListener('scroll', function () {
+            if (bar.hidden) return;
+            if (stale()) queue();
+            if (!isEcho(bar)) move(holder, bar.scrollLeft);
+        }, { passive: true });
+        holder.addEventListener('scroll', function () {
+            if (bar.hidden) return;
+            if (stale()) queue();
+            if (holder.scrollLeft === lastLeft) return;
+            lastLeft = holder.scrollLeft;
+            if (!isEcho(holder)) move(bar, lastLeft);
+        }, { passive: true });
+        if (!webkit) {
+            holder.addEventListener('wheel', function (e) {
+                var dx = e.shiftKey && !e.deltaX ? e.deltaY : (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : 0);
+                if (!dx || bar.hidden) return;
+                holder.scrollLeft += e.deltaMode === 1 ? dx * 30 : dx;
+                e.preventDefault();
+            }, { passive: false });
+        }
+
+        var observer = new ResizeObserver(queue);
+        observer.observe(holder);
+        for (var c = holder.firstElementChild; c; c = c.nextElementSibling) observer.observe(c);
+        resize();
+    }
+
+    function scanPlain() {
+        document.querySelectorAll('[data-top-scroll]').forEach(function (el) {
+            try { bindPlain(el); } catch (e) { if (window.console) console.warn('[top-scroll]', e); }
+        });
+    }
+
     function scan() {
+        scanPlain();
         if (!window.Tabulator) return;
         document.querySelectorAll('.tabulator').forEach(function (el) {
             try { bind(el); } catch (e) { if (window.console) console.warn('[top-scroll]', e); }
