@@ -68,606 +68,114 @@
             color: #adb5bd;
             font-weight: 600;
         }
-        #amz-cvr-disc-table .amz-cvr-disc-input,
-        #amz-review-disc-table .amz-review-disc-input,
-        #amz-dil-groi-table .amz-dil-groi-input {
-            max-width: 90px;
-            margin-left: auto;
-            text-align: right;
-            font-weight: 600;
-        }
-        #amzCvrDiscModal .amz-cd-pie-wrap {
-            display: flex;
-            align-items: flex-start;
-            gap: 14px;
-            margin: 0 0 10px;
-            padding: 8px 10px;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
-            background: #f8fafc;
-        }
-        #amzCvrDiscModal .amz-cd-pie-canvas-wrap {
-            width: 168px;
-            height: 168px;
-            flex: 0 0 168px;
-        }
-        #amzCvrDiscModal .amz-cd-pie-legend {
-            flex: 1 1 auto;
-            min-width: 0;
-            max-height: 180px;
-            overflow-y: auto;
-        }
-        #amzCvrDiscModal .amz-cd-pie-row {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            font-size: 11px;
-            line-height: 1.3;
-            padding: 1px 0;
-        }
-        #amzCvrDiscModal .amz-cd-pie-swatch {
-            width: 8px;
-            height: 8px;
-            border-radius: 2px;
-            flex: 0 0 8px;
-        }
-        #amzCvrDiscModal .amz-cd-pie-name { flex: 1 1 auto; font-weight: 600; color: #334155; }
-        #amzCvrDiscModal .amz-cd-pie-count { font-weight: 700; min-width: 24px; text-align: right; }
-        #amzCvrDiscModal .amz-cd-pie-pct { color: #64748b; min-width: 24px; text-align: right; }
-        #amzCvrDiscModal .amz-cd-hist-dot {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            border: none;
-            padding: 0;
-            cursor: pointer;
-            flex: 0 0 8px;
-            box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
-        }
-        #amzCvrDiscModal .amz-cd-hist-dot:hover { transform: scale(1.35); }
-        #amzCvrDiscModal .amz-cd-hist-wrap {
-            display: none;
-            margin: 0 0 10px;
-            padding: 6px 8px 4px;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
-            background: #fff;
-        }
-        #amzCvrDiscModal .amz-cd-hist-wrap.is-open { display: block; }
-        #amzCvrDiscModal .amz-cd-hist-canvas-wrap { height: 160px; }
-        #amz-cvr-disc-table .amz-cvr-disc-count {
-            font-weight: 700;
-            text-align: center;
-            white-space: nowrap;
-        }
-        #amz-cvr-disc-menu-btn {
-            background: #20c997;
-            border-color: #20c997;
-            color: #fff;
-        }
-        #amz-cvr-disc-menu-btn:hover,
-        #amz-cvr-disc-menu-btn:focus,
-        #amz-cvr-disc-menu-btn.show {
-            background: #1aa179;
-            border-color: #1aa179;
-            color: #fff;
-        }
-        #amz-review-disc-menu-btn {
-            background: #7c3aed;
-            border-color: #7c3aed;
-            color: #fff;
-        }
-        #amz-review-disc-menu-btn:hover,
-        #amz-review-disc-menu-btn:focus,
-        #amz-review-disc-menu-btn.show {
-            background: #6d28d9;
-            border-color: #6d28d9;
-            color: #fff;
-        }
-        #amz-review-disc-table .amz-review-disc-count {
-            font-weight: 700;
-            text-align: center;
-            white-space: nowrap;
-        }
-        #amz-review-disc-table .amz-review-disc-row-del {
-            border: none;
-            background: none;
-            color: #dc3545;
-            padding: 0 4px;
-            line-height: 1;
-            cursor: pointer;
-        }
-        #amzReviewDiscModal .amz-rd-add-btn {
-            font-size: 12px;
-        }
-        #amz-dil-groi-table .amz-dil-groi-input {
-            max-width: 90px;
-            margin-left: auto;
-            text-align: right;
-            font-weight: 600;
-        }
-        #amz-dil-groi-table .amz-dg-min,
-        #amz-dil-groi-table .amz-dg-max {
-            margin-left: 0;
-        }
-        #amz-dil-groi-table .amz-dil-groi-row-del {
-            border: none;
-            background: none;
-            color: #dc3545;
-            padding: 0 4px;
-            line-height: 1;
-            cursor: pointer;
-        }
-        #amzDilGroiModal .amz-dg-add-btn {
-            font-size: 12px;
-        }
-        #amz-cvr-groi-table .amz-cvr-groi-input {
-            max-width: 72px;
-            display: inline-block;
-            text-align: right;
-            font-weight: 600;
-        }
-        #amz-cvr-groi-table .amz-dg-count {
-            font-weight: 700;
-            text-align: center;
-        }
-        #amz-dg-clearance-block .amz-dg-clearance-count,
-        #amz-dg-clearance-block .amz-dg-clearance-inv,
-        #amz-dg-clearance-block .amz-dg-clearance-nroi {
-            color: #dc3545;
-            font-weight: 700;
-        }
-        #amz-dg-clearance-block .amz-dg-clearance-nroi { margin-left: 0; }
-        #amz-dg-clearance-block.amz-dg-clr {
-            display: flex; flex-direction: column; gap: 8px;
-            padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc;
-        }
-        #amz-dg-clearance-block .amz-dg-clr-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-        #amz-dg-clearance-block .amz-dg-clr-stat {
-            display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
-            padding: 4px 8px; background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; min-width: 0;
-        }
-        #amz-dg-clearance-block .amz-dg-clr-lbl {
-            font-size: 10px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: #64748b; line-height: 1.2;
-        }
-        #amz-dg-clearance-block .amz-dg-clr-stat > span:not(.amz-dg-clr-lbl) { font-size: 15px; line-height: 1.2; white-space: nowrap; }
-        #amz-dg-clearance-block .amz-dg-clr-stat .amz-dg-hist-dot { margin-left: 0; margin-top: 2px; }
-        #amz-dg-clearance-block .amz-dg-clr-input { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-        #amz-dg-clearance-block .amz-dg-clr-input .form-control { width: 90px !important; text-align: right; font-weight: 600; }
-        #amz-dil-groi-table .amz-dg-count {
-            font-weight: 700;
-            text-align: center;
-            white-space: nowrap;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 5px;
-        }
-        #amzDilGroiModal .amz-dg-pies {
-            display: flex;
-            gap: 10px;
-            margin: 0 0 10px;
-            flex-wrap: wrap;
-        }
-        #amzDilGroiModal .amz-dg-pie-wrap {
-            display: flex;
-            align-items: flex-start;
-            gap: 10px;
-            flex: 1 1 280px;
-            min-width: 260px;
-            padding: 8px 10px;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
-            background: #f8fafc;
-        }
-        #amzDilGroiModal .amz-dg-pie-canvas-wrap {
-            width: 140px;
-            height: 140px;
-            flex: 0 0 140px;
-        }
-        #amzDilGroiModal .amz-dg-pie-legend {
-            flex: 1 1 auto;
-            min-width: 0;
-            max-height: 168px;
-            overflow-y: auto;
-        }
-        #amzDilGroiModal .amz-dg-pie-row {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            font-size: 11px;
-            line-height: 1.3;
-            padding: 1px 0;
-        }
-        #amzDilGroiModal .amz-dg-pie-swatch {
-            width: 8px;
-            height: 8px;
-            border-radius: 2px;
-            flex: 0 0 8px;
-        }
-        #amzDilGroiModal .amz-dg-pie-name { flex: 1 1 auto; font-weight: 600; color: #334155; }
-        #amzDilGroiModal .amz-dg-pie-count { font-weight: 700; min-width: 24px; text-align: right; }
-        #amzDilGroiModal .amz-dg-pie-pct { color: #64748b; min-width: 24px; text-align: right; }
-        #amzDilGroiModal .amz-dg-hist-dot {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            border: none;
-            padding: 0;
-            cursor: pointer;
-            flex: 0 0 8px;
-            box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
-        }
-        #amzDilGroiModal .amz-dg-hist-dot:hover { transform: scale(1.35); }
-        #amzDilGroiModal .amz-dg-hist-wrap {
-            display: none;
-            margin: 0 0 10px;
-            padding: 6px 8px 4px;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
-            background: #fff;
-        }
-        #amzDilGroiModal .amz-dg-hist-wrap.is-open { display: block; }
-        #amzDilGroiModal .amz-dg-hist-canvas-wrap { height: 220px; }
-        #amzDilGroiModal .amz-dg-rules {
-            margin: 0 0 10px;
-            padding-left: 1.15rem;
-        }
-        #amzDilGroiModal .amz-dg-rules li { margin-bottom: 0.28rem; }
-        #amzDilGroiModal .amz-dg-rules-title {
-            margin: 0 0 4px;
-            font-size: 12px;
-            font-weight: 700;
-            color: #334155;
-        }
-        /* ---- Compact one-screen layout (same as eBay): pies on top, rules (left) + slab tables (right), each scrolls on its own ---- */
-        #amzDilGroiModal .modal-dialog { max-width: min(1280px, 96vw); }
-        #amzDilGroiModal .modal-content { border: 0; border-radius: 12px; overflow: hidden; box-shadow: 0 20px 50px rgba(15, 23, 42, .25); }
-        #amzDilGroiModal .modal-header {
-            background: linear-gradient(90deg, #6f42c1, #8b5cf6);
-            color: #fff;
-            border-bottom: 0;
-        }
-        #amzDilGroiModal .modal-header .btn-close { filter: invert(1) grayscale(1) brightness(2); opacity: .9; }
-        #amzDilGroiModal .modal-header .btn-outline-secondary { color: #fff; border-color: rgba(255,255,255,.6); font-size: 11px; padding: 1px 8px; }
-        #amzDilGroiModal .modal-header .btn-outline-secondary:hover { background: rgba(255,255,255,.2); }
-        #amzDilGroiModal .modal-body { background: #f1f5f9; padding-top: 10px; padding-bottom: 10px; }
-        #amzDilGroiModal .modal-footer { background: #fff; }
-        #amzDilGroiModal .amz-dg-pies { gap: 10px; margin: 0 0 10px; flex-wrap: nowrap; }
-        #amzDilGroiModal .amz-dg-pie-wrap {
-            flex: 1 1 0;
-            min-width: 0;
-            padding: 6px 10px;
-            gap: 10px;
-            align-items: center;
-            background: #fff;
-            border-radius: 10px;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
-        }
-        #amzDilGroiModal .amz-dg-pie-canvas-wrap { width: 104px; height: 104px; flex: 0 0 104px; }
-        #amzDilGroiModal .amz-dg-hist-canvas-wrap { height: 150px; }
-        #amzDilGroiModal .amz-dg-hist-wrap.is-open { margin-top: 10px; }
-        #amzDilGroiModal .amz-dg-pie-legend {
-            max-height: 108px;
-            display: grid;
-            grid-template-columns: 1fr;
-            align-content: center;
-        }
-        #amzDilGroiModal .amz-dg-pie-row { font-size: 10.5px; line-height: 1.2; padding: 0; }
-        #amzDilGroiModal .amz-dg-cols { display: flex; gap: 10px; align-items: stretch; }
-        #amzDilGroiModal .amz-dg-panel {
-            display: flex;
-            flex-direction: column;
-            min-height: 0;
-            min-width: 0;
-            background: #fff;
-            border-radius: 10px;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
-            overflow: hidden;
-        }
-        #amzDilGroiModal .amz-dg-panel-rules { flex: 1 1 42%; }
-        #amzDilGroiModal .amz-dg-panel-tables { flex: 1 1 58%; }
-        #amzDilGroiModal .amz-dg-panel-head {
-            padding: 6px 12px;
-            font-size: 12px;
-            font-weight: 700;
-            color: #334155;
-            background: #f8fafc;
-            border-bottom: 1px solid #e2e8f0;
-        }
-        #amzDilGroiModal .amz-dg-panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 12px; margin: 0; }
-        #amzDilGroiModal .amz-dg-rules { list-style: none; padding-left: 12px; }
-        #amzDilGroiModal .amz-dg-rules li {
-            position: relative;
-            margin-bottom: 4px;
-            padding-left: 12px;
-            font-size: 11.5px;
-            line-height: 1.35;
-            color: #475569 !important;
-        }
-        #amzDilGroiModal .amz-dg-rules li::before {
-            content: '';
-            position: absolute;
-            left: 0;
-            top: .5em;
-            width: 5px;
-            height: 5px;
-            border-radius: 50%;
-            background: #8b5cf6;
-        }
-        #amzDilGroiModal .amz-dg-rules li strong:first-child { color: #6f42c1; }
-        #amzDilGroiModal .amz-dg-rules code { font-size: 10.5px; word-break: break-word; }
-        #amzDilGroiModal .table > :not(caption) > * > * { padding: 2px 6px; }
-        #amzDilGroiModal .table thead th {
-            position: sticky;
-            top: 0;
-            z-index: 1;
-            font-size: 11px;
-            background: #eef2ff;
-            color: #334155;
-        }
-        #amzDilGroiModal .table .form-control-sm { padding-top: 1px; padding-bottom: 1px; min-height: 24px; height: 26px; font-size: 12px; }
-        #amzDilGroiModal .table-responsive { border-radius: 6px; }
-        #amz-age-adj-table .amz-age-adj-input {
-            max-width: 84px;
-            display: inline-block;
-            text-align: right;
-            font-weight: 600;
-        }
-        #amz-age-adj-table .amz-age-adj-del {
-            border: none;
-            background: none;
-            color: #dc3545;
-            padding: 0 4px;
-            line-height: 1;
-            cursor: pointer;
-        }
-        #amz-lmp-cap-table .amz-lmp-cap-input {
-            max-width: 84px;
-            display: inline-block;
-            text-align: right;
-            font-weight: 600;
-        }
-        #amz-cvr-groi-table .amz-dg-count,
-        #amz-lmp-cap-table .amz-dg-count,
-        #amz-age-adj-table .amz-dg-count {
-            font-weight: 700;
-            text-align: center;
-            white-space: nowrap;
-        }
-        #amz-cvr-groi-table .amz-dg-count .amz-dg-hist-dot,
-        #amz-age-adj-table .amz-dg-count .amz-dg-hist-dot,
-        #amz-dg-clearance-block .amz-dg-hist-dot {
-            display: inline-block;
-            vertical-align: middle;
-            margin-left: 6px;
-        }
-        @media (min-width: 992px) {
-            #amzDilGroiModal .modal-dialog { height: calc(100vh - 1.5rem); margin: .75rem auto; }
-            #amzDilGroiModal .modal-content { height: 100%; }
-            #amzDilGroiModal .modal-body { display: flex; flex-direction: column; overflow: hidden; }
-            #amzDilGroiModal .amz-dg-pies { flex: 0 0 auto; }
-            #amzDilGroiModal .amz-dg-hist-wrap { flex: 0 0 auto; }
-            #amzDilGroiModal .amz-dg-cols { flex: 1 1 auto; min-height: 0; }
-        }
-        @media (max-width: 991.98px) {
-            #amzDilGroiModal .amz-dg-pies,
-            #amzDilGroiModal .amz-dg-cols { flex-wrap: wrap; flex-direction: column; }
-            #amzDilGroiModal .amz-dg-panel-body { overflow: visible; }
-        }
-        /* ---- Next-gen one-screen layout: pies strip, rules band (3 text columns), then 3 rule cards side by side ---- */
-        #amzDilGroiModal .modal-dialog { max-width: 99vw; }
-        #amzDilGroiModal .modal-header { padding-top: 6px; padding-bottom: 6px; }
-        #amzDilGroiModal .modal-body { padding: 8px 10px; }
-        #amzDilGroiModal .modal-footer { padding-top: 6px; padding-bottom: 6px; }
-        /* pies: slim strip */
-        #amzDilGroiModal .amz-dg-pies { margin: 0 0 8px; gap: 8px; }
-        #amzDilGroiModal .amz-dg-pie-wrap { padding: 4px 10px; gap: 8px; }
-        #amzDilGroiModal .amz-dg-pie-canvas-wrap { width: 68px; height: 68px; flex: 0 0 68px; }
-        #amzDilGroiModal .amz-dg-pie-legend { max-height: 72px; overflow-y: auto; }
-        #amzDilGroiModal .amz-dg-pie-row { font-size: 10px; }
-        /* stack: rules band on top, cards below */
-        #amzDilGroiModal .amz-dg-cols { flex-direction: column; gap: 8px; }
-        #amzDilGroiModal .amz-dg-panel-rules { flex: 0 0 auto; }
-        #amzDilGroiModal.amz-dg-hide-rules .amz-dg-panel-rules { display: none; }
-        #amzDilGroiModal .amz-dg-panel-rules .amz-dg-panel-head { padding: 3px 10px; font-size: 11px; }
-        /* Rules list: numbered, one rule per line, each editable; × deletes, + adds */
-        #amzDilGroiModal .amz-dg-panel-rules .amz-dg-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-        #amzDilGroiModal .amz-dg-rule-add {
-            border: 0; background: #6f42c1; color: #fff; width: 20px; height: 20px; border-radius: 6px;
-            padding: 0; line-height: 1; font-size: 15px; font-weight: 700; cursor: pointer;
-        }
-        #amzDilGroiModal .amz-dg-rule-add:hover { background: #5a32a3; }
-        #amzDilGroiModal .amz-dg-panel-rules .amz-dg-panel-body.amz-dg-rules-wrap { max-height: 150px; overflow-x: hidden; overflow-y: auto; padding: 4px 10px; }
-        #amzDilGroiModal .amz-dg-rules-list { display: flex; flex-direction: column; gap: 2px; }
-        #amzDilGroiModal .amz-dg-rule-row { display: flex; align-items: flex-start; gap: 6px; padding: 1px 0; border-bottom: 1px dashed #e2e8f0; }
-        #amzDilGroiModal .amz-dg-rule-row:last-child { border-bottom: 0; }
-        #amzDilGroiModal .amz-dg-rule-no { flex: 0 0 22px; text-align: right; font-size: 11px; font-weight: 700; color: #6f42c1; line-height: 20px; }
-        #amzDilGroiModal .amz-dg-rule-text {
-            flex: 1 1 auto; min-width: 0; font-size: 11px; line-height: 1.4; color: #334155; cursor: text; outline: none;
-            white-space: normal; overflow: visible; border: 1px solid #e2e8f0; background: #fff; border-radius: 4px; padding: 2px 6px;
-        }
-        #amzDilGroiModal .amz-dg-rule-text:hover { border-color: #a78bfa; background: #faf5ff; }
-        #amzDilGroiModal .amz-dg-rule-text:focus { border-color: #8b5cf6; background: #fff; box-shadow: 0 0 0 2px rgba(139, 92, 246, .25); }
-        #amzDilGroiModal .amz-dg-rule-edit {
-            flex: 0 0 18px; border: 0; background: none; color: #6f42c1; font-size: 12px; line-height: 20px; padding: 0; cursor: pointer; opacity: .7;
-        }
-        #amzDilGroiModal .amz-dg-rule-edit:hover { opacity: 1; }
-        #amzDilGroiModal .amz-dg-rule-del {
-            flex: 0 0 18px; border: 0; background: none; color: #dc3545; font-size: 15px; line-height: 20px; padding: 0; cursor: pointer; opacity: .75;
-        }
-        #amzDilGroiModal .amz-dg-rule-del:hover { opacity: 1; }
-        #amzDilGroiModal .amz-dg-rules-empty { font-size: 11px; color: #94a3b8; padding: 2px 4px; }
-        /* rules run horizontally: one compact card per rule in a single row (scrolls sideways) */
-        #amzDilGroiModal .amz-dg-panel-rules .amz-dg-panel-body { max-height: none; overflow-y: hidden; overflow-x: auto; padding: 6px 10px; }
-        #amzDilGroiModal .amz-dg-rules { display: flex; flex-wrap: nowrap; gap: 8px; align-items: stretch; padding-left: 0; margin: 0; }
-        #amzDilGroiModal .amz-dg-rules li {
-            flex: 1 0 250px; max-width: 340px; margin: 0; padding: 6px 8px 6px 20px;
-            font-size: 10.5px; line-height: 1.28;
-            background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;
-        }
-        #amzDilGroiModal .amz-dg-rules li::before { left: 8px; top: 11px; }
-        #amzDilGroiModal .amz-dg-panel-tables { flex: 1 1 auto; min-height: 0; background: transparent; box-shadow: none; overflow: visible; }
-        #amzDilGroiModal .amz-dg-panel-tables .amz-dg-panel-body { padding: 0; overflow-y: auto; }
-        #amzDilGroiModal .amz-dg-grid {
-            display: flex;
-            /* one card per horizontal line: every card takes a whole row, the tables inside run left to right */
-            flex-direction: column;
-            flex-wrap: nowrap;
-            gap: 8px;
-            align-items: stretch;
-            overflow-x: hidden;
-        }
-        #amzDilGroiModal .amz-dg-card {
-            background: #fff;
-            border: 1px solid #e2e8f0;
-            border-radius: 10px;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
-            padding: 6px 34px 6px 10px;
-            min-width: 0;
-            width: 100%;
-            flex: 0 0 auto;
-            position: relative;
-            /* inside a card: title / description on the left, table in the middle, extras on the right */
-            display: flex;
-            flex-wrap: wrap;
-            align-items: flex-start;
-            gap: 6px 14px;
-        }
-        #amzDilGroiModal .amz-dg-card > .amz-dg-card-title,
-        #amzDilGroiModal .amz-dg-card > .amz-dg-side,
-        #amzDilGroiModal .amz-dg-card > .amz-dg-rules-title { flex: 0 0 190px; margin: 0 !important; }
-        #amzDilGroiModal .amz-dg-card > .amz-dg-card-title { flex-direction: column !important; align-items: flex-start !important; justify-content: flex-start !important; gap: 6px; }
-        #amzDilGroiModal .amz-dg-card .amz-dg-side .amz-dg-rules-title { margin-top: 0 !important; }
-        #amzDilGroiModal .amz-dg-card > .table-responsive,
-        #amzDilGroiModal .amz-dg-card > .amz-dg-main { flex: 1 1 300px; min-width: 0; }
-        #amzDilGroiModal .amz-dg-card > .amz-dg-extra { flex: 0 0 270px; }
-        #amzDilGroiModal .amz-dg-card > .amz-dg-extra .amz-dg-rules-title { margin-top: 0 !important; }
-        #amzDilGroiModal .amz-dg-card > .amz-dg-clearance-wrap { flex: 0 0 290px; margin-top: 0 !important; }
-        #amzDilGroiModal .amz-dg-card > .amz-dg-hist-wrap { flex: 0 0 100%; }
-        /* tables turned on their side to save height: the row names run down the left, every row becomes a column */
-        #amzDilGroiModal .amz-dg-card .table-responsive { overflow-x: auto; }
-        #amzDilGroiModal .amz-dg-card .table.amz-dg-tr { display: flex; width: max-content; max-width: none; border: 0; }
-        #amzDilGroiModal .amz-dg-tr thead,
-        #amzDilGroiModal .amz-dg-tr tbody { display: flex; }
-        #amzDilGroiModal .amz-dg-tr thead tr,
-        #amzDilGroiModal .amz-dg-tr tbody tr { display: flex; flex-direction: column; }
-        #amzDilGroiModal .amz-dg-tr th,
-        #amzDilGroiModal .amz-dg-tr td {
-            display: flex; align-items: center; justify-content: center; gap: 3px;
-            box-sizing: border-box; height: 30px; width: 84px !important; min-width: 84px; padding: 1px 4px !important;
-            border-top-width: 0; font-size: 11px;
-        }
-        #amzDilGroiModal .amz-dg-tr thead th { width: 92px !important; min-width: 92px; justify-content: flex-start; background: #f8fafc; }
-        #amzDilGroiModal .amz-dg-tr thead th.text-end,
-        #amzDilGroiModal .amz-dg-tr thead th.text-center { text-align: left !important; }
-        #amzDilGroiModal .amz-dg-tr tbody td .form-control-sm { max-width: 64px; }
-        #amzDilGroiModal .amz-dg-tr tbody tr { border-left: 0; }
-        #amzDilGroiModal .amz-dg-tr thead tr th:first-child,
-        #amzDilGroiModal .amz-dg-tr tbody tr td:first-child { border-top-width: 1px; }
-        #amzDilGroiModal .amz-dg-tr tbody td:empty { padding: 0; }
-        /* custom rule cards ("Add rule card") */
-        #amzDilGroiModal .amz-cr-add-wrap { flex: 0 0 auto; width: 100%; padding: 2px 0 0; }
-        #amzDilGroiModal .amz-dg-card.amz-dg-custom > .amz-dg-side { flex: 0 0 auto; width: max-content; min-width: 300px; max-width: 100%; }
-        #amzDilGroiModal .amz-dg-card.amz-dg-custom > .amz-dg-side { min-width: 0; }
-        #amzDilGroiModal .amz-dg-custom .amz-dg-side .amz-dg-rules-title { flex-wrap: wrap; gap: 6px; }
-        /* If and Then sit side by side on one line (wrapping under each other only when the width runs out) to save height */
-        #amzDilGroiModal .amz-dg-custom > .amz-cr-body { flex: 1 1 0; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 22px; min-width: 0; }
-        #amzDilGroiModal .amz-dg-custom .amz-cr-line { flex: 0 0 auto; flex-wrap: nowrap; }
-        #amzDilGroiModal .amz-dg-custom .amz-cr-lbl { flex: 0 0 auto; }
-        #amzDilGroiModal .amz-dg-custom .amz-cr-line .amz-cr-del { margin-left: 4px !important; white-space: nowrap; }
-        #amzDilGroiModal .amz-dg-custom .amz-cr-count { display: inline-block; min-width: 78px; }
-        /* the name box widens with the text typed into it (JS sets its size) */
-        #amzDilGroiModal .amz-dg-custom .amz-cr-name { flex: 0 1 auto; width: auto; min-width: 90px; max-width: 100%; font-weight: 600; font-size: 12px; }
-        #amzDilGroiModal .amz-dg-custom .amz-cr-body { display: flex; flex-direction: column; gap: 5px; }
-        #amzDilGroiModal .amz-cr-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-        #amzDilGroiModal .amz-cr-lbl { flex: 0 0 34px; font-size: 11px; font-weight: 700; color: #6f42c1; text-transform: uppercase; }
-        #amzDilGroiModal .amz-cr-line .form-select-sm { width: auto; min-width: 90px; font-size: 12px; padding-top: 1px; padding-bottom: 1px; }
-        #amzDilGroiModal .amz-cr-line .form-control-sm { width: 82px; font-size: 12px; }
-        #amzDilGroiModal .amz-cr-and, #amzDilGroiModal .amz-cr-unit { font-size: 11px; color: #64748b; }
-        #amzDilGroiModal .amz-cr-count { font-size: 11px; }
-        /* sequence number of a rule card: the order the rules are applied in */
-        #amzDilGroiModal .amz-dg-seq { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; padding: 1px 5px; border-radius: 6px; background: #ede9fe; color: #5b21b6; font-size: 10px; font-weight: 700; flex: 0 0 auto; }
-        #amzDilGroiModal .amz-dg-seq-hash { text-transform: uppercase; letter-spacing: .04em; }
-        #amzDilGroiModal .amz-dg-seq-in { width: 38px; height: 20px; padding: 0 2px; border: 1px solid #c4b5fd; border-radius: 4px; background: #fff; color: #5b21b6; font-size: 11px; font-weight: 700; text-align: center; }
-        #amzDilGroiModal .amz-dg-seq-fixed { background: #f1f5f9; color: #64748b; }
-        #amzDilGroiModal .amz-dg-card > .amz-dg-side .amz-dg-rules-title,
-        #amzDilGroiModal .amz-dg-card > .amz-dg-card-title > span:first-child { flex-wrap: wrap; }
-        /* the rules that belong to a card sit inside that card, as a numbered editable list */
-        /* the rules block fits what is typed: it grows with the longest rule, and drops to its own full-width line when it no longer fits beside the table */
-        #amzDilGroiModal .amz-dg-card > .amz-dg-card-rules { flex: 1 1 auto; width: max-content; min-width: 260px; max-width: 100%; border-left: 1px dashed #e2e8f0; padding-left: 10px; }
-        #amzDilGroiModal .amz-dg-card-rules .amz-dg-rule-text { overflow-wrap: anywhere; min-height: 20px; }
-        #amzDilGroiModal .amz-dg-card-rules-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 3px; font-size: 11px; font-weight: 700; color: #6f42c1; }
-        #amzDilGroiModal .amz-dg-min-btn {
-            position: absolute; top: 5px; right: 6px; z-index: 2;
-            border: 0; background: #f1f5f9; color: #334155;
-            width: 22px; height: 22px; border-radius: 6px; padding: 0; line-height: 1; font-weight: 700;
-        }
-        #amzDilGroiModal .amz-dg-min-btn:hover { background: #e2e8f0; }
-        /* delete icon of a rule card: sits next to the minimize button; the first click arms it (red), the second deletes */
-        #amzDilGroiModal .amz-dg-del-btn {
-            position: absolute; top: 5px; right: 32px; z-index: 2;
-            border: 0; background: #fee2e2; color: #b91c1c;
-            width: 22px; height: 22px; border-radius: 6px; padding: 0; line-height: 1; font-size: 11px;
-        }
-        #amzDilGroiModal .amz-dg-del-btn:hover { background: #fecaca; }
-        #amzDilGroiModal .amz-dg-del-btn.is-confirm { background: #dc2626; color: #fff; width: auto; padding: 0 7px; font-weight: 700; }
+        @include('partials.amazon-rule-drawers', ['amzDrawerPart' => 'css'])
+        /* CVR Disc */
+        #amzCvrDiscModal { --w: 600px; }
+        #amzCvrDiscModal .amz-cd-pie-wrap { display: flex; align-items: center; gap: 16px; }
+        #amzCvrDiscModal .amz-cd-pie-canvas-wrap { --s: clamp(72px, 12vh, 112px); position: relative; width: var(--s); height: var(--s); flex: 0 0 var(--s); }
+        #amzCvrDiscModal .amz-cd-total { font-size: 26px; font-weight: 800; letter-spacing: -.5px; line-height: 1.15; color: var(--acc); }
+        #amzCvrDiscModal .amz-cd-zero { display: inline-flex; align-items: center; gap: 7px; margin-top: 6px; padding: 3px 10px; border-radius: 999px; background: #f1f2f6; font-size: 12px; font-weight: 600; }
+        #amzCvrDiscModal .ng-table td:first-child { font-weight: 700; }
+        #amzCvrDiscModal .amz-cd-hist-dot { margin-right: 10px; }
+        #amzCvrDiscModal .amz-cd-zero .amz-cd-hist-dot { margin: 0; }
+        #amzCvrDiscModal .amz-cvr-disc-count, #amzReviewDiscModal .amz-review-disc-count { text-align: center; font-weight: 800; }
+        #amzCvrDiscModal .amz-cd-share { width: 34%; }
+        #amzCvrDiscModal .amz-cd-bar { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--mute); }
+        #amzCvrDiscModal .amz-cd-bar i { flex: 1; height: 6px; border-radius: 99px; background: #f0f0f5; overflow: hidden; }
+        #amzCvrDiscModal .amz-cd-bar i b { display: block; height: 100%; border-radius: 99px; }
+        #amzCvrDiscModal .amz-cd-bar span { width: 32px; text-align: right; }
+        #amzCvrDiscModal .ng-table td { padding-top: clamp(1px, .4vh, 4px); padding-bottom: clamp(1px, .4vh, 4px); }
+        #amzCvrDiscModal .form-control { height: clamp(22px, 3.3vh, 30px); }
+
+        /* Rev Disc */
+        #amzReviewDiscModal { --w: 560px; }
+        #amzReviewDiscModal #amz-review-disc-max { flex: none; width: 76px; text-align: center; }
+        #amzReviewDiscModal .ng-row + .ng-row { margin-top: var(--pad); padding-top: var(--pad); border-top: 1px solid var(--line); }
+        #amzReviewDiscModal .ng-table { table-layout: fixed; }
+
+        /* Sprc Dil */
+        #amzDilGroiModal { --w: min(1240px, 96vw); --h: clamp(22px, 3.1vh, 28px); }
+        #amzDilGroiModal .amz-dg-pies { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--gap); }
+        #amzDilGroiModal .amz-dg-pie-wrap { display: flex; align-items: center; gap: 12px; }
+        #amzDilGroiModal .amz-dg-pie-canvas-wrap { --s: clamp(64px, 10vh, 92px); position: relative; width: var(--s); height: var(--s); flex: 0 0 var(--s); }
+        #amzDilGroiModal .amz-dg-pie-legend { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 16px; }
+        #amzDilGroiModal #amz-dg-cvr-legend { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+        #amzDilGroiModal .amz-dg-pie-row { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 1.35; white-space: nowrap; }
+        #amzDilGroiModal .amz-dg-pie-row:first-child { grid-column: 1 / -1; }
+        #amzDilGroiModal .amz-dg-pie-row:first-child > :not(.amz-dg-pie-name) { display: none; }
+        #amzDilGroiModal .amz-dg-pie-row:first-child .amz-dg-pie-name { font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; color: #8b8aa0; }
+        #amzDilGroiModal .amz-dg-pie-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+        #amzDilGroiModal .amz-dg-pie-count { font-weight: 800; min-width: 24px; text-align: right; }
+        #amzDilGroiModal .amz-dg-pie-pct { color: var(--mute); min-width: 28px; text-align: right; }
+        #amzDilGroiModal .amz-dg-pie-pct::after { content: "%"; }
+        #amzDilGroiModal .amz-dg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); align-items: start; }
+        #amzDilGroiModal .amz-dg-card { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: var(--pad) 12px; background: #fff; border: 1.5px solid var(--line); border-radius: 14px; }
         #amzDilGroiModal .amz-dg-card.amz-dg-gone { display: none !important; }
-        /* ON / OFF switch on each rule: OFF dims the rule and it no longer applies */
-        #amzDilGroiModal .amz-dg-rules-title.amz-dg-has-sw { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-        #amzDilGroiModal .amz-dg-rule-sw { display: inline-flex; align-items: center; gap: 5px; margin: 0; cursor: pointer; user-select: none; flex: 0 0 auto; }
-        #amzDilGroiModal .amz-dg-rule-sw-in {
-            -webkit-appearance: none; appearance: none; position: relative; margin: 0; cursor: pointer;
-            width: 28px; height: 15px; border-radius: 8px; background: #cbd5e1; transition: background .15s; flex: 0 0 28px;
-        }
-        #amzDilGroiModal .amz-dg-rule-sw-in::after {
-            content: ''; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%;
-            background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, .3); transition: transform .15s;
-        }
+        #amzDilGroiModal .amz-dg-card > .amz-dg-card-title, #amzDilGroiModal .amz-dg-card > .amz-dg-side, #amzDilGroiModal .amz-dg-card > .amz-dg-rules-title { padding-right: 58px; min-height: 24px; }
+        #amzDilGroiModal .amz-dg-card-title, #amzDilGroiModal .amz-dg-rules-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; font-weight: 800; color: var(--ink); }
+        #amzDilGroiModal .amz-dg-card-title > span:first-child { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+        #amzDilGroiModal .amz-dg-main { display: flex; flex-direction: column; gap: 6px; }
+        #amzDilGroiModal .ng-table { font-size: 12.5px; }
+        #amzDilGroiModal .ng-table td { padding: 2px 5px; }
+        #amzDilGroiModal .ng-table .form-control { display: inline-block; font-size: 12.5px; max-width: 76px; }
+        #amzDilGroiModal #amz-cvr-groi-table .form-control { margin-left: 4px; }
+        #amzDilGroiModal #amz-cvr-groi-table tr[data-row=down] td:first-child { color: #d11a3a; font-weight: 800; }
+        #amzDilGroiModal #amz-cvr-groi-table tr[data-row=up] td:first-child { color: #0f9d58; font-weight: 800; }
+        #amzDilGroiModal .amz-dg-count { font-weight: 800; text-align: center; }
+        #amzDilGroiModal td .amz-dg-hist-dot, #amzDilGroiModal .amz-dg-clr-stat .amz-dg-hist-dot { margin-left: 7px; }
+        #amzDilGroiModal .amz-dg-min-btn, #amzDilGroiModal .amz-dg-del-btn { position: absolute; top: var(--pad); right: 10px; z-index: 2; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: #f1f1f6; color: #55546a; line-height: 1; font-weight: 700; }
+        #amzDilGroiModal .amz-dg-min-btn:hover { background: #e3e3ee; }
+        #amzDilGroiModal .amz-dg-del-btn { right: 38px; background: #fff0f2; color: #d11a3a; font-size: 10.5px; }
+        #amzDilGroiModal .amz-dg-del-btn:hover { background: #fecaca; }
+        #amzDilGroiModal .amz-dg-del-btn.is-confirm { z-index: 3; width: auto; padding: 0 9px; border-radius: 999px; background: #dc2626; color: #fff; }
+        #amzDilGroiModal .amz-dg-seq { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 1px 2px 1px 8px; border-radius: 999px; background: var(--soft); color: var(--acc); font-size: 10px; font-weight: 800; text-transform: uppercase; }
+        #amzDilGroiModal .amz-dg-seq-in { width: 32px; height: 20px; padding: 0; border: 0; border-radius: 999px; background: #fff; color: var(--acc); font-size: 11.5px; font-weight: 800; text-align: center; }
+        #amzDilGroiModal .amz-dg-rule-sw { display: inline-flex; align-items: center; gap: 5px; flex: none; cursor: pointer; user-select: none; }
+        #amzDilGroiModal .amz-dg-rule-sw-in { -webkit-appearance: none; appearance: none; position: relative; flex: 0 0 30px; width: 30px; height: 17px; margin: 0; border-radius: 99px; background: #d6d5e2; cursor: pointer; transition: background .15s; }
+        #amzDilGroiModal .amz-dg-rule-sw-in::after { content: ''; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(20,16,60,.3); transition: transform .15s; }
         #amzDilGroiModal .amz-dg-rule-sw-in:checked { background: #22c55e; }
         #amzDilGroiModal .amz-dg-rule-sw-in:checked::after { transform: translateX(13px); }
-        #amzDilGroiModal .amz-dg-rule-sw-txt { font-size: 10px; font-weight: 700; color: #16a34a; min-width: 20px; letter-spacing: .03em; }
-        #amzDilGroiModal .amz-dg-rule-sw-in:not(:checked) + .amz-dg-rule-sw-txt { color: #94a3b8; }
-        #amzDilGroiModal .amz-dg-dim { opacity: .4; filter: grayscale(1); pointer-events: none; }
-        #amzDilGroiModal .amz-dg-card.is-min .amz-dg-rule-sw { display: none !important; }
-        /* minimized: a slim one-line bar with just the title; click it to restore */
-        #amzDilGroiModal .amz-dg-card.is-min { flex-wrap: nowrap; cursor: pointer; padding-top: 5px; padding-bottom: 5px; }
+        #amzDilGroiModal .amz-dg-rule-sw-txt { min-width: 22px; font-size: 10px; font-weight: 800; color: #16a34a; }
+        #amzDilGroiModal .amz-dg-rule-sw-in:not(:checked) + .amz-dg-rule-sw-txt { color: #9a99ad; }
+        #amzDilGroiModal .amz-dg-dim { opacity: .45; filter: grayscale(1); pointer-events: none; }
+        #amzDilGroiModal .amz-dg-card.is-min { cursor: pointer; }
+        #amzDilGroiModal .amz-dg-card.is-min .amz-dg-rule-sw, #amzDilGroiModal .amz-dg-card.is-min .amz-dg-add-btn,
         #amzDilGroiModal .amz-dg-card.is-min > :not(.amz-dg-min-btn):not(.amz-dg-del-btn):not(.amz-dg-card-title):not(.amz-dg-side):not(.amz-dg-rules-title) { display: none !important; }
-        #amzDilGroiModal .amz-dg-card.is-min .amz-dg-side > :not(.amz-dg-rules-title) { display: none !important; }
-        #amzDilGroiModal .amz-dg-card.is-min .amz-dg-add-btn { display: none !important; }
-        #amzDilGroiModal .amz-dg-card.is-min > .amz-dg-card-title,
-        #amzDilGroiModal .amz-dg-card.is-min > .amz-dg-side,
-        #amzDilGroiModal .amz-dg-card.is-min > .amz-dg-rules-title { flex: 1 1 auto; }
-        #amzDilGroiModal .amz-dg-card-title { font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 4px; }
-        #amzDilGroiModal .amz-dg-card > .amz-dg-min-btn + .amz-dg-rules-title { margin-top: 0 !important; }
-        #amzDilGroiModal .amz-dg-card .amz-dg-rules-title { font-size: 12px; margin-top: 6px !important; margin-bottom: 2px; }
-        #amzDilGroiModal .amz-dg-card .small.text-muted.mb-1 { font-size: 10.5px; line-height: 1.25; margin-bottom: 3px !important; }
-        #amzDilGroiModal .amz-dg-card .amz-dg-clearance-wrap { margin-top: 6px !important; }
-        #amzDilGroiModal .amz-dg-card .amz-dg-clearance-wrap .small.text-muted { font-size: 10.5px; line-height: 1.25; }
-        /* tables fit the card: no fixed column widths, narrow inputs */
-        #amzDilGroiModal .amz-dg-card .table { width: 100%; margin-bottom: 0; }
-        #amzDilGroiModal .amz-dg-card .table th { width: auto !important; white-space: nowrap; }
-        #amzDilGroiModal .amz-dg-card .table td { white-space: nowrap; }
-        #amzDilGroiModal .amz-dg-card .table .form-control-sm { min-width: 0; width: 100%; max-width: 74px; padding-left: 4px; padding-right: 4px; margin-left: auto; margin-right: auto; }
-        #amzDilGroiModal .amz-dg-card .amz-dg-clearance-wrap .form-control-sm { width: 80px !important; }
-        #amzDilGroiModal #amz-dil-groi-status { margin: 4px 0 0 !important; }
-        @media (min-width: 992px) {
-            #amzDilGroiModal .modal-dialog { height: calc(100vh - 1rem); margin: .5rem auto; }
-        }
-        @media (max-width: 991.98px) {
-            #amzDilGroiModal .amz-dg-rules li { flex-basis: 230px; }
-            #amzDilGroiModal .amz-dg-panel-tables .amz-dg-panel-body { overflow: visible; }
-        }
-        #amz-dil-groi-btn {
-            background: #6f42c1;
-            border-color: #6f42c1;
-            color: #fff;
-        }
-        #amz-dil-groi-btn:hover,
-        #amz-dil-groi-btn:focus {
-            background: #5a32a3;
-            border-color: #5a32a3;
-            color: #fff;
+        /* Clearance */
+        #amzDilGroiModal .amz-dg-clearance-wrap > .small { margin-bottom: 6px; font-size: 11.5px; }
+        #amzDilGroiModal #amz-dg-clearance-block { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1.2fr); gap: 8px; align-items: center; }
+        #amzDilGroiModal .amz-dg-clr-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+        #amzDilGroiModal .amz-dg-clr-stat { display: flex; flex-wrap: wrap; align-items: center; padding: 5px 10px; border-radius: 10px; background: #fff0f2; }
+        #amzDilGroiModal .amz-dg-clr-lbl { flex: 0 0 100%; font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+        #amzDilGroiModal .amz-dg-clearance-count, #amzDilGroiModal .amz-dg-clearance-inv, #amzDilGroiModal .amz-dg-clearance-nroi { color: #d11a3a; font-size: 15px; font-weight: 800; }
+        #amzDilGroiModal .amz-dg-clr-input .form-control { text-align: center; }
+        /* Rule notes of a card */
+        #amzDilGroiModal .amz-dg-card-rules-head { display: flex; align-items: center; gap: 8px; }
+        #amzDilGroiModal .amz-dg-rules-toggle { padding: 0; border: 0; background: none; color: var(--acc); font-size: 12px; font-weight: 800; }
+        #amzDilGroiModal .amz-dg-rules-toggle::after { content: " ▾"; }
+        #amzDilGroiModal .is-open .amz-dg-rules-toggle::after { content: " ▴"; }
+        #amzDilGroiModal .amz-dg-rules-n { margin-left: 3px; padding: 0 6px; border-radius: 99px; background: var(--soft); }
+        #amzDilGroiModal .amz-dg-card-rules:not(.is-open) .amz-dg-rules-list, #amzDilGroiModal .amz-dg-card-rules:not(.is-open) .amz-dg-rule-add { display: none; }
+        #amzDilGroiModal .amz-dg-rule-add { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--acc); color: #fff; font-weight: 700; line-height: 1; }
+        #amzDilGroiModal .amz-dg-rules-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+        #amzDilGroiModal .amz-dg-rule-row { display: flex; align-items: flex-start; gap: 6px; }
+        #amzDilGroiModal .amz-dg-rule-no { flex: 0 0 18px; text-align: right; font-size: 11px; font-weight: 800; line-height: 22px; color: var(--acc); }
+        #amzDilGroiModal .amz-dg-rule-text { flex: 1 1 auto; min-width: 0; padding: 3px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 11.5px; line-height: 1.4; overflow-wrap: anywhere; outline: none; cursor: text; }
+        #amzDilGroiModal .amz-dg-rule-text:focus { border-color: var(--acc); box-shadow: 0 0 0 2px var(--soft); }
+        #amzDilGroiModal .amz-dg-rule-edit, #amzDilGroiModal .amz-dg-rule-del { flex: 0 0 18px; padding: 0; border: 0; background: none; line-height: 22px; font-size: 11px; color: var(--acc); }
+        #amzDilGroiModal .amz-dg-rule-del { font-size: 16px; color: #dc3545; }
+        #amzDilGroiModal .amz-dg-rules-empty { font-size: 11.5px; color: var(--mute); }
+        /* Custom rule cards */
+        #amzDilGroiModal .amz-dg-custom .amz-cr-name { width: auto; min-width: 110px; max-width: 100%; }
+        #amzDilGroiModal .amz-cr-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+        #amzDilGroiModal .amz-cr-lbl { flex: 0 0 36px; font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--acc); }
+        #amzDilGroiModal .amz-cr-line .form-select { width: auto; font-size: 12px; }
+        #amzDilGroiModal .amz-cr-line .form-control { width: 70px; font-size: 12px; text-align: center; }
+        #amzDilGroiModal .amz-cr-and, #amzDilGroiModal .amz-cr-unit, #amzDilGroiModal .amz-cr-count { font-size: 11.5px; color: var(--mute); }
+        @media (max-width: 900px) {
+            #amzDilGroiModal { --w: 100vw; }
+            #amzDilGroiModal .amz-dg-pies, #amzDilGroiModal .amz-dg-grid { grid-template-columns: 1fr; }
+            #amzDilGroiModal .modal-footer { flex-wrap: wrap; }
         }
         #amz-sprice-recalc-btn {
             background: #0d6efd;
@@ -876,41 +384,19 @@
 
 @if($amazonPefPromoPart === 'buttons' || $amazonPefPromoPart === 'all')
                     @include('partials.sprice-lmp-cap-script')
-                    <div class="btn-group">
-                        <button type="button" class="btn btn-sm dropdown-toggle" id="amz-cvr-disc-menu-btn"
-                            data-bs-toggle="dropdown" aria-expanded="false"
-                            title="CVR Disc. column rules">
-                            CVR Disc
-                        </button>
-                        <ul class="dropdown-menu" aria-labelledby="amz-cvr-disc-menu-btn">
-                            <li>
-                                <a class="dropdown-item" href="#" id="amz-cvr-disc-rules-btn">
-                                    Edit CVR Disc rules…
-                                </a>
-                            </li>
-                        </ul>
-                    </div>
-                    <div class="btn-group">
-                        <button type="button" class="btn btn-sm dropdown-toggle" id="amz-review-disc-menu-btn"
-                            data-bs-toggle="dropdown" aria-expanded="false"
-                            title="Review Disc. column rules">
-                            Rev Disc
-                        </button>
-                        <ul class="dropdown-menu" aria-labelledby="amz-review-disc-menu-btn">
-                            <li>
-                                <a class="dropdown-item" href="#" id="amz-review-disc-rules-btn">
-                                    <i class="fas fa-star me-1" style="color:#7c3aed;"></i> Edit Review Disc rules…
-                                </a>
-                            </li>
-                        </ul>
-                    </div>
+                    <button type="button" class="btn btn-sm amz-ng-btn amz-ng-cvr" id="amz-cvr-disc-rules-btn" title="CVR Disc. column rules">
+                        <i class="fas fa-percent"></i> CVR Disc
+                    </button>
+                    <button type="button" class="btn btn-sm amz-ng-btn amz-ng-rev" id="amz-review-disc-rules-btn" title="Review Disc. column rules">
+                        <i class="fas fa-star"></i> Rev Disc
+                    </button>
                     @include('partials.amazon-std-prc-vs-dil', ['amazonStdPrcPart' => 'buttons'])
                     @include('partials.amazon-ship-slabs', ['amazonShipPart' => 'buttons'])
-                    <button type="button" class="btn btn-sm" id="amz-dil-groi-btn"
+                    <button type="button" class="btn btn-sm amz-ng-btn amz-ng-dil" id="amz-dil-groi-btn"
                         title="Dil slabs → Target NROI% (0–0 on top for Dil = 0). CVR overlay (editable, with Count) adjusts Target NROI. Every INV &gt; 0 SKU uses the Dil-matching slab.">
                         <i class="fas fa-sliders-h"></i> Sprc Dil
                     </button>
-                    {{-- The Sprc Dil / Std prc vs dil ON/OFF switch now lives inside the CVR Price Rule modal (partials/amazon-cvr-price-rule). --}}
+                    {{-- The Sprc Dil / Std prc vs dil ON/OFF switch now lives inside each rule's own modal. --}}
 @endif
 
 @if($amazonPefPromoPart === 'css' || $amazonPefPromoPart === 'all')
@@ -922,52 +408,51 @@
     @include('partials.amazon-std-prc-vs-dil', ['amazonStdPrcPart' => 'modals'])
     @include('partials.amazon-ship-slabs', ['amazonShipPart' => 'modals'])
     {{-- CVR Disc: Amazon-only rules store amazon_cvr_vs_disc --}}
-    <div class="modal fade" id="amzCvrDiscModal" tabindex="-1" aria-labelledby="amzCvrDiscModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal fade amz-ng amz-ng-cvr" id="amzCvrDiscModal" tabindex="-1" aria-labelledby="amzCvrDiscModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
             <div class="modal-content">
-                <div class="modal-header py-2">
-                    <h5 class="modal-title fs-6" id="amzCvrDiscModalLabel">
-                        CVR Disc rules
-                    </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <div class="ng-head">
+                    <span class="ng-logo"><i class="fas fa-percent"></i></span>
+                    <div class="ng-titles">
+                        <h5 class="ng-title" id="amzCvrDiscModalLabel">CVR Disc rules</h5>
+                        <div class="ng-sub">Discount % by CVR% slab, used by the CVR Disc. column and Push Prc Sale discount.</div>
+                    </div>
+                    <button type="button" class="ng-close" data-bs-dismiss="modal" aria-label="Close"><i class="fas fa-times"></i></button>
                 </div>
-                <div class="modal-body py-2">
-                    <div class="amz-cd-pie-wrap">
+                <div class="modal-body">
+                    <div class="ng-card amz-cd-pie-wrap">
                         <div class="amz-cd-pie-canvas-wrap">
                             <canvas id="amz-cd-pie"></canvas>
                         </div>
-                        <div class="amz-cd-pie-legend" id="amz-cd-pie-legend"></div>
+                        <div id="amz-cd-pie-legend"></div>
                     </div>
-                    <div class="amz-cd-hist-wrap" id="amz-cd-hist-wrap">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="small fw-semibold" id="amz-cd-hist-title">Slab history</span>
-                            <button type="button" class="btn-close" id="amz-cd-hist-close" aria-label="Close history" style="font-size:10px;"></button>
-                        </div>
-                        <div class="amz-cd-hist-canvas-wrap">
-                            <canvas id="amz-cd-hist"></canvas>
-                        </div>
-                    </div>
-                    <p class="small text-muted mb-2">
-                        Map CVR% slabs to <strong>CVR Disc.</strong> % (no 0% slab).
-                        Used by the CVR Disc. column and Push Prc Sale discount.
-                        <strong>CVR = 0%</strong> maps to <strong>0</strong> Disc%.
-                    </p>
-                    <div class="table-responsive">
-                        <table class="table table-sm table-bordered align-middle mb-0" id="amz-cvr-disc-table">
-                            <thead class="table-light">
+                    <div class="ng-card table-responsive">
+                        <table class="ng-table" id="amz-cvr-disc-table">
+                            <thead>
                                 <tr>
-                                    <th>CVR%</th>
-                                    <th class="text-center" style="width:90px;">Count</th>
-                                    <th class="text-end" style="width:120px;">Disc %</th>
+                                    <th title="Click a dot for daily history">CVR%</th>
+                                    <th class="text-center">Count</th>
+                                    <th>Share</th>
+                                    <th class="text-center" style="width:110px;">Disc %</th>
                                 </tr>
                             </thead>
                             <tbody id="amz-cvr-disc-tbody"></tbody>
                         </table>
                     </div>
-                    <div class="small text-muted mt-2" id="amz-cvr-disc-status"></div>
                 </div>
-                <div class="modal-footer py-2 flex-wrap gap-1">
-                    <button type="button" class="btn btn-sm btn-primary" id="amz-cvr-disc-apply-btn"
+                <div class="ng-hist amz-cd-hist-wrap" id="amz-cd-hist-wrap">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="ng-label" id="amz-cd-hist-title">Slab history</span>
+                        <button type="button" class="btn-close" id="amz-cd-hist-close" aria-label="Close history" style="font-size:10px;"></button>
+                    </div>
+                    <div class="ng-hist-canvas">
+                        <canvas id="amz-cd-hist"></canvas>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <div class="ng-status" id="amz-cvr-disc-status"></div>
+                    <button type="button" class="ng-btn ng-btn-ghost" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="ng-btn ng-btn-main" id="amz-cvr-disc-apply-btn"
                         title="Save CVR Disc rules and write S PRC on matching SKUs (with 0 Sold)">
                         Apply
                     </button>
@@ -977,56 +462,61 @@
     </div>
 
     {{-- Review Disc: Amazon-only rules store amazon_review_vs_disc --}}
-    <div class="modal fade" id="amzReviewDiscModal" tabindex="-1" aria-labelledby="amzReviewDiscModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal fade amz-ng amz-ng-rev" id="amzReviewDiscModal" tabindex="-1" aria-labelledby="amzReviewDiscModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
             <div class="modal-content">
-                <div class="modal-header py-2">
-                    <h5 class="modal-title fs-6" id="amzReviewDiscModalLabel">
-                        <i class="fas fa-star me-1" style="color:#7c3aed;"></i> Review Disc rules
-                    </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body py-2">
-                    <p class="small text-muted mb-2">
-                        Map the <strong>star rating</strong> (the 4.0 in Reviews, not the count in parentheses) to <strong>Rev Disc.</strong> %
-                        (added to T Discounts / S PRC).
-                        Defaults: <strong>1–2 → 4%</strong>, <strong>2–3 → 4%</strong>.
-                        A rating at or above <strong>Max reviews</strong> never takes a discount.
-                        Add or edit ranges as needed.
-                    </p>
-                    <div class="d-flex align-items-center gap-2 mb-2">
-                        <label for="amz-review-disc-max" class="small fw-semibold mb-0 text-nowrap">Max reviews</label>
-                        <input type="number" id="amz-review-disc-max" class="form-control form-control-sm"
-                            min="1" step="1" value="4" style="width:72px;"
-                            title="Discount never applies when the star rating is this value or higher">
-                        <span class="small text-muted">No discount when the star rating is this value or higher.</span>
+                <div class="ng-head">
+                    <span class="ng-logo"><i class="fas fa-star"></i></span>
+                    <div class="ng-titles">
+                        <h5 class="ng-title" id="amzReviewDiscModalLabel">Review Disc rules</h5>
+                        <div class="ng-sub">Discount % by star rating, added to T Discounts / S PRC.</div>
                     </div>
-                    <label class="d-flex align-items-center gap-2 mb-2 small fw-semibold" for="amz-review-no-reviews-no-disc">
-                        <input type="checkbox" id="amz-review-no-reviews-no-disc" checked>
-                        No reviews, no discount
-                        <span class="fw-normal text-muted">A SKU with no review count takes 0% even when the star rating matches a range.</span>
-                    </label>
-                    <div class="table-responsive">
-                        <table class="table table-sm table-bordered align-middle mb-0" id="amz-review-disc-table">
-                            <thead class="table-light">
+                    <button type="button" class="ng-close" data-bs-dismiss="modal" aria-label="Close"><i class="fas fa-times"></i></button>
+                </div>
+                <div class="modal-body">
+                    <div class="ng-card">
+                        <div class="ng-row">
+                            <label class="ng-grow" for="amz-review-disc-max"><span class="ng-label">Max reviews</span><span class="ng-desc">No discount when the star rating is this value or higher.</span></label>
+                            <input type="number" id="amz-review-disc-max" class="form-control form-control-sm"
+                                min="1" step="1" value="4"
+                                title="Discount never applies when the star rating is this value or higher">
+                        </div>
+                        <div class="ng-row">
+                            <label class="ng-grow" for="amz-review-no-reviews-no-disc"><span class="ng-label">No reviews, no discount</span><span class="ng-desc">A SKU with no review count takes 0% even when the star rating matches a range.</span></label>
+                            <input type="checkbox" role="switch" class="ng-switch" id="amz-review-no-reviews-no-disc" checked>
+                        </div>
+                    </div>
+                    <div class="ng-card table-responsive">
+                        <table class="ng-table" id="amz-review-disc-table">
+                            <thead>
                                 <tr>
-                                    <th class="text-center" style="width:90px;">From</th>
-                                    <th class="text-center" style="width:90px;">To</th>
-                                    <th class="text-center" style="width:90px;">Count</th>
-                                    <th class="text-end" style="width:120px;">Disc %</th>
+                                    <th class="text-center">From ★</th>
+                                    <th class="text-center">To ★</th>
+                                    <th class="text-center">Count</th>
+                                    <th class="text-center">Disc %</th>
                                     <th style="width:36px;"></th>
                                 </tr>
                             </thead>
                             <tbody id="amz-review-disc-tbody"></tbody>
                         </table>
                     </div>
-                    <button type="button" class="btn btn-sm btn-outline-primary amz-rd-add-btn mt-2" id="amz-review-disc-add-btn">
-                        <i class="fas fa-plus me-1"></i> Add range
+                    <button type="button" class="ng-add amz-rd-add-btn" id="amz-review-disc-add-btn">
+                        <i class="fas fa-plus"></i> Add range
                     </button>
-                    <div class="small text-muted mt-2" id="amz-review-disc-status"></div>
                 </div>
-                <div class="modal-footer py-2 flex-wrap gap-1">
-                    <button type="button" class="btn btn-sm btn-primary" id="amz-review-disc-apply-btn"
+                <div class="modal-footer">
+                    <details class="ng-help">
+                        <summary>How it works</summary>
+                        <div class="ng-help-pop"><ul>
+                            <li>Ranges use the <strong>star rating</strong> (the 4.0 in Reviews), not the count in parentheses.</li>
+                            <li>The <strong>Rev Disc.</strong> % is added to T Discounts / S PRC.</li>
+                            <li>Defaults: <strong>1–2 → 4%</strong>, <strong>2–3 → 4%</strong>.</li>
+                            <li>A rating at or above <strong>Max reviews</strong> never takes a discount.</li>
+                        </ul></div>
+                    </details>
+                    <div class="ng-status" id="amz-review-disc-status"></div>
+                    <button type="button" class="ng-btn ng-btn-ghost" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="ng-btn ng-btn-main" id="amz-review-disc-apply-btn"
                         title="Save Review Disc rules and write S PRC on matching SKUs (with CVR Disc, 0 Sold)">
                         Apply
                     </button>
@@ -1035,63 +525,53 @@
         </div>
     </div>
 
-    <div class="modal fade" id="amzDilGroiModal" tabindex="-1" aria-labelledby="amzDilGroiModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-xl">
+    <div class="modal fade amz-ng amz-ng-dil" id="amzDilGroiModal" tabindex="-1" aria-labelledby="amzDilGroiModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
             <div class="modal-content">
-                <div class="modal-header py-2">
-                    <h5 class="modal-title fs-6" id="amzDilGroiModalLabel">
-                        <i class="fas fa-sliders-h me-1"></i> Dil vs Target NROI — Sprc Dil
-                        <a href="{{ route('master.dil.rules') }}" class="btn btn-sm btn-outline-secondary ms-2" target="_blank" rel="noopener">Master</a>
-                    </h5>
+                <div class="ng-head">
+                    <span class="ng-logo"><i class="fas fa-sliders-h"></i></span>
+                    <div class="ng-titles">
+                        <h5 class="ng-title" id="amzDilGroiModalLabel">Sprc Dil</h5>
+                        <div class="ng-sub">Dil vs Target NROI. Cards run in Seq order.</div>
+                    </div>
+                    <a href="{{ route('master.dil.rules') }}" class="ng-link" target="_blank" rel="noopener">Master <i class="fas fa-external-link-alt ms-1" style="font-size:10px;"></i></a>
                     @include('partials.sprice-rule-switch', ['spriceRuleSwitchPart' => 'dil_switch', 'spriceRuleChannel' => 'amazon', 'spriceRuleIndependent' => true])
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="ng-close" data-bs-dismiss="modal" aria-label="Close"><i class="fas fa-times"></i></button>
                 </div>
-                <div class="modal-body py-2">
+                <div class="modal-body">
                     <div class="amz-dg-pies">
-                        <div class="amz-dg-pie-wrap">
+                        <div class="ng-card amz-dg-pie-wrap">
                             <div class="amz-dg-pie-canvas-wrap">
                                 <canvas id="amz-dg-dil-pie"></canvas>
                             </div>
                             <div class="amz-dg-pie-legend" id="amz-dg-dil-legend"></div>
                         </div>
-                        <div class="amz-dg-pie-wrap">
+                        <div class="ng-card amz-dg-pie-wrap">
                             <div class="amz-dg-pie-canvas-wrap">
                                 <canvas id="amz-dg-cvr-pie"></canvas>
                             </div>
                             <div class="amz-dg-pie-legend" id="amz-dg-cvr-legend"></div>
                         </div>
                     </div>
-                    {{-- History graph (slab / CVR / Clearance dots): opens here, at the top of the modal, so it is seen without scrolling. --}}
-                    <div class="amz-dg-hist-wrap" id="amz-dg-hist-wrap">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="small fw-semibold" id="amz-dg-hist-title">Slab history</span>
-                            <button type="button" class="btn-close" id="amz-dg-hist-close" aria-label="Close history" style="font-size:10px;"></button>
-                        </div>
-                        <div class="amz-dg-hist-canvas-wrap">
-                            <canvas id="amz-dg-hist"></canvas>
-                        </div>
-                    </div>
-                    <div class="amz-dg-cols">
-                    <div class="amz-dg-panel amz-dg-panel-tables">
-                    <div class="amz-dg-panel-body amz-dg-grid">
+                    <div class="amz-dg-grid">
                     <div class="amz-dg-card" data-amz-card="dil">
                     <button type="button" class="amz-dg-min-btn" title="Minimize" aria-label="Minimize">−</button>
                     <button type="button" class="amz-dg-del-btn" data-amz-del="dil" title="Delete this rule card" aria-label="Delete this rule card"><i class="fas fa-trash-alt"></i></button>
-                    <div class="amz-dg-card-title d-flex justify-content-between align-items-center">
-                        <span class="d-inline-flex align-items-center gap-2"><span class="amz-dg-seq" title="Sequence number: sorts this card. The Dil slab picks the base Target NROI, so it always runs before the rules that change it. Saved with Save Only / Save All."><span class="amz-dg-seq-hash">Seq</span><input type="number" min="1" max="8" step="1" class="amz-dg-seq-in" data-amz-seq="dil" value="1"></span><span><i class="fas fa-layer-group me-1"></i> Dil slabs — Target NROI</span>
+                    <div class="amz-dg-card-title">
+                        <span><span class="amz-dg-seq" title="Sequence number: sorts this card. The Dil slab picks the base Target NROI, so it always runs before the rules that change it. Saved with Save Only / Save All."><span class="amz-dg-seq-hash">Seq</span><input type="number" min="1" max="8" step="1" class="amz-dg-seq-in" data-amz-seq="dil" value="1"></span><span>Dil slabs</span>
                             <label class="amz-dg-rule-sw" title="ON / OFF. OFF = the Dil slabs no longer set a Target NROI, so Sprc Dil calculates no price from them."><input type="checkbox" class="amz-dg-rule-sw-in" data-amz-rule="dil" checked><span class="amz-dg-rule-sw-txt">ON</span></label></span>
-                        <button type="button" class="btn btn-sm btn-outline-primary amz-dg-add-btn py-0 px-2" id="amz-dil-groi-add-btn">
+                        <button type="button" class="ng-add amz-dg-add-btn" style="align-self:center;" id="amz-dil-groi-add-btn">
                             <i class="fas fa-plus me-1"></i> Add slab
                         </button>
                     </div>
                     <div class="table-responsive">
-                        <table class="table table-sm table-bordered align-middle mb-0" id="amz-dil-groi-table">
-                            <thead class="table-light">
+                        <table class="ng-table" id="amz-dil-groi-table">
+                            <thead>
                                 <tr>
                                     <th class="text-center" style="width:90px;">From</th>
                                     <th class="text-center" style="width:90px;">To</th>
                                     <th class="text-center" style="width:80px;" title="Child SKUs with INV &gt; 0 whose Dil is in this slab">Count</th>
-                                    <th class="text-end" style="width:130px;">Target NROI%</th>
+                                    <th class="text-center" style="width:130px;">Target NROI%</th>
                                     <th style="width:36px;"></th>
                                 </tr>
                             </thead>
@@ -1099,23 +579,23 @@
                         </table>
                     </div>
                     <div class="amz-dg-card-rules" data-card="dil">
-                        <div class="amz-dg-card-rules-head"><span><i class="fas fa-list-ul me-1"></i> Rules</span><button type="button" class="amz-dg-rule-add" title="Add a rule" aria-label="Add a rule">+</button></div>
+                        <div class="amz-dg-card-rules-head"><button type="button" class="amz-dg-rules-toggle" aria-expanded="false"><i class="fas fa-list-ul me-1"></i> Rules <span class="amz-dg-rules-n">0</span></button><button type="button" class="amz-dg-rule-add" title="Add a rule" aria-label="Add a rule">+</button></div>
                         <div class="amz-dg-rules-list"></div>
                     </div>
                     </div>
                     <div class="amz-dg-card" data-amz-card="cvr">
                     <button type="button" class="amz-dg-min-btn" title="Minimize" aria-label="Minimize">−</button>
                     <button type="button" class="amz-dg-del-btn" data-amz-del="cvr" title="Delete this rule card" aria-label="Delete this rule card"><i class="fas fa-trash-alt"></i></button>
-                    <div class="amz-dg-rules-title amz-dg-has-sw mt-2"><span class="amz-dg-seq" title="Sequence number: the order this rule changes the Target NROI (lowest first, after the Dil slab). Change it to change the order. Saved with Save Only / Save All and used by the server job too."><span class="amz-dg-seq-hash">Seq</span><input type="number" min="1" max="8" step="1" class="amz-dg-seq-in" data-amz-seq="cvr" value="3"></span><span>CVR overlay — Target NROI</span>
+                    <div class="amz-dg-rules-title amz-dg-has-sw"><span class="amz-dg-seq" title="Sequence number: the order this rule changes the Target NROI (lowest first, after the Dil slab). Change it to change the order. Saved with Save Only / Save All and used by the server job too."><span class="amz-dg-seq-hash">Seq</span><input type="number" min="1" max="8" step="1" class="amz-dg-seq-in" data-amz-seq="cvr" value="3"></span><span>CVR overlay</span>
                         <label class="amz-dg-rule-sw" title="ON / OFF. OFF = the CVR overlay no longer changes the Target NROI."><input type="checkbox" class="amz-dg-rule-sw-in" data-amz-rule="cvr" checked><span class="amz-dg-rule-sw-txt">ON</span></label>
                     </div>
                     <div class="table-responsive">
-                        <table class="table table-sm table-bordered align-middle mb-0" id="amz-cvr-groi-table">
-                            <thead class="table-light">
+                        <table class="ng-table" id="amz-cvr-groi-table">
+                            <thead>
                                 <tr>
                                     <th>When</th>
                                     <th class="text-center">CVR%</th>
-                                    <th class="text-end">Adj NROI</th>
+                                    <th class="text-center">Adj NROI</th>
                                     <th class="text-center" style="width:80px;" title="Down: CVR &lt; threshold and down-arrow only (not up or horizontal). Up: CVR &gt; threshold and up-arrow only.">Count</th>
                                 </tr>
                             </thead>
@@ -1126,7 +606,7 @@
                                         &lt;
                                         <input type="number" min="0" step="0.1" class="form-control form-control-sm amz-cvr-groi-input amz-cvr-groi-down-lt" value="7">
                                     </td>
-                                    <td class="text-end">
+                                    <td class="text-center">
                                         <input type="number" step="1" class="form-control form-control-sm amz-cvr-groi-input amz-cvr-groi-down-adj" value="-10">
                                     </td>
                                     <td class="amz-dg-count"><span class="amz-cvr-groi-down-count">0</span></td>
@@ -1137,7 +617,7 @@
                                         &gt;
                                         <input type="number" min="0" step="0.1" class="form-control form-control-sm amz-cvr-groi-input amz-cvr-groi-up-gt" value="10">
                                     </td>
-                                    <td class="text-end">
+                                    <td class="text-center">
                                         <input type="number" step="1" class="form-control form-control-sm amz-cvr-groi-input amz-cvr-groi-up-adj" value="10">
                                     </td>
                                     <td class="amz-dg-count"><span class="amz-cvr-groi-up-count">0</span></td>
@@ -1146,7 +626,7 @@
                         </table>
                     </div>
                     <div class="amz-dg-card-rules" data-card="cvr">
-                        <div class="amz-dg-card-rules-head"><span><i class="fas fa-list-ul me-1"></i> Rules</span><button type="button" class="amz-dg-rule-add" title="Add a rule" aria-label="Add a rule">+</button></div>
+                        <div class="amz-dg-card-rules-head"><button type="button" class="amz-dg-rules-toggle" aria-expanded="false"><i class="fas fa-list-ul me-1"></i> Rules <span class="amz-dg-rules-n">0</span></button><button type="button" class="amz-dg-rule-add" title="Add a rule" aria-label="Add a rule">+</button></div>
                         <div class="amz-dg-rules-list"></div>
                     </div>
                     </div>
@@ -1154,7 +634,7 @@
                     <button type="button" class="amz-dg-min-btn" title="Minimize" aria-label="Minimize">−</button>
                     <button type="button" class="amz-dg-del-btn" data-amz-del="age" title="Delete this rule card" aria-label="Delete this rule card"><i class="fas fa-trash-alt"></i></button>
                     <div class="amz-dg-side">
-                    <div class="amz-dg-rules-title amz-dg-has-sw mt-2"
+                    <div class="amz-dg-rules-title amz-dg-has-sw"
                         title="Each age band (days in stock) adds its points to the Dil slab Target NROI, after the CVR overlay. Count = SKUs (INV &gt; 0) whose age is in that band.">
                         <span class="amz-dg-seq" title="Sequence number: the order this rule changes the Target NROI (lowest first, after the Dil slab). Change it to change the order. Saved with Save Only / Save All and used by the server job too."><span class="amz-dg-seq-hash">Seq</span><input type="number" min="1" max="8" step="1" class="amz-dg-seq-in" data-amz-seq="age" value="4"></span><span>Ageing Rule</span>
                         <label class="amz-dg-rule-sw" title="ON / OFF. OFF = the Ageing Rule no longer changes the Target NROI."><input type="checkbox" class="amz-dg-rule-sw-in" data-amz-rule="age" checked><span class="amz-dg-rule-sw-txt">ON</span></label>
@@ -1162,12 +642,12 @@
                     </div>
                     <div class="amz-dg-main">
                     <div class="table-responsive">
-                        <table class="table table-sm table-bordered align-middle mb-0" id="amz-age-adj-table">
-                            <thead class="table-light">
+                        <table class="ng-table" id="amz-age-adj-table">
+                            <thead>
                                 <tr>
                                     <th class="text-center" style="width:90px;">From (days)</th>
                                     <th class="text-center" style="width:90px;">To (days)</th>
-                                    <th class="text-end" style="width:130px;">Adj NROI</th>
+                                    <th class="text-center" style="width:130px;">Adj NROI</th>
                                     <th class="text-center" style="width:80px;" title="SKUs (INV &gt; 0) whose age in days is in this band">Count</th>
                                     <th style="width:36px;"></th>
                                 </tr>
@@ -1175,12 +655,12 @@
                             <tbody id="amz-age-adj-tbody"></tbody>
                         </table>
                     </div>
-                    <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 mt-1" id="amz-age-adj-add-btn">
+                    <button type="button" class="ng-add" id="amz-age-adj-add-btn">
                         <i class="fas fa-plus me-1"></i> Add age band
                     </button>
                     </div>
                     <div class="amz-dg-card-rules" data-card="age">
-                        <div class="amz-dg-card-rules-head"><span><i class="fas fa-list-ul me-1"></i> Rules</span><button type="button" class="amz-dg-rule-add" title="Add a rule" aria-label="Add a rule">+</button></div>
+                        <div class="amz-dg-card-rules-head"><button type="button" class="amz-dg-rules-toggle" aria-expanded="false"><i class="fas fa-list-ul me-1"></i> Rules <span class="amz-dg-rules-n">0</span></button><button type="button" class="amz-dg-rule-add" title="Add a rule" aria-label="Add a rule">+</button></div>
                         <div class="amz-dg-rules-list"></div>
                     </div>
                     </div>
@@ -1193,7 +673,7 @@
                     </div>
                     </div>
                     <div class="amz-dg-clearance-wrap">
-                        <div class="small text-muted mb-1">
+                        <div class="small text-muted">
                             <strong>Clearance Rule:</strong> If Item is On Clearance Then its Target <strong>NROI%</strong> is exactly the value below. The Dil slab, CVR, Ageing and custom rules do not apply to it. There is no Std Prc maximum.
                         </div>
                         <div id="amz-dg-clearance-block" class="amz-dg-clr">
@@ -1218,39 +698,44 @@
                         </div>
                     </div>
                     <div class="amz-dg-card-rules" data-card="clearance">
-                        <div class="amz-dg-card-rules-head"><span><i class="fas fa-list-ul me-1"></i> Rules</span><button type="button" class="amz-dg-rule-add" title="Add a rule" aria-label="Add a rule">+</button></div>
+                        <div class="amz-dg-card-rules-head"><button type="button" class="amz-dg-rules-toggle" aria-expanded="false"><i class="fas fa-list-ul me-1"></i> Rules <span class="amz-dg-rules-n">0</span></button><button type="button" class="amz-dg-rule-add" title="Add a rule" aria-label="Add a rule">+</button></div>
                         <div class="amz-dg-rules-list"></div>
                     </div>
                     </div>
                     </div>
-                    <div id="amz-cr-add-wrap" class="amz-cr-add-wrap" style="order: 99999;">
-                        <button type="button" class="btn btn-sm btn-outline-primary" id="amz-cr-add-btn" title="Add a new rule card: pick a value of the SKU, a condition and what it does, then give it a Seq number">
-                            <i class="fas fa-plus me-1"></i> Add rule card
-                        </button>
-                        <span class="small text-muted ms-2">A rule with its own condition, action and Seq number.</span>
-                        <button type="button" class="btn btn-sm btn-outline-secondary ms-2 d-none" id="amz-dg-restore-btn" title="Show the deleted cards again (they come back switched ON)"><i class="fas fa-undo me-1"></i> Restore deleted cards <span class="amz-dg-restore-n"></span></button>
+                </div>
+                <div class="ng-hist amz-dg-hist-wrap" id="amz-dg-hist-wrap">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="ng-label" id="amz-dg-hist-title">Slab history</span>
+                        <button type="button" class="btn-close" id="amz-dg-hist-close" aria-label="Close history" style="font-size:10px;"></button>
                     </div>
-                    <div class="small text-muted mt-1" id="amz-dil-groi-status" style="order: 100000; width: 100%;"></div>
-                    </div>
+                    <div class="ng-hist-canvas">
+                        <canvas id="amz-dg-hist"></canvas>
                     </div>
                 </div>
-                <div class="modal-footer py-2 flex-wrap gap-1">
+                <div class="modal-footer">
                     @php($amzDilModel = \App\Support\DilRuleModels::modelFor('amazon'))
-                    @if($amzDilModel)
-                    <span class="small text-muted me-auto">
-                        Rule model: <strong>{{ $amzDilModel['label'] }}</strong>@if(count($amzDilModel['channels']) > 1) · {{ count($amzDilModel['channels']) }} pages @endif
-                    </span>
-                    @endif
-                    <button type="button" class="btn btn-sm btn-primary" id="amz-dil-groi-save-btn"
-                        title="Save Only: saves these Dil → Target NROI% rules on THIS page only (Amazon) and applies S PRC on matching SKUs. No other page changes.">
-                        <i class="fas fa-save me-1"></i> Save Only
+                    <button type="button" class="ng-add" id="amz-cr-add-btn" style="align-self:center;" title="Add a new rule card: pick a value of the SKU, a condition and what it does, then give it a Seq number">
+                        <i class="fas fa-plus"></i> Add rule card
                     </button>
+                    <button type="button" class="ng-btn ng-btn-ghost d-none" id="amz-dg-restore-btn" title="Show the deleted cards again (they come back switched ON)"><i class="fas fa-undo me-1"></i> Restore deleted cards <span class="amz-dg-restore-n"></span></button>
+                    <div class="ng-status">
+                        @if($amzDilModel)
+                        <div>Rule model: <strong>{{ $amzDilModel['label'] }}</strong>@if(count($amzDilModel['channels']) > 1) · {{ count($amzDilModel['channels']) }} pages @endif</div>
+                        @endif
+                        <div id="amz-dil-groi-status"></div>
+                    </div>
+                    <button type="button" class="ng-btn ng-btn-ghost" data-bs-dismiss="modal">Close</button>
                     @if($amzDilModel && count($amzDilModel['channels']) > 1)
-                    <button type="button" class="btn btn-sm btn-outline-primary" id="amz-dil-groi-save-all-btn"
+                    <button type="button" class="ng-btn ng-btn-ghost" id="amz-dil-groi-save-all-btn"
                         title="Save All: saves these Dil rules on Amazon AND every page of the same rule model ({{ implode(', ', $amzDilModel['channels']) }}), then applies S PRC here. Each page keeps its own Clearance NROI%.">
                         <i class="fas fa-layer-group me-1"></i> Save All ({{ count($amzDilModel['channels']) }} pages)
                     </button>
                     @endif
+                    <button type="button" class="ng-btn ng-btn-main" id="amz-dil-groi-save-btn"
+                        title="Save Only: saves these Dil → Target NROI% rules on THIS page only (Amazon) and applies S PRC on matching SKUs. No other page changes.">
+                        <i class="fas fa-save me-1"></i> Save Only
+                    </button>
                 </div>
             </div>
         </div>
@@ -1265,6 +750,7 @@
         @include('partials.analytics-column-visibility', ['colVisPart' => 'script'])
         @include('partials.amazon-std-prc-vs-dil', ['amazonStdPrcPart' => 'script'])
         @include('partials.amazon-ship-slabs', ['amazonShipPart' => 'script'])
+        @include('partials.amazon-rule-drawers', ['amzDrawerPart' => 'script'])
         // Sprc Dil modal: every card has its own numbered, editable rules (text notes, saved in this browser). × deletes, + adds.
         const AMZ_DG_RULES_KEY = 'amz_dil_groi_card_rules_v2';
         const AMZ_DG_CARD_RULES_DEFAULT = {
@@ -1341,6 +827,7 @@
             const $rows = $list.find('.amz-dg-rule-row');
             $rows.each(function(i) { $(this).find('.amz-dg-rule-no').text((i + 1) + '.'); });
             $list.find('.amz-dg-rules-empty').remove();
+            $box.find('.amz-dg-rules-n').text($rows.length);
             if (!$rows.length) $list.append('<div class="amz-dg-rules-empty">No rules. Click + to add one.</div>');
         }
         function amzDgRuleRowHtml() {
@@ -1782,7 +1269,7 @@
                 + '<span class="amz-cr-unit">' + (r.action === 'nroi' ? 'pts' : '%') + '</span>'
                 + '</div></div>'
                 + '<div class="amz-dg-card-rules" data-card="' + key + '">'
-                + '<div class="amz-dg-card-rules-head"><span><i class="fas fa-list-ul me-1"></i> Rules</span><button type="button" class="amz-dg-rule-add" title="Add a rule" aria-label="Add a rule">+</button></div>'
+                + '<div class="amz-dg-card-rules-head"><button type="button" class="amz-dg-rules-toggle" aria-expanded="false"><i class="fas fa-list-ul me-1"></i> Rules <span class="amz-dg-rules-n">0</span></button><button type="button" class="amz-dg-rule-add" title="Add a rule" aria-label="Add a rule">+</button></div>'
                 + '<div class="amz-dg-rules-list"></div></div>'
                 + '</div>';
         }
@@ -1790,10 +1277,9 @@
         function amzRenderCustomCards() {
             const $grid = $('#amzDilGroiModal .amz-dg-grid');
             $grid.find('.amz-dg-card.amz-dg-custom').remove();
-            const $add = $('#amz-cr-add-wrap');
             amzCustomRules.forEach(function(r) {
                 const $c = $(amzCustomCardHtml(r));
-                if ($add.length) $c.insertBefore($add); else $grid.append($c);
+                $grid.append($c);
             });
             amzPaintCustomCounts();
             amzPaintSeqInputs();
@@ -2838,22 +2324,15 @@
         }
         function amzDgPieLegendHtml(title, slices, counts, chart) {
             const total = slices.reduce(function(sum, s) { return sum + (counts[s.key] || 0); }, 0);
-            return '<div class="amz-dg-pie-row" style="color:#94a3b8;font-size:10px;font-weight:600;">'
-                + '<span class="amz-dg-pie-swatch" style="visibility:hidden;"></span>'
-                + '<span class="amz-dg-pie-name">' + title + '</span>'
-                + '<span class="amz-dg-pie-count">count</span>'
-                + '<span class="amz-dg-pie-pct">of total</span>'
-                + '<span class="amz-dg-hist-dot" style="visibility:hidden;"></span>'
-                + '</div>'
+            return '<div class="amz-dg-pie-row"><span class="amz-dg-pie-name">' + title + '</span></div>'
                 + slices.map(function(s) {
                     const n = counts[s.key] || 0;
                     const pct = total > 0 ? Math.round((n / total) * 100) : 0;
                     return '<div class="amz-dg-pie-row">'
-                        + '<span class="amz-dg-pie-swatch" style="background:' + s.color + ';"></span>'
-                        + '<span class="amz-dg-pie-name">' + s.label + '</span>'
-                        + '<span class="amz-dg-pie-count">' + n + '</span>'
-                        + '<span class="amz-dg-pie-pct" title="' + pct + ' of total">' + pct + '</span>'
                         + amzDgHistDotHtml(chart, s.key, s.color, s.label)
+                        + '<span class="amz-dg-pie-name" title="' + String(s.label).replace(/"/g, '&quot;') + '">' + s.label + '</span>'
+                        + '<span class="amz-dg-pie-count">' + n + '</span>'
+                        + '<span class="amz-dg-pie-pct" title="' + pct + '% of total">' + pct + '</span>'
                         + '</div>';
                 }).join('');
         }
@@ -3046,7 +2525,7 @@
                     amzDgCvrPieChart = null;
                 }
                 const chart = new Chart(canvas.getContext('2d'), {
-                    type: 'pie',
+                    type: 'doughnut',
                     data: {
                         labels: slices.map(function(s) { return s.label; }),
                         datasets: [{
@@ -3057,6 +2536,7 @@
                         }],
                     },
                     options: {
+                        cutout: '60%',
                         responsive: true,
                         maintainAspectRatio: false,
                         plugins: {
@@ -3597,6 +3077,12 @@
             return '<button type="button" class="amz-cd-hist-dot" data-band="' + String(key).replace(/"/g, '&quot;') + '" '
                 + 'style="background:' + color + ';" title="' + String(label).replace(/"/g, '&quot;') + ' daily history"></button>';
         }
+        function amzCdShareHtml(key, counts) {
+            const total = AMZ_CD_SLAB_META.reduce(function(sum, s) { return sum + (counts[s.key] || 0); }, 0);
+            const meta = AMZ_CD_SLAB_META.find(function(s) { return s.key === key; });
+            const share = total > 0 ? ((counts[key] || 0) / total) * 100 : 0;
+            return '<div class="amz-cd-bar"><i><b style="width:' + share + '%;background:' + (meta ? meta.color : '#64748b') + '"></b></i><span>' + Math.round(share) + '%</span></div>';
+        }
         function renderAmzCvrDiscPie() {
             amzCdLiveCounts = amzCvrDiscCollectCounts();
             amzCdSnapLocal(amzCdLiveCounts);
@@ -3605,24 +3091,12 @@
             }, 0);
             const legend = document.getElementById('amz-cd-pie-legend');
             if (legend) {
-                legend.innerHTML = '<div class="amz-cd-pie-row" style="color:#94a3b8;font-size:10px;font-weight:600;">'
-                    + '<span class="amz-cd-pie-swatch" style="visibility:hidden;"></span>'
-                    + '<span class="amz-cd-pie-name">CVR slab</span>'
-                    + '<span class="amz-cd-pie-count">count</span>'
-                    + '<span class="amz-cd-pie-pct">of total</span>'
-                    + '<span class="amz-cd-hist-dot" style="visibility:hidden;"></span>'
-                    + '</div>'
-                    + AMZ_CD_SLAB_META.map(function(s) {
-                        const n = amzCdLiveCounts[s.key] || 0;
-                        const pct = total > 0 ? Math.round((n / total) * 100) : 0;
-                        return '<div class="amz-cd-pie-row">'
-                            + '<span class="amz-cd-pie-swatch" style="background:' + s.color + ';"></span>'
-                            + '<span class="amz-cd-pie-name">' + s.label + '</span>'
-                            + '<span class="amz-cd-pie-count">' + n + '</span>'
-                            + '<span class="amz-cd-pie-pct" title="' + pct + ' of total">' + pct + '</span>'
-                            + amzCdHistDotHtml(s.key, s.color, s.label)
-                            + '</div>';
-                    }).join('');
+                const zero = amzCdLiveCounts['eq-0'] || 0;
+                const zeroPct = total > 0 ? Math.round((zero / total) * 100) : 0;
+                legend.innerHTML = '<div class="amz-cd-total">' + total.toLocaleString('en-US') + '</div>'
+                    + '<div class="ng-desc">Total across all CVR slabs. Click a colored dot for daily history.</div>'
+                    + '<div class="amz-cd-zero" title="CVR = 0% maps to 0 Disc%">' + amzCdHistDotHtml('eq-0', AMZ_CD_SLAB_META[0].color, '0')
+                    + 'CVR 0%: <strong>' + zero + '</strong> (' + zeroPct + '%) · 0% disc</div>';
             }
             amzCdWithChart(function() {
                 const canvas = document.getElementById('amz-cd-pie');
@@ -3632,7 +3106,7 @@
                     amzCdPieChart = null;
                 }
                 amzCdPieChart = new Chart(canvas.getContext('2d'), {
-                    type: 'pie',
+                    type: 'doughnut',
                     data: {
                         labels: AMZ_CD_SLAB_META.map(function(s) { return s.label; }),
                         datasets: [{
@@ -3643,6 +3117,7 @@
                         }],
                     },
                     options: {
+                        cutout: '60%',
                         responsive: true,
                         maintainAspectRatio: false,
                         plugins: {
@@ -3663,6 +3138,7 @@
             $('#amz-cvr-disc-tbody tr').each(function() {
                 const key = String($(this).attr('data-key') || '');
                 $(this).find('.amz-cvr-disc-count-n').text(amzCdLiveCounts[key] || 0);
+                $(this).find('.amz-cd-share').html(amzCdShareHtml(key, amzCdLiveCounts));
             });
         }
         function amzCdDrawHist(band, rows) {
@@ -3763,11 +3239,11 @@
                 const color = meta ? meta.color : '#64748b';
                 $tb.append(
                     '<tr data-key="' + String(r.key).replace(/"/g, '&quot;') + '">'
-                    + '<td>' + String(r.label || r.key) + '</td>'
+                    + '<td>' + amzCdHistDotHtml(r.key, color, r.label || r.key) + String(r.label || r.key) + '</td>'
                     + '<td class="amz-cvr-disc-count">'
-                    + '<span class="amz-cvr-disc-count-n">' + (counts[r.key] || 0) + '</span> '
-                    + amzCdHistDotHtml(r.key, color, r.label || r.key)
+                    + '<span class="amz-cvr-disc-count-n">' + (counts[r.key] || 0) + '</span>'
                     + '</td>'
+                    + '<td class="amz-cd-share">' + amzCdShareHtml(r.key, counts) + '</td>'
                     + '<td class="text-end">'
                     + '<input type="number" class="form-control form-control-sm amz-cvr-disc-input" '
                     + 'min="0" step="0.1" value="' + disc + '" data-idx="' + idx + '">'

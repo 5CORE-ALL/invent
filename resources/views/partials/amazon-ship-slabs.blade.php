@@ -2,156 +2,72 @@
 @php $amazonShipPart = $amazonShipPart ?? 'all'; @endphp
 
 @if($amazonShipPart === 'css' || $amazonShipPart === 'all')
-        #amz-ship-slab-btn {
-            background: #0f766e;
-            border-color: #0f766e;
-            color: #fff;
-        }
-        #amz-ship-slab-btn:hover,
-        #amz-ship-slab-btn:focus {
-            background: #115e59;
-            border-color: #115e59;
-            color: #fff;
-        }
-        #amzShipSlabModal .modal-dialog {
-            width: 96vw;
-            max-width: 1560px;
-            margin: 1vh auto;
-        }
-        #amzShipSlabModal .amz-ship-cols {
-            display: grid;
-            grid-template-columns: 1fr 1fr 1fr;
-            gap: 12px;
-            align-items: start;
-        }
-        #amzShipSlabModal .amz-ship-col {
-            min-width: 0;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
-            padding: 8px;
-            background: #fff;
-        }
-        #amzShipSlabModal .amz-ship-pie {
-            display: flex;
-            gap: 10px;
-            align-items: flex-start;
-            margin-bottom: 8px;
-        }
-        #amzShipSlabModal .amz-ship-pie-canvas {
-            position: relative;
-            width: 128px;
-            height: 128px;
-            flex: 0 0 128px;
-        }
-        #amzShipSlabModal .amz-ship-pie-canvas canvas {
-            display: block;
-            width: 128px !important;
-            height: 128px !important;
-        }
-        #amzShipSlabModal .amz-ship-pie-legend {
-            flex: 1 1 auto;
-            min-width: 0;
-            max-height: 140px;
-            overflow: auto;
-            font-size: 11px;
-        }
-        #amzShipSlabModal .amz-ship-leg-row { display: flex; gap: 6px; align-items: center; margin-bottom: 2px; }
-        #amzShipSlabModal .amz-ship-swatch { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; }
-        #amzShipSlabModal .amz-ship-col .table { font-size: 11px; margin-bottom: 0; }
-        #amzShipSlabModal .amz-ship-col .table th,
-        #amzShipSlabModal .amz-ship-col .table td { padding: 3px 4px; }
-        #amzShipSlabModal .amz-ship-total { font-size: 13px; font-weight: 700; color: #166534; }
-        @media (max-width: 1100px) {
+        #amzShipSlabModal { --w: 1320px; }
+        #amzShipSlabModal .amz-ship-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); align-items: start; }
+        #amzShipSlabModal .amz-ship-pie { display: flex; gap: 14px; align-items: center; margin-bottom: var(--gap); }
+        #amzShipSlabModal .amz-ship-pie-canvas { --s: clamp(64px, 11vh, 104px); position: relative; width: var(--s); height: var(--s); flex: 0 0 var(--s); }
+        #amzShipSlabModal .amz-ship-name { font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--mute); }
+        #amzShipSlabModal .amz-ship-total { font-size: 24px; font-weight: 800; letter-spacing: -.5px; line-height: 1.2; color: var(--acc); }
+        #amzShipSlabModal .amz-ship-units { font-size: 12.5px; font-weight: 600; color: var(--mute); }
+        #amzShipSlabModal .ng-table { font-size: 12px; line-height: 1.25; }
+        #amzShipSlabModal .ng-table td { padding: clamp(2px, .45vh, 6px) 3px; }
+        #amzShipSlabModal .ng-table th { padding: 0 3px 5px; letter-spacing: .02em; }
+        #amzShipSlabModal .ng-table tbody tr:last-child td { font-weight: 800; background: var(--soft); }
+        #amzShipSlabModal .ng-table tr.text-muted td { opacity: .6; }
+        #amzShipSlabModal .amz-ship-swatch { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: #e5e7eb; }
+        #amzShipSlabModal .amz-ship-share { color: var(--mute); }
+        @media (max-width: 1000px) {
             #amzShipSlabModal .amz-ship-cols { grid-template-columns: 1fr; }
         }
 @endif
 
 @if($amazonShipPart === 'buttons' || $amazonShipPart === 'all')
-                    <button type="button" class="btn btn-sm" id="amz-ship-slab-btn"
+                    <button type="button" class="btn btn-sm amz-ng-btn amz-ng-ship" id="amz-ship-slab-btn"
                         title="Shipping cost by weight slab. OV L30, A L30, and total INV, with ship dollars.">
                         <i class="fas fa-truck"></i> Ship
                     </button>
 @endif
 
 @if($amazonShipPart === 'modals' || $amazonShipPart === 'all')
-    <div class="modal fade" id="amzShipSlabModal" tabindex="-1" aria-labelledby="amzShipSlabModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal fade amz-ng amz-ng-ship" id="amzShipSlabModal" tabindex="-1" aria-labelledby="amzShipSlabModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
             <div class="modal-content">
-                <div class="modal-header py-2">
-                    <h5 class="modal-title fs-6" id="amzShipSlabModalLabel">
-                        <i class="fas fa-truck me-1"></i> Ship
-                    </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <div class="ng-head">
+                    <span class="ng-logo"><i class="fas fa-truck"></i></span>
+                    <div class="ng-titles">
+                        <h5 class="ng-title" id="amzShipSlabModalLabel">Ship</h5>
+                        <div class="ng-sub">Weight slabs match Shipping Master. Ship $ is each SKU’s Product Master ship rate. Totals are that rate times OV L30, A L30, or INV units.</div>
+                    </div>
+                    <button type="button" class="ng-close" data-bs-dismiss="modal" aria-label="Close"><i class="fas fa-times"></i></button>
                 </div>
-                <div class="modal-body py-2">
-                    <p class="small text-muted mb-2">
-                        Weight slabs match Shipping Master. Ship $ is each SKU’s Product Master ship rate.
-                        Totals are that rate times OV L30, A L30, or INV units.
-                    </p>
+                <div class="modal-body">
                     <div class="amz-ship-cols">
-                        <div class="amz-ship-col">
-                            <div class="fw-bold mb-1" style="font-size:12px;color:#334155;">OV L30 sales</div>
-                            <div class="amz-ship-total" id="amz-ship-ov-total">—</div>
+                        @foreach([['ov', 'OV L30 sales', 'OV L30'], ['al', 'A L30 sales', 'A L30'], ['inv', 'Total INV', 'INV']] as [$shipKey, $shipName, $shipCol])
+                        <div class="ng-card amz-ship-col">
                             <div class="amz-ship-pie">
-                                <div class="amz-ship-pie-canvas"><canvas id="amz-ship-pie-ov"></canvas></div>
-                                <div class="amz-ship-pie-legend" id="amz-ship-leg-ov"></div>
+                                <div class="amz-ship-pie-canvas"><canvas id="amz-ship-pie-{{ $shipKey }}"></canvas></div>
+                                <div>
+                                    <div class="amz-ship-name">{{ $shipName }}</div>
+                                    <div class="amz-ship-total" id="amz-ship-{{ $shipKey }}-total">—</div>
+                                    <div class="amz-ship-units" id="amz-ship-{{ $shipKey }}-units"></div>
+                                </div>
                             </div>
                             <div class="table-responsive">
-                                <table class="table table-sm table-bordered align-middle mb-0">
-                                    <thead class="table-light">
+                                <table class="ng-table">
+                                    <thead>
                                         <tr>
                                             <th>Weight slab</th>
                                             <th class="text-end">Ship</th>
-                                            <th class="text-end">OV L30</th>
+                                            <th class="text-end">{{ $shipCol }}</th>
                                             <th class="text-end">Ship total</th>
+                                            <th class="text-end" title="Share of the chart">Share</th>
                                         </tr>
                                     </thead>
-                                    <tbody id="amz-ship-ov-tbody"></tbody>
+                                    <tbody id="amz-ship-{{ $shipKey }}-tbody"></tbody>
                                 </table>
                             </div>
                         </div>
-                        <div class="amz-ship-col">
-                            <div class="fw-bold mb-1" style="font-size:12px;color:#334155;">A L30 sales</div>
-                            <div class="amz-ship-total" id="amz-ship-al-total">—</div>
-                            <div class="amz-ship-pie">
-                                <div class="amz-ship-pie-canvas"><canvas id="amz-ship-pie-al"></canvas></div>
-                                <div class="amz-ship-pie-legend" id="amz-ship-leg-al"></div>
-                            </div>
-                            <div class="table-responsive">
-                                <table class="table table-sm table-bordered align-middle mb-0">
-                                    <thead class="table-light">
-                                        <tr>
-                                            <th>Weight slab</th>
-                                            <th class="text-end">Ship</th>
-                                            <th class="text-end">A L30</th>
-                                            <th class="text-end">Ship total</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="amz-ship-al-tbody"></tbody>
-                                </table>
-                            </div>
-                        </div>
-                        <div class="amz-ship-col">
-                            <div class="fw-bold mb-1" style="font-size:12px;color:#334155;">Total INV</div>
-                            <div class="amz-ship-total" id="amz-ship-inv-total">—</div>
-                            <div class="amz-ship-pie">
-                                <div class="amz-ship-pie-canvas"><canvas id="amz-ship-pie-inv"></canvas></div>
-                                <div class="amz-ship-pie-legend" id="amz-ship-leg-inv"></div>
-                            </div>
-                            <div class="table-responsive">
-                                <table class="table table-sm table-bordered align-middle mb-0">
-                                    <thead class="table-light">
-                                        <tr>
-                                            <th>Weight slab</th>
-                                            <th class="text-end">Ship</th>
-                                            <th class="text-end">INV</th>
-                                            <th class="text-end">Ship total</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="amz-ship-inv-tbody"></tbody>
-                                </table>
-                            </div>
-                        </div>
+                        @endforeach
                     </div>
                 </div>
             </div>
@@ -228,34 +144,27 @@
         function amzShipSectionHtml(rows, unitsKey, shipKey) {
             let units = 0;
             let dollars = 0;
-            const body = rows.map(function(row) {
+            const colors = {};
+            amzShipActiveSlices(rows, unitsKey, shipKey).forEach(function(s) { colors[s.key] = s.color; });
+            rows.forEach(function(row) {
                 units += row[unitsKey];
                 dollars += row[shipKey];
+            });
+            const body = rows.map(function(row) {
                 const quiet = row[unitsKey] <= 0 && row[shipKey] <= 0;
+                const base = dollars > 0 ? row[shipKey] / dollars : (units > 0 ? row[unitsKey] / units : 0);
                 return '<tr' + (quiet ? ' class="text-muted"' : '') + '>'
-                    + '<td>' + row.label + '</td>'
+                    + '<td><span class="amz-ship-swatch"' + (colors[row.key] ? ' style="background:' + colors[row.key] + '"' : '') + '></span>' + row.label + '</td>'
                     + '<td class="text-end">' + amzShipRateText(row[shipKey], row[unitsKey], row.rates) + '</td>'
                     + '<td class="text-end">' + amzShipCount(row[unitsKey]) + '</td>'
                     + '<td class="text-end">' + amzShipMoney(row[shipKey]) + '</td>'
+                    + '<td class="text-end amz-ship-share">' + (quiet ? '—' : Math.round(base * 100) + '%') + '</td>'
                     + '</tr>';
             });
             body.push('<tr class="fw-semibold"><td>Total</td><td class="text-end"></td>'
                 + '<td class="text-end">' + amzShipCount(units) + '</td>'
-                + '<td class="text-end">' + amzShipMoney(dollars) + '</td></tr>');
+                + '<td class="text-end">' + amzShipMoney(dollars) + '</td><td></td></tr>');
             return { html: body.join(''), units: units, dollars: dollars };
-        }
-        function amzShipLegend(el, slices, counts, dollars) {
-            const unitTotal = slices.reduce(function(sum, s) { return sum + (counts[s.key] || 0); }, 0);
-            const dollarTotal = slices.reduce(function(sum, s) { return sum + (dollars[s.key] || 0); }, 0);
-            const html = slices.map(function(s) {
-                const n = counts[s.key] || 0;
-                const base = dollarTotal > 0 ? (dollars[s.key] || 0) / dollarTotal : (unitTotal > 0 ? n / unitTotal : 0);
-                const pct = Math.round(base * 100);
-                return '<div class="amz-ship-leg-row"><span class="amz-ship-swatch" style="background:' + s.color + '"></span>'
-                    + '<span style="flex:1">' + s.label + '</span><strong>' + amzShipCount(n) + '</strong>'
-                    + '<span class="text-muted">' + pct + '%</span></div>';
-            }).join('');
-            $(el).html(html);
         }
         function amzShipDrawPieNow(id, slices, values) {
             const canvas = document.getElementById(id);
@@ -266,7 +175,7 @@
             const raw = slices.map(function(s) { return values[s.key] || 0; });
             const total = raw.reduce(function(sum, n) { return sum + n; }, 0);
             amzShipPieCharts[id] = new Chart(canvas.getContext('2d'), {
-                type: 'pie',
+                type: 'doughnut',
                 data: {
                     labels: slices.map(function(s) { return s.label; }),
                     datasets: [{
@@ -280,6 +189,7 @@
                 },
                 options: {
                     responsive: true,
+                    cutout: '62%',
                     maintainAspectRatio: false,
                     animation: false,
                     plugins: { legend: { display: false } },
@@ -320,9 +230,12 @@
             $('#amz-ship-ov-tbody').html(ov.html);
             $('#amz-ship-al-tbody').html(al.html);
             $('#amz-ship-inv-tbody').html(inv.html);
-            $('#amz-ship-ov-total').text(amzShipCount(ov.units) + ' units · ' + amzShipMoney(ov.dollars) + ' ship');
-            $('#amz-ship-al-total').text(amzShipCount(al.units) + ' units · ' + amzShipMoney(al.dollars) + ' ship');
-            $('#amz-ship-inv-total').text(amzShipCount(inv.units) + ' units · ' + amzShipMoney(inv.dollars) + ' ship');
+            $('#amz-ship-ov-total').text(amzShipMoney(ov.dollars));
+            $('#amz-ship-ov-units').text('ship for ' + amzShipCount(ov.units) + ' units');
+            $('#amz-ship-al-total').text(amzShipMoney(al.dollars));
+            $('#amz-ship-al-units').text('ship for ' + amzShipCount(al.units) + ' units');
+            $('#amz-ship-inv-total').text(amzShipMoney(inv.dollars));
+            $('#amz-ship-inv-units').text('ship for ' + amzShipCount(inv.units) + ' units');
             const ovSlices = amzShipActiveSlices(rows, 'ovUnits', 'ovShip');
             const alSlices = amzShipActiveSlices(rows, 'alUnits', 'alShip');
             const invSlices = amzShipActiveSlices(rows, 'invUnits', 'invShip');
@@ -343,9 +256,6 @@
             const ovPie = amzShipPieValues(ovSlices, ovCounts, ovDollars);
             const alPie = amzShipPieValues(alSlices, alCounts, alDollars);
             const invPie = amzShipPieValues(invSlices, invCounts, invDollars);
-            amzShipLegend('#amz-ship-leg-ov', ovSlices, ovCounts, ovPie.dollars);
-            amzShipLegend('#amz-ship-leg-al', alSlices, alCounts, alPie.dollars);
-            amzShipLegend('#amz-ship-leg-inv', invSlices, invCounts, invPie.dollars);
             const emptyPie = [{ key: 'none', label: 'None', color: '#e2e8f0' }];
             amzShipDrawPies([
                 { id: 'amz-ship-pie-ov', slices: ovSlices.length ? ovSlices : emptyPie, values: ovSlices.length ? ovPie.values : { none: 0 } },
