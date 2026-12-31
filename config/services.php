@@ -507,6 +507,9 @@ return [
         // Declared value (USD, GOFO accepts 0.0001 - 100) when the order has none; item name sent in the item list.
         'declared_value' => (float) env('GOFO_DECLARED_VALUE', 20),
         'item_name'     => env('GOFO_ITEM_NAME', 'General merchandise'),
+        // GOFO refuses orders without a product pickup method. Field name and value from the GOFO API document; leave empty to let the app find it.
+        'pickup_field'  => env('GOFO_PICKUP_FIELD', ''),
+        'pickup_method' => env('GOFO_PICKUP_METHOD', ''),
     ],
 
     /*

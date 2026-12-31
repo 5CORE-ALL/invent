@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -448,7 +449,70 @@ class GofoExpressService
             $payload['productCode'] = $this->productCode;
         }
 
-        return $this->request('POST', '/open-api/v2/order/create', $payload);
+        // GOFO now refuses orders without "Product pickup method" (code 301). Its field name is not in the docs we
+        // have, so GOFO_PICKUP_FIELD / GOFO_PICKUP_METHOD in .env set it; otherwise the likely names are sent together
+        // and the value that GOFO accepts is remembered. A refused (validation) order costs nothing.
+        $known = Cache::get(self::PICKUP_CACHE);
+        $configuredField = trim((string) config('services.gofo.pickup_field', ''));
+        $configuredValue = config('services.gofo.pickup_method');
+        if ($configuredField !== '' && $configuredValue !== null && $configuredValue !== '') {
+            $payload[$configuredField] = $configuredValue;
+        } elseif (is_array($known)) {
+            $payload = $this->withPickup($payload, $known['value']);
+        }
+
+        $res = $this->request('POST', '/open-api/v2/order/create', $payload);
+        if (! empty($res['ok']) || ! self::isPickupMethodError($res) || ($configuredField !== '' && $configuredValue !== null && $configuredValue !== '')) {
+            return $res;
+        }
+
+        $tried = [];
+        foreach (self::PICKUP_VALUES as $value) {
+            $try = $this->request('POST', '/open-api/v2/order/create', $this->withPickup($payload, $value));
+            $tried[] = is_scalar($value) ? (string) $value : json_encode($value);
+            if (! empty($try['ok'])) {
+                Cache::forever(self::PICKUP_CACHE, ['value' => $value]);
+                Log::info('GOFO accepted the pickup method', ['value' => $value]);
+
+                return $try;
+            }
+            if (! self::isPickupMethodError($try)) {
+                // A different complaint now: the pickup method was accepted but something else is wrong.
+                Cache::forever(self::PICKUP_CACHE, ['value' => $value]);
+
+                return $try;
+            }
+        }
+        $res['msgEn'] = trim((string) ($res['msgEn'] ?? $res['msg'] ?? 'Product pickup method cannot be empty'))
+            .'. Tried '.implode(', ', $tried).' under '.implode(', ', self::PICKUP_FIELDS).'. Set GOFO_PICKUP_FIELD and GOFO_PICKUP_METHOD in .env to the field and value from the GOFO API document.';
+
+        return $res;
+    }
+
+    private const PICKUP_CACHE = 'gofo_pickup_method';
+
+    /** Likely JSON names of the "Product pickup method" field. */
+    private const PICKUP_FIELDS = ['pickupMethod', 'productPickupMethod', 'pickUpMethod', 'pickupType', 'pickUpType'];
+
+    /** Likely values, most probable first. */
+    private const PICKUP_VALUES = ['PICKUP', 'Pickup', 'pickup', 1, '1', 'DOOR_PICKUP'];
+
+    /** @param  array<string, mixed>  $payload */
+    private function withPickup(array $payload, mixed $value): array
+    {
+        foreach (self::PICKUP_FIELDS as $field) {
+            $payload[$field] = $value;
+        }
+
+        return $payload;
+    }
+
+    /** @param  array<string, mixed>  $res */
+    private static function isPickupMethodError(array $res): bool
+    {
+        $text = strtolower((string) ($res['msgEn'] ?? '').' '.(string) ($res['msg'] ?? '').' '.(string) ($res['raw'] ?? ''));
+
+        return str_contains($text, 'pickup method') || str_contains($text, 'pick-up method') || str_contains($text, 'pick up method');
     }
 
     /**
