@@ -306,6 +306,8 @@
                             return waited <= 24 ? 0 : Math.ceil(waited / 24) - 1;
                         },
                     },
+                    date('Max est. delivery', 'max_estimated_delivery_date'),
+                    date('Delivered (scan)', 'delivery_scan_date'),
                     yesNo('Counted', 'counted', { headerTooltip: 'Transaction counted in the late shipment rate' }),
                     yesNo('Tracking late', 'tracking_late'),
                     yesNo('Buyer late', 'buyer_late', { visible: false }),
@@ -318,8 +320,6 @@
                     },
                     text('Tracking', 'tracking_number', { width: 110, hozAlign: 'center', formatter: idDot('tracking number', (number, row) => trackingUrl(number, row.carrier)) }),
                     list('Type', 'transaction_type'),
-                    date('Max est. delivery', 'max_estimated_delivery_date'),
-                    date('Delivered (scan)', 'delivery_scan_date'),
                     list('Carrier', 'carrier'),
                     list('Service', 'carrier_service'),
                     list('Category', 'category'),
