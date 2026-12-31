@@ -1336,7 +1336,7 @@ class LabelStudioController extends Controller
     /** @var array<string, float|null> */
     private array $invMemo = [];
 
-    /** Shopify INV for a SKU (shopify_skus.inv, the INV column of /shipping-master); null when the SKU is not there. */
+    /** Shopify ON HAND for a SKU (shopify_skus.on_hand, not the available-to-sell figure); null when the SKU is not there. */
     private function shopifyInv(string $sku): ?float
     {
         $key = strtoupper(trim(str_replace("\u{00a0}", ' ', $sku)));
@@ -1346,7 +1346,7 @@ class LabelStudioController extends Controller
         $val = null;
         try {
             if (Schema::hasTable('shopify_skus')) {
-                $raw = ShopifySku::query()->whereIn('sku', array_values(array_unique([$sku, str_replace(' ', "\u{00a0}", $sku), trim($sku)])))->value('inv');
+                $raw = ShopifySku::query()->whereIn('sku', array_values(array_unique([$sku, str_replace(' ', "\u{00a0}", $sku), trim($sku)])))->value('on_hand');
                 $val = $raw === null ? null : (float) $raw;
             }
         } catch (\Throwable) {
@@ -1411,7 +1411,7 @@ class LabelStudioController extends Controller
             if ($pkg['decl_oz'] <= 0) {
                 $masterMissing = true;
             }
-            // INV = the same Shopify inventory /shipping-master shows. The order shows its tightest SKU.
+            // ON HAND = Shopify on-hand stock (not available). The order shows its tightest SKU.
             $skuInv = $this->shopifyInv($sku);
             if ($skuInv !== null) {
                 $inv = $inv === null ? $skuInv : min($inv, $skuInv);
