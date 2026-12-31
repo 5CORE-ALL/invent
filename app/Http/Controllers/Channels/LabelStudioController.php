@@ -719,6 +719,8 @@ class LabelStudioController extends Controller
             $record->skus = $this->skusOfOrder($orderId) ?: null;
         }
 
+        $spec['skus'] = $this->skusOfOrder($orderId); // GOFO prints it at the bottom of the waybill
+
         try {
             $bought = $provider->purchase($spec, $rate);
         } catch (\Throwable $e) {

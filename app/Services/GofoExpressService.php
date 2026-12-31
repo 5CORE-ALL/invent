@@ -209,6 +209,11 @@ class GofoExpressService
             $ref = trim((string) ($spec['order_number'] ?? ''));
             $ref = $ref !== '' ? $ref : 'LS-'.now()->format('ymdHis');
             $payload['cOrderNo'] = self::clip(preg_replace('/[^A-Za-z0-9._\-]/', '', $ref) ?: 'LS-'.now()->format('ymdHis'), 30);
+            // reference4 is printed at the bottom of the GOFO waybill and is meant for SKU information (max 32 characters).
+            $skus = trim((string) ($spec['skus'] ?? ''));
+            if ($skus !== '') {
+                $payload['reference4'] = self::clip($skus, 32);
+            }
         }
 
         return $payload;
@@ -449,58 +454,65 @@ class GofoExpressService
             $payload['productCode'] = $this->productCode;
         }
 
-        // GOFO now refuses orders without "Product pickup method" (code 301). Its field name is not in the docs we
-        // have, so GOFO_PICKUP_FIELD / GOFO_PICKUP_METHOD in .env set it; otherwise the likely names are sent together
-        // and the value that GOFO accepts is remembered. A refused (validation) order costs nothing.
+        // GOFO refuses orders without a pickup type (code 301, e.g. "order.pickupType.type.exception" = the value has the
+        // wrong type). Its allowed values are not in the documents we have, so GOFO_PICKUP_FIELD / GOFO_PICKUP_METHOD in
+        // .env set it for good; otherwise likely values are tried and the one GOFO accepts is remembered. A refused
+        // (validation) order costs nothing.
         $known = Cache::get(self::PICKUP_CACHE);
         $configuredField = trim((string) config('services.gofo.pickup_field', ''));
         $configuredValue = config('services.gofo.pickup_method');
-        if ($configuredField !== '' && $configuredValue !== null && $configuredValue !== '') {
-            $payload[$configuredField] = $configuredValue;
+        $configured = $configuredField !== '' && $configuredValue !== null && $configuredValue !== '';
+        if ($configured) {
+            $payload[$configuredField] = is_numeric($configuredValue) ? $configuredValue + 0 : $configuredValue;
         } elseif (is_array($known)) {
-            $payload = $this->withPickup($payload, $known['value']);
+            $payload = $this->withPickup($payload, $known['value'], (array) ($known['fields'] ?? self::PICKUP_FIELDS));
         }
 
         $res = $this->request('POST', '/open-api/v2/order/create', $payload);
-        if (! empty($res['ok']) || ! self::isPickupMethodError($res) || ($configuredField !== '' && $configuredValue !== null && $configuredValue !== '')) {
+        if (! empty($res['ok']) || ! self::isPickupMethodError($res) || $configured) {
             return $res;
         }
 
+        // The error names the field ("order.pickupType.type.exception"): send only that one.
+        $fields = self::pickupFieldsFrom($res) ?: self::PICKUP_FIELDS;
+        foreach (self::PICKUP_FIELDS as $f) {
+            unset($payload[$f]);
+        }
         $tried = [];
         foreach (self::PICKUP_VALUES as $value) {
-            $try = $this->request('POST', '/open-api/v2/order/create', $this->withPickup($payload, $value));
+            $try = $this->request('POST', '/open-api/v2/order/create', $this->withPickup($payload, $value, $fields));
             $tried[] = is_scalar($value) ? (string) $value : json_encode($value);
             if (! empty($try['ok'])) {
-                Cache::forever(self::PICKUP_CACHE, ['value' => $value]);
-                Log::info('GOFO accepted the pickup method', ['value' => $value]);
+                Cache::forever(self::PICKUP_CACHE, ['value' => $value, 'fields' => $fields]);
+                Log::info('GOFO accepted the pickup method', ['value' => $value, 'fields' => $fields]);
 
                 return $try;
             }
             if (! self::isPickupMethodError($try)) {
-                // A different complaint now: the pickup method was accepted but something else is wrong.
-                Cache::forever(self::PICKUP_CACHE, ['value' => $value]);
+                // A different complaint now: the pickup value was accepted but something else is wrong.
+                Cache::forever(self::PICKUP_CACHE, ['value' => $value, 'fields' => $fields]);
 
                 return $try;
             }
         }
         $res['msgEn'] = trim((string) ($res['msgEn'] ?? $res['msg'] ?? 'Product pickup method cannot be empty'))
-            .'. Tried '.implode(', ', $tried).' under '.implode(', ', self::PICKUP_FIELDS).'. Set GOFO_PICKUP_FIELD and GOFO_PICKUP_METHOD in .env to the field and value from the GOFO API document.';
+            .'. Tried '.implode(', ', $tried).' under '.implode(', ', $fields).'. Ask GOFO which value "'.implode('/', $fields).'" takes, then set GOFO_PICKUP_FIELD and GOFO_PICKUP_METHOD in .env.';
 
         return $res;
     }
 
-    private const PICKUP_CACHE = 'gofo_pickup_method';
+    private const PICKUP_CACHE = 'gofo_pickup_method_v2';
 
-    /** Likely JSON names of the "Product pickup method" field. */
-    private const PICKUP_FIELDS = ['pickupMethod', 'productPickupMethod', 'pickUpMethod', 'pickupType', 'pickUpType'];
+    /** Likely JSON names of the pickup field. */
+    private const PICKUP_FIELDS = ['pickupType', 'pickupMethod', 'productPickupMethod', 'pickUpMethod', 'pickUpType'];
 
-    /** Likely values, most probable first. */
-    private const PICKUP_VALUES = ['PICKUP', 'Pickup', 'pickup', 1, '1', 'DOOR_PICKUP'];
+    /** Likely values (numbers first: a string where GOFO wants a number is the "type" error). */
+    private const PICKUP_VALUES = [1, 2, 0, '1', '2', 'PICKUP', 'Pickup', 'DOOR_PICKUP'];
 
-    /** @param  array<string, mixed>  $payload */
-    private function withPickup(array $payload, mixed $value): array
+    /** @param  list<string>  $fields */
+    private function withPickup(array $payload, mixed $value, array $fields = self::PICKUP_FIELDS): array
     {
-        foreach (self::PICKUP_FIELDS as $field) {
+        foreach ($fields as $field) {
             $payload[$field] = $value;
         }
 
@@ -512,7 +524,21 @@ class GofoExpressService
     {
         $text = strtolower((string) ($res['msgEn'] ?? '').' '.(string) ($res['msg'] ?? '').' '.(string) ($res['raw'] ?? ''));
 
-        return str_contains($text, 'pickup method') || str_contains($text, 'pick-up method') || str_contains($text, 'pick up method');
+        return str_contains($text, 'pickup method') || str_contains($text, 'pick-up method') || str_contains($text, 'pick up method')
+            || str_contains($text, 'pickuptype') || str_contains($text, 'pickup_type');
+    }
+
+    /**
+     * The field GOFO complains about, from "order.pickupType.type.exception".
+     *
+     * @param  array<string, mixed>  $res
+     * @return list<string>
+     */
+    private static function pickupFieldsFrom(array $res): array
+    {
+        $text = (string) ($res['msgEn'] ?? '').' '.(string) ($res['msg'] ?? '').' '.(string) ($res['raw'] ?? '');
+
+        return preg_match('/order\.([A-Za-z]*[Pp]ick[A-Za-z]*)\./', $text, $m) === 1 ? [$m[1]] : [];
     }
 
     /**

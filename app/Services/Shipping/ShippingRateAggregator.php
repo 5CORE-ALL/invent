@@ -226,43 +226,54 @@ class ShippingRateAggregator
             }
         }
 
-        $key = 'label_studio_quote_id_'.$quoteId;
-        $merge = function () use ($key, $quoteId, $spec, $providerKey, $entry): array {
-            $session = Cache::get($key);
-            if (! is_array($session) || ! isset($session['raw'])) {
-                $session = ['quote_id' => $quoteId, 'spec' => $spec, 'raw' => [], 'status' => [], 'cached' => false];
-            }
-            $session['raw'][$providerKey] = $entry['rates'];
-            $session['status'][$providerKey] = $entry['row'];
-            $all = [];
-            foreach ($session['raw'] as $list) {
-                foreach ($list as $rate) {
-                    $all[] = $rate;
-                }
-            }
-            $session['rates'] = $this->rank($all);
-            $session['providers'] = array_values($session['status']);
-            $session['done'] = count($session['status']);
-            Cache::put($key, $session, now()->addMinutes(45));
+        // Every provider writes only its own answer (no shared list to overwrite), and the running quote is rebuilt from
+        // all answers saved so far. Two providers answering at the same moment can no longer drop each other's rates.
+        Cache::put('label_studio_qp_'.$quoteId.'_'.$providerKey, $entry, now()->addMinutes(45));
+        Cache::put('label_studio_qspec_'.$quoteId, $spec, now()->addMinutes(45));
 
-            return $session;
-        };
+        return $this->assemble($quoteId, $spec);
+    }
 
-        try {
-            $session = Cache::lock('label_studio_quote_lock_'.$quoteId, 10)->block(8, $merge);
-        } catch (\Throwable) {
-            $session = $merge();
+    /**
+     * The running quote of a session, built from the answers of every provider that has replied.
+     *
+     * @param  array<string, mixed>|null  $spec
+     * @return array<string, mixed>|null
+     */
+    private function assemble(string $quoteId, ?array $spec = null): ?array
+    {
+        $spec ??= Cache::get('label_studio_qspec_'.$quoteId);
+        if (! is_array($spec)) {
+            return null;
+        }
+        $all = [];
+        $status = [];
+        foreach ($this->providers() as $p) {
+            $e = Cache::get('label_studio_qp_'.$quoteId.'_'.$p->key());
+            if (! is_array($e) || ! isset($e['row'])) {
+                continue;
+            }
+            $status[$p->key()] = $e['row'];
+            foreach ((array) ($e['rates'] ?? []) as $rate) {
+                $all[] = $rate;
+            }
         }
 
-        return $session;
+        return [
+            'quote_id' => $quoteId, 'spec' => $spec, 'cached' => false,
+            'rates' => $this->rank($all), 'providers' => array_values($status), 'done' => count($status),
+        ];
     }
 
     /** @return array<string, mixed>|null */
     public function quoteById(string $quoteId): ?array
     {
-        $hit = Cache::get('label_studio_quote_id_'.$quoteId);
+        $hit = Cache::get('label_studio_quote_id_'.$quoteId); // a full quote (all providers asked in one go)
+        if (is_array($hit)) {
+            return $hit;
+        }
 
-        return is_array($hit) ? $hit : null;
+        return $this->assemble($quoteId); // a progressive quote (providers answered one by one)
     }
 
     /**
