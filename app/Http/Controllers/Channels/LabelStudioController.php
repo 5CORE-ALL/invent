@@ -1738,11 +1738,160 @@ class LabelStudioController extends Controller
                 report($e);
             }
         }
-        $errors = array_values(array_filter([$src['error'], $src['shopify_error']]));
+        // Marketplace / Shopify rows that still have no delivery address (Temu, Amazon ... hide it): ask Veeqo for it.
+        $veeqoNote = null;
+        $rows = $this->fillAddressesFromVeeqo($rows, $veeqoNote);
+
+        $errors = array_values(array_filter([$src['error'], $src['shopify_error'], $veeqoNote]));
 
         return ['rows' => $rows, 'error' => $errors === [] ? null : implode(' ', $errors)];
     }
 
+    /**
+     * Rows without a delivery address (or still carrying the placeholder name "Temu Customer" / "Amazon Customer") get it from
+     * the same order in Veeqo, found by the order number. Veeqo is only used for the address: the row keeps its own marketplace
+     * name, items and channel, and orders that exist only in Veeqo are not added.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function fillAddressesFromVeeqo(array $rows, ?string &$note = null): array
+    {
+        $needs = static fn (array $r): bool => ! empty($r['no_address'])
+            || preg_match('/^\s*(\w+\s+)?customer\s*$/i', (string) ($r['name'] ?? '')) === 1;
+        $missing = 0;
+        foreach ($rows as $r) {
+            if ($needs($r)) {
+                $missing++;
+            }
+        }
+        if ($missing === 0) {
+            return $rows;
+        }
+        $veeqo = app(VeeqoApiService::class);
+        if (! $veeqo->isConfigured()) {
+            return $rows;
+        }
+
+        // Veeqo's waiting orders, indexed by every order number they carry.
+        $index = [];
+        $failed = false;
+        $take = function (array $orders) use (&$index): void {
+            foreach ($orders as $o) {
+                $to = is_array($o) && is_array($o['deliver_to'] ?? null) ? $o['deliver_to'] : [];
+                if ($to === [] || trim((string) ($to['address1'] ?? '')) === '' || trim((string) ($to['zip'] ?? '')) === '') {
+                    continue;
+                }
+                $keys = [(string) ($o['number'] ?? '')];
+                foreach (['remote_id', 'remote_order_id', 'channel_order_id', 'remote_order_number'] as $f) {
+                    $keys[] = is_scalar($o[$f] ?? null) ? (string) $o[$f] : '';
+                }
+                $email = (string) ($o['customer']['email'] ?? $o['email'] ?? '');
+                foreach ($keys as $k) {
+                    $k = self::orderKey($k);
+                    if (strlen($k) >= 5 && ! isset($index[$k])) {
+                        $index[$k] = ['to' => $to, 'email' => $email];
+                    }
+                }
+            }
+        };
+        $query = ['status' => 'awaiting_fulfillment', 'page_size' => 100];
+        $first = $veeqo->listOrdersPage($query + ['page' => 1]);
+        if (! $first['ok']) {
+            $note = 'Veeqo could not be read for the missing addresses: '.$first['msg'];
+
+            return $rows;
+        }
+        $take($first['data']);
+        if (count($first['data']) >= 100) {
+            $last = min(60, $first['total_pages'] !== null ? (int) $first['total_pages'] : 60);
+            $page = 2;
+            $done = false;
+            while ($page <= $last && ! $done) {
+                foreach ($veeqo->listOrdersPagesParallel($query, range($page, min($last, $page + 5))) as $orders) {
+                    if ($orders === null) {
+                        $failed = true;
+
+                        continue;
+                    }
+                    $take($orders);
+                    if (count($orders) < 100) {
+                        $done = true;
+                    }
+                }
+                $page += 6;
+            }
+        }
+        if ($failed) {
+            $note = 'Some Veeqo pages did not answer, so a few addresses may still be missing.';
+        }
+
+        foreach ($rows as $i => $r) {
+            if (! $needs($r)) {
+                continue;
+            }
+            $cands = [(string) ($r['order_key'] ?? ''), self::orderKey((string) ($r['number'] ?? '')), self::orderKey((string) ($r['shopify_copy_name'] ?? ''))];
+            foreach ((array) ($r['remote_ids'] ?? []) as $rid) {
+                $cands[] = self::orderKey((string) $rid);
+            }
+            $hit = null;
+            foreach ($cands as $k) {
+                if ($k !== '' && isset($index[$k])) {
+                    $hit = $index[$k];
+                    break;
+                }
+            }
+            if ($hit === null) {
+                continue;
+            }
+            $to = $hit['to'];
+            $name = trim(((string) ($to['first_name'] ?? '')).' '.((string) ($to['last_name'] ?? '')));
+            $new = [
+                'name' => $name,
+                'company' => trim((string) ($to['company'] ?? '')),
+                'address1' => trim((string) ($to['address1'] ?? '')),
+                'address2' => trim((string) ($to['address2'] ?? '')),
+                'city' => trim((string) ($to['city'] ?? '')),
+                'state' => trim((string) ($to['state'] ?? '')),
+                'zip' => trim((string) ($to['zip'] ?? '')),
+                'country' => trim((string) ($to['country'] ?? '')) ?: 'US',
+                'phone' => trim((string) ($to['phone'] ?? '')),
+                'email' => trim((string) $hit['email']),
+            ];
+            // keep a real name / phone / email the row already has; the address itself is only taken when the row has none
+            $hasAddress = empty($r['no_address']);
+            $keepName = $name === '' || (trim((string) ($r['name'] ?? '')) !== '' && preg_match('/^\s*(\w+\s+)?customer\s*$/i', (string) $r['name']) !== 1);
+            if (! $hasAddress) {
+                $r['street1'] = $new['address1'];
+                $r['street2'] = $new['address2'];
+                $r['city'] = $new['city'];
+                $r['state'] = $new['state'];
+                $r['zip'] = $new['zip'];
+                $r['country'] = $new['country'];
+                $r['company'] = $new['company'];
+            }
+            if (! $keepName) {
+                $r['name'] = $name;
+            }
+            if (trim((string) ($r['phone'] ?? '')) === '') {
+                $r['phone'] = $new['phone'];
+            }
+            if (trim((string) ($r['email'] ?? '')) === '') {
+                $r['email'] = $new['email'];
+            }
+            $cityLine = trim($r['city'].($r['state'] !== '' ? ', '.$r['state'] : '').' '.$r['zip']);
+            $r['address_full'] = implode(', ', array_filter([
+                trim((string) $r['street1']), trim((string) $r['street2']), $cityLine,
+                ($r['country'] !== 'US' && $r['country'] !== '') ? (string) $r['country'] : '',
+            ], static fn ($v) => $v !== ''));
+            $r['residential'] = trim((string) $r['company']) === '';
+            $r['no_address'] = trim((string) $r['street1']) === '' || trim((string) $r['zip']) === '';
+            $r['address_source'] = 'veeqo';
+            $rows[$i] = $r;
+        }
+
+        return $rows;
+    }
     /** Ship-to block of a Shopify order in the shape the rows use. @param array<string, mixed> $order @return array<string, string> */
     private function shopifyShipTo(array $order): array
     {
@@ -1889,6 +2038,7 @@ class LabelStudioController extends Controller
         ], $copy !== null ? $this->shopifyShipTo($copy) : [], $lines);
         $row['marketplace_status'] = (string) ($m['status'] ?? '');
         $row['shopify_copy_id'] = (string) ($m['shopify_id'] ?? '');
+        $row['shopify_copy_name'] = (string) ($copy['name'] ?? '');
 
         return $row;
     }
