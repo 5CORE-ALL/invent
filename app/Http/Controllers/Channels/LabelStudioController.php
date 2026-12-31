@@ -1741,12 +1741,159 @@ class LabelStudioController extends Controller
         // Marketplace / Shopify rows that still have no delivery address (Temu, Amazon ... hide it): ask Veeqo for it.
         $veeqoNote = null;
         $rows = $this->fillAddressesFromVeeqo($rows, $veeqoNote);
+        $rows = $this->fillAddressesFromAmazon($rows);
+        $rows = $this->shareAddressWithCopies($rows);
 
         $errors = array_values(array_filter([$src['error'], $src['shopify_error'], $veeqoNote]));
 
         return ['rows' => $rows, 'error' => $errors === [] ? null : implode(' ', $errors)];
     }
 
+    /**
+     * A marketplace order and its Shopify copy are one order: when only one of them got an address, the other takes it
+     * (otherwise they would not group together and the order would show twice).
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function shareAddressWithCopies(array $rows): array
+    {
+        $have = [];
+        foreach ($rows as $r) {
+            $k = (string) ($r['order_key'] ?? '');
+            if ($k !== '' && empty($r['no_address']) && ! isset($have[$k])) {
+                $have[$k] = $r;
+            }
+        }
+        foreach ($rows as $i => $r) {
+            $k = (string) ($r['order_key'] ?? '');
+            if ($k === '' || empty($r['no_address']) || ! isset($have[$k])) {
+                continue;
+            }
+            foreach (['company', 'address_full', 'street1', 'street2', 'city', 'state', 'zip', 'country', 'residential'] as $f) {
+                $r[$f] = $have[$k][$f] ?? ($r[$f] ?? '');
+            }
+            foreach (['name', 'phone', 'email'] as $f) {
+                if (trim((string) ($r[$f] ?? '')) === '' || ($f === 'name' && preg_match('/^\s*(\w+\s+)?customer\s*$/i', (string) $r[$f]) === 1)) {
+                    $r[$f] = $have[$k][$f] ?? ($r[$f] ?? '');
+                }
+            }
+            $r['no_address'] = false;
+            $r['address_source'] = (string) ($have[$k]['address_source'] ?? 'copy');
+            $rows[$i] = $r;
+        }
+
+        return $rows;
+    }
+    /**
+     * Amazon orders that still have no address after Shopify and Veeqo: read it from Amazon itself. The address saved with the
+     * order is used first; otherwise Amazon is asked (restricted data token), a few orders per refresh, and the answer is saved.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function fillAddressesFromAmazon(array $rows): array
+    {
+        $todo = [];
+        foreach ($rows as $i => $r) {
+            if (! empty($r['no_address']) && ($r['channel_type'] ?? '') === 'amazon' && preg_match('/^\d{3}-\d{7}-\d{7}$/', (string) ($r['number'] ?? '')) === 1) {
+                $todo[$i] = (string) $r['number'];
+            }
+        }
+        if ($todo === [] || ! Schema::hasTable('amazon_orders')) {
+            return $rows;
+        }
+        try {
+            $service = app(\App\Services\MarketplaceManager\AmazonOrderDetailService::class);
+            $orders = \App\Models\AmazonOrder::query()->whereIn('amazon_order_id', array_values(array_unique($todo)))->get()->keyBy('amazon_order_id');
+        } catch (\Throwable $e) {
+            report($e);
+
+            return $rows;
+        }
+        $live = 0;
+        foreach ($todo as $i => $amazonId) {
+            $order = $orders[$amazonId] ?? null;
+            if ($order === null) {
+                continue;
+            }
+            try {
+                $root = $service->resolveOrderRoot($order);
+                if (! $service->hasUsableShippingAddress($root) && $live < 25) {
+                    $live++;
+                    $res = $service->hydrateRestrictedPii($order, true);
+                    $root = is_array($res['order'] ?? null) ? $res['order'] : $root;
+                }
+                if (! $service->hasUsableShippingAddress($root)) {
+                    continue;
+                }
+                $a = is_array($root['ShippingAddress'] ?? null) ? $root['ShippingAddress'] : (array) ($root['shippingAddress'] ?? []);
+                $pick = static function (array $keys) use ($a): string {
+                    foreach ($keys as $k) {
+                        if (isset($a[$k]) && is_scalar($a[$k]) && trim((string) $a[$k]) !== '') {
+                            return trim((string) $a[$k]);
+                        }
+                    }
+
+                    return '';
+                };
+                $r = $rows[$i];
+                $r['street1'] = $pick(['AddressLine1', 'addressLine1']);
+                $r['street2'] = trim($pick(['AddressLine2', 'addressLine2']).' '.$pick(['AddressLine3', 'addressLine3']));
+                $r['city'] = $pick(['City', 'city']);
+                $r['state'] = $pick(['StateOrRegion', 'stateOrRegion']);
+                $r['zip'] = $pick(['PostalCode', 'postalCode']);
+                $r['country'] = $pick(['CountryCode', 'countryCode']) ?: 'US';
+                $name = $pick(['Name', 'name']);
+                if ($name !== '' && (preg_match('/^\s*(\w+\s+)?customer\s*$/i', (string) ($r['name'] ?? '')) === 1 || trim((string) ($r['name'] ?? '')) === '')) {
+                    $r['name'] = $name;
+                }
+                if (trim((string) ($r['phone'] ?? '')) === '') {
+                    $r['phone'] = $pick(['Phone', 'phone']);
+                }
+                $cityLine = trim($r['city'].($r['state'] !== '' ? ', '.$r['state'] : '').' '.$r['zip']);
+                $r['address_full'] = implode(', ', array_filter([$r['street1'], $r['street2'], $cityLine, $r['country'] !== 'US' ? $r['country'] : ''], static fn ($v) => trim((string) $v) !== ''));
+                $r['no_address'] = $r['street1'] === '' || $r['zip'] === '';
+                $r['address_source'] = 'amazon';
+                $rows[$i] = $r;
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return $rows;
+    }
+    /**
+     * Every way one order number can be written ("113-123-456", "Amz113-123-456", "#TT2-577...", "PO-211-..."), so an order
+     * is found whatever the channel put in front of it.
+     *
+     * @return list<string>
+     */
+    private static function refForms(string $ref): array
+    {
+        $s = strtolower(trim($ref));
+        $s = ltrim($s, '# ');
+        if ($s === '') {
+            return [];
+        }
+        $forms = [];
+        $alnum = preg_replace('/[^a-z0-9]/', '', $s) ?? '';
+        $forms[] = $alnum;
+        // a letters prefix: "amz113...", "po211..."
+        if (preg_match('/^[a-z]{1,6}(?=\d{6})/', $alnum, $m) === 1) {
+            $forms[] = substr($alnum, strlen($m[0]));
+        }
+        // a channel prefix before the first dash: "tt2-577...", "po-211-..."
+        if (preg_match('/^[a-z]{1,8}\d{0,2}[-_:](.+)$/', $s, $m) === 1) {
+            $forms[] = preg_replace('/[^a-z0-9]/', '', $m[1]) ?? '';
+        }
+        $digits = preg_replace('/\D/', '', $s) ?? '';
+        if (strlen($digits) >= 9) {
+            $forms[] = $digits;
+        }
+
+        return array_values(array_unique(array_filter($forms, static fn ($f) => strlen($f) >= 6)));
+    }
     /**
      * Rows without a delivery address (or still carrying the placeholder name "Temu Customer" / "Amazon Customer") get it from
      * the same order in Veeqo, found by the order number. Veeqo is only used for the address: the row keeps its own marketplace
@@ -1782,15 +1929,20 @@ class LabelStudioController extends Controller
                 if ($to === [] || trim((string) ($to['address1'] ?? '')) === '' || trim((string) ($to['zip'] ?? '')) === '') {
                     continue;
                 }
-                $keys = [(string) ($o['number'] ?? '')];
-                foreach (['remote_id', 'remote_order_id', 'channel_order_id', 'remote_order_number'] as $f) {
-                    $keys[] = is_scalar($o[$f] ?? null) ? (string) $o[$f] : '';
+                // every order-number field Veeqo has on the order (Amazon shows as "Amz113-...", Temu without "PO-", Shopify as "#375200")
+                $keys = [];
+                foreach (['number', 'order_number', 'remote_id', 'remote_order_id', 'remote_order_number', 'channel_order_id', 'channel_order_number',
+                    'customer_reference_number', 'reference_number', 'marketplace_order_id', 'shopify_order_id', 'shopify_order_number', 'po_number', 'purchase_order_number'] as $f) {
+                    if (is_scalar($o[$f] ?? null)) {
+                        $keys[] = (string) $o[$f];
+                    }
                 }
                 $email = (string) ($o['customer']['email'] ?? $o['email'] ?? '');
                 foreach ($keys as $k) {
-                    $k = self::orderKey($k);
-                    if (strlen($k) >= 5 && ! isset($index[$k])) {
-                        $index[$k] = ['to' => $to, 'email' => $email];
+                    foreach (self::refForms($k) as $form) {
+                        if (! isset($index[$form])) {
+                            $index[$form] = ['to' => $to, 'email' => $email];
+                        }
                     }
                 }
             }
@@ -1830,15 +1982,17 @@ class LabelStudioController extends Controller
             if (! $needs($r)) {
                 continue;
             }
-            $cands = [(string) ($r['order_key'] ?? ''), self::orderKey((string) ($r['number'] ?? '')), self::orderKey((string) ($r['shopify_copy_name'] ?? ''))];
+            $cands = [(string) ($r['order_key'] ?? ''), (string) ($r['number'] ?? ''), (string) ($r['shopify_copy_name'] ?? ''), (string) ($r['shopify_copy_id'] ?? '')];
             foreach ((array) ($r['remote_ids'] ?? []) as $rid) {
-                $cands[] = self::orderKey((string) $rid);
+                $cands[] = (string) $rid;
             }
             $hit = null;
-            foreach ($cands as $k) {
-                if ($k !== '' && isset($index[$k])) {
-                    $hit = $index[$k];
-                    break;
+            foreach ($cands as $cand) {
+                foreach (self::refForms($cand) as $form) {
+                    if (isset($index[$form])) {
+                        $hit = $index[$form];
+                        break 2;
+                    }
                 }
             }
             if ($hit === null) {
