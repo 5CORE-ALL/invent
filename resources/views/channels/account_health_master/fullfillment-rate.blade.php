@@ -88,21 +88,19 @@
     <div class="row">
         <div class="col-12">
             <div class="card shadow-sm">
-                <div class="card-body">
-                    <div class="d-flex flex-wrap justify-content-end align-items-center mb-4 gap-1">
-                        <div class="d-flex align-items-center gap-2">
-                            <select id="channelFilter" class="form-select form-control-lg me-2"
-                                style="width: 200px; min-width: 160px;">
-                                <option value="">All Channels</option>
-                                @foreach ($channels as $channel)
-                                    <option value="{{ $channel->channel }}">{{ $channel->channel }}</option>
-                                @endforeach
-                            </select>
-                            <button type="button" class="btn btn-success d-flex align-items-center d-none" data-bs-toggle="modal"
-                                data-bs-target="#accountHealthModal">
-                                <i class="fas fa-plus-circle me-1"></i> Add Report
-                            </button>
-                        </div>
+                <div class="card-body py-2">
+                    <div class="d-flex flex-nowrap justify-content-end align-items-center mb-2 gap-2" data-tcb-toolbar>
+                        <select id="channelFilter" class="form-select form-select-sm"
+                            style="width: 180px; min-width: 150px;">
+                            <option value="">All Channels</option>
+                            @foreach ($channels as $channel)
+                                <option value="{{ $channel->channel }}">{{ $channel->channel }}</option>
+                            @endforeach
+                        </select>
+                        <button type="button" class="btn btn-success btn-sm d-none" data-bs-toggle="modal"
+                            data-bs-target="#accountHealthModal">
+                            <i class="fas fa-plus-circle me-1"></i> Add Report
+                        </button>
                     </div>
                     <div id="odr-rate"></div>
                 </div>
