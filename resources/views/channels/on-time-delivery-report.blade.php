@@ -85,37 +85,35 @@
             </div>
             <hr>
             <h5 class="mb-2">Late deliveries (uploaded report)</h5>
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                <div class="d-flex flex-wrap gap-2">
-                    <div class="otd-stat"><small>Late units</small><strong id="otdUnits" class="text-danger">0</strong></div>
-                    <div class="otd-stat"><small>Late orders</small><strong id="otdOrders">0</strong></div>
-                    <div class="otd-stat"><small>Units late even with extension</small><strong id="otdExtended">0</strong></div>
-                    <div class="otd-stat"><small>Shipped late</small><strong id="otdShippedRed" class="text-danger">0</strong></div>
-                    <div class="otd-stat"><small>Scan late</small><strong id="otdScanRed" class="text-danger">0</strong></div>
-                    @foreach (['GOFO', 'USPS'] as $carrier)
-                        <button type="button" class="otd-stat otd-carrier" data-carrier="{{ $carrier }}" aria-pressed="false"
-                            title="Click to show only {{ $carrier }}; click again to show all">
-                            <small>{{ $carrier }} <i class="fas fa-filter"></i></small><strong>0</strong>
-                        </button>
-                    @endforeach
-                </div>
-                <div class="d-flex align-items-center gap-2">
-                    <input type="search" id="otdSearch" class="form-control" placeholder="Search order, SKU, tracking"
-                        style="width: 240px;">
-                    <input type="file" id="otdFile" class="d-none" accept=".csv,.tsv,.txt,.xlsx,.xls">
-                    <button type="button" id="otdUpload" class="btn btn-primary text-nowrap">
-                        <i class="fas fa-upload me-1"></i> Upload
+            <div class="d-flex flex-wrap gap-2 mb-2">
+                <div class="otd-stat"><small>Late units</small><strong id="otdUnits" class="text-danger">0</strong></div>
+                <div class="otd-stat"><small>Late orders</small><strong id="otdOrders">0</strong></div>
+                <div class="otd-stat"><small>Units late even with extension</small><strong id="otdExtended">0</strong></div>
+                <div class="otd-stat"><small>Shipped late</small><strong id="otdShippedRed" class="text-danger">0</strong></div>
+                <div class="otd-stat"><small>Scan late</small><strong id="otdScanRed" class="text-danger">0</strong></div>
+                @foreach (['GOFO', 'USPS'] as $carrier)
+                    <button type="button" class="otd-stat otd-carrier" data-carrier="{{ $carrier }}" aria-pressed="false"
+                        title="Click to show only {{ $carrier }}; click again to show all">
+                        <small>{{ $carrier }} <i class="fas fa-filter"></i></small><strong>0</strong>
                     </button>
-                    <div class="dropdown">
-                        <button type="button" class="btn btn-success dropdown-toggle text-nowrap" data-bs-toggle="dropdown"
-                            aria-expanded="false">
-                            <i class="fas fa-download me-1"></i> Download
-                        </button>
-                        <ul class="dropdown-menu dropdown-menu-end">
-                            <li><button type="button" class="dropdown-item" data-download="all">All rows</button></li>
-                            <li><button type="button" class="dropdown-item" data-download="active">Filtered rows</button></li>
-                        </ul>
-                    </div>
+                @endforeach
+            </div>
+            <div class="d-flex flex-nowrap justify-content-end align-items-center mb-2 gap-2" data-tcb-toolbar>
+                <input type="search" id="otdSearch" class="form-control form-control-sm" placeholder="Search order, SKU, tracking"
+                    style="width: 220px;">
+                <input type="file" id="otdFile" class="d-none" accept=".csv,.tsv,.txt,.xlsx,.xls">
+                <button type="button" id="otdUpload" class="btn btn-primary btn-sm text-nowrap">
+                    <i class="fas fa-upload me-1"></i> Upload
+                </button>
+                <div class="dropdown">
+                    <button type="button" class="btn btn-success btn-sm dropdown-toggle text-nowrap" data-bs-toggle="dropdown"
+                        aria-expanded="false">
+                        <i class="fas fa-download me-1"></i> Download
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><button type="button" class="dropdown-item" data-download="all">All rows</button></li>
+                        <li><button type="button" class="dropdown-item" data-download="active">Filtered rows</button></li>
+                    </ul>
                 </div>
             </div>
             <div id="otdMessage" class="alert d-none" role="alert"></div>
