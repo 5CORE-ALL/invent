@@ -85,6 +85,7 @@
         #pbc-edit-modal .pbc-new-prc { width: 92px; }
         #pbc-edit-modal tr.pbc-ch-off td { color: #6c757d; background: #f8f9fa; }
     </style>
+    @include('market-places.partials.pricing-by-channel-drawers', ['pbcDrawerPart' => 'css'])
 @endsection
 
 @section('script')
@@ -707,4 +708,5 @@
         });
     });
 </script>
+@include('market-places.partials.pricing-by-channel-drawers', ['pbcDrawerPart' => 'script'])
 @endsection
