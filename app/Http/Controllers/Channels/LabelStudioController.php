@@ -190,7 +190,7 @@ class LabelStudioController extends Controller
     /** Orders waiting for a label (Veeqo is where every channel's orders land). */
     public function orders(Request $request, VeeqoApiService $veeqo)
     {
-        if (! $veeqo->isConfigured()) {
+        if ($this->usesVeeqo() && ! $veeqo->isConfigured()) {
             return response()->json(['ok' => false, 'message' => 'Veeqo is not connected (VEEQO_API_KEY).', 'data' => []]);
         }
         $refresh = $request->boolean('refresh');
