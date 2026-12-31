@@ -273,6 +273,7 @@
             const table = new Tabulator('#lsr-table', {
                 ajaxURL: @json(route('ebay1.late.shipment.report.data')),
                 layout: 'fitDataFill',
+                columnDefaults: { hozAlign: 'center', headerHozAlign: 'center' },
                 height: '600px',
                 pagination: true,
                 paginationSize: 100,
@@ -292,12 +293,12 @@
                     yesNo('Counted', 'counted', { headerTooltip: 'Transaction counted in the late shipment rate' }),
                     yesNo('Tracking late', 'tracking_late'),
                     yesNo('Buyer late', 'buyer_late', { visible: false }),
-                    { title: 'Handling days', field: 'stated_handling_time', visible: false, hozAlign: 'right', sorter: 'number', headerFilter: 'input', headerFilterFunc: '=' },
+                    { title: 'Handling days', field: 'stated_handling_time', visible: false, hozAlign: 'center', sorter: 'number', headerFilter: 'input', headerFilterFunc: '=' },
                     date('Handle by', 'handle_by_date'),
                     judged('Scan', 'first_scan_date', { headerTooltip: 'Red: more than 24 hours after the tracking was uploaded' }),
                     yesNo('Missed', 'handling_missed', { headerTooltip: 'Handling time missed' }),
                     {
-                        title: 'Missed hrs', field: 'missed_hours', hozAlign: 'right', sorter: 'number',
+                        title: 'Missed hrs', field: 'missed_hours', hozAlign: 'center', sorter: 'number',
                         headerTooltip: 'Handling time missed by (hours)', headerFilter: 'input', headerFilterFunc: '>=',
                         sorterParams: { alignEmptyValues: 'bottom' },
                     },
