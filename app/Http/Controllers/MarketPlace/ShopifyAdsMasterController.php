@@ -105,7 +105,7 @@ class ShopifyAdsMasterController extends Controller
             foreach ($this->tiktok2Rows() as $tt2) {
                 $rows[] = $tt2;
             }
-            foreach (array_merge($this->pinterestRows(), $this->chatgptRows(), $this->tiktok1WebsiteRows()) as $social) {
+            foreach (array_merge($this->pinterestRows(), $this->chatgptRows()) as $social) {
                 $rows[] = $social;
             }
             $rows[] = $this->metaAllChannelsMetrics('Facebook');
@@ -1469,7 +1469,7 @@ class ShopifyAdsMasterController extends Controller
             $instagram['_children'][] = $this->metaChannelMetrics('Instagram'.$sep.$suffix, 'Insta', $adTypes, true);
         }
 
-        return array_merge($this->googleMetricRows(), $this->tiktokRows(), $this->tiktok2Rows(), $this->pinterestRows(), $this->chatgptRows(), $this->tiktok1WebsiteRows(), [
+        return array_merge($this->googleMetricRows(), $this->tiktokRows(), $this->tiktok2Rows(), $this->pinterestRows(), $this->chatgptRows(), [
             $facebook,
             $instagram,
         ]);
@@ -2582,17 +2582,6 @@ class ShopifyAdsMasterController extends Controller
     private function pinterestRows(): array
     {
         return [$this->metricRow('Pinterest Ads')];
-    }
-
-    /**
-     * TikTok 1 Website row, linked to /tiktok-1-website. That page is still a blank placeholder with no
-     * data source, so every figure reads 0 until it has one; fill the row from there when it does.
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    private function tiktok1WebsiteRows(): array
-    {
-        return [$this->metricRow('TikTok 1 Website')];
     }
 
     /**

@@ -1313,9 +1313,6 @@
                         <li>
                             <a href="{{ route('tiktok2.dashboard') }}">Tiktok 2 shop GMV</a>
                         </li>
-                        <li>
-                            <a href="{{ route('tiktok1.website') }}">TikTok 1 Website</a>
-                        </li>
                         {{-- Ads Masters: channel ads groups (links only show when their route exists) --}}
                         @php
                             $adsMasterGroups = [
