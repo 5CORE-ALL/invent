@@ -291,12 +291,12 @@
                     Object.assign(date('Sold', 'transaction_date'), { visible: false }),
                     date('Paid', 'payment_cleared_date'),
                     judged('Shipped', 'tracking_upload_date', { headerTooltip: 'Tracking uploaded. Red: after the Handle by time' }),
+                    judged('Scan', 'first_scan_date', { headerTooltip: 'Red: more than 24 hours after the tracking was uploaded' }),
                     yesNo('Counted', 'counted', { headerTooltip: 'Transaction counted in the late shipment rate' }),
                     yesNo('Tracking late', 'tracking_late'),
                     yesNo('Buyer late', 'buyer_late', { visible: false }),
                     { title: 'Handling days', field: 'stated_handling_time', visible: false, hozAlign: 'center', sorter: 'number', headerFilter: 'input', headerFilterFunc: '=' },
                     date('Handle by', 'handle_by_date'),
-                    judged('Scan', 'first_scan_date', { headerTooltip: 'Red: more than 24 hours after the tracking was uploaded' }),
                     yesNo('Missed', 'handling_missed', { headerTooltip: 'Handling time missed' }),
                     {
                         title: 'Missed hrs', field: 'missed_hours', hozAlign: 'center', sorter: 'number',
