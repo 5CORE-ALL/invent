@@ -1111,6 +1111,14 @@ class LabelStudioController extends Controller
         @set_time_limit(300);
         $ids = array_values(array_filter(array_map('intval', explode(',', (string) $request->input('ids', '')))));
         $q = ShippingLabelPurchase::query()->where('status', 'purchased')->orderBy('id');
+        $tracked = Schema::hasColumn('shipping_label_purchases', 'downloaded_at');
+        // only_new = skip the labels that were already downloaded (they stay in the list and can be downloaded again on purpose).
+        if ($request->boolean('only_new')) {
+            if (! $tracked) {
+                abort(422, 'Run php artisan migrate first: the downloaded column is missing, so new labels cannot be told apart yet.');
+            }
+            $q->whereNull('downloaded_at');
+        }
         if ($ids !== []) {
             $q->whereIn('id', array_slice($ids, 0, 1000));
         } else {
@@ -1129,6 +1137,7 @@ class LabelStudioController extends Controller
         }
         $added = 0;
         $used = [];
+        $packed = [];
         foreach ($rows as $r) {
             if ((! $r->label_path || ! Storage::disk('local')->exists($r->label_path)) && $r->label_url) {
                 $this->storeLabelFromUrl($r);
@@ -1147,17 +1156,44 @@ class LabelStudioController extends Controller
             $used[$name] = true;
             $zip->addFile(Storage::disk('local')->path($r->label_path), $name);
             $added++;
+            $packed[] = $r->id;
         }
         if ($added === 0) {
             $zip->close();
             @unlink($zipPath);
-            abort(404, 'None of the selected purchases has a label file stored.');
+            abort(404, $request->boolean('only_new') ? 'There are no new labels to download: every label in this list was downloaded before.' : 'None of the selected purchases has a label file stored.');
         }
         $zip->close();
+        // Remember what went into this ZIP, so the next 'download new' leaves these labels out.
+        if ($tracked && $packed !== []) {
+            try {
+                ShippingLabelPurchase::query()->whereIn('id', $packed)->update(['downloaded_at' => now(), 'downloaded_count' => \Illuminate\Support\Facades\DB::raw('downloaded_count + 1')]);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
 
         return response()->download($zipPath, 'labels-'.date('Y-m-d-His').'.zip')->deleteFileAfterSend(true);
     }
 
+    /** Mark labels as downloaded (state "downloaded") or as new again (state "new"). Nothing is deleted. */
+    public function markDownloaded(Request $request)
+    {
+        if (! Schema::hasTable('shipping_label_purchases') || ! Schema::hasColumn('shipping_label_purchases', 'downloaded_at')) {
+            return response()->json(['ok' => false, 'message' => 'Run php artisan migrate first (the downloaded column is missing).'], 422);
+        }
+        $data = $request->validate([
+            'ids' => 'required|array|min:1|max:2000',
+            'ids.*' => 'integer',
+            'state' => 'required|in:downloaded,new',
+        ]);
+        $q = ShippingLabelPurchase::query()->where('status', 'purchased')->whereIn('id', $data['ids']);
+        $n = $data['state'] === 'downloaded'
+            ? $q->whereNull('downloaded_at')->update(['downloaded_at' => now()])
+            : $q->update(['downloaded_at' => null]);
+
+        return response()->json(['ok' => true, 'changed' => $n, 'message' => $n.' label'.($n === 1 ? '' : 's').' marked as '.($data['state'] === 'downloaded' ? 'downloaded' : 'new').'.']);
+    }
     public function label(int $id)
     {
         $row = ShippingLabelPurchase::query()->findOrFail($id);
@@ -1189,6 +1225,8 @@ class LabelStudioController extends Controller
             'cheapest_amount' => $r->cheapest_amount, 'tracking_number' => $r->tracking_number, 'status' => $r->status,
             'error' => $r->error, 'to_name' => $r->to_name, 'to_zip' => $r->to_zip,
             'shopify_status' => (string) ($r->shopify_status ?? ''), 'shopify_note' => (string) ($r->shopify_note ?? ''),
+            'downloaded_at' => $r->downloaded_at ? \Illuminate\Support\Carbon::parse($r->downloaded_at)->format('Y-m-d H:i') : '',
+            'downloaded_count' => (int) ($r->downloaded_count ?? 0),
             'has_label' => (bool) ($r->label_path || $r->label_url),
             'label_href' => ($r->label_path || $r->label_url) ? route('label.studio.label', $r->id) : null,
         ];

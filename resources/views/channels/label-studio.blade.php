@@ -249,11 +249,26 @@
                     <span class="ls-spacer"></span>
                     <span class="ls-sub" id="lsBoughtNote"></span>
                     <button type="button" class="ls-btn ghost" id="lsRemoveFailed" style="display:none" title="Delete the failed attempts listed below (bought labels are never removed)">Remove failed</button>
-                    <button type="button" class="ls-btn pri" id="lsDownloadAll" title="Download every label listed below in one ZIP file">Download all labels (ZIP)</button>
+                    <button type="button" class="ls-btn pri" id="lsDownloadNew" title="Download only the labels that were not downloaded before, in one ZIP. They are marked as downloaded; older labels stay in the list.">Download new labels (ZIP)</button>
+                </div>
+                <div class="ls-toolbar" style="margin-top:-4px" id="lsManageBar">
+                    <select class="ls-select" id="lsBoughtState" title="Which labels to list">
+                        <option value="all">All labels</option>
+                        <option value="new">New (not downloaded)</option>
+                        <option value="done">Downloaded before</option>
+                    </select>
+                    <button type="button" class="ls-btn ghost" id="lsDownloadSel" title="Download the ticked labels again or for the first time">Download ticked</button>
+                    <button type="button" class="ls-btn ghost" id="lsMarkDone" title="Mark the ticked labels as downloaded (nothing is deleted)">Mark ticked as downloaded</button>
+                    <button type="button" class="ls-btn ghost" id="lsMarkNew" title="Mark the ticked labels as new again so the next download includes them">Mark ticked as new</button>
+                    <button type="button" class="ls-btn ghost" id="lsMarkAllDone" title="Mark every label in the list below as downloaded, without downloading (use once for labels you already printed)">Mark all listed as downloaded</button>
+                    <button type="button" class="ls-btn ghost" id="lsDownloadAll" title="Download every label listed below, also the ones downloaded before">Download all listed (again)</button>
+                    <span class="ls-spacer"></span>
+                    <span class="ls-sub" id="lsSelNote"></span>
                 </div>
                 <form id="lsDlForm" method="POST" action="{{ route('label.studio.labels.download') }}" target="_blank" style="display:none">
                     @csrf
                     <input type="hidden" name="ids" id="lsDlIds" value="">
+                    <input type="hidden" name="only_new" id="lsDlOnlyNew" value="0">
                 </form>
                 <div id="lsBoughtTable"></div>
             </div>
@@ -288,6 +303,7 @@
                 purchases: @json(route('label.studio.purchases')),
                 removeFailed: @json(route('label.studio.purchases.remove-failed')),
                 purchasesBase: @json(url('/label-studio/purchases')),
+                markDownloaded: @json(route('label.studio.labels.mark')),
             },
             canBuy: @json($canBuy),
             veeqoSource: @json(strtolower((string) config('services.label_studio.source', 'marketplaces')) === 'veeqo'),
@@ -665,7 +681,11 @@
         function buildBought() {
             boughtTable = new Tabulator('#lsBoughtTable', {
                 data: [], layout: 'fitColumns', height: '62vh', placeholder: 'No labels bought here yet.', pagination: true, paginationSize: 50,
+                index: 'id', selectableRows: true, selectableRowsRangeMode: 'click',
+                rowFormatter: (row) => { const r = row.getData(); row.getElement().style.background = (r.status === 'purchased' && !r.downloaded_at) ? '#f5f3ff' : ''; },
+                rowHeader: { formatter: 'rowSelection', titleFormatter: 'rowSelection', headerSort: false, resizable: false, frozen: true, headerHozAlign: 'center', hozAlign: 'center', width: 40 },
                 columns: [
+                    { title: 'Download', field: 'downloaded_at', width: 130, formatter: (c) => { const r = c.getData(); if (r.status !== 'purchased') return ''; return r.downloaded_at ? '<span class="ls-pill green" title="Downloaded ' + esc(r.downloaded_at) + (r.downloaded_count > 1 ? ' (' + r.downloaded_count + ' times)' : '') + '">downloaded</span><div class="ls-sub">' + esc(r.downloaded_at) + '</div>' : '<span class="ls-pill amber">NEW</span>'; } },
                     { title: 'When', field: 'created_at', width: 140 },
                     { title: 'Order', field: 'order_number', minWidth: 120, formatter: (c) => '<span class="ls-strong">' + esc(c.getValue() || '-') + '</span>' },
                     { title: 'SKU', field: 'skus', minWidth: 130, formatter: (c) => c.getValue() ? '<span class="ls-strong" title="' + esc(c.getValue()) + '">' + esc(c.getValue()) + '</span>' : '<span class="ls-sub">-</span>' },
@@ -694,6 +714,7 @@
                       cellClick: (e, c) => { if (e.target.closest('.ls-rm1')) removeFailed([c.getData().id]); } },
                 ],
             });
+            boughtTable.on('rowSelectionChanged', () => updateSelNote());
         }
         async function loadBought() {
             const res = await api(window.LS.urls.purchases, { method: 'GET' });
@@ -705,6 +726,7 @@
         function applyBoughtFilters() {
             const q = $('#lsBoughtSearch').value.trim().toLowerCase();
             const range = $('#lsBoughtRange').value;
+            const state = $('#lsBoughtState').value;
             const d = new Date();
             const ymd = (x) => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
             let from = '';
@@ -712,11 +734,19 @@
             else if (range !== 'all') { d.setDate(d.getDate() - (parseInt(range, 10) - 1)); from = ymd(d); }
             boughtTable.setFilter((r) => {
                 if (from && String(r.created_at || '').slice(0, 10) < from) return false;
+                if (state === 'new' && !(r.status === 'purchased' && !r.downloaded_at)) return false;
+                if (state === 'done' && !(r.status === 'purchased' && r.downloaded_at)) return false;
                 return !q || [r.order_number, r.skus, r.tracking_number, r.carrier, r.service, r.to_name].join(' ').toLowerCase().includes(q);
             });
             const n = boughtTable.getData('active').filter((r) => r.status === 'purchased' && r.has_label).length;
             $('#lsBoughtNote').textContent = n + ' label' + (n === 1 ? '' : 's') + ' listed';
+            const listed = boughtTable.getData('active').filter((r) => r.status === 'purchased' && r.has_label);
+            const nNew = listed.filter((r) => !r.downloaded_at).length;
             $('#lsDownloadAll').disabled = n === 0;
+            $('#lsDownloadNew').disabled = nNew === 0;
+            $('#lsDownloadNew').textContent = 'Download new labels (' + nNew + ')';
+            $('#lsMarkAllDone').disabled = nNew === 0;
+            updateSelNote();
             const failed = boughtTable.getData('active').filter((r) => r.status !== 'purchased').length;
             const rb = $('#lsRemoveFailed');
             rb.style.display = failed ? '' : 'none';
@@ -733,14 +763,46 @@
         $('#lsRemoveFailed').addEventListener('click', () => removeFailed(null));
         $('#lsBoughtSearch').addEventListener('input', applyBoughtFilters);
         $('#lsBoughtRange').addEventListener('change', applyBoughtFilters);
-        $('#lsDownloadAll').addEventListener('click', () => {
-            const ids = boughtTable.getData('active').filter((r) => r.status === 'purchased' && r.has_label).map((r) => r.id);
-            if (!ids.length) { toast('No labels in this list to download.', 'err'); return; }
+        // One ZIP: onlyNew = leave out labels that were downloaded before. The server marks what it packed as downloaded.
+        function downloadZip(ids, onlyNew) {
+            if (!ids.length) { toast('No labels to download.', 'err'); return; }
             $('#lsDlIds').value = ids.join(',');
+            $('#lsDlOnlyNew').value = onlyNew ? '1' : '0';
             $('#lsDlForm').submit();
-            toast('Preparing ' + ids.length + ' labels as one ZIP...', 'ok');
+            $('#lsDlOnlyNew').value = '0';
+            toast('Preparing ' + ids.length + ' label' + (ids.length === 1 ? '' : 's') + ' as one ZIP...', 'ok');
+            // the page learns which labels are now "downloaded" by reading the list again
+            [3500, 9000].forEach((ms) => setTimeout(() => { loadBought(); }, ms));
+        }
+        const listedLabels = () => boughtTable.getData('active').filter((r) => r.status === 'purchased' && r.has_label);
+        const tickedLabels = () => boughtTable.getSelectedData().filter((r) => r.status === 'purchased' && boughtTable.getData('active').some((a) => a.id === r.id));
+        function updateSelNote() {
+            const n = boughtTable.getSelectedData().length;
+            $('#lsSelNote').textContent = n ? n + ' ticked' : 'Tick labels to download or mark them';
+            ['#lsDownloadSel', '#lsMarkDone', '#lsMarkNew'].forEach((s) => { $(s).disabled = n === 0; });
+        }
+        async function markLabels(ids, state) {
+            if (!ids.length) { toast('Nothing to mark.', 'err'); return; }
+            const res = await api(window.LS.urls.markDownloaded, { method: 'POST', body: JSON.stringify({ ids, state }) });
+            toast(res.message || (res.ok ? 'Done.' : 'Could not update.'), res.ok ? 'ok' : 'err');
+            if (res.ok) { boughtTable.deselectRow(); await loadBought(); }
+        }
+        $('#lsDownloadNew').addEventListener('click', () => downloadZip(listedLabels().filter((r) => !r.downloaded_at).map((r) => r.id), true));
+        $('#lsDownloadAll').addEventListener('click', () => {
+            const ids = listedLabels().map((r) => r.id);
+            if (ids.length && listedLabels().some((r) => r.downloaded_at) && !confirm('Download all ' + ids.length + ' listed labels, including the ones downloaded before?')) return;
+            downloadZip(ids, false);
         });
-
+        $('#lsDownloadSel').addEventListener('click', () => downloadZip(tickedLabels().filter((r) => r.has_label).map((r) => r.id), false));
+        $('#lsMarkDone').addEventListener('click', () => markLabels(tickedLabels().map((r) => r.id), 'downloaded'));
+        $('#lsMarkNew').addEventListener('click', () => markLabels(tickedLabels().map((r) => r.id), 'new'));
+        $('#lsMarkAllDone').addEventListener('click', () => {
+            const ids = listedLabels().filter((r) => !r.downloaded_at).map((r) => r.id);
+            if (!ids.length) return;
+            if (!confirm('Mark ' + ids.length + ' listed label' + (ids.length === 1 ? '' : 's') + ' as downloaded without downloading them? Nothing is deleted.')) return;
+            markLabels(ids, 'downloaded');
+        });
+        $('#lsBoughtState').addEventListener('change', applyBoughtFilters);
         /* ---------- drawer / rate shopper ---------- */
         const drawer = $('#lsDrawer'), scrim = $('#lsScrim'), body = $('#lsDBody');
         let quoteRun = 0, pending = [], ctx = null, last = null, view = { carrier: '', sort: 'price', buyOnly: false };
@@ -1172,7 +1234,7 @@
                 const ids = ok.map((r) => r.purchase_id).filter(Boolean);
                 $('#bkWarn').innerHTML = '<div class="ls-warn" style="margin-top:8px;background:' + (bad.length ? '#fff7ed' : '#ecfdf5') + '"><b>' + ok.length + ' bought' + (bad.length ? ', ' + bad.length + ' not bought' : '') + '.</b> ' +
                     (ids.length ? 'Labels are saved in Purchased labels. <button class="ls-btn pri" id="bkZip" style="padding:5px 12px;margin-left:6px">Download these labels (ZIP)</button>' : '') + '</div>';
-                const z = $('#bkZip'); if (z) z.onclick = () => { $('#lsDlIds').value = ids.join(','); $('#lsDlForm').submit(); };
+                const z = $('#bkZip'); if (z) z.onclick = () => downloadZip(ids, false);
                 toast(ok.length + ' labels bought' + (bad.length ? ', ' + bad.length + ' failed (see Status)' : ''), bad.length ? 'err' : 'ok');
             };
             draw();
