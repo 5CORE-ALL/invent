@@ -161,7 +161,7 @@ class EbayItemNotReceivedReportController extends Controller
     }
 
     /** Ticks or unticks a case as removed. */
-    public function saveRemoved(Request $request, int $channel, EbayItemNotReceivedRecord $record): JsonResponse
+    public function saveRemoved(Request $request, EbayItemNotReceivedRecord $record, int $channel): JsonResponse
     {
         $data = $request->validate(['removed' => ['required', 'boolean']]);
         $record->forceFill(['removed' => (bool) $data['removed']])->save();
@@ -170,7 +170,7 @@ class EbayItemNotReceivedReportController extends Controller
     }
 
     /** Saves a row's remark. Earlier remarks are kept as its history. */
-    public function saveRemark(Request $request, int $channel, EbayItemNotReceivedRecord $record): JsonResponse
+    public function saveRemark(Request $request, EbayItemNotReceivedRecord $record, int $channel): JsonResponse
     {
         $request->validate(['remark' => ['present', 'nullable', 'string', 'max:1000']]);
         $remark = (string) $request->input('remark');

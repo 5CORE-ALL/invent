@@ -175,7 +175,7 @@ class EbayLateShipmentReportController extends Controller
     }
 
     /** Saves a row's remark. Earlier remarks are kept as its history. */
-    public function saveRemark(Request $request, int $channel, EbayLateShipmentRecord $record): JsonResponse
+    public function saveRemark(Request $request, EbayLateShipmentRecord $record, int $channel): JsonResponse
     {
         $request->validate(['remark' => ['present', 'nullable', 'string', 'max:1000']]);
         $remark = (string) $request->input('remark');
