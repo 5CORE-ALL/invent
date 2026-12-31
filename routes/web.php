@@ -20,7 +20,6 @@ use App\Http\Controllers\Kpi\KpiShippingController;
 use App\Http\Controllers\Campaigns\AmazonAdRunningController;
 use App\Http\Controllers\Campaigns\AmazonCPCZeroController;
 use App\Http\Controllers\Campaigns\AmazonFbaAcosController;
-use App\Http\Controllers\Campaigns\AmazonPinkDilAdController;
 use App\Http\Controllers\Campaigns\AmazonSbBudgetController;
 use App\Http\Controllers\Campaigns\AmazonSpBudgetController;
 use App\Http\Controllers\Campaigns\AmzCorrectlyUtilizedController;
@@ -7958,8 +7957,6 @@ Route::post('/amz-competitor-analysis/lmp-status', [\App\Http\Controllers\Market
     });
 
     Route::controller(AmazonSpBudgetController::class)->group(function () {
-        Route::get('/amazon-sp/amz-utilized-bgt-kw', 'amzUtilizedBgtKw')->name('amazon-sp.amz-utilized-bgt-kw');
-        Route::get('/amazon-sp/get-amz-utilized-bgt-kw', 'getAmzUtilizedBgtKw');
         Route::get('/amazon-sp/get-utilization-chart-data', 'getAmazonUtilizationChartData');
         Route::get('/amazon-sp/get-utilization-counts', 'getAmazonUtilizationCounts');
         Route::post('/update-amazon-sp-bid-price', 'updateAmazonSpBidPrice');
@@ -8026,11 +8023,6 @@ Route::post('/amz-competitor-analysis/lmp-status', [\App\Http\Controllers\Market
     Route::controller(AmazonAdRunningController::class)->group(function () {
         Route::get('/amazon/ad-running/list', 'index')->name('amazon.ad-running.list');
         Route::get('/amazon/ad-running/data', 'getAmazonAdRunningData');
-    });
-
-    Route::controller(AmazonPinkDilAdController::class)->group(function () {
-        Route::get('/amazon/pink-dil/pt/ads', 'amazonPinkDilPtAds')->name('amazon.pink.dil.pt.ads');
-        Route::get('/amazon/pink-dil/pt/ads/data', 'getAmazonPinkDilPtAdsData');
     });
 
     Route::get('/ai-title-manager', [\App\Http\Controllers\ProductMaster\ProductMasterController::class, 'aiTitleManager'])->name('ai.title.manager');

@@ -757,11 +757,6 @@ class AmazonSpBudgetController extends Controller
     }
 
     
-    public function amzUtilizedBgtKw(){
-        return view('campaign.amz-utilized-bgt-kw');
-    }
-
-
     public function getAmazonUtilizationCounts(Request $request)
     {
         try {

@@ -1341,8 +1341,6 @@
                                     'amazon.ads.fbm-targeting' => 'Keyword Targeting',
                                     'amazon.ads.campaign-link.index' => 'Campaign Link Amz',
                                     'amazon.ads.negative-link.index' => 'Negative Link Amz',
-                                    'amazon.pink.dil.pt.ads' => 'Amz Pink Dil PT Ads',
-                                    'amazon-sp.amz-utilized-bgt-kw' => 'Amz KW Over Utilized',
                                     'amazon-sp.amz-under-utilized-bgt-kw' => 'Amz KW Under Utilized',
                                     'amazon.amz-correctly-utilized-bgt-kw' => 'Amz KW Correctly Utilized',
                                     'amazon-sp.amz-utilized-bgt-pt' => 'Amz PT Over Utilized',
@@ -1879,21 +1877,6 @@
                                             </ul>
                                         </div>
                                     </li> --}}
-                                    {{-- <li>
-                                        <a data-bs-toggle="collapse" href="#amazonPinkDilAds" aria-expanded="false"
-                                            aria-controls="amazonPinkDilAds">
-                                            <span>Amz FBM Pink Dil Ads</span>
-                                            <span class="menu-arrow"></span>
-                                        </a>
-                                        <div class="collapse" id="amazonPinkDilAds">
-                                            <ul class="side-nav-fourth-level">
-                                                <li>
-                                                    <a href="{{ route('amazon.pink.dil.pt.ads') }}">Amz FBM Pink
-                                                        PT</a>
-                                                </li>
-                                            </ul>
-                                        </div>
-                                    </li> --}}
                                     <li>
                                         <a data-bs-toggle="collapse" href="#amazonBudget" aria-expanded="false"
                                             aria-controls="amazonBudget">
@@ -1934,10 +1917,6 @@
                                                     <a href="{{ route('amazon.ads.categories') }}">Ads Categories Amz</a>
                                                 </li>
                                                 {{-- <li>
-                                                    <a href=" {{ route('amazon-sp.amz-utilized-bgt-kw') }} "> >
-                                                        UTILIZED BGT KW</a>
-                                                </li>
-                                                <li>
                                                     <a href=" {{ route('amazon-sb.amz-utilized-bgt-hl') }} "> >
                                                         UTILIZED BGT HL</a>
                                                 </li>

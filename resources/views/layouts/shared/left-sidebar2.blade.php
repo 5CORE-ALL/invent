@@ -934,9 +934,6 @@
                                                         <a href=" {{ route('campaign.over') }} ">Over utilised</a>
                                                     </li>
                                                     <li>
-                                                        <a href=" {{ route('amazon-sp.amz-utilized-bgt-kw') }} ">AMZ > UTILIZED BGT KW</a>
-                                                    </li>
-                                                    <li>
                                                         <a href=" {{ route('amazon-sb.amz-utilized-bgt-hl') }} ">AMZ > UTILIZED BGT HL</a>
                                                     </li>
                                                     <li>
