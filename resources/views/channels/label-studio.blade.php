@@ -406,8 +406,34 @@
             // Orders to ship = listed orders that still have no tracking (red dot).
             $('#lsOrdersCount').textContent = ordersTable.getData('active').filter((r) => !r.label_bought).length;
         }
-        async function loadOrders(refresh) {
-            $('#lsOrdersNote').textContent = 'Loading orders from Veeqo...';
+        // Best rates are fetched by the server in the background and saved for everyone; this page only reads them.
+        let pricingTimer = null;
+        function schedulePricingPoll(res) {
+            clearTimeout(pricingTimer);
+            const p = res && res.pricing;
+            const el = $('#lsFetchRates');
+            if (el) el.textContent = p && p.pending > 0 ? 'Getting best rates in the background: ' + p.pending + ' left...' : '';
+            if (p && p.pending > 0) pricingTimer = setTimeout(pollPricing, 12000);
+        }
+        async function pollPricing() {
+            if (document.visibilityState !== 'visible') { pricingTimer = setTimeout(pollPricing, 12000); return; }
+            const res = await api(window.LS.urls.orders, { method: 'GET' });
+            if (!res.ok) { pricingTimer = setTimeout(pollPricing, 20000); return; }
+            const known = new Map(orders.map((o) => [o.order_id, o]));
+            const list = res.data || [];
+            if (list.length !== orders.length || list.some((d) => !known.has(d.order_id))) { await loadOrders(false, true); return; } // the list itself changed
+            list.forEach((d) => {
+                const o = known.get(d.order_id);
+                const upd = {};
+                if (d.best && (!o.best || o.best.amount !== d.best.amount || o.best.label !== d.best.label)) upd.best = d.best;
+                if (!o.best && (d.best_err || '') !== (o.best_err || '')) upd.best_err = d.best_err || '';
+                if (d.label_bought && !o.label_bought) upd.label_bought = d.label_bought;
+                if (Object.keys(upd).length) { Object.assign(o, upd); const row = ordersTable.getRow(o.order_id); if (row) row.update(upd); }
+            });
+            schedulePricingPoll(res);
+        }
+        async function loadOrders(refresh, quiet) {
+            if (!quiet) $('#lsOrdersNote').textContent = 'Loading orders from Veeqo...';
             const res = await api(window.LS.urls.orders + (refresh ? '?refresh=1' : ''), { method: 'GET' });
             if (!res.ok) { $('#lsOrdersNote').textContent = res.message || 'Could not load orders.'; toast(res.message || 'Could not load orders', 'err'); return; }
             const keep = {};
@@ -420,7 +446,7 @@
             sel.value = cur;
             applyOrderFilters();
             if (res.stale) setTimeout(() => loadOrders(false), 8000); // the list is rebuilt in the background; pick up the new one
-            else setTimeout(() => fetchAllRates(true), 400); // price every order that has no rate yet, automatically
+            else schedulePricingPoll(res); // the server prices the orders that have no rate yet; keep reading until they are done
             $('#lsOrdersNote').textContent = (res.stale ? 'Showing the last list, updating... · ' : '') + (res.message ? res.message + ' · ' : '') + orders.length + ' orders' + (res.merged ? ' (' + res.merged + ' duplicate copies merged)' : '') + ' · updated ' + new Date(res.at || Date.now()).toLocaleTimeString();
         }
         ['input', 'change'].forEach((ev) => ['#lsSearch', '#lsChannel', '#lsNeedsSize', '#lsHideBought', '#lsAge'].forEach((s) => $(s).addEventListener(ev, applyOrderFilters)));
@@ -477,9 +503,8 @@
                 if (!res.ok) { btn.disabled = false; btn.textContent = 'Save rules'; toast(res.message || 'Could not save the rules', 'err'); return; }
                 window.LS.fetchRules = { slabs: res.slabs, updated_by: res.updated_by, updated_at: res.updated_at };
                 closeModal(); $('#lsModal').classList.remove('wide');
-                toast(res.message + ' Re-pricing the orders with them...', 'ok');
-                if (fetchingRates) { fetchRun++; fetchingRates = false; }
-                fetchAllRates(false);
+                toast(res.message + ' The server is re-pricing the orders with them...', 'ok');
+                loadOrders(false, true);
             };
             draw();
         }
@@ -566,17 +591,10 @@
         // Clicking the button while a run is going stops it at once (a slow answer can no longer keep it stuck on "Stopping...").
         let fetchRun = 0, lastProgress = Date.now();
         // Safety net: when a run has made no progress for 2.5 minutes it is dropped and started again with what is still unpriced.
-        setInterval(() => {
-            if (fetchingRates && Date.now() - lastProgress > 150000) { fetchRun++; fetchingRates = false; refreshFetchLabel(); fetchAllRates(true); }
-            else if (!fetchingRates && ordersTable && orders.length && document.visibilityState === 'visible') { fetchAllRates(true); } // pick up orders still without a rate
-        }, 45000);
-        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !fetchingRates && ordersTable && orders.length) fetchAllRates(true); });
         const selectedOrders = () => orders.filter((o) => o.sel && !o.label_bought);
         function refreshFetchLabel() {
             const n = selectedOrders().length;
             const bb = $('#lsBulkBuy'); if (bb) bb.textContent = n ? 'Buy ' + n + ' labels' : 'Buy labels in bulk';
-            if (fetchingRates) return;
-            $('#lsFetchRates').textContent = '';
         }
         async function fetchAllRates(auto) {
             const btn = $('#lsFetchRates');

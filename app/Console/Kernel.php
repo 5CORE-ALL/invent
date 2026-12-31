@@ -261,6 +261,13 @@ class Kernel extends ConsoleKernel
 
     protected function schedule(Schedule $schedule)
     {
+        // Label Studio: best shipping rate of every waiting order, saved for all users (also started by the page itself).
+        $schedule->command('label-studio:price-orders')
+            ->everyTenMinutes()
+            ->withoutOverlapping(30)
+            ->runInBackground()
+            ->name('label-studio-price-orders');
+
         // Carrier Claims Incentive badge: save the L30 claims-received amount as a history dot on the 1st of every month.
         $schedule->command('carrier-claims:snapshot-incentive')
             ->monthlyOn(1, '00:10')

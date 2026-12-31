@@ -174,6 +174,15 @@ class LabelStudioController extends Controller
         usort($slabs, static fn ($a, $b) => $a['min_lb'] <=> $b['min_lb']);
         $payload = ['slabs' => $slabs, 'updated_by' => (string) (Auth::user()->name ?? ''), 'updated_at' => now()->toDateTimeString()];
         Storage::disk('local')->put(self::FETCH_RULES_FILE, json_encode($payload, JSON_PRETTY_PRINT));
+        // New rules = new prices for every order: the saved best rates are dropped and the background pricer fills them again.
+        try {
+            if (Schema::hasTable('label_studio_best_rates')) {
+                \Illuminate\Support\Facades\DB::table('label_studio_best_rates')->delete();
+            }
+            Cache::forget('label_studio_pricer_kick');
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         return response()->json(['ok' => true, 'message' => count($slabs) ? 'Fetch rules saved.' : 'Fetch rules cleared: every connected API is asked again.'] + $payload);
     }
@@ -233,6 +242,8 @@ class LabelStudioController extends Controller
             $groups[$key][] = $row;
         }
         $rows = [];
+        $pending = 0;
+        $pricingFrom = date('Y-m-d', strtotime('-'.self::PRICE_DAYS.' days'));
         $memos = $this->recallBest(array_map(static fn ($r) => (string) ($r['order_id'] ?? ''), $payload['rows']));
         foreach ($groups as $key => $members) {
             usort($members, static fn ($a, $b) => ((int) ($a['channel_type'] === 'shopify')) <=> ((int) ($b['channel_type'] === 'shopify')));
@@ -253,11 +264,33 @@ class LabelStudioController extends Controller
             $primary['best'] = null;
             if ($primary['label_bought'] === null) {
                 $memo = $memos[(string) $primary['order_id']] ?? null;
-                if (is_array($memo) && $memo['sig'] === self::rateSignature((float) $primary['weight_oz'], (string) $primary['zip'], (float) $primary['length'], (float) $primary['width'], (float) $primary['height'])) {
+                $sigNow = self::rateSignature((float) $primary['weight_oz'], (string) $primary['zip'], (float) $primary['length'], (float) $primary['width'], (float) $primary['height']);
+                if (is_array($memo) && $memo['sig'] === $sigNow) {
                     $primary['best'] = ['amount' => $memo['amount'], 'label' => $memo['label'], 'at' => $memo['at']];
+                }
+                // The background pricer could not price this parcel (it tries again after 30 minutes): say why instead of "pricing...".
+                $primary['best_err'] = '';
+                if ($primary['best'] === null) {
+                    $fail = Cache::get(self::FAIL_CACHE.$primary['order_id']);
+                    if (is_array($fail) && ($fail['sig'] ?? '') === $sigNow) {
+                        $primary['best_err'] = (string) ($fail['msg'] ?? 'No carrier returned a rate');
+                    } elseif ((float) $primary['weight_oz'] <= 0) {
+                        $primary['best_err'] = 'No declared weight: add it in Shipping Master';
+                    } elseif (trim((string) $primary['zip']) === '') {
+                        $primary['best_err'] = 'No destination ZIP';
+                    } elseif (($primary['created_at'] ?? '') >= $pricingFrom) {
+                        $pending++;
+                    } else {
+                        $primary['best_err'] = 'Older than '.self::PRICE_DAYS.' days: not priced automatically (open Rates to price it)';
+                    }
                 }
             }
             $rows[] = $primary;
+        }
+        // Orders still waiting for a price: start the background pricer (carrier APIs are asked on the server, not by this page).
+        $pricing = ['pending' => $pending, 'running' => (bool) Cache::get(self::PRICER_ALIVE)];
+        if ($pending > 0 && ! $request->attributes->get('no_kick')) {
+            $this->kickPricer();
         }
 
         $counts = [];
@@ -280,7 +313,207 @@ class LabelStudioController extends Controller
             'data' => $rows,
             'channels' => $channels,
             'merged' => count($payload['rows']) - count($rows),
+            'pricing' => $pricing,
         ]);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Background pricer: the best rate of every waiting order is fetched on the server (not by the open page), saved
+    // for every user, and the page just reads it. Started by the page (when orders have no price), by the scheduler,
+    // or by hand: php artisan label-studio:price-orders
+    // ---------------------------------------------------------------------------------------------------------------
+
+    private const FAIL_CACHE = 'label_studio_price_fail_';
+
+    private const PRICER_ALIVE = 'label_studio_pricer_alive';
+
+    private const PRICE_DAYS = 30;
+
+    private function kickPricer(): void
+    {
+        try {
+            if (Cache::get(self::PRICER_ALIVE) || ! Cache::add('label_studio_pricer_kick', 1, 90)) {
+                return;
+            }
+            $everRan = (bool) Cache::get('label_studio_pricer_ever');
+            $spawnedBefore = (bool) Cache::get('label_studio_pricer_spawned');
+            if (! $everRan && $spawnedBefore) {
+                // The separate process never reported in on this server: run the pricer from this request instead (after the answer is sent).
+                app()->terminating(function () {
+                    try {
+                        $this->priceUnpriced(0, 1, 900);
+                    } catch (\Throwable $e) {
+                        report($e);
+                    }
+                });
+
+                return;
+            }
+            if (! $this->spawnPricer()) {
+                Cache::put('label_studio_pricer_spawned', 1, 3600);
+                app()->terminating(function () {
+                    try {
+                        $this->priceUnpriced(0, 1, 900);
+                    } catch (\Throwable $e) {
+                        report($e);
+                    }
+                });
+
+                return;
+            }
+            Cache::put('label_studio_pricer_spawned', 1, 3600);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    /** Start `php artisan label-studio:price-orders --launch` as a separate process that outlives this request. */
+    private function spawnPricer(): bool
+    {
+        if (DIRECTORY_SEPARATOR === '\\' || ! function_exists('proc_open')) {
+            return false;
+        }
+        try {
+            $php = (new \Symfony\Component\Process\PhpExecutableFinder)->find(false) ?: 'php';
+            $cmd = 'nohup '.escapeshellarg($php).' '.escapeshellarg(base_path('artisan')).' label-studio:price-orders --launch > /dev/null 2>&1 &';
+            $p = \Symfony\Component\Process\Process::fromShellCommandline($cmd, base_path());
+            $p->setTimeout(15);
+            $p->run();
+
+            return true;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
+        }
+    }
+
+    /**
+     * Price every waiting order that has no saved rate. Several workers can run side by side: worker k of n takes
+     * every n-th order of the (newest first) list.
+     *
+     * @return array{priced: int, failed: int, skipped: bool}
+     */
+    public function priceUnpriced(int $worker = 0, int $workers = 1, int $maxSeconds = 1500): array
+    {
+        $workers = max(1, $workers);
+        $lock = Cache::lock('label_studio_pricer_'.$worker.'_of_'.$workers, $maxSeconds + 120);
+        if (! $lock->get()) {
+            return ['priced' => 0, 'failed' => 0, 'skipped' => true];
+        }
+        $priced = 0;
+        $failed = 0;
+        try {
+            @set_time_limit($maxSeconds + 120);
+            @ignore_user_abort(true);
+            Cache::put('label_studio_pricer_ever', 1, 86400);
+            Cache::put(self::PRICER_ALIVE, time(), 150);
+
+            $req = Request::create('/label-studio/orders', 'GET');
+            $req->attributes->set('no_kick', true);
+            $res = $this->orders($req, app(VeeqoApiService::class));
+            $data = (array) (json_decode((string) $res->getContent(), true)['data'] ?? []);
+            $from = date('Y-m-d', strtotime('-'.self::PRICE_DAYS.' days'));
+            $todo = array_values(array_filter($data, static fn ($r) => ($r['label_bought'] ?? null) === null
+                && empty($r['best']) && ($r['best_err'] ?? '') === ''
+                && (float) ($r['weight_oz'] ?? 0) > 0 && trim((string) ($r['zip'] ?? '')) !== ''
+                && (string) ($r['created_at'] ?? '') >= $from));
+            usort($todo, static fn ($a, $b) => strcmp((string) ($b['created_at'] ?? ''), (string) ($a['created_at'] ?? '')));
+
+            $aggregator = app(ShippingRateAggregator::class);
+            $started = time();
+            foreach ($todo as $i => $r) {
+                if ($i % $workers !== $worker) {
+                    continue;
+                }
+                if (time() - $started > $maxSeconds) {
+                    break;
+                }
+                try {
+                    $this->priceOne($aggregator, $r) ? $priced++ : $failed++;
+                } catch (\Throwable $e) {
+                    report($e);
+                    $failed++;
+                }
+                Cache::put(self::PRICER_ALIVE, time(), 150);
+            }
+        } finally {
+            try {
+                $lock->release();
+            } catch (\Throwable) {
+                // expires by itself
+            }
+            Cache::forget(self::PRICER_ALIVE);
+            Cache::forget('label_studio_pricer_kick');
+        }
+
+        return ['priced' => $priced, 'failed' => $failed, 'skipped' => false];
+    }
+
+    /** @param array<string, mixed> $r one row of the orders list */
+    private function priceOne(ShippingRateAggregator $aggregator, array $r): bool
+    {
+        $orderId = (string) $r['order_id'];
+        $sig = self::rateSignature((float) $r['weight_oz'], (string) $r['zip'], (float) $r['length'], (float) $r['width'], (float) $r['height']);
+        $input = [
+            'to' => ['name' => $r['name'], 'company' => $r['company'], 'street1' => $r['street1'], 'street2' => $r['street2'], 'city' => $r['city'], 'state' => $r['state'],
+                'zip' => $r['zip'], 'country' => $r['country'], 'phone' => $r['phone'], 'email' => $r['email'], 'residential' => $r['residential']],
+            'from' => [], 'weight_oz' => $r['weight_oz'], 'length' => $r['length'], 'width' => $r['width'], 'height' => $r['height'],
+            'allocation_id' => $r['allocation_id'], 'order_id' => $orderId, 'order_number' => $r['number'],
+        ];
+        $warehouse = (array) ($r['warehouse'] ?? []);
+        if (empty($warehouse['zip'])) {
+            $warehouse = $this->veeqoWarehouses()['default'] ?? [];
+        }
+        $spec = $aggregator->normalize($input, $warehouse);
+        $problems = $aggregator->validate($spec);
+        if ($problems !== []) {
+            Cache::put(self::FAIL_CACHE.$orderId, ['sig' => $sig, 'msg' => implode(' ', $problems)], now()->addMinutes(30));
+
+            return false;
+        }
+
+        // The Fetch Rules (carriers per weight slab) decide who is asked.
+        $providers = array_values(array_filter($aggregator->providers(), static fn ($p) => $p->isConfigured()));
+        $lb = (float) $r['weight_oz'] / 16;
+        foreach ($this->loadFetchRules()['slabs'] as $slab) {
+            if ($lb >= (float) $slab['min_lb'] && ($slab['max_lb'] === null || $lb <= (float) $slab['max_lb'])) {
+                $picked = array_values(array_filter($providers, static fn ($p) => in_array($p->key(), (array) $slab['providers'], true)));
+                if ($picked !== []) {
+                    $providers = $picked;
+                }
+                break;
+            }
+        }
+
+        $sid = 'bg'.\Illuminate\Support\Str::random(16);
+        $found = false;
+        $errors = [];
+        foreach ($providers as $p) {
+            Cache::put(self::PRICER_ALIVE, time(), 150);
+            try {
+                $part = $aggregator->quoteProvider($spec, $sid, $p->key());
+            } catch (\Throwable $e) {
+                $errors[] = $p->label().': '.mb_substr($e->getMessage(), 0, 120);
+
+                continue;
+            }
+            foreach ((array) ($part['providers'] ?? []) as $st) {
+                if (($st['key'] ?? '') === $p->key() && empty($st['ok']) && ! empty($st['error'])) {
+                    $errors[] = $p->label().': '.$st['error'];
+                }
+            }
+            if (! empty($part['rates'][0]) && is_numeric($part['rates'][0]['amount'] ?? null)) {
+                $top = $part['rates'][0];
+                $this->rememberBest($orderId, $sig, (float) $top['amount'], trim((string) ($top['carrier_name'] ?? '').' '.(string) ($top['service'] ?? '')));
+                $found = true;
+            }
+        }
+        if (! $found) {
+            Cache::put(self::FAIL_CACHE.$orderId, ['sig' => $sig, 'msg' => $errors !== [] ? mb_substr(implode(' | ', array_slice($errors, 0, 3)), 0, 300) : 'No carrier returned a rate'], now()->addMinutes(30));
+        }
+
+        return $found;
     }
 
     /**
