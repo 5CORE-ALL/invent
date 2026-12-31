@@ -634,6 +634,9 @@
                             <a href="{{ route('ebay3.late.shipment.report') }}">Late Shipment Report (eBay 3)</a>
                         </li>
                         <li>
+                            <a href="{{ route('ebay1.inr.report') }}">Item Not Received (eBay 1)</a>
+                        </li>
+                        <li>
                             <a href="{{ route('negative.seller.rate') }}">Negative Seller</a>
                         </li>
                         <li>

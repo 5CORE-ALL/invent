@@ -733,7 +733,15 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::post("/late-shipment-report-ebay{$ebayLsr}/upload", [$lsrController, 'upload'])->defaults('channel', $ebayLsr)->name("ebay{$ebayLsr}.late.shipment.report.upload");
         Route::post("/late-shipment-report-ebay{$ebayLsr}/{record}/remark", [$lsrController, 'saveRemark'])->defaults('channel', $ebayLsr)->whereNumber('record')->name("ebay{$ebayLsr}.late.shipment.report.remark");
     }
-    Route::get('/cancelled-orders', [SalesCancelledOrderController::class, 'index'])->name('sales.cancelled.order');
+    // Item Not Received (eBay 1): eBay's seller standards through the API, cases from the uploaded Seller Hub report
+    foreach ([1] as $ebayInr) {
+        $inrController = \App\Http\Controllers\Channels\EbayItemNotReceivedReportController::class;
+        Route::get("/item-not-received-ebay{$ebayInr}", [$inrController, 'index'])->defaults('channel', $ebayInr)->name("ebay{$ebayInr}.inr.report");
+        Route::get("/item-not-received-ebay{$ebayInr}/data", [$inrController, 'data'])->defaults('channel', $ebayInr)->name("ebay{$ebayInr}.inr.report.data");
+        Route::get("/item-not-received-ebay{$ebayInr}/rate", [$inrController, 'rate'])->defaults('channel', $ebayInr)->name("ebay{$ebayInr}.inr.report.rate");
+        Route::post("/item-not-received-ebay{$ebayInr}/upload", [$inrController, 'upload'])->defaults('channel', $ebayInr)->name("ebay{$ebayInr}.inr.report.upload");
+        Route::post("/item-not-received-ebay{$ebayInr}/{record}/remark", [$inrController, 'saveRemark'])->defaults('channel', $ebayInr)->whereNumber('record')->name("ebay{$ebayInr}.inr.report.remark");
+    }    Route::get('/cancelled-orders', [SalesCancelledOrderController::class, 'index'])->name('sales.cancelled.order');
     Route::get('/cancelled-orders/data', [SalesCancelledOrderController::class, 'data'])->name('sales.cancelled.order.data');
     // Label Studio: price every shipping API side by side (cheapest first) and buy the label
     Route::get('/label-studio', [\App\Http\Controllers\Channels\LabelStudioController::class, 'index'])->name('label.studio');
