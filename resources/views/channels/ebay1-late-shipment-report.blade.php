@@ -243,7 +243,8 @@
             function plainTooltip(event, cell) { return escapeHtml(cell.getValue()); }
             function invTooltip(event, cell) {
                 const info = cell.getData().inv_info;
-                if (!info) return cell.getData().sku ? 'No inventory snapshot for this SKU around the sale date.' : 'No SKU found for this item.';
+                if (!info) return 'No inventory found for this row.';
+                if (info.reason) return escapeHtml(info.reason);
                 const sold = shortDate(info.sold_at);
                 const day = shortDate(info.snapshot_date);
                 const exact = info.snapshot_date === String(info.sold_at).slice(0, 10);
