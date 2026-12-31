@@ -15,6 +15,7 @@ class EbayItemNotReceivedRecord extends Model
         'delivered_date' => 'datetime',
         'case_file_date' => 'datetime',
         'included_in_rate' => 'boolean',
+        'removed' => 'boolean',
         'item_price' => 'float',
         'raw' => 'array',
     ];

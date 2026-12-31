@@ -741,6 +741,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get("/item-not-received-ebay{$ebayInr}/rate", [$inrController, 'rate'])->defaults('channel', $ebayInr)->name("ebay{$ebayInr}.inr.report.rate");
         Route::post("/item-not-received-ebay{$ebayInr}/upload", [$inrController, 'upload'])->defaults('channel', $ebayInr)->name("ebay{$ebayInr}.inr.report.upload");
         Route::post("/item-not-received-ebay{$ebayInr}/{record}/remark", [$inrController, 'saveRemark'])->defaults('channel', $ebayInr)->whereNumber('record')->name("ebay{$ebayInr}.inr.report.remark");
+        Route::post("/item-not-received-ebay{$ebayInr}/{record}/removed", [$inrController, 'saveRemoved'])->defaults('channel', $ebayInr)->whereNumber('record')->name("ebay{$ebayInr}.inr.report.removed");
     }    Route::get('/cancelled-orders', [SalesCancelledOrderController::class, 'index'])->name('sales.cancelled.order');
     Route::get('/cancelled-orders/data', [SalesCancelledOrderController::class, 'data'])->name('sales.cancelled.order.data');
     // Label Studio: price every shipping API side by side (cheapest first) and buy the label

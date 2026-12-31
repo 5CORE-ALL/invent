@@ -7,6 +7,9 @@
         .inr-stat { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 18px; min-width: 120px; text-align: center; background: #fff; }
         .inr-stat small { display: block; color: #6b7280; font-weight: 600; }
         .inr-stat strong { font-size: 1.4rem; }
+        .inr-stat-red { background: #dc2626; border-color: #dc2626; }
+        .inr-stat-red small, .inr-stat-red strong { color: #fff; }
+        .inr-removed { width: 16px; height: 16px; cursor: pointer; }
         .inr-carrier[aria-pressed="true"] { background: #e7f1ff; border-color: #0d6efd; }
         .inr-id { position: relative; display: inline-flex; }
         .inr-dot { width: 12px; height: 12px; border-radius: 50%; background: #198754; }
@@ -56,6 +59,7 @@
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <div class="d-flex flex-wrap gap-2">
                     <div class="inr-stat"><small>Cases</small><strong id="inrRows" class="text-danger">0</strong></div>
+                    <div class="inr-stat inr-stat-red" title="Cases whose Removed box is not ticked yet"><small>Not removed</small><strong id="inrNotRemoved">0</strong></div>
                     <div class="inr-stat"><small>Counted in rate</small><strong id="inrCounted">0</strong></div>
                     <div class="inr-stat" title="No delivered date in the report"><small>Not delivered</small><strong id="inrNotDelivered" class="text-danger">0</strong></div>
                     <div class="inr-stat" title="Delivered after the estimated delivery date"><small>Delivered late</small><strong id="inrLate" class="text-danger">0</strong></div>
@@ -262,6 +266,33 @@
                     + '<br><span style="opacity:.7">Snapshots are daily, so this is the day\'s figure, not the exact minute.</span>';
             }
 
+            function removedBox(cell) {
+                const box = document.createElement('input');
+                box.type = 'checkbox';
+                box.className = 'inr-removed';
+                box.checked = !!cell.getValue();
+                box.addEventListener('click', event => event.stopPropagation());
+                box.addEventListener('change', async () => {
+                    const removed = box.checked;
+                    box.disabled = true;
+                    try {
+                        const response = await fetch(@json(url('/item-not-received-ebay'.$channel)) + '/' + cell.getData().id + '/removed', {
+                            method: 'POST',
+                            headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
+                            body: JSON.stringify({ removed }),
+                        });
+                        if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error('HTTP ' + response.status + (body.message ? ': ' + body.message : '')); }
+                        await cell.getRow().update({ removed });
+                        summarise(table.getData('active'));
+                    } catch (error) {
+                        box.checked = !removed;
+                        box.disabled = false;
+                        say('danger', 'Removed not saved (' + error.message + '). Reload the page and try again.');
+                    }
+                });
+                return box;
+            }
+
             async function saveRemark(cell) {
                 const remark = String(cell.getValue() ?? '').trim();
                 try {
@@ -355,6 +386,13 @@
                         formatter: cell => cell.getValue() === null || cell.getValue() === undefined ? '' : '$' + Number(cell.getValue()).toFixed(2),
                         accessorDownload: value => value,
                     },
+                    {
+                        title: 'Removed', field: 'removed', minWidth: 70, headerTooltip: 'Tick when the case has been removed',
+                        headerFilter: 'tickCross', headerFilterParams: { tristate: true }, headerFilterEmptyCheck: value => value === null || value === undefined,
+                        sorter: 'boolean',
+                        formatter: removedBox,
+                        accessorDownload: value => value ? 'Yes' : '',
+                    },
                     text('Remarks', 'remark', {
                         minWidth: 120, widthGrow: 2, editor: 'input', editorParams: { elementAttributes: { maxlength: '1000' } },
                         tooltip: plainTooltip, formatter: 'plaintext', cellEdited: saveRemark,
@@ -379,6 +417,7 @@
                 const count = test => rows.filter(test).length;
                 const caseDays = rows.map(row => row.case_days).filter(days => days !== '' && days !== null && days !== undefined && !isNaN(Number(days)));
                 document.getElementById('inrRows').textContent = rows.length;
+                document.getElementById('inrNotRemoved').textContent = count(row => !row.removed);
                 document.getElementById('inrCounted').textContent = count(row => row.included_in_rate === 'Yes');
                 document.getElementById('inrNotDelivered').textContent = count(row => !row.delivered_date);
                 document.getElementById('inrLate').textContent = count(row => row.delay_days !== '' && Number(row.delay_days) > 0);

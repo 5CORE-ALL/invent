@@ -109,6 +109,7 @@ class EbayItemNotReceivedReportController extends Controller
             'delivered_date' => $date($r->delivered_date),
             'case_file_date' => $date($r->case_file_date),
             'included_in_rate' => $r->included_in_rate === null ? '' : ($r->included_in_rate ? 'Yes' : 'No'),
+            'removed' => (bool) $r->removed,
             ...$this->remarkFields($remarks->get($r->id, collect())),
             'last_uploaded' => $r->updated_at?->format('Y-m-d'),
         ]));
@@ -160,6 +161,15 @@ class EbayItemNotReceivedReportController extends Controller
         }
 
         return response()->json(['message' => $message]);
+    }
+
+    /** Ticks or unticks a case as removed. */
+    public function saveRemoved(Request $request, int $channel, EbayItemNotReceivedRecord $record): JsonResponse
+    {
+        $data = $request->validate(['removed' => ['required', 'boolean']]);
+        $record->forceFill(['removed' => (bool) $data['removed']])->save();
+
+        return response()->json(['removed' => (bool) $record->removed]);
     }
 
     /** Saves a row's remark. Earlier remarks are kept as its history. */
