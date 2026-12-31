@@ -18,7 +18,6 @@ use App\Http\Controllers\Auth\UserSettingsController;
 use App\Http\Controllers\IndeedController;
 use App\Http\Controllers\Kpi\KpiShippingController;
 use App\Http\Controllers\Campaigns\AmazonAdRunningController;
-use App\Http\Controllers\Campaigns\AmazonCPCZeroController;
 use App\Http\Controllers\Campaigns\AmazonFbaAcosController;
 use App\Http\Controllers\Campaigns\AmazonSbBudgetController;
 use App\Http\Controllers\Campaigns\AmazonSpBudgetController;
@@ -8094,13 +8093,6 @@ Route::post('/amz-competitor-analysis/lmp-status', [\App\Http\Controllers\Market
         Route::post('/toggle-amazon-sb-campaign-status', 'toggleAmazonSbCampaignStatus');
         Route::post('/toggle-amazon-sku-ads', 'toggleAmazonSkuAds');
         Route::put('/update-amazon-sb-campaign-bgt-price', 'updateAmazonSbCampaignBgt');
-    });
-
-    Route::controller(AmazonCPCZeroController::class)->group(function () {
-        Route::get('/amazon-kw-cpc-zero/list', 'getKwCpcZeroView')->name('amazon.kw.cpc.zero.list');
-        Route::get('/amazon-kw-cpc-zero-view-data', 'getKwCpcZeroData');
-        Route::get('/amazon-pt-cpc-zero/list', 'getPtCpcZeroView')->name('amazon.pt.cpc.zero.list');
-        Route::get('/amazon-pt-cpc-zero-view-data', 'getPtCpcZeroData');
     });
 
     Route::controller(AmazonFbaAcosController::class)->group(function () {

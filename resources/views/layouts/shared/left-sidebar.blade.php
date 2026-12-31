@@ -1341,8 +1341,6 @@
                                     'amazon.ads.fbm-targeting' => 'Keyword Targeting',
                                     'amazon.ads.campaign-link.index' => 'Campaign Link Amz',
                                     'amazon.ads.negative-link.index' => 'Negative Link Amz',
-                                    'amazon.kw.cpc.zero.list' => 'KW CPC Zero',
-                                    'amazon.pt.cpc.zero.list' => 'PT CPC Zero',
                                 ]],
                                 'EbayAds' => ['eBay Ads', [
                                     'ebay.campaign.ads' => 'eBay Campaign Ads (Raw)',
@@ -1911,23 +1909,6 @@
                                             </ul>
                                         </div>
                                     </li>
-                                    {{-- <li>
-                                        <a data-bs-toggle="collapse" href="#amazonCpc" aria-expanded="false"
-                                            aria-controls="amazonCpc">
-                                            <span>Amz FBM CPC 0</span>
-                                            <span class="menu-arrow"></span>
-                                        </a>
-                                        <div class="collapse" id="amazonCpc">
-                                            <ul class="side-nav-fourth-level">
-                                                <li>
-                                                    <a href="{{ route('amazon.kw.cpc.zero.list') }}">KW CPC ZERO</a>
-                                                </li>
-                                                <li>
-                                                    <a href="{{ route('amazon.pt.cpc.zero.list') }}">PT CPC ZERO</a>
-                                                </li>
-                                            </ul>
-                                        </div>
-                                    </li> --}}
                                     {{-- <li>
                                         <a data-bs-toggle="collapse" href="#amazonFbaACOS" aria-expanded="false"
                                             aria-controls="amazonFbaACOS">
