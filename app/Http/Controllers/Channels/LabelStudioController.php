@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class LabelStudioController extends Controller
 {
-    private const ORDERS_CACHE = 'label_studio_orders_v10'; // bumped: the INV column now holds on hand, not available
+    private const ORDERS_CACHE = 'label_studio_orders_v11'; // bumped: the INV column now holds on hand, not available
 
     /** Best rate found for an order (key suffix = Veeqo order id), kept so a page reload shows it without asking the carriers again. */
     private const BEST_CACHE = 'label_studio_best_';
@@ -1346,7 +1346,11 @@ class LabelStudioController extends Controller
         $val = null;
         try {
             if (Schema::hasTable('shopify_skus')) {
-                $raw = ShopifySku::query()->whereIn('sku', array_values(array_unique([$sku, str_replace(' ', "\u{00a0}", $sku), trim($sku)])))->value('on_hand');
+                $row = ShopifySku::query()->whereIn('sku', array_values(array_unique([$sku, str_replace(' ', "\u{00a0}", $sku), trim($sku)])))->first(['on_hand', 'available_to_sell', 'committed', 'unavailable']);
+                // On hand as Shopify counts it; when that field is empty it is available + committed + unavailable.
+                $raw = $row?->on_hand ?? ($row && $row->available_to_sell !== null
+                    ? (int) $row->available_to_sell + (int) $row->committed + (int) $row->unavailable
+                    : null);
                 $val = $raw === null ? null : (float) $raw;
             }
         } catch (\Throwable) {
