@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class LabelStudioController extends Controller
 {
-    private const ORDERS_CACHE = 'label_studio_orders_v11'; // bumped: the INV column now holds on hand, not available
+    private const ORDERS_CACHE = 'label_studio_orders_v12'; // bumped: orders now come from the marketplaces + Shopify (not Veeqo)
 
     /** Best rate found for an order (key suffix = Veeqo order id), kept so a page reload shows it without asking the carriers again. */
     private const BEST_CACHE = 'label_studio_best_';
@@ -562,6 +562,22 @@ class LabelStudioController extends Controller
 
         try {
             @set_time_limit(240);
+            if (! $this->usesVeeqo()) {
+                // Marketplace order tables first, then the Shopify orders that are not copies of them (no Veeqo).
+                $built = $this->marketplaceSourceRows();
+                $payload = [
+                    'rows' => $built['rows'],
+                    'error' => $built['error'],
+                    'at' => now()->toIso8601String(),
+                    'channel_names' => ['Shopify'],
+                ];
+                if ($payload['rows'] !== [] || $payload['error'] === null) {
+                    Cache::put(self::ORDERS_CACHE, $payload, now()->addMinutes(3));
+                    Cache::put(self::ORDERS_CACHE.'_stale', $payload, now()->addDay());
+                }
+
+                return $payload;
+            }
             $veeqo = app(VeeqoApiService::class);
             $query = ['status' => 'awaiting_fulfillment', 'page_size' => 100];
             $rows = [];
@@ -1624,31 +1640,14 @@ class LabelStudioController extends Controller
         return $this->invMemo[$key] = $val;
     }
 
-    private function orderRow(array $order): ?array
+    /**
+     * Weight, size, SKU list and stock of an order's lines, from Shipping Master.
+     *
+     * @param  list<array{sku: string, qty: int, title: string}>  $lines
+     * @return array<string, mixed>
+     */
+    private function parcelFromLines(array $lines): array
     {
-        $allocation = null;
-        foreach ((array) ($order['allocations'] ?? []) as $candidate) {
-            if (is_array($candidate) && empty($candidate['shipment'])) {
-                $allocation = $candidate;
-                break;
-            }
-        }
-        $allocation ??= is_array(($order['allocations'][0] ?? null)) ? $order['allocations'][0] : null;
-        // Tracking number Veeqo already holds for this order (a shipment on any allocation).
-        $veeqoTracking = '';
-        foreach ((array) ($order['allocations'] ?? []) as $al) {
-            $tn = is_array($al) ? ($al['shipment']['tracking_number'] ?? null) : null;
-            $tn = is_array($tn) ? ($tn['tracking_number'] ?? '') : $tn;
-            if (is_scalar($tn) && trim((string) $tn) !== '') {
-                $veeqoTracking = trim((string) $tn);
-                break;
-            }
-        }
-        $to = is_array($order['deliver_to'] ?? null) ? $order['deliver_to'] : [];
-        if ($to === []) {
-            return null;
-        }
-
         $items = [];
         $skus = [];
         $weightOz = 0.0;
@@ -1661,13 +1660,10 @@ class LabelStudioController extends Controller
         $labelQtySum = 0;
         $dims = ['length' => 0.0, 'width' => 0.0, 'height' => 0.0];
         $masterMissing = false;
-        foreach ((array) ($order['line_items'] ?? []) as $line) {
-            if (! is_array($line)) {
-                continue;
-            }
-            $sku = trim((string) ($line['sellable']['sku_code'] ?? ''));
-            $qty = max(1, (int) ($line['quantity'] ?? 1));
-            $items[] = ['sku' => $sku, 'qty' => $qty, 'title' => mb_substr((string) ($line['sellable']['product_title'] ?? $line['sellable']['title'] ?? ''), 0, 80)];
+        foreach ($lines as $line) {
+            $sku = trim((string) ($line['sku'] ?? ''));
+            $qty = max(1, (int) ($line['qty'] ?? 1));
+            $items[] = ['sku' => $sku, 'qty' => $qty, 'title' => mb_substr((string) ($line['title'] ?? ''), 0, 80)];
             if ($sku === '') {
                 $masterMissing = true;
 
@@ -1697,6 +1693,261 @@ class LabelStudioController extends Controller
                 $actDims[$k] = max($actDims[$k], $pkg['act_'.$k]);
             }
         }
+
+        return compact('items', 'skus', 'weightOz', 'actualOz', 'inv', 'invShort', 'actDims', 'shipSum', 'temuSum', 'labelQtySum', 'dims', 'masterMissing');
+    }
+
+    private function usesVeeqo(): bool
+    {
+        return strtolower((string) config('services.label_studio.source', 'marketplaces')) === 'veeqo';
+    }
+
+    /**
+     * The order list without Veeqo: marketplace orders first, then the Shopify orders that are not copies of them.
+     *
+     * @return array{rows: list<array<string, mixed>>, error: ?string}
+     */
+    private function marketplaceSourceRows(): array
+    {
+        $src = app(\App\Services\Shipping\LabelStudioOrderSource::class)->fetch(90);
+        $rows = [];
+        foreach ($src['marketplace'] as $m) {
+            try {
+                $rows[] = $this->marketplaceOrderRow($m);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+        foreach ($src['shopify'] as $o) {
+            try {
+                if (($row = $this->shopifyOrderRow($o)) !== null) {
+                    $rows[] = $row;
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+        $errors = array_values(array_filter([$src['error'], $src['shopify_error']]));
+
+        return ['rows' => $rows, 'error' => $errors === [] ? null : implode(' ', $errors)];
+    }
+
+    /** Ship-to block of a Shopify order in the shape the rows use. @param array<string, mixed> $order @return array<string, string> */
+    private function shopifyShipTo(array $order): array
+    {
+        $a = is_array($order['shipping_address'] ?? null) ? $order['shipping_address'] : [];
+        $cust = is_array($order['customer'] ?? null) ? $order['customer'] : [];
+        $name = trim((string) ($a['name'] ?? ''));
+        if ($name === '') {
+            $name = trim(((string) ($a['first_name'] ?? '')).' '.((string) ($a['last_name'] ?? '')));
+        }
+        if ($name === '') {
+            $name = trim(((string) ($cust['first_name'] ?? '')).' '.((string) ($cust['last_name'] ?? '')));
+        }
+
+        return [
+            'name' => $name,
+            'company' => trim((string) ($a['company'] ?? '')),
+            'address1' => trim((string) ($a['address1'] ?? '')),
+            'address2' => trim((string) ($a['address2'] ?? '')),
+            'city' => trim((string) ($a['city'] ?? '')),
+            'state' => trim((string) (($a['province_code'] ?? '') ?: ($a['province'] ?? ''))),
+            'zip' => trim((string) ($a['zip'] ?? '')),
+            'country' => trim((string) (($a['country_code'] ?? '') ?: 'US')),
+            'phone' => trim((string) (($a['phone'] ?? '') ?: ($order['phone'] ?? '') ?: ($cust['phone'] ?? ''))),
+            'email' => trim((string) (($order['email'] ?? '') ?: ($cust['email'] ?? ''))),
+        ];
+    }
+
+    /**
+     * Order lines still to ship on a Shopify order.
+     *
+     * @param  array<string, mixed>  $order
+     * @return list<array{sku: string, qty: int, title: string}>
+     */
+    private function shopifyOrderLines(array $order): array
+    {
+        $lines = [];
+        foreach ((array) ($order['line_items'] ?? []) as $li) {
+            if (! is_array($li) || (array_key_exists('requires_shipping', $li) && $li['requires_shipping'] === false)) {
+                continue;
+            }
+            $qty = array_key_exists('fulfillable_quantity', $li) && $li['fulfillable_quantity'] !== null ? (int) $li['fulfillable_quantity'] : (int) ($li['quantity'] ?? 1);
+            if ($qty < 1) {
+                continue;
+            }
+            $lines[] = ['sku' => trim((string) ($li['sku'] ?? '')), 'qty' => $qty, 'title' => (string) ($li['title'] ?? $li['name'] ?? '')];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * One row from the pieces every source has.
+     *
+     * @param  array<string, mixed>  $meta
+     * @param  array<string, string>  $to
+     * @param  list<array{sku: string, qty: int, title: string}>  $lines
+     * @return array<string, mixed>
+     */
+    private function sourceRow(array $meta, array $to, array $lines): array
+    {
+        [
+            'items' => $items, 'skus' => $skus, 'weightOz' => $weightOz, 'actualOz' => $actualOz, 'inv' => $inv, 'invShort' => $invShort,
+            'actDims' => $actDims, 'shipSum' => $shipSum, 'temuSum' => $temuSum, 'labelQtySum' => $labelQtySum, 'dims' => $dims, 'masterMissing' => $masterMissing,
+        ] = $this->parcelFromLines($lines);
+        $cityLine = trim(((string) ($to['city'] ?? '')).((($to['state'] ?? '') !== '') ? ', '.$to['state'] : '').' '.((string) ($to['zip'] ?? '')));
+        $fullAddress = implode(', ', array_filter([
+            trim((string) ($to['address1'] ?? '')), trim((string) ($to['address2'] ?? '')), $cityLine,
+            (($to['country'] ?? 'US') !== 'US' && ($to['country'] ?? '') !== '') ? (string) $to['country'] : '',
+        ], static fn ($v) => $v !== ''));
+
+        return [
+            'order_id' => (string) $meta['order_id'],
+            'veeqo_tracking' => '',
+            'number' => (string) $meta['number'],
+            'order_key' => (string) $meta['order_key'],
+            'remote_ids' => (array) ($meta['remote_ids'] ?? []),
+            'channel' => (string) $meta['channel'],
+            'channel_type' => (string) $meta['channel_type'],
+            'created_at' => (string) ($meta['created_at'] ?? ''),
+            'allocation_id' => 0,
+            'name' => (string) ($to['name'] ?? ''),
+            'company' => (string) ($to['company'] ?? ''),
+            'address_full' => $fullAddress,
+            'street1' => (string) ($to['address1'] ?? ''),
+            'street2' => (string) ($to['address2'] ?? ''),
+            'city' => (string) ($to['city'] ?? ''),
+            'state' => (string) ($to['state'] ?? ''),
+            'zip' => (string) ($to['zip'] ?? ''),
+            'country' => (string) (($to['country'] ?? '') ?: 'US'),
+            'phone' => (string) ($to['phone'] ?? ''),
+            'email' => (string) ($to['email'] ?? ''),
+            'residential' => trim((string) ($to['company'] ?? '')) === '',
+            'items' => implode(', ', $skus),
+            'item_lines' => $items,
+            'weight_oz' => round($weightOz, 2),
+            'actual_weight_oz' => round($actualOz, 2),
+            'act_length' => round($actDims['length'], 2),
+            'act_width' => round($actDims['width'], 2),
+            'act_height' => round($actDims['height'], 2),
+            'label_qty' => $labelQtySum > 0 ? $labelQtySum : null,
+            'ship' => $shipSum > 0 ? round($shipSum, 2) : null,
+            'temu_ship' => $temuSum > 0 ? round($temuSum, 2) : null,
+            'inv' => $inv,
+            'inv_short' => $invShort,
+            'length' => round($dims['length'], 2),
+            'width' => round($dims['width'], 2),
+            'height' => round($dims['height'], 2),
+            'size_missing' => $masterMissing || $dims['length'] <= 0 || $weightOz <= 0,
+            'buyer_method' => (string) ($meta['buyer_method'] ?? ''),
+            'buyer_paid' => $meta['buyer_paid'] ?? null,
+            'order_total' => $meta['order_total'] ?? null,
+            'warehouse' => [],
+            'no_address' => trim((string) ($to['address1'] ?? '')) === '' || trim((string) ($to['zip'] ?? '')) === '',
+        ];
+    }
+
+    /** @param array<string, mixed> $m a marketplace order from LabelStudioOrderSource @return array<string, mixed> */
+    private function marketplaceOrderRow(array $m): array
+    {
+        $orderId = trim((string) $m['order_id']);
+        $slug = strtolower((string) ($m['mm_slug'] ?? 'marketplace'));
+        $copy = is_array($m['shopify'] ?? null) ? $m['shopify'] : null;
+        $lines = [];
+        foreach ((array) ($m['lines'] ?? []) as $l) {
+            $lines[] = ['sku' => trim((string) ($l['sku'] ?? '')), 'qty' => max(1, (int) ($l['qty'] ?? 1)), 'title' => ''];
+        }
+        if ($lines === []) {
+            $lines[] = ['sku' => trim((string) ($m['sku'] ?? '')), 'qty' => max(1, (int) ($m['qty'] ?? 1)), 'title' => ''];
+        }
+        $ts = strtotime((string) ($m['order_date'] ?? '')) ?: time();
+        $id = 'mm:'.$slug.':'.$orderId;
+        $ship = is_array($copy['shipping_lines'][0] ?? null) ? $copy['shipping_lines'][0] : [];
+        $row = $this->sourceRow([
+            'order_id' => strlen($id) > 58 ? 'mm:'.$slug.':'.md5($orderId) : $id,
+            'number' => $orderId,
+            'order_key' => self::orderKey($orderId),
+            'remote_ids' => [],
+            'channel' => (string) ($m['channel'] ?? $slug),
+            'channel_type' => $slug,
+            'created_at' => date('Y-m-d', $ts),
+            'buyer_method' => (string) ($ship['title'] ?? ''),
+            'buyer_paid' => isset($ship['price']) && is_numeric($ship['price']) ? round((float) $ship['price'], 2) : null,
+            'order_total' => isset($copy['total_price']) && is_numeric($copy['total_price']) ? round((float) $copy['total_price'], 2) : (is_numeric($m['order_amt'] ?? null) ? round((float) $m['order_amt'], 2) : null),
+        ], $copy !== null ? $this->shopifyShipTo($copy) : [], $lines);
+        $row['marketplace_status'] = (string) ($m['status'] ?? '');
+        $row['shopify_copy_id'] = (string) ($m['shopify_id'] ?? '');
+
+        return $row;
+    }
+
+    /** @param array<string, mixed> $o an open Shopify order @return array<string, mixed>|null */
+    private function shopifyOrderRow(array $o): ?array
+    {
+        $lines = $this->shopifyOrderLines($o);
+        if ($lines === []) {
+            return null;
+        }
+        $name = (string) ($o['name'] ?? ('#'.($o['order_number'] ?? $o['id'])));
+        $linked = trim((string) ($o['marketplace_order_id'] ?? ''));
+        $ship = is_array($o['shipping_lines'][0] ?? null) ? $o['shipping_lines'][0] : [];
+
+        return $this->sourceRow([
+            'order_id' => (string) $o['id'],
+            'number' => $name,
+            // A copy of a marketplace order takes that order's number, so the two are one order.
+            'order_key' => $linked !== '' ? self::orderKey($linked) : self::orderKey($name),
+            'remote_ids' => array_values(array_filter([(string) $o['id'], ltrim($name, '#')])),
+            'channel' => 'Shopify',
+            'channel_type' => 'shopify',
+            'created_at' => substr((string) ($o['created_at'] ?? ''), 0, 10),
+            'buyer_method' => (string) ($ship['title'] ?? ''),
+            'buyer_paid' => isset($ship['price']) && is_numeric($ship['price']) ? round((float) $ship['price'], 2) : null,
+            'order_total' => isset($o['total_price']) && is_numeric($o['total_price']) ? round((float) $o['total_price'], 2) : null,
+        ], $this->shopifyShipTo($o), $lines);
+    }
+
+    private function orderRow(array $order): ?array
+    {
+        $allocation = null;
+        foreach ((array) ($order['allocations'] ?? []) as $candidate) {
+            if (is_array($candidate) && empty($candidate['shipment'])) {
+                $allocation = $candidate;
+                break;
+            }
+        }
+        $allocation ??= is_array(($order['allocations'][0] ?? null)) ? $order['allocations'][0] : null;
+        // Tracking number Veeqo already holds for this order (a shipment on any allocation).
+        $veeqoTracking = '';
+        foreach ((array) ($order['allocations'] ?? []) as $al) {
+            $tn = is_array($al) ? ($al['shipment']['tracking_number'] ?? null) : null;
+            $tn = is_array($tn) ? ($tn['tracking_number'] ?? '') : $tn;
+            if (is_scalar($tn) && trim((string) $tn) !== '') {
+                $veeqoTracking = trim((string) $tn);
+                break;
+            }
+        }
+        $to = is_array($order['deliver_to'] ?? null) ? $order['deliver_to'] : [];
+        if ($to === []) {
+            return null;
+        }
+
+        $lines = [];
+        foreach ((array) ($order['line_items'] ?? []) as $line) {
+            if (! is_array($line)) {
+                continue;
+            }
+            $lines[] = [
+                'sku' => trim((string) ($line['sellable']['sku_code'] ?? '')),
+                'qty' => max(1, (int) ($line['quantity'] ?? 1)),
+                'title' => mb_substr((string) ($line['sellable']['product_title'] ?? $line['sellable']['title'] ?? ''), 0, 80),
+            ];
+        }
+        [
+            'items' => $items, 'skus' => $skus, 'weightOz' => $weightOz, 'actualOz' => $actualOz, 'inv' => $inv, 'invShort' => $invShort,
+            'actDims' => $actDims, 'shipSum' => $shipSum, 'temuSum' => $temuSum, 'labelQtySum' => $labelQtySum, 'dims' => $dims, 'masterMissing' => $masterMissing,
+        ] = $this->parcelFromLines($lines);
         if ($weightOz <= 0 && $allocation) {
             $w = (float) ($allocation['total_weight'] ?? 0);
             $unit = strtolower((string) ($allocation['weight_unit'] ?? 'g'));

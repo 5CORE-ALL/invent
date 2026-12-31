@@ -205,6 +205,31 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
         return $out;
     }
 
+    /**
+     * The orders /order-fulfillment/pending lists (read from the marketplace order tables, one row per order with every
+     * SKU in `lines`), for the Label Studio. Orders that already have a tracking number are left out.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function pendingOrdersForLabelStudio(string $dateFrom, string $dateTo): array
+    {
+        $request = request();
+        $previous = ['date_from' => $request->input('date_from'), 'date_to' => $request->input('date_to')];
+        $request->merge(['date_from' => $dateFrom, 'date_to' => $dateTo]);
+        try {
+            $rows = $this->collectFulfillmentRows();
+            $rows = $this->attachSavedTracking($rows);
+            $rows = $this->attachCarrierAndTrackingStatus($rows);
+            $rows = array_values(array_filter($rows, fn (array $row) => empty($row['manual'])
+                && trim((string) ($row['tracking'] ?? '')) === ''
+                && $this->fulfillmentRowIsPending($row)));
+
+            return $this->groupOrderLines($rows);
+        } finally {
+            $request->merge($previous);
+        }
+    }
+
     /** History badge / graph on /order-fulfillment/pending: hourly counts and the 3:30 PM Ohio records. */
     public function pendingHistory(Request $request): JsonResponse
     {

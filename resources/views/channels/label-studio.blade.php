@@ -194,7 +194,7 @@
                     <select class="ls-select" id="lsChannel"><option value="">All channels</option></select>
                     <label class="ls-switch"><input type="checkbox" id="lsNeedsSize"> Missing weight / size</label>
                     <label class="ls-switch"><input type="checkbox" id="lsHideBought" checked> Hide label bought</label>
-                    <select class="ls-select" id="lsAge" title="Veeqo still lists old orders that were shipped outside Veeqo. Only orders of the chosen period are shown.">
+                    <select class="ls-select" id="lsAge" title="Only orders of the chosen period are shown.">
                         <option value="7">L7 (last 7 days)</option>
                         <option value="30" selected>L30 (last 30 days)</option>
                         <option value="90">L90 (last 90 days)</option>
@@ -290,6 +290,7 @@
                 purchasesBase: @json(url('/label-studio/purchases')),
             },
             canBuy: @json($canBuy),
+            veeqoSource: @json(strtolower((string) config('services.label_studio.source', 'marketplaces')) === 'veeqo'),
             providers: @json($providers),
             shipFromZip: @json($shipFromZip),
             fetchRules: @json($fetchRules),
@@ -459,7 +460,7 @@
             schedulePricingPoll(res);
         }
         async function loadOrders(refresh, quiet) {
-            if (!quiet) $('#lsOrdersNote').textContent = 'Loading orders from Veeqo...';
+            if (!quiet) $('#lsOrdersNote').textContent = 'Loading orders...';
             const res = await api(window.LS.urls.orders + '?days=' + orderRange().days + (refresh ? '&refresh=1' : ''), { method: 'GET' });
             if (!res.ok) { $('#lsOrdersNote').textContent = res.message || 'Could not load orders.'; toast(res.message || 'Could not load orders', 'err'); return; }
             const keep = {}, ticked = {};
@@ -763,15 +764,15 @@
             setOrderCtx(o);
             openDrawer();
             body.innerHTML = '<div class="ls-skel"></div>'.repeat(4);
-            // Read the order fresh from Veeqo so the delivery address is complete.
-            const d = await api(window.LS.urls.order + '/' + encodeURIComponent(o.order_id), { method: 'GET' });
+            // With the Veeqo list the order is read fresh so the delivery address is complete (marketplace / Shopify rows already hold it).
+            const d = /^\d+$/.test(String(o.order_id)) && window.LS.veeqoSource ? await api(window.LS.urls.order + '/' + encodeURIComponent(o.order_id), { method: 'GET' }) : { ok: false };
             if (d.ok && d.order) {
                 const full = Object.assign({}, o, d.order, { best: o.best, label_bought: o.label_bought });
                 setOrderCtx(full);
                 const row = ordersTable.getRow(o.order_id);
                 if (row) row.update({ street1: full.street1, street2: full.street2, city: full.city, state: full.state, zip: full.zip, address_full: full.address_full, name: full.name });
             } else if (d.message) {
-                toast('Could not refresh the address from Veeqo: ' + d.message, 'err');
+                toast('Could not refresh the address: ' + d.message, 'err');
             }
             startQuote(false);
         }
@@ -779,7 +780,7 @@
             const t = ctx.to;
             const f = (id, label, val, cls) => '<div class="ls-field ' + (cls || '') + '"><label>' + label + '</label><input class="ls-input" id="' + id + '" value="' + esc(val || '') + '"></div>';
             return '<div class="ls-parcel" style="grid-template-columns:repeat(6,1fr)">' +
-                '<div style="grid-column:span 6;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#64748b">Ship to (from Veeqo, editable)</div>' +
+                '<div style="grid-column:span 6;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#64748b">Ship to (editable)</div>' +
                 f('aName', 'Name', t.name, 'w2') + f('aStreet1', 'Street', t.street1, 'w2') + f('aStreet2', 'Apt / Suite', t.street2, 'w2') +
                 f('aCity', 'City', t.city, 'w2') + f('aState', 'State', t.state) + f('aZip', 'ZIP', t.zip) +
                 f('aPhone', 'Phone', t.phone, 'w2') +

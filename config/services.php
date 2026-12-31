@@ -602,6 +602,9 @@ return [
         'ups_account'       => env('UPS_ACCOUNT_NUMBER', ''),
         'fedex_account'     => env('FEDEX_ACCOUNT_NUMBER', ''),
         'quote_cache_minutes' => (int) env('LABEL_STUDIO_QUOTE_CACHE', 10),
+        // Where the order list comes from: "marketplaces" = the marketplace order tables, then Shopify orders that are not
+        // copies of them (default). "veeqo" = the old list of Veeqo's awaiting-fulfillment orders.
+        'source'            => env('LABEL_STUDIO_SOURCE', 'marketplaces'),
     ],
 
     /*
