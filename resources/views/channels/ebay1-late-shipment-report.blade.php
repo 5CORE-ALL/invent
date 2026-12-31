@@ -221,7 +221,7 @@
                 if (/^1Z/i.test(number) || name.startsWith('UPS')) return 'https://www.ups.com/track?tracknum=' + id;
                 if (name.startsWith('FEDEX')) return 'https://www.fedex.com/fedextrack/?trknbr=' + id;
                 if (name.startsWith('USPS') || /^9[1-5]\d{18,20}$/.test(number)) return 'https://tools.usps.com/go/TrackConfirmAction?tLabels=' + id;
-                return null;
+                return 'https://t.17track.net/en#nums=' + id; // carrier not recognised: a tracker that finds it
             };
             const idDot = (label, urlFor) => cell => {
                 const id = String(cell.getValue() || '');
@@ -235,6 +235,15 @@
                 if (url) {
                     Object.assign(shown, { href: url, target: '_blank', rel: 'noopener noreferrer', title: 'Open' });
                     shown.className = 'text-decoration-underline';
+                }
+                // Clicking the dot opens the link in a new tab too (for tracking: the carrier's page with this number).
+                if (url) {
+                    const dot = wrap.querySelector('.lsr-dot');
+                    const open = document.createElement('a');
+                    Object.assign(open, { href: url, target: '_blank', rel: 'noopener noreferrer', title: 'Open ' + label + ' in a new tab' });
+                    open.style.cssText = 'display:inline-flex;padding:4px;cursor:pointer;';
+                    dot.replaceWith(open);
+                    open.append(dot);
                 }
                 wrap.querySelector('strong').append(shown);
                 wrap.querySelector('.lsr-pop').append(copyButton(id, label));
