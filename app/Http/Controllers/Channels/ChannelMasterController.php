@@ -8874,6 +8874,10 @@ class ChannelMasterController extends Controller
             return redirect('home');
         }
 
+        if ($first === 'channels' && $second === 'expenses-analysis') {
+            abort(404);
+        }
+
         // return view($first, compact('mode', 'demo', 'second', 'channels'));
         return view($first . '.' . $second, [
             'mode' => $mode,

@@ -57,7 +57,6 @@ return [
     ['value' => 'review_analysis_channel', 'text' => 'Review Analysis (Channel)', 'group' => 'Channel'],
     ['value' => 'health_analysis', 'text' => 'Health Analysis', 'group' => 'Channel'],
     ['value' => 'listing_analysis_channel', 'text' => 'Listing Analysis (Channel)', 'group' => 'Channel'],
-    ['value' => 'shipping_analysis', 'text' => 'Shipping Analysis', 'group' => 'Channel'],
     ['value' => 'c_care_analysis', 'text' => 'C Care Analysis', 'group' => 'Channel'],
 
     // Shopify

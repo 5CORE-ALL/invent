@@ -269,7 +269,6 @@
                                 ['value' => 'channel_review_analysis', 'text' => 'Review Analysis'],
                                 ['value' => 'channel_health_analysis', 'text' => 'Health Analysis'],
                                 ['value' => 'channel_listing_analysis', 'text' => 'Listing Analysis'],
-                                ['value' => 'channel_shipping_analysis', 'text' => 'Shipping Analysis'],
                                 ['value' => 'channel_c_care_analysis', 'text' => 'C Care Analysis'],
                             ],
 

@@ -336,10 +336,6 @@
                                 <a href="{{ route('channel.master', ['channels', 'returns-analysis']) }}">Listing
                                     analysis</a>
                             </li>
-                            <li>
-                                <a href="{{ route('channel.master', ['channels', 'expenses-analysis']) }}">Shipping
-                                    analysis</a>
-                            </li>
                         </ul>
                     </div>
                 </li>
