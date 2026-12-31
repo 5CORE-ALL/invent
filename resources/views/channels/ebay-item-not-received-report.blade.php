@@ -54,7 +54,7 @@
             <p class="text-muted small mb-2">
                 eBay's API gives the overall rates only, not the cases. Download the report in Seller Hub
                 (Performance &rarr; Seller dashboard &rarr; Transaction defects &rarr; Item not received &rarr; Download) and upload it here as CSV or Excel.
-                Uploading again adds new cases and updates the ones already here.
+                Uploading again adds new cases only; cases already here are never overwritten.
             </p>
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <div class="d-flex flex-wrap gap-2">

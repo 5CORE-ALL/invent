@@ -115,7 +115,7 @@ class EbayItemNotReceivedReportController extends Controller
         ]));
     }
 
-    /** Adds new cases and updates ones uploaded before; nothing else is removed. */
+    /** Adds new cases only; cases uploaded before are never overwritten. */
     public function upload(Request $request, EbayItemNotReceivedReportImport $import, int $channel): JsonResponse
     {
         abort_unless(isset(self::ACCOUNTS[$channel]), 404);
@@ -145,17 +145,14 @@ class EbayItemNotReceivedReportController extends Controller
                 $existing = EbayItemNotReceivedRecord::query()->where('channel', $channel)->whereIn('row_key', array_column($chunk, 'row_key'))->count();
                 $updated += $existing;
                 $added += count($chunk) - $existing;
-                DB::table('ebay_item_not_received_records')->upsert(
-                    $chunk,
-                    ['row_key'],
-                    array_values(array_diff(array_keys($chunk[0]), ['row_key', 'created_at']))
-                );
+                // Cases already uploaded are left exactly as they are; only new ones are inserted.
+                DB::table('ebay_item_not_received_records')->insertOrIgnore($chunk);
             }
 
             return [$added, $updated];
         });
 
-        $message = "{$added} cases added, {$updated} updated.";
+        $message = "{$added} cases added, {$updated} already uploaded (kept as they were).";
         if ($parsed['skipped'] > 0) {
             $message .= " {$parsed['skipped']} rows without a transaction ID or case ID were skipped.";
         }
