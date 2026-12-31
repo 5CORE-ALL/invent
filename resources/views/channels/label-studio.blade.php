@@ -194,12 +194,17 @@
                     <select class="ls-select" id="lsChannel"><option value="">All channels</option></select>
                     <label class="ls-switch"><input type="checkbox" id="lsNeedsSize"> Missing weight / size</label>
                     <label class="ls-switch"><input type="checkbox" id="lsHideBought" checked> Hide label bought</label>
-                    <select class="ls-select" id="lsAge" title="Veeqo still lists old orders that were shipped outside Veeqo. Only recent orders are shown by default.">
-                        <option value="7">Last 7 days</option>
-                        <option value="14" selected>Last 14 days</option>
-                        <option value="30">Last 30 days</option>
-                        <option value="0">All orders (incl. old)</option>
+                    <select class="ls-select" id="lsAge" title="Veeqo still lists old orders that were shipped outside Veeqo. Only orders of the chosen period are shown.">
+                        <option value="7">L7 (last 7 days)</option>
+                        <option value="30" selected>L30 (last 30 days)</option>
+                        <option value="90">L90 (last 90 days)</option>
+                        <option value="custom">Custom range</option>
                     </select>
+                    <span id="lsCustomRange" style="display:none;align-items:center;gap:6px">
+                        <input type="date" class="ls-input" id="lsFrom" title="From (order date)">
+                        <span class="ls-sub">to</span>
+                        <input type="date" class="ls-input" id="lsTo" title="To (order date)">
+                    </span>
                     <button type="button" class="ls-btn" id="lsFetchRules" title="Choose which carriers are asked for each weight slab, so the automatic fetch is faster">Fetch Rules</button>
                     <span class="ls-sub" id="lsFetchRates" title="Best rates are fetched automatically"></span>
                     <button type="button" class="ls-btn buy" id="lsBulkBuy" title="Tick orders, then buy all their labels at once. You see every price first and can change the carrier.">Buy labels in bulk</button>
@@ -384,16 +389,34 @@
                 refreshFetchLabel();
             });
         }
+        // L7 / L30 / L90 / custom range of order dates. `days` = how far back the server should price (7 to 90).
+        const ymdLocal = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        function orderRange() {
+            const v = $('#lsAge').value;
+            const today = new Date();
+            let from = '', to = '';
+            if (v === 'custom') { from = $('#lsFrom').value || ''; to = $('#lsTo').value || ''; }
+            else { const d = new Date(); d.setDate(d.getDate() - (parseInt(v, 10) || 30)); from = ymdLocal(d); }
+            let days = 30;
+            if (from) days = Math.ceil((today - new Date(from + 'T00:00:00')) / 86400000) + 1;
+            return { from, to, days: Math.max(7, Math.min(90, days || 30)) };
+        }
+        $('#lsFrom').value = (() => { const d = new Date(); d.setDate(d.getDate() - 30); return ymdLocal(d); })();
+        $('#lsTo').value = ymdLocal(new Date());
+        $('#lsAge').addEventListener('change', () => {
+            $('#lsCustomRange').style.display = $('#lsAge').value === 'custom' ? 'inline-flex' : 'none';
+            loadOrders(false, true); // tell the server how far back to price
+        });
+        ['#lsFrom', '#lsTo'].forEach((s) => $(s).addEventListener('change', () => loadOrders(false, true)));
         function applyOrderFilters() {
             if (!ordersTable) return;
             const q = $('#lsSearch').value.trim().toLowerCase();
             const ch = $('#lsChannel').value;
             const need = $('#lsNeedsSize').checked;
             const hide = $('#lsHideBought').checked;
-            const ageDays = parseInt($('#lsAge').value, 10) || 0;
-            const cutoff = ageDays > 0 ? new Date(Date.now() - ageDays * 86400000).toISOString().slice(0, 10) : '';
+            const range = orderRange();
             ordersTable.setFilter((r) => {
-                if (cutoff && r.created_at && r.created_at < cutoff) return false; // old order still open in Veeqo
+                if (r.created_at && ((range.from && r.created_at < range.from) || (range.to && r.created_at > range.to))) return false; // outside the chosen period
                 if (ch && (r.channel_display || r.channel) !== ch) return false;
                 if (need && !r.size_missing) return false;
                 if (hide && r.label_bought) return false;
@@ -417,7 +440,7 @@
         }
         async function pollPricing() {
             if (document.visibilityState !== 'visible') { pricingTimer = setTimeout(pollPricing, 12000); return; }
-            const res = await api(window.LS.urls.orders, { method: 'GET' });
+            const res = await api(window.LS.urls.orders + '?days=' + orderRange().days, { method: 'GET' });
             if (!res.ok) { pricingTimer = setTimeout(pollPricing, 20000); return; }
             const known = new Map(orders.map((o) => [o.order_id, o]));
             const list = res.data || [];
@@ -434,11 +457,11 @@
         }
         async function loadOrders(refresh, quiet) {
             if (!quiet) $('#lsOrdersNote').textContent = 'Loading orders from Veeqo...';
-            const res = await api(window.LS.urls.orders + (refresh ? '?refresh=1' : ''), { method: 'GET' });
+            const res = await api(window.LS.urls.orders + '?days=' + orderRange().days + (refresh ? '&refresh=1' : ''), { method: 'GET' });
             if (!res.ok) { $('#lsOrdersNote').textContent = res.message || 'Could not load orders.'; toast(res.message || 'Could not load orders', 'err'); return; }
-            const keep = {};
-            orders.forEach((o) => { if (o.best) keep[o.order_id] = o.best; });
-            orders = (res.data || []).map((o) => Object.assign(o, { best: keep[o.order_id] || o.best || null, qty: (o.item_lines || []).reduce((s, l) => s + (parseInt(l.qty, 10) || 0), 0) }));
+            const keep = {}, ticked = {};
+            orders.forEach((o) => { if (o.best) keep[o.order_id] = o.best; if (o.sel) ticked[o.order_id] = true; });
+            orders = (res.data || []).map((o) => Object.assign(o, { sel: !!ticked[o.order_id], best: keep[o.order_id] || o.best || null, qty: (o.item_lines || []).reduce((s, l) => s + (parseInt(l.qty, 10) || 0), 0) }));
             ordersTable.setData(orders);
             const channels = res.channels || [...new Set(orders.map((o) => o.channel_display || o.channel).filter(Boolean))].map((n) => ({ name: n, count: 0 }));
             const sel = $('#lsChannel'); const cur = sel.value;
@@ -449,7 +472,7 @@
             else schedulePricingPoll(res); // the server prices the orders that have no rate yet; keep reading until they are done
             $('#lsOrdersNote').textContent = (res.stale ? 'Showing the last list, updating... · ' : '') + (res.message ? res.message + ' · ' : '') + orders.length + ' orders' + (res.merged ? ' (' + res.merged + ' duplicate copies merged)' : '') + ' · updated ' + new Date(res.at || Date.now()).toLocaleTimeString();
         }
-        ['input', 'change'].forEach((ev) => ['#lsSearch', '#lsChannel', '#lsNeedsSize', '#lsHideBought', '#lsAge'].forEach((s) => $(s).addEventListener(ev, applyOrderFilters)));
+        ['input', 'change'].forEach((ev) => ['#lsSearch', '#lsChannel', '#lsNeedsSize', '#lsHideBought', '#lsAge', '#lsFrom', '#lsTo'].forEach((s) => $(s).addEventListener(ev, applyOrderFilters)));
         $('#lsRefresh').addEventListener('click', () => loadOrders(true));
 
         /* ---------- fetch the best rate for every order ---------- */

@@ -243,7 +243,10 @@ class LabelStudioController extends Controller
         }
         $rows = [];
         $pending = 0;
-        $pricingFrom = date('Y-m-d', strtotime('-'.self::PRICE_DAYS.' days'));
+        // Orders are priced as far back as the page's date range asks (L7 / L30 / L90 / custom), 7 to 90 days.
+        $priceDays = max(7, min(90, (int) $request->query('days', 30)));
+        Cache::put('label_studio_price_days', $priceDays, 86400);
+        $pricingFrom = date('Y-m-d', strtotime('-'.$priceDays.' days'));
         $memos = $this->recallBest(array_map(static fn ($r) => (string) ($r['order_id'] ?? ''), $payload['rows']));
         foreach ($groups as $key => $members) {
             usort($members, static fn ($a, $b) => ((int) ($a['channel_type'] === 'shopify')) <=> ((int) ($b['channel_type'] === 'shopify')));
@@ -281,7 +284,7 @@ class LabelStudioController extends Controller
                     } elseif (($primary['created_at'] ?? '') >= $pricingFrom) {
                         $pending++;
                     } else {
-                        $primary['best_err'] = 'Older than '.self::PRICE_DAYS.' days: not priced automatically (open Rates to price it)';
+                        $primary['best_err'] = 'Older than '.$priceDays.' days: not priced automatically (open Rates to price it)';
                     }
                 }
             }
@@ -409,11 +412,12 @@ class LabelStudioController extends Controller
             Cache::put('label_studio_pricer_ever', 1, 86400);
             Cache::put(self::PRICER_ALIVE, time(), 150);
 
-            $req = Request::create('/label-studio/orders', 'GET');
+            $days = max(7, min(90, (int) Cache::get('label_studio_price_days', self::PRICE_DAYS)));
+            $req = Request::create('/label-studio/orders', 'GET', ['days' => $days]);
             $req->attributes->set('no_kick', true);
             $res = $this->orders($req, app(VeeqoApiService::class));
             $data = (array) (json_decode((string) $res->getContent(), true)['data'] ?? []);
-            $from = date('Y-m-d', strtotime('-'.self::PRICE_DAYS.' days'));
+            $from = date('Y-m-d', strtotime('-'.$days.' days'));
             $todo = array_values(array_filter($data, static fn ($r) => ($r['label_bought'] ?? null) === null
                 && empty($r['best']) && ($r['best_err'] ?? '') === ''
                 && (float) ($r['weight_oz'] ?? 0) > 0 && trim((string) ($r['zip'] ?? '')) !== ''
