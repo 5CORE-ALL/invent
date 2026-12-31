@@ -292,6 +292,18 @@
                     date('Paid', 'payment_cleared_date'),
                     judged('Shipped', 'tracking_upload_date', { headerTooltip: 'Tracking uploaded. Red: after the Handle by time' }),
                     judged('Scan', 'first_scan_date', { headerTooltip: 'Red: more than 24 hours after the tracking was uploaded' }),
+                    // Days from Shipped to Scan: the first 24 hours count as 0, then 1 for each further started day.
+                    {
+                        title: 'Scan days', field: 'scan_days',
+                        headerTooltip: 'Days from Shipped to Scan. Up to 24 hours = 0, then 1 for each further 24 hours (or part of it)',
+                        headerFilter: 'input', headerFilterFunc: '=',
+                        sorter: 'number', sorterParams: { alignEmptyValues: 'bottom' },
+                        mutator: (value, row) => {
+                            if (!row.tracking_upload_date || !row.first_scan_date) return '';
+                            const waited = hours(row.first_scan_date) - hours(row.tracking_upload_date);
+                            return waited <= 24 ? 0 : Math.ceil(waited / 24) - 1;
+                        },
+                    },
                     yesNo('Counted', 'counted', { headerTooltip: 'Transaction counted in the late shipment rate' }),
                     yesNo('Tracking late', 'tracking_late'),
                     yesNo('Buyer late', 'buyer_late', { visible: false }),
