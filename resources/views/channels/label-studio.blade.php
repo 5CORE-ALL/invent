@@ -248,6 +248,7 @@
                     </select>
                     <span class="ls-spacer"></span>
                     <span class="ls-sub" id="lsBoughtNote"></span>
+                    <button type="button" class="ls-btn ghost" id="lsRemoveFailed" style="display:none" title="Delete the failed attempts listed below (bought labels are never removed)">Remove failed</button>
                     <button type="button" class="ls-btn pri" id="lsDownloadAll" title="Download every label listed below in one ZIP file">Download all labels (ZIP)</button>
                 </div>
                 <form id="lsDlForm" method="POST" action="{{ route('label.studio.labels.download') }}" target="_blank" style="display:none">
@@ -285,6 +286,7 @@
                 purchase: @json(route('label.studio.purchase')),
                 order: @json(url('/label-studio/order')),
                 purchases: @json(route('label.studio.purchases')),
+                removeFailed: @json(route('label.studio.purchases.remove-failed')),
             },
             canBuy: @json($canBuy),
             providers: @json($providers),
@@ -672,7 +674,8 @@
                     { title: 'Tracking', field: 'tracking_number', minWidth: 170, formatter: (c) => esc(c.getValue() || '-') },
                     { title: 'Ship to', field: 'to_name', minWidth: 140, formatter: (c) => esc(c.getValue() || '') + ' <span class="ls-sub">' + esc(c.getData().to_zip || '') + '</span>' },
                     { title: 'Status', field: 'status', width: 100, formatter: (c) => c.getValue() === 'purchased' ? '<span class="ls-pill green">bought</span>' : '<span class="ls-pill red" title="' + esc(c.getData().error || '') + '">failed</span>' },
-                    { title: '', field: 'label_href', width: 90, headerSort: false, formatter: (c) => c.getValue() ? '<a class="ls-btn ghost" style="padding:5px 10px" target="_blank" href="' + esc(c.getValue()) + '">Label</a>' : '' },
+                    { title: '', field: 'label_href', width: 90, headerSort: false, formatter: (c) => c.getValue() ? '<a class="ls-btn ghost" style="padding:5px 10px" target="_blank" href="' + esc(c.getValue()) + '">Label</a>' : (c.getData().status !== 'purchased' ? '<button type="button" class="ls-btn ghost ls-rm1" style="padding:5px 10px" title="Remove this failed attempt">Remove</button>' : ''),
+                      cellClick: (e, c) => { if (e.target.closest('.ls-rm1')) removeFailed([c.getData().id]); } },
                 ],
             });
         }
@@ -698,7 +701,20 @@
             const n = boughtTable.getData('active').filter((r) => r.status === 'purchased' && r.has_label).length;
             $('#lsBoughtNote').textContent = n + ' label' + (n === 1 ? '' : 's') + ' listed';
             $('#lsDownloadAll').disabled = n === 0;
+            const failed = boughtTable.getData('active').filter((r) => r.status !== 'purchased').length;
+            const rb = $('#lsRemoveFailed');
+            rb.style.display = failed ? '' : 'none';
+            rb.textContent = 'Remove failed (' + failed + ')';
         }
+        async function removeFailed(ids) {
+            const list = ids || boughtTable.getData('active').filter((r) => r.status !== 'purchased').map((r) => r.id);
+            if (!list.length) return;
+            if (!ids && !confirm('Remove ' + list.length + ' failed attempt' + (list.length === 1 ? '' : 's') + ' from this list? Bought labels are not touched.')) return;
+            const res = await api(window.LS.urls.removeFailed, { method: 'POST', body: JSON.stringify({ ids: list }) });
+            if (res.ok) { toast('Removed ' + res.removed + ' failed attempt' + (res.removed === 1 ? '' : 's') + '.', 'ok'); await loadBought(); }
+            else toast(res.message || 'Could not remove.', 'err');
+        }
+        $('#lsRemoveFailed').addEventListener('click', () => removeFailed(null));
         $('#lsBoughtSearch').addEventListener('input', applyBoughtFilters);
         $('#lsBoughtRange').addEventListener('change', applyBoughtFilters);
         $('#lsDownloadAll').addEventListener('click', () => {

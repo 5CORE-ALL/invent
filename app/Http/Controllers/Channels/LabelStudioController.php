@@ -781,6 +781,25 @@ class LabelStudioController extends Controller
         return response()->json(['data' => $rows]);
     }
 
+    /**
+     * Delete failed purchase attempts from the Purchased labels list. Bought labels are never touched.
+     * ids = the rows to remove; no ids = every failed row.
+     */
+    public function removeFailed(Request $request)
+    {
+        if (! Schema::hasTable('shipping_label_purchases')) {
+            return response()->json(['ok' => true, 'removed' => 0]);
+        }
+        $ids = array_values(array_filter(array_map('intval', (array) $request->input('ids', [])), fn ($i) => $i > 0));
+        $q = ShippingLabelPurchase::query()->where('status', '!=', 'purchased');
+        if ($ids !== []) {
+            $q->whereIn('id', $ids);
+        }
+        $removed = $q->delete();
+
+        return response()->json(['ok' => true, 'removed' => $removed]);
+    }
+
     /** @var array<string, string>|null Veeqo order id => "SKU x2, SKU" from the orders list */
     private ?array $skuIndex = null;
 
