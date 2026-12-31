@@ -31,7 +31,7 @@
 .sma-nav { margin-top: 18px; }
 .sma-nav a.btn, .sma-nav a.btn:focus { border: 0; border-radius: 999px; padding: 7px 15px; font-weight: 700; background: rgba(255, 255, 255, .16); color: #fff; box-shadow: none; }
 .sma-nav a.btn:hover { background: rgba(255, 255, 255, .3); color: #fff; }
-.sma-nav a.btn[href$="/social-media/accounts"] { background: #fff; color: var(--sma-violet); }
+.sma:not(.sman) .sma-nav a.btn[href$="/social-media/accounts"] { background: #fff; color: var(--sma-violet); }
 
 /* buttons */
 .sma-btn {

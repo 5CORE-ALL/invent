@@ -1,0 +1,46 @@
+/* Social Media > Analytics. Builds on social-accounts.css (.sma hero, buttons, panels). */
+
+.sman .sma-nav a.btn[href$="/social-media/analytics"] { background: #fff; color: var(--sma-violet); }
+
+/* filters (markup comes from the shared _filters partial) */
+.sman .sman-filters { margin-top: 20px; }
+.sman-filters .sm-filters { margin: 0; gap: 10px; }
+.sman-filters .sm-filters .form-label { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--sma-muted); margin-bottom: 4px; }
+.sman-filters .form-control, .sman-filters .form-select { border-radius: 12px; border-color: var(--sma-line); background-color: var(--sma-soft); font-weight: 600; color: var(--sma-ink); }
+.sman-filters .form-control:focus, .sman-filters .form-select:focus { border-color: var(--sma-violet); box-shadow: 0 0 0 3px rgba(124, 77, 255, .15); }
+.sman-filters .btn-primary { border-radius: 999px; padding: 6px 22px !important; font-weight: 700; background: var(--sma-violet); border-color: var(--sma-violet); }
+
+/* chart cards */
+.sman-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 18px; }
+.sman-card { min-width: 0; background: #fff; border: 1px solid var(--sma-line); border-radius: 22px; box-shadow: var(--sma-shadow); padding: 18px 18px 10px; }
+.sman-card--wide { grid-column: 1 / -1; }
+.sman-card header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.sman-card h2 { margin: 0; font-size: 15px; font-weight: 800; color: var(--sma-ink); }
+.sman-card header p { margin: 2px 0 0; font-size: 12px; color: var(--sma-muted); }
+.sman-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 13px; font-size: 20px; background: #f0ebff; color: #7c4dff; }
+.sman-icon--engagement { background: #ffeaf4; color: #e02f86; }
+.sman-icon--followers { background: #e6f6fe; color: #137fb8; }
+.sman-icon--posts { background: #fff2e2; color: #b96a00; }
+.sman-figure { margin-left: auto; text-align: right; }
+.sman-figure b { display: block; font-size: 26px; font-weight: 800; line-height: 1.15; color: var(--sma-ink); }
+.sman-figure b.is-missing { font-size: 13px; font-weight: 600; color: var(--sma-muted); }
+.sman-change { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 800; background: #efedf5; color: var(--sma-muted); }
+.sman-change.is-up { background: #e7f8f0; color: var(--sma-green); }
+.sman-change.is-down { background: #ffecef; color: var(--sma-red); }
+.sman-chart { height: 250px; margin-top: 8px; }
+.sman-chart--wide { height: 300px; }
+.sman-nodata { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-radius: 16px; background: var(--sma-soft); color: var(--sma-muted); font-weight: 600; font-size: 13px; text-align: center; padding: 12px; }
+.sman-nodata i { font-size: 30px; color: #b9a8f5; }
+
+.sman-seg { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 4px; background: var(--sma-soft); border-radius: 999px; padding: 4px; }
+.sman-seg button { border: 0; background: transparent; border-radius: 999px; padding: 6px 14px; font-weight: 700; font-size: 13px; color: var(--sma-muted); }
+.sman-seg button.is-on { background: var(--sma-violet); color: #fff; }
+
+.sman-windows { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin-top: 18px; }
+.sman-window { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid var(--sma-line); border-radius: 18px; padding: 14px 18px; }
+.sman-window i { font-size: 24px; color: #b7b1cc; }
+.sman-window.is-ready i { color: var(--sma-green); }
+.sman-window b { display: block; font-weight: 800; }
+.sman-window span { font-size: 12px; color: var(--sma-muted); }
+
+@media (max-width: 1100px) { .sman-grid { grid-template-columns: minmax(0, 1fr); } }
