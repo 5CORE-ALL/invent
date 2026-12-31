@@ -303,7 +303,27 @@ class LabelStudioController extends Controller
         // Every channel connected in Veeqo is listed, even with nothing waiting.
         $channels = [];
         $veeqoNames = array_map(static fn ($n) => self::marketplaceName((string) $n), (array) ($payload['channel_names'] ?? []));
-        foreach (array_unique(array_merge($veeqoNames, array_keys($counts))) as $name) {
+        // ...and so is every marketplace of the All Marketplace Master list (Walmart, Temu, Shein ... often arrive as Shopify copies).
+        $registryNames = [];
+        try {
+            foreach (app(\App\Services\Support\AllMarketplaceChannelRegistry::class)->channels() as $c) {
+                if (($c['group'] ?? 'marketplaces') === 'marketplaces') {
+                    $registryNames[] = (string) $c['label'];
+                }
+            }
+        } catch (\Throwable) {
+            // the list just stays shorter
+        }
+        $seen = [];
+        $allNames = [];
+        foreach (array_merge($veeqoNames, array_keys($counts), $registryNames) as $name) {
+            $k = strtolower(trim((string) $name));
+            if ($k !== '' && ! isset($seen[$k])) {
+                $seen[$k] = true;
+                $allNames[] = (string) $name;
+            }
+        }
+        foreach ($allNames as $name) {
             $channels[] = ['name' => $name, 'count' => $counts[$name] ?? 0];
         }
         usort($channels, static fn ($a, $b) => $b['count'] <=> $a['count'] ?: strcasecmp($a['name'], $b['name']));
