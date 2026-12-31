@@ -1,4 +1,4 @@
-@extends('layouts.vertical', ['title' => 'Late Shipment Report (eBay 1)'])
+@extends('layouts.vertical', ['title' => 'Late Shipment Report ('.$label.')'])
 
 @section('css')
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -28,7 +28,7 @@
 
 @section('content')
     @include('layouts.shared.page-title', [
-        'page_title' => 'Late Shipment Report (eBay 1)',
+        'page_title' => 'Late Shipment Report ('.$label.')',
         'sub_title' => 'Account Health Master',
     ])
 
@@ -153,7 +153,7 @@
             async function loadRate(refresh) {
                 rateBox.textContent = 'Loading from eBay…';
                 try {
-                    const response = await fetch(@json(route('ebay1.late.shipment.report.rate')) + (refresh ? '?refresh=1' : ''), { headers: { 'Accept': 'application/json' } });
+                    const response = await fetch(@json(route('ebay'.$channel.'.late.shipment.report.rate')) + (refresh ? '?refresh=1' : ''), { headers: { 'Accept': 'application/json' } });
                     showRate(await response.json());
                 } catch (error) {
                     showRate({ success: false, message: error.message });
@@ -267,7 +267,7 @@
             async function saveRemark(cell) {
                 const remark = String(cell.getValue() ?? '').trim();
                 try {
-                    const response = await fetch(@json(url('/late-shipment-report-ebay1')) + '/' + cell.getData().id + '/remark', {
+                    const response = await fetch(@json(url('/late-shipment-report-ebay'.$channel)) + '/' + cell.getData().id + '/remark', {
                         method: 'POST',
                         headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
                         body: JSON.stringify({ remark }),
@@ -298,7 +298,7 @@
             }
 
             const table = new Tabulator('#lsr-table', {
-                ajaxURL: @json(route('ebay1.late.shipment.report.data')),
+                ajaxURL: @json(route('ebay'.$channel.'.late.shipment.report.data')),
                 layout: 'fitColumns',
                 columnDefaults: { hozAlign: 'center', headerHozAlign: 'center', minWidth: 56 },
                 height: '68vh',
@@ -438,7 +438,7 @@
             // Excel rather than CSV, so long tracking numbers keep every digit.
             document.querySelectorAll('[data-download]').forEach(item => item.addEventListener('click', () => {
                 const range = item.dataset.download;
-                table.download('xlsx', 'ebay1-late-shipments-' + (range === 'all' ? 'all' : 'filtered') + '.xlsx', { sheetName: 'Late shipments' }, range);
+                table.download('xlsx', 'ebay{{ $channel }}-late-shipments-' + (range === 'all' ? 'all' : 'filtered') + '.xlsx', { sheetName: 'Late shipments' }, range);
             }));
 
             const fileInput = document.getElementById('lsrFile');
@@ -452,7 +452,7 @@
                 button.disabled = true;
                 say('info', 'Uploading ' + file.name + '…');
                 try {
-                    const response = await fetch(@json(route('ebay1.late.shipment.report.upload')), {
+                    const response = await fetch(@json(route('ebay'.$channel.'.late.shipment.report.upload')), {
                         method: 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }, body,
                     });
                     const result = await response.json().catch(() => ({}));

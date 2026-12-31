@@ -59,7 +59,7 @@ class EbayLateShipmentReportImport
      *
      * @throws \RuntimeException when the file is not the late shipment report
      */
-    public function parse(UploadedFile $file): array
+    public function parse(UploadedFile $file, int $channel = 1): array
     {
         $ext = strtolower((string) $file->getClientOriginalExtension());
         $lines = in_array($ext, ['xlsx', 'xls'], true)
@@ -110,7 +110,9 @@ class EbayLateShipmentReportImport
             }
             $row['evaluation_period'] = $evaluation;
             $row['transaction_period'] = $period;
-            $row['row_key'] = sha1(mb_strtolower(($row['transaction_id'] ?? '').'|'.($row['item_id'] ?? '').'|'.($row['order_number'] ?? '')));
+            $row['channel'] = $channel;
+            // eBay 1 keeps the key it always had; the other accounts add their number, so the same order ID cannot clash.
+            $row['row_key'] = sha1(mb_strtolower(($channel > 1 ? $channel.'|' : '').($row['transaction_id'] ?? '').'|'.($row['item_id'] ?? '').'|'.($row['order_number'] ?? '')));
 
             $raw = [];
             foreach ($headers as $i => $header) {

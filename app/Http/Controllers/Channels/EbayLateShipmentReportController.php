@@ -7,7 +7,10 @@ use App\Models\EbayLateShipmentRecord;
 use App\Models\EbayLateShipmentRemark;
 use App\Models\ShopifySku;
 use App\Models\ShopifySkuInventoryHistory;
+use App\Services\Ebay2ApiService;
 use App\Services\EbayApiService;
+use App\Services\EbaySellerStandardsClient;
+use App\Services\EbayThreeApiService;
 use App\Services\EbayLateShipmentReportImport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,45 +19,71 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-/** Account Health: eBay 1 late shipment. Rate from eBay's Analytics API, transactions from the uploaded Seller Hub report. */
+/**
+ * Account Health: late shipment for eBay 1, 2 and 3 (the route's channel default). The rate comes from eBay's Analytics
+ * API, the transactions from the uploaded Seller Hub report.
+ */
 class EbayLateShipmentReportController extends Controller
 {
-    private const RATE_CACHE_KEY = 'ebay1_seller_standards_profiles';
+    private const ACCOUNTS = [
+        1 => ['label' => 'eBay 1', 'metrics' => 'ebay_metrics'],
+        2 => ['label' => 'eBay 2', 'metrics' => 'ebay_2_metrics'],
+        3 => ['label' => 'eBay 3', 'metrics' => 'ebay_3_metrics'],
+    ];
 
-    public function index()
+    public function index(int $channel)
     {
-        return view('channels.ebay1-late-shipment-report');
+        abort_unless(isset(self::ACCOUNTS[$channel]), 404);
+
+        return view('channels.ebay-late-shipment-report', ['channel' => $channel, 'label' => self::ACCOUNTS[$channel]['label']]);
+    }
+
+    private function token(int $channel): string
+    {
+        return match ($channel) {
+            2 => app(Ebay2ApiService::class)->generateBearerToken(),
+            3 => app(EbayThreeApiService::class)->generateBearerToken(),
+            default => app(EbayApiService::class)->generateBearerToken(),
+        };
     }
 
     /** eBay's own late shipment rate through the Analytics API (cached for 30 minutes; ?refresh=1 asks eBay again). */
-    public function rate(Request $request, EbayApiService $ebay): JsonResponse
+    public function rate(Request $request, int $channel): JsonResponse
     {
+        abort_unless(isset(self::ACCOUNTS[$channel]), 404);
+        $key = 'ebay'.$channel.'_seller_standards_profiles';
         if ($request->boolean('refresh')) {
-            Cache::forget(self::RATE_CACHE_KEY);
+            Cache::forget($key);
         }
-        $result = Cache::get(self::RATE_CACHE_KEY);
+        $result = Cache::get($key);
         if (! is_array($result)) {
-            $result = $ebay->getSellerStandardsProfiles();
+            try {
+                $result = EbaySellerStandardsClient::profiles($this->token($channel));
+            } catch (\Throwable $e) {
+                $result = ['success' => false, 'message' => $e->getMessage()];
+            }
             if ($result['success'] ?? false) {
                 $result['fetched_at'] = now()->format('Y-m-d H:i');
-                Cache::put(self::RATE_CACHE_KEY, $result, now()->addMinutes(30));
+                Cache::put($key, $result, now()->addMinutes(30));
             }
         }
 
         return response()->json($result);
     }
 
-    public function data(): JsonResponse
+    public function data(int $channel): JsonResponse
     {
+        abort_unless(isset(self::ACCOUNTS[$channel]), 404);
         if (! Schema::hasTable('ebay_late_shipment_records')) {
             return response()->json([]);
         }
+        $metricsTable = self::ACCOUNTS[$channel]['metrics'];
 
         $date = fn ($value) => $value?->format('Y-m-d H:i');
         $remarks = $this->remarkHistory()->groupBy('record_id');
-        $records = EbayLateShipmentRecord::query()->orderByDesc('transaction_date')->orderByDesc('id')->get();
-        $skus = Schema::hasTable('ebay_metrics')
-            ? DB::table('ebay_metrics')->whereIn('item_id', $records->pluck('item_id')->filter()->unique()->values())
+        $records = EbayLateShipmentRecord::query()->where('channel', $channel)->orderByDesc('transaction_date')->orderByDesc('id')->get();
+        $skus = Schema::hasTable($metricsTable)
+            ? DB::table($metricsTable)->whereIn('item_id', $records->pluck('item_id')->filter()->unique()->values())
                 ->whereNotNull('sku')->pluck('sku', 'item_id')->all()
             : [];
         $inventory = $this->inventoryOnSaleDay($records, $skus);
@@ -184,13 +213,14 @@ class EbayLateShipmentReportController extends Controller
         return $out;
     }
     /** Adds new transactions and updates ones uploaded before; nothing else is removed. */
-    public function upload(Request $request, EbayLateShipmentReportImport $import): JsonResponse
+    public function upload(Request $request, EbayLateShipmentReportImport $import, int $channel): JsonResponse
     {
+        abort_unless(isset(self::ACCOUNTS[$channel]), 404);
         $request->validate(['file' => ['required', 'file', 'max:20480', 'extensions:csv,tsv,txt,xlsx,xls']]);
         @set_time_limit(300);
 
         try {
-            $parsed = $import->parse($request->file('file'));
+            $parsed = $import->parse($request->file('file'), $channel);
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         } catch (\Throwable $e) {
@@ -209,7 +239,7 @@ class EbayLateShipmentReportController extends Controller
             $added = 0;
             $updated = 0;
             foreach (array_chunk($rows, 300) as $chunk) {
-                $existing = EbayLateShipmentRecord::query()->whereIn('row_key', array_column($chunk, 'row_key'))->count();
+                $existing = EbayLateShipmentRecord::query()->where('channel', $channel)->whereIn('row_key', array_column($chunk, 'row_key'))->count();
                 $updated += $existing;
                 $added += count($chunk) - $existing;
                 DB::table('ebay_late_shipment_records')->upsert(
@@ -234,7 +264,7 @@ class EbayLateShipmentReportController extends Controller
     }
 
     /** Saves a row's remark. Earlier remarks are kept as its history. */
-    public function saveRemark(Request $request, EbayLateShipmentRecord $record): JsonResponse
+    public function saveRemark(Request $request, int $channel, EbayLateShipmentRecord $record): JsonResponse
     {
         $request->validate(['remark' => ['present', 'nullable', 'string', 'max:1000']]);
         $remark = (string) $request->input('remark');
