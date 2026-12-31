@@ -720,6 +720,7 @@ class LabelStudioController extends Controller
         }
 
         $spec['skus'] = $this->skusOfOrder($orderId); // GOFO prints it at the bottom of the waybill
+        $spec['sku_lines'] = $this->skuQtyLinesOfOrder($orderId);
 
         try {
             $bought = $provider->purchase($spec, $rate);
@@ -806,6 +807,35 @@ class LabelStudioController extends Controller
         }
 
         return $this->skuIndex[$orderId] ?? '';
+    }
+
+    /**
+     * "SKU * qty" lines of an order, for the text GOFO prints on the waybill.
+     *
+     * @return list<string>
+     */
+    private function skuQtyLinesOfOrder(string $orderId): array
+    {
+        if ($orderId === '') {
+            return [];
+        }
+        $payload = Cache::get(self::ORDERS_CACHE) ?: Cache::get(self::ORDERS_CACHE.'_stale');
+        foreach ((array) ($payload['rows'] ?? []) as $row) {
+            if ((string) ($row['order_id'] ?? '') !== $orderId) {
+                continue;
+            }
+            $lines = [];
+            foreach ((array) ($row['item_lines'] ?? []) as $l) {
+                $sku = trim((string) ($l['sku'] ?? ''));
+                if ($sku !== '') {
+                    $lines[] = $sku.' * '.max(1, (int) ($l['qty'] ?? 1));
+                }
+            }
+
+            return $lines;
+        }
+
+        return [];
     }
 
     /** Save label bytes next to the purchase record. */

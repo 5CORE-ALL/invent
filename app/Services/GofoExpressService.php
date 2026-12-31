@@ -147,6 +147,22 @@ class GofoExpressService
         }
         $declared = round(min(100.0, max(0.01, $declared)), 2);
 
+        // GOFO waybills show this ship-from block ("Gofo, 2217 S Edwin C Moses Blvd, Dayton OH"). Set GOFO_FROM_OVERRIDE=false
+        // in .env to send the order's own warehouse instead.
+        $fixed = (array) config('services.gofo.from', []);
+        if (! empty($fixed['enabled']) && trim((string) ($fixed['street1'] ?? '')) !== '') {
+            $from = array_merge($from, array_filter([
+                'name' => $fixed['name'] ?? '',
+                'company' => $fixed['name'] ?? '',
+                'street1' => $fixed['street1'] ?? '',
+                'street2' => '',
+                'city' => $fixed['city'] ?? '',
+                'state' => $fixed['state'] ?? '',
+                'zip' => $fixed['zip'] ?? '',
+                'phone' => $fixed['phone'] ?? '',
+            ], static fn ($v, $k) => $k === 'street2' || trim((string) $v) !== '', ARRAY_FILTER_USE_BOTH));
+        }
+
         $shipperPhone = self::phoneDigits($str($from, 'phone'));
         $consigneePhone = self::phoneDigits($str($to, 'phone'), $str($from, 'phone'));
         if ($shipperPhone === '' || $consigneePhone === '') {
@@ -209,10 +225,20 @@ class GofoExpressService
             $ref = trim((string) ($spec['order_number'] ?? ''));
             $ref = $ref !== '' ? $ref : 'LS-'.now()->format('ymdHis');
             $payload['cOrderNo'] = self::clip(preg_replace('/[^A-Za-z0-9._\-]/', '', $ref) ?: 'LS-'.now()->format('ymdHis'), 30);
-            // reference4 is printed at the bottom of the GOFO waybill and is meant for SKU information (max 32 characters).
-            $skus = trim((string) ($spec['skus'] ?? ''));
-            if ($skus !== '') {
-                $payload['reference4'] = self::clip($skus, 32);
+            // The text GOFO prints at the bottom of the waybill (ytReference, "display content for the waybill reference field"):
+            //   SKU * qty
+            //   ----------------
+            //   Order No:374899
+            $orderNo = ltrim($ref, '# ');
+            $lines = array_values(array_filter(array_map('trim', (array) ($spec['sku_lines'] ?? []))));
+            if ($lines === [] && trim((string) ($spec['skus'] ?? '')) !== '') {
+                $lines = [trim((string) $spec['skus'])];
+            }
+            if ($lines !== []) {
+                $payload['ytReference'] = implode("\n", $lines)."\n".str_repeat('-', 16)."\nOrder No:".$orderNo;
+                $payload['_short_reference'] = ['ytReference' => self::clip($lines[0], 30), 'referenceNo' => self::clip($orderNo, 30)];
+            } else {
+                $payload['ytReference'] = 'Order No:'.$orderNo;
             }
         }
 
@@ -321,7 +347,14 @@ class GofoExpressService
         }
         $productCode = trim((string) $productCode) !== '' ? trim((string) $productCode) : $this->productCode;
         $payload = $this->buildPayload($spec, $productCode, true);
+        $short = $payload['_short_reference'] ?? null;
+        unset($payload['_short_reference']);
         $res = $this->createOrder($payload);
+        // If GOFO refuses the long reference text (its document says 30 characters), send a short one instead.
+        if (empty($res['ok']) && is_array($short)
+            && preg_match('/ytreference|reference|length|too long|size/i', (string) ($res['msgEn'] ?? '').' '.(string) ($res['msg'] ?? '').' '.(string) ($res['raw'] ?? '')) === 1) {
+            $res = $this->createOrder(array_merge($payload, $short));
+        }
         if (empty($res['ok'])) {
             throw new \RuntimeException(self::describeFailure($res, 'order was refused'));
         }

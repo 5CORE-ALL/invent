@@ -510,6 +510,16 @@ return [
         // GOFO refuses orders without a product pickup method. Field name and value from the GOFO API document; leave empty to let the app find it.
         'pickup_field'  => env('GOFO_PICKUP_FIELD', ''),
         'pickup_method' => env('GOFO_PICKUP_METHOD', ''),
+        // Ship-from printed on every GOFO label (same as the labels made in the GOFO portal). GOFO_FROM_OVERRIDE=false uses the order's own warehouse.
+        'from' => [
+            'enabled' => filter_var(env('GOFO_FROM_OVERRIDE', true), FILTER_VALIDATE_BOOLEAN),
+            'name'    => env('GOFO_FROM_NAME', 'Gofo'),
+            'street1' => env('GOFO_FROM_STREET', '2217 S Edwin C Moses Blvd'),
+            'city'    => env('GOFO_FROM_CITY', 'Dayton'),
+            'state'   => env('GOFO_FROM_STATE', 'OH'),
+            'zip'     => env('GOFO_FROM_ZIP', '45417'),
+            'phone'   => env('GOFO_FROM_PHONE', ''),
+        ],
     ],
 
     /*
