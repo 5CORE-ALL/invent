@@ -1341,7 +1341,6 @@
                                     'amazon.ads.fbm-targeting' => 'Keyword Targeting',
                                     'amazon.ads.campaign-link.index' => 'Campaign Link Amz',
                                     'amazon.ads.negative-link.index' => 'Negative Link Amz',
-                                    'amazon.pink.dil.kw.ads' => 'Amz Pink Dil KW Ads',
                                     'amazon.pink.dil.pt.ads' => 'Amz Pink Dil PT Ads',
                                     'amazon-sp.amz-utilized-bgt-kw' => 'Amz KW Over Utilized',
                                     'amazon-sp.amz-under-utilized-bgt-kw' => 'Amz KW Under Utilized',
@@ -1888,10 +1887,6 @@
                                         </a>
                                         <div class="collapse" id="amazonPinkDilAds">
                                             <ul class="side-nav-fourth-level">
-                                                <li>
-                                                    <a href="{{ route('amazon.pink.dil.kw.ads') }}">Amz FBM Pink
-                                                        KW</a>
-                                                </li>
                                                 <li>
                                                     <a href="{{ route('amazon.pink.dil.pt.ads') }}">Amz FBM Pink
                                                         PT</a>

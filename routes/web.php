@@ -8029,9 +8029,6 @@ Route::post('/amz-competitor-analysis/lmp-status', [\App\Http\Controllers\Market
     });
 
     Route::controller(AmazonPinkDilAdController::class)->group(function () {
-        Route::get('/amazon/pink-dil/kw/ads', 'amazonPinkDilKwAds')->name('amazon.pink.dil.kw.ads');
-        Route::get('/amazon/pink-dil/kw/ads/data', 'getAmazonPinkDilKwAdsData');
-
         Route::get('/amazon/pink-dil/pt/ads', 'amazonPinkDilPtAds')->name('amazon.pink.dil.pt.ads');
         Route::get('/amazon/pink-dil/pt/ads/data', 'getAmazonPinkDilPtAdsData');
     });
