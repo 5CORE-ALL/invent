@@ -327,9 +327,9 @@
                     text('Tracking', 'tracking_number', { width: 110, hozAlign: 'center', formatter: idDot('tracking number', (number, row) => trackingUrl(number, row.carrier)) }),
                     list('Type', 'transaction_type'),
                     list('Carrier', 'carrier'),
-                    list('Service', 'carrier_service'),
-                    list('Category', 'category'),
-                    text('Buyer', 'buyer_id'),
+                    list('Service', 'carrier_service', { visible: false }),
+                    list('Category', 'category', { visible: false }),
+                    text('Buyer', 'buyer_id', { visible: false }),
                     text('Transaction ID', 'transaction_id', { visible: false }),
                     text('Remarks', 'remark', {
                         width: 220, editor: 'input', editorParams: { elementAttributes: { maxlength: '1000' } },
