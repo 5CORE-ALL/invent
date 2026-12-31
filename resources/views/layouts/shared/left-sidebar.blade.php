@@ -637,6 +637,12 @@
                             <a href="{{ route('ebay1.inr.report') }}">Item Not Received (eBay 1)</a>
                         </li>
                         <li>
+                            <a href="{{ route('ebay2.inr.report') }}">Item Not Received (eBay 2)</a>
+                        </li>
+                        <li>
+                            <a href="{{ route('ebay3.inr.report') }}">Item Not Received (eBay 3)</a>
+                        </li>
+                        <li>
                             <a href="{{ route('negative.seller.rate') }}">Negative Seller</a>
                         </li>
                         <li>
