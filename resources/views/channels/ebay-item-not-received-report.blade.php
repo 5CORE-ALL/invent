@@ -58,14 +58,14 @@
             </p>
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <div class="d-flex flex-wrap gap-2">
-                    <div class="inr-stat"><small>Cases</small><strong id="inrRows" class="text-danger">0</strong></div>
-                    <div class="inr-stat inr-stat-red" title="Cases whose Removed box is not ticked yet"><small>Not removed</small><strong id="inrNotRemoved">0</strong></div>
-                    <div class="inr-stat"><small>Counted in rate</small><strong id="inrCounted">0</strong></div>
-                    <div class="inr-stat" title="No delivered date in the report"><small>Not delivered</small><strong id="inrNotDelivered" class="text-danger">0</strong></div>
-                    <div class="inr-stat" title="Delivered after the estimated delivery date"><small>Delivered late</small><strong id="inrLate" class="text-danger">0</strong></div>
-                    <div class="inr-stat" title="Delivered, and on or before the estimated delivery date"><small>Delivered on time</small><strong id="inrOnTime">0</strong></div>
-                    <div class="inr-stat" title="Average days from the sale to the case"><small>Avg case days</small><strong id="inrAvgCase">0</strong></div>
-                    <div class="inr-stat"><small>Value</small><strong id="inrValue">$0</strong></div>
+                    <div class="inr-stat"><small>Cases</small><strong id="inrRows" data-ace-label="Cases" class="text-danger">0</strong></div>
+                    <div class="inr-stat inr-stat-red" title="Cases whose Removed box is not ticked yet"><small>Not removed</small><strong id="inrNotRemoved" data-ace-label="Not removed">0</strong></div>
+                    <div class="inr-stat"><small>Counted in rate</small><strong id="inrCounted" data-ace-label="Counted in rate">0</strong></div>
+                    <div class="inr-stat" title="No delivered date in the report"><small>Not delivered</small><strong id="inrNotDelivered" data-ace-label="Not delivered" class="text-danger">0</strong></div>
+                    <div class="inr-stat" title="Delivered after the estimated delivery date"><small>Delivered late</small><strong id="inrLate" data-ace-label="Delivered late" class="text-danger">0</strong></div>
+                    <div class="inr-stat" title="Delivered, and on or before the estimated delivery date"><small>Delivered on time</small><strong id="inrOnTime" data-ace-label="Delivered on time">0</strong></div>
+                    <div class="inr-stat" title="Average days from the sale to the case"><small>Avg case days</small><strong id="inrAvgCase" data-ace-label="Avg case days">0</strong></div>
+                    <div class="inr-stat"><small>Value</small><strong id="inrValue" data-ace-label="Value">$0</strong></div>
                     <span id="inrCarriers" class="d-flex flex-wrap gap-2"></span>
                 </div>
                 <div class="d-flex align-items-center gap-2">

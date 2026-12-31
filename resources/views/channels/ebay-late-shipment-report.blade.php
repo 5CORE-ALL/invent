@@ -53,15 +53,15 @@
             </p>
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <div class="d-flex flex-wrap gap-2" id="lsrStats">
-                    <div class="lsr-stat"><small>Late transactions</small><strong id="lsrRows" class="text-danger">0</strong></div>
-                    <div class="lsr-stat"><small>Counted in rate</small><strong id="lsrCounted">0</strong></div>
-                    <div class="lsr-stat"><small>Handling time missed</small><strong id="lsrMissed">0</strong></div>
-                    <div class="lsr-stat"><small>Avg hours missed</small><strong id="lsrAvg">0</strong></div>
-                    <div class="lsr-stat"><small>Tracking says late</small><strong id="lsrTracking">0</strong></div>
-                    <div class="lsr-stat"><small>Buyer says late</small><strong id="lsrBuyer">0</strong></div>
-                    <div class="lsr-stat"><small>Shipped late</small><strong id="lsrShippedRed" class="text-danger">0</strong></div>
-                    <div class="lsr-stat"><small>Scan late</small><strong id="lsrScanRed" class="text-danger">0</strong></div>
-                    <div class="lsr-stat" title="Average of the Scan days column (rows with both dates)"><small>Avg scan days</small><strong id="lsrAvgScan">0</strong></div>
+                    <div class="lsr-stat"><small>Late transactions</small><strong id="lsrRows" data-ace-label="Late transactions" class="text-danger">0</strong></div>
+                    <div class="lsr-stat"><small>Counted in rate</small><strong id="lsrCounted" data-ace-label="Counted in rate">0</strong></div>
+                    <div class="lsr-stat"><small>Handling time missed</small><strong id="lsrMissed" data-ace-label="Handling time missed">0</strong></div>
+                    <div class="lsr-stat"><small>Avg hours missed</small><strong id="lsrAvg" data-ace-label="Avg hours missed">0</strong></div>
+                    <div class="lsr-stat"><small>Tracking says late</small><strong id="lsrTracking" data-ace-label="Tracking says late">0</strong></div>
+                    <div class="lsr-stat"><small>Buyer says late</small><strong id="lsrBuyer" data-ace-label="Buyer says late">0</strong></div>
+                    <div class="lsr-stat"><small>Shipped late</small><strong id="lsrShippedRed" data-ace-label="Shipped late" class="text-danger">0</strong><span id="lsrShippedRedPct" class="text-danger fw-semibold"></span></div>
+                    <div class="lsr-stat"><small>Scan late</small><strong id="lsrScanRed" data-ace-label="Scan late" class="text-danger">0</strong><span id="lsrScanRedPct" class="text-danger fw-semibold"></span></div>
+                    <div class="lsr-stat" title="Average of the Scan days column (rows with both dates)"><small>Avg scan days</small><strong id="lsrAvgScan" data-ace-label="Avg scan days">0</strong></div>
                     <span id="lsrCarriers" class="d-flex flex-wrap gap-2"></span>
                 </div>
                 <div class="d-flex align-items-center gap-2">
@@ -399,7 +399,9 @@
                 [['lsrShippedRed', 'tracking_upload_date'], ['lsrScanRed', 'first_scan_date']].forEach(([id, field]) => {
                     const coloured = rows.map(row => isLate(row, field)).filter(late => late !== null);
                     const red = coloured.filter(Boolean).length;
-                    document.getElementById(id).textContent = coloured.length ? `${red} (${(red * 100 / coloured.length).toFixed(0)}%)` : '0';
+                    // The count alone sits in the badge (so Auto Task Events can read it); the share follows it.
+                    document.getElementById(id).textContent = coloured.length ? red : '0';
+                    document.getElementById(id + 'Pct').textContent = coloured.length ? ` (${(red * 100 / coloured.length).toFixed(0)}%)` : '';
                 });
             }
 
