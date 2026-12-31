@@ -314,9 +314,15 @@
                     { title: 'Handling days', field: 'stated_handling_time', visible: false, hozAlign: 'center', sorter: 'number', headerFilter: 'input', headerFilterFunc: '=' },
                     yesNo('Missed', 'handling_missed', { headerTooltip: 'Handling time missed' }),
                     {
-                        title: 'Missed hrs', field: 'missed_hours', hozAlign: 'center', sorter: 'number',
-                        headerTooltip: 'Handling time missed by (hours)', headerFilter: 'input', headerFilterFunc: '>=',
+                        title: 'Missed days', field: 'missed_days',
+                        headerTooltip: 'Handling time missed by, in days. Up to 24 hours = 0, then 1 for each further 24 hours (or part of it)',
+                        sorter: 'number', headerFilter: 'input', headerFilterFunc: '>=',
                         sorterParams: { alignEmptyValues: 'bottom' },
+                        mutator: (value, row) => {
+                            if (row.missed_hours === null || row.missed_hours === undefined || row.missed_hours === '') return '';
+                            const missed = Number(row.missed_hours);
+                            return missed <= 24 ? 0 : Math.ceil(missed / 24) - 1;
+                        },
                     },
                     text('Tracking', 'tracking_number', { width: 110, hozAlign: 'center', formatter: idDot('tracking number', (number, row) => trackingUrl(number, row.carrier)) }),
                     list('Type', 'transaction_type'),
