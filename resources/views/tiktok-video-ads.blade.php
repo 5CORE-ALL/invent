@@ -65,17 +65,18 @@
 
         #tva-toolbar {
             display: flex;
-            flex-wrap: wrap;
+            flex-wrap: nowrap;
             align-items: center;
-            gap: .35rem;
+            gap: .25rem;
+            overflow-x: auto;
         }
         #tva-toolbar .btn,
         #tva-toolbar .dropdown { flex: 0 0 auto; }
         #tva-toolbar #faas-search {
-            flex: 1 1 180px;
+            flex: 1 1 140px;
             width: auto;
-            min-width: 160px;
-            max-width: 280px;
+            min-width: 120px;
+            max-width: 200px;
         }
         .faas-stat-badge {
             display: inline-block;
@@ -83,7 +84,7 @@
             color: #fff;
             font-size: 12px;
             font-weight: 700;
-            padding: 4px 8px;
+            padding: 3px 6px;
             border-radius: 6px;
             white-space: nowrap;
             line-height: 1.2;
@@ -152,6 +153,7 @@
                                     id="faasColumnsBtn"
                                     data-bs-toggle="dropdown"
                                     data-bs-auto-close="outside"
+                                    data-bs-strategy="fixed"
                                     aria-expanded="false">
                                 <i class="fas fa-eye"></i>
                             </button>
@@ -188,6 +190,7 @@
                                     id="faasExportBtn"
                                     data-bs-toggle="dropdown"
                                     data-bs-auto-close="true"
+                                    data-bs-strategy="fixed"
                                     aria-expanded="false"
                                     title="Export visible rows and columns">
                                 <i class="fas fa-file-export me-1"></i>Export
