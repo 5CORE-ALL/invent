@@ -549,7 +549,7 @@ class LabelStudioController extends Controller
     {
         $lock = null;
         try {
-            $lock = Cache::lock('label_studio_orders_refresh', 120);
+            $lock = Cache::lock('label_studio_orders_refresh', 300);
             if (! $lock->get()) {
                 $lock = null;
                 if (! $wait) {
@@ -561,7 +561,7 @@ class LabelStudioController extends Controller
         }
 
         try {
-            @set_time_limit(120);
+            @set_time_limit(240);
             $veeqo = app(VeeqoApiService::class);
             $query = ['status' => 'awaiting_fulfillment', 'page_size' => 100];
             $rows = [];
@@ -580,17 +580,27 @@ class LabelStudioController extends Controller
                 $error = $first['msg'];
             } else {
                 $add($first['data']);
+                // Every page Veeqo has (it used to stop at page 8 = 800 orders, so the rest never showed). Pages are
+                // asked 6 at a time; with no page count from Veeqo we go on until a page comes back short.
                 if (count($first['data']) >= 100) {
-                    $last = $first['total_pages'] !== null ? min(8, (int) $first['total_pages']) : 6;
-                    if ($last >= 2) {
-                        foreach ($veeqo->listOrdersPagesParallel($query, range(2, $last)) as $page => $orders) {
+                    $known = $first['total_pages'] !== null ? (int) $first['total_pages'] : null;
+                    $last = min(60, $known ?? 60);
+                    $page = 2;
+                    $done = false;
+                    while ($page <= $last && ! $done) {
+                        $batch = range($page, min($last, $page + 5));
+                        foreach ($veeqo->listOrdersPagesParallel($query, $batch) as $p => $orders) {
                             if ($orders === null) {
-                                $error = 'Veeqo page '.$page.' did not answer; press Refresh orders to retry.';
+                                $error = 'Veeqo page '.$p.' did not answer; press Refresh orders to retry.';
 
                                 continue;
                             }
                             $add($orders);
+                            if (count($orders) < 100) {
+                                $done = true;
+                            }
                         }
+                        $page += 6;
                     }
                 }
             }
