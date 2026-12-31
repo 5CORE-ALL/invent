@@ -287,7 +287,7 @@
                         formatter: idDot('item ID', id => 'https://www.ebay.com/itm/' + encodeURIComponent(id)),
                     }),
                     text('SKU', 'sku', { frozen: true }),
-                    text('Item title', 'item_title', { width: 260, tooltip: plainTooltip }),
+                    text('Item title', 'item_title', { visible: false, width: 260, tooltip: plainTooltip }),
                     date('Sold', 'transaction_date'),
                     date('Paid', 'payment_cleared_date'),
                     yesNo('Counted', 'counted', { headerTooltip: 'Transaction counted in the late shipment rate' }),
