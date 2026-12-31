@@ -55,6 +55,8 @@
                     <div class="lsr-stat"><small>Avg hours missed</small><strong id="lsrAvg">0</strong></div>
                     <div class="lsr-stat"><small>Tracking says late</small><strong id="lsrTracking">0</strong></div>
                     <div class="lsr-stat"><small>Buyer says late</small><strong id="lsrBuyer">0</strong></div>
+                    <div class="lsr-stat"><small>Shipped late</small><strong id="lsrShippedRed" class="text-danger">0</strong></div>
+                    <div class="lsr-stat"><small>Scan late</small><strong id="lsrScanRed" class="text-danger">0</strong></div>
                     <span id="lsrCarriers" class="d-flex flex-wrap gap-2"></span>
                 </div>
                 <div class="d-flex align-items-center gap-2">
@@ -167,6 +169,25 @@
                 formatter: cell => shortDate(cell.getValue()),
                 headerFilterFunc: (term, value) => (' ' + shortDate(value).toLowerCase()).includes(' ' + term.trim().toLowerCase()),
             });
+            // Same colours as the On Time Delivery Rate page. Tracking uploaded is late after the Handle by time;
+            // First scan is late more than 24 hours after the tracking was uploaded.
+            const hours = value => Date.parse(value.replace(' ', 'T') + 'Z') / 3600000;
+            const lateRules = {
+                tracking_upload_date: ['handle_by_date', (uploaded, handleBy) => uploaded > handleBy],
+                first_scan_date: ['tracking_upload_date', (scan, uploaded) => hours(scan) - hours(uploaded) > 24],
+            };
+            // true = red, false = green, null = no colour because a date is missing.
+            const isLate = (row, field) => {
+                const [against, rule] = lateRules[field];
+                return row[field] && row[against] ? rule(row[field], row[against]) : null;
+            };
+            const judged = (title, field, extra) => Object.assign(date(title, field), {
+                formatter: cell => {
+                    const late = isLate(cell.getData(), field);
+                    if (late !== null) cell.getElement().style.backgroundColor = late ? '#f8d7da' : '#d1e7dd';
+                    return shortDate(cell.getValue());
+                },
+            }, extra);
             const list = (title, field, extra) => Object.assign({
                 title, field, headerFilter: 'list', headerFilterParams: { valuesLookup: true, clearable: true }, headerFilterFunc: '=',
             }, extra);
@@ -273,7 +294,7 @@
                     yesNo('Buyer late', 'buyer_late'),
                     { title: 'Handling days', field: 'stated_handling_time', hozAlign: 'right', sorter: 'number', headerFilter: 'input', headerFilterFunc: '=' },
                     date('Handle by', 'handle_by_date'),
-                    date('First scan', 'first_scan_date'),
+                    judged('Scan', 'first_scan_date', { headerTooltip: 'Red: more than 24 hours after the tracking was uploaded' }),
                     yesNo('Missed', 'handling_missed', { headerTooltip: 'Handling time missed' }),
                     {
                         title: 'Missed hrs', field: 'missed_hours', hozAlign: 'right', sorter: 'number',
@@ -281,7 +302,7 @@
                         sorterParams: { alignEmptyValues: 'bottom' },
                     },
                     text('Tracking', 'tracking_number', { width: 110, hozAlign: 'center', formatter: idDot('tracking number', (number, row) => trackingUrl(number, row.carrier)) }),
-                    date('Tracking uploaded', 'tracking_upload_date'),
+                    judged('Shipped', 'tracking_upload_date', { headerTooltip: 'Tracking uploaded. Red: after the Handle by time' }),
                     list('Type', 'transaction_type'),
                     date('Max est. delivery', 'max_estimated_delivery_date'),
                     date('Delivered (scan)', 'delivery_scan_date'),
@@ -317,6 +338,12 @@
                     ? (missed.reduce((sum, row) => sum + Number(row.missed_hours), 0) / missed.length).toFixed(1) : '0';
                 document.getElementById('lsrTracking').textContent = count(row => row.tracking_late === 'Yes');
                 document.getElementById('lsrBuyer').textContent = count(row => row.buyer_late === 'Yes');
+                // Red cells and their share of the coloured cells.
+                [['lsrShippedRed', 'tracking_upload_date'], ['lsrScanRed', 'first_scan_date']].forEach(([id, field]) => {
+                    const coloured = rows.map(row => isLate(row, field)).filter(late => late !== null);
+                    const red = coloured.filter(Boolean).length;
+                    document.getElementById(id).textContent = coloured.length ? `${red} (${(red * 100 / coloured.length).toFixed(1)}%)` : '0';
+                });
             }
 
             // Carrier badges count every uploaded row and filter the table when clicked.
