@@ -350,7 +350,7 @@
     <div class="row">
         <div class="col-12">
             <div class="card shadow-sm">
-                <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="card-header d-flex flex-nowrap align-items-center justify-content-between gap-2 py-2" data-tcb-toolbar>
                     <span class="fw-semibold">Escalated Claims</span>
                     <span class="small text-muted">Active channels from Channel Master</span>
                 </div>
