@@ -67,8 +67,8 @@
     <div class="row fb-ads-audit">
         <div class="col-12">
             <div class="card">
-                <div class="card-body p-2">
-                    <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+                <div class="card-body py-2">
+                    <div class="d-flex flex-nowrap justify-content-between align-items-center mb-2 gap-2" data-tcb-toolbar>
                         <div class="fb-ads-audit-badge" id="fbAdsAuditPendingWrap" title="Pending Audit: number of campaigns with a red dot (not audited in the last 30 days).">
                             <span>Pending Audit</span>
                             <span class="tabular-nums" id="fbAdsAuditPendingValue">0</span>
