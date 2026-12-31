@@ -274,7 +274,6 @@
                 ajaxURL: @json(route('ebay1.late.shipment.report.data')),
                 layout: 'fitDataFill',
                 columnDefaults: { hozAlign: 'center', headerHozAlign: 'center' },
-                columnDefaults: { hozAlign: 'center', headerHozAlign: 'center' },
                 height: '600px',
                 pagination: true,
                 paginationSize: 100,
