@@ -12,6 +12,9 @@
     .tabulator .tabulator-cell { text-align: center; }
     .mcs-supplier-badge { display: inline-block; margin: 2px 4px 2px 0; cursor: pointer; }
     .mcs-supplier-badge:hover { background-color: #cfe2ff !important; }
+    .mcs-toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: .25rem; margin-bottom: 8px; overflow-x: auto; }
+    .mcs-toolbar .badge { flex: 0 0 auto; font-size: 12px; padding: 4px 8px; white-space: nowrap; }
+    .mcs-toolbar .tcb-btn { margin-left: auto !important; }
     #mcsSupplierModal dt { font-weight: 600; color: #6c757d; }
     #mcsSupplierModal dd { margin-bottom: .6rem; word-break: break-word; }
 </style>
@@ -28,12 +31,12 @@
                         <i class="mdi mdi-open-in-new me-1"></i> Supplier list
                     </a>
                 </div>
-                <div class="card-body">
-                    <div class="mb-3 d-flex gap-2 flex-wrap">
-                        <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle fs-6 px-3 py-2">
+                <div class="card-body py-2">
+                    <div class="mcs-toolbar" data-tcb-toolbar>
+                        <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">
                             Categories: <strong id="mcs-badge-categories">0</strong>
                         </span>
-                        <span class="badge border fs-6 px-3 py-2" id="mcs-low-wrap">
+                        <span class="badge border" id="mcs-low-wrap">
                             Under 13 suppliers: <strong id="mcs-badge-low">0</strong>
                         </span>
                     </div>
