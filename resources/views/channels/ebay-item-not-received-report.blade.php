@@ -282,7 +282,7 @@
                             body: JSON.stringify({ removed }),
                         });
                         if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error('HTTP ' + response.status + (body.message ? ': ' + body.message : '')); }
-                        await cell.getRow().update({ removed });
+                        await cell.getRow().update(await response.json());
                         summarise(table.getData('active'));
                     } catch (error) {
                         box.checked = !removed;

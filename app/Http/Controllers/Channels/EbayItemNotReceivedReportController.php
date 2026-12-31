@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Channels;
 use App\Http\Controllers\Controller;
 use App\Models\EbayItemNotReceivedRecord;
 use App\Models\EbayItemNotReceivedRemark;
+use App\Models\EbayItemNotReceivedRemovalLog;
 use App\Services\Ebay2ApiService;
 use App\Services\EbayApiService;
 use App\Services\EbayItemNotReceivedReportImport;
@@ -80,6 +81,7 @@ class EbayItemNotReceivedReportController extends Controller
 
         $date = fn ($value) => $value?->format('Y-m-d H:i');
         $remarks = $this->remarkHistory()->groupBy('record_id');
+        $removals = $this->removalLog()->groupBy('record_id');
         $records = EbayItemNotReceivedRecord::query()->where('channel', $channel)
             ->orderByDesc('case_file_date')->orderByDesc('id')->get();
         $skus = Schema::hasTable($metricsTable)
@@ -110,7 +112,7 @@ class EbayItemNotReceivedReportController extends Controller
             'case_file_date' => $date($r->case_file_date),
             'included_in_rate' => $r->included_in_rate === null ? '' : ($r->included_in_rate ? 'Yes' : 'No'),
             'removed' => (bool) $r->removed,
-            ...$this->remarkFields($remarks->get($r->id, collect())),
+            ...$this->remarkFields($remarks->get($r->id, collect()), $removals->get($r->id, collect())),
             'last_uploaded' => $r->updated_at?->format('Y-m-d'),
         ]));
     }
@@ -164,9 +166,22 @@ class EbayItemNotReceivedReportController extends Controller
     public function saveRemoved(Request $request, EbayItemNotReceivedRecord $record, int $channel): JsonResponse
     {
         $data = $request->validate(['removed' => ['required', 'boolean']]);
-        $record->forceFill(['removed' => (bool) $data['removed']])->save();
+        $removed = (bool) $data['removed'];
 
-        return response()->json(['removed' => (bool) $record->removed]);
+        try {
+            if ($removed !== (bool) $record->removed) {
+                $record->forceFill(['removed' => $removed])->save();
+                if (Schema::hasTable('ebay_item_not_received_removal_log')) {
+                    EbayItemNotReceivedRemovalLog::create(['record_id' => $record->id, 'removed' => $removed, 'user_id' => $request->user()?->id]);
+                }
+            }
+
+            return response()->json(['removed' => (bool) $record->removed] + $this->remarkFields($this->remarkHistory($record->id), $this->removalLog($record->id)));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['message' => $e->getMessage()], 500);
+        }
     }
 
     /** Saves a row's remark. Earlier remarks are kept as its history. */
@@ -180,7 +195,7 @@ class EbayItemNotReceivedReportController extends Controller
                 EbayItemNotReceivedRemark::create(['record_id' => $record->id, 'remark' => $remark, 'user_id' => $request->user()?->id]);
             }
 
-            return response()->json($this->remarkFields($this->remarkHistory($record->id)));
+            return response()->json($this->remarkFields($this->remarkHistory($record->id), $this->removalLog($record->id)));
         } catch (\Throwable $e) {
             report($e);
 
@@ -202,16 +217,43 @@ class EbayItemNotReceivedReportController extends Controller
             ->get();
     }
 
-    /** @param  Collection<int, EbayItemNotReceivedRemark>  $history */
-    private function remarkFields(Collection $history): array
+    /** @return Collection<int, EbayItemNotReceivedRemovalLog> newest first, for one row or for all */
+    private function removalLog(?int $recordId = null): Collection
     {
+        if (! Schema::hasTable('ebay_item_not_received_removal_log')) {
+            return collect();
+        }
+
+        return EbayItemNotReceivedRemovalLog::query()
+            ->with('user:id,name')
+            ->when($recordId, fn ($query) => $query->where('record_id', $recordId))
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    /**
+     * The latest remark, plus one history list with the remarks and the Removed ticks, newest first.
+     *
+     * @param  Collection<int, EbayItemNotReceivedRemark>  $history
+     * @param  Collection<int, EbayItemNotReceivedRemovalLog>|null  $removals
+     */
+    private function remarkFields(Collection $history, ?Collection $removals = null): array
+    {
+        $entries = $history->map(fn (EbayItemNotReceivedRemark $h) => [
+            'remark' => $h->remark,
+            'user' => $h->user?->name,
+            'time' => $h->created_at?->getTimestamp() ?? 0,
+            'at' => $h->created_at?->format('Y-m-d H:i'),
+        ])->concat(($removals ?? collect())->map(fn (EbayItemNotReceivedRemovalLog $l) => [
+            'remark' => $l->removed ? '[Ticked as removed]' : '[Unticked, not removed]',
+            'user' => $l->user?->name,
+            'time' => $l->created_at?->getTimestamp() ?? 0,
+            'at' => $l->created_at?->format('Y-m-d H:i'),
+        ]))->sortByDesc('time')->map(fn (array $e) => ['remark' => $e['remark'], 'user' => $e['user'], 'at' => $e['at']]);
+
         return [
             'remark' => (string) $history->first()?->remark,
-            'remark_history' => $history->map(fn (EbayItemNotReceivedRemark $h) => [
-                'remark' => $h->remark,
-                'user' => $h->user?->name,
-                'at' => $h->created_at?->format('Y-m-d H:i'),
-            ])->values()->all(),
+            'remark_history' => $entries->values()->all(),
         ];
     }
 }
