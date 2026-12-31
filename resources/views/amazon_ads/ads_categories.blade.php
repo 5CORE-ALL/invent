@@ -88,6 +88,7 @@
         </div>
     </div>
 @include('partials.tabulator-column-box-auto')
+@include('amazon_ads.partials.categories-drawers', ['adsCatDrawerPart' => 'css'])
 @endsection
 
 @section('script')
@@ -309,4 +310,5 @@
             });
         })();
     </script>
+    @include('amazon_ads.partials.categories-drawers', ['adsCatDrawerPart' => 'script'])
 @endsection
