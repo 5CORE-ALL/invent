@@ -9,6 +9,7 @@ use App\Models\ProductMaster;
 use App\Models\ShopifySku;
 use App\Services\GoogleAdsSbidService;
 use App\Services\GoogleShoppingLiveBidBgtService;
+use App\Support\GoogleAdsSbgtBreakdown;
 use App\Support\GoogleShoppingLiveSyncStatus;
 use App\Support\GoogleShoppingBgtCvrRule;
 use App\Support\GoogleShoppingBgtParts;
@@ -2191,6 +2192,41 @@ class GoogleShoppingCampaignsController extends Controller
             'campaign_id' => $cid,
             'days' => $days,
             'data' => $out,
+        ]);
+    }
+
+    /**
+     * SBGT breakdown popup for one campaign. GET ?campaign_id=123
+     * Shared by the Shopping, SERP and YouTube grids.
+     */
+    public function sbgtBreakdown(Request $request): JsonResponse
+    {
+        $cid = preg_replace('/\D/', '', (string) $request->input('campaign_id', ''));
+        if ($cid === '' || strlen($cid) > 32) {
+            return response()->json(['ok' => false, 'message' => 'Invalid campaign_id.'], 422);
+        }
+
+        $row = $this->enrichedRowsForCampaignIds([$cid])[$cid] ?? null;
+        if ($row === null) {
+            return response()->json(['ok' => false, 'message' => 'Campaign not found in the grid data.'], 404);
+        }
+        $row = $this->mergeLiveBidBgtColumns($row, $this->liveBidBgtStatesForPage([$cid]));
+
+        $acosLtDecision = $this->usesShoppingBgtParts()
+            ? GoogleShoppingBgtAcosLtRule::zeroBlockDecision(
+                isset($row['bgt_acos_lt']) ? (int) $row['bgt_acos_lt'] : null,
+                GoogleShoppingAcosLifetime::spendForCampaign($cid)
+            )
+            : null;
+
+        return response()->json([
+            'ok' => true,
+            'data' => GoogleAdsSbgtBreakdown::build(
+                $row,
+                GoogleShoppingCampaignsRawRule::resolvedRule(),
+                $this->channelKey(),
+                $acosLtDecision
+            ),
         ]);
     }
 

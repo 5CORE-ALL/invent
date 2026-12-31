@@ -1026,6 +1026,8 @@
         </div>
     </div>
 
+    @include('campaign.partials.google-sbgt-breakdown', ['breakdownUrl' => route('google.youtube.ads.campaigns.sbgt.breakdown')])
+
     <div class="modal fade" id="gacRawSbgtHistoryModal" tabindex="-1" aria-labelledby="gacRawSbgtHistoryModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-sm">
             <div class="modal-content">
@@ -1767,7 +1769,9 @@
                 var dot = '<span class="gac-sbgt-dot" role="button" tabindex="0" data-sbgt-cid="' + gacRawEscAttr(cid) + '"'
                         + ' title="' + gacRawEscAttr(tip) + '"'
                         + ' style="display:inline-block;width:9px;height:9px;border-radius:50%;background:' + color + ';margin-left:6px;cursor:pointer;vertical-align:middle;flex-shrink:0;"></span>';
-                return '<span style="display:inline-flex;align-items:center;justify-content:center;">' + valTxt + dot + '</span>';
+                var num = '<span class="gac-sbgt-click" role="button" tabindex="0" data-sbgt-cid="' + gacRawEscAttr(cid) + '"'
+                    + ' title="' + gacRawEscAttr('SBGT ' + valTxt + ' · click for the full breakdown') + '">' + valTxt + '</span>';
+                return '<span style="display:inline-flex;align-items:center;justify-content:center;">' + num + dot + '</span>';
             }
 
             function gacYtAttrKind(field) {

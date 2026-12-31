@@ -8360,6 +8360,7 @@ Route::post('/amz-competitor-analysis/lmp-status', [\App\Http\Controllers\Market
         Route::get('/google/shopping/google-shopping/badge-kpis', 'badgeKpis')->name('google.shopping.campaigns.badge.kpis');
         Route::get('/google/shopping/google-shopping/badge-util-dots', 'badgeUtilDots')->name('google.shopping.campaigns.badge.util');
         Route::get('/google/shopping/google-shopping/sbgt-history', 'sbgtHistory')->name('google.shopping.campaigns.sbgt.history');
+        Route::get('/google/shopping/google-shopping/sbgt-breakdown', 'sbgtBreakdown')->name('google.shopping.campaigns.sbgt.breakdown');
         Route::post('/google/shopping/google-shopping/u7-distribution', 'u7Distribution')->name('google.shopping.campaigns.u7.distribution');
         Route::post('/google/shopping/google-shopping/u7-distribution-history', 'u7DistributionHistory')->name('google.shopping.campaigns.u7.history');
         Route::get('/google/shopping/google-shopping/negative-keywords', 'negativeKeywords')->name('google.shopping.campaigns.negatives');
@@ -8410,6 +8411,7 @@ Route::post('/amz-competitor-analysis/lmp-status', [\App\Http\Controllers\Market
         Route::post('/google/shopping/google-serp/push-sbid', 'pushSbidShopping')->name('google.serp.campaigns.push.sbid');
         Route::get('/google/shopping/google-serp/badge-history', 'badgeHistory')->name('google.serp.campaigns.badge.history');
         Route::get('/google/shopping/google-serp/sbgt-history', 'sbgtHistory')->name('google.serp.campaigns.sbgt.history');
+        Route::get('/google/shopping/google-serp/sbgt-breakdown', 'sbgtBreakdown')->name('google.serp.campaigns.sbgt.breakdown');
         Route::post('/google/shopping/google-serp/u7-distribution', 'u7Distribution')->name('google.serp.campaigns.u7.distribution');
         Route::post('/google/shopping/google-serp/u7-distribution-history', 'u7DistributionHistory')->name('google.serp.campaigns.u7.history');
 
@@ -8450,6 +8452,7 @@ Route::post('/amz-competitor-analysis/lmp-status', [\App\Http\Controllers\Market
         Route::get('/google/shopping/youtube-ads/pause-script', 'latestPauseScript')->name('google.youtube.ads.campaigns.pause.script');
         Route::get('/google/shopping/youtube-ads/badge-history', 'badgeHistory')->name('google.youtube.ads.campaigns.badge.history');
         Route::get('/google/shopping/youtube-ads/sbgt-history', 'sbgtHistory')->name('google.youtube.ads.campaigns.sbgt.history');
+        Route::get('/google/shopping/youtube-ads/sbgt-breakdown', 'sbgtBreakdown')->name('google.youtube.ads.campaigns.sbgt.breakdown');
         Route::post('/google/shopping/youtube-ads/u7-distribution', 'u7Distribution')->name('google.youtube.ads.campaigns.u7.distribution');
         Route::post('/google/shopping/youtube-ads/u7-distribution-history', 'u7DistributionHistory')->name('google.youtube.ads.campaigns.u7.history');
 
