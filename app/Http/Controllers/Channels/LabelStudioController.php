@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class LabelStudioController extends Controller
 {
-    private const ORDERS_CACHE = 'label_studio_orders_v9';
+    private const ORDERS_CACHE = 'label_studio_orders_v10'; // bumped: the INV column now holds on hand, not available
 
     /** Best rate found for an order (key suffix = Veeqo order id), kept so a page reload shows it without asking the carriers again. */
     private const BEST_CACHE = 'label_studio_best_';
