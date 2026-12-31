@@ -157,19 +157,66 @@
             font-weight: 700;
             color: #6c2c2c;
         }
+        /* Same look as /missing-listing: compact toolbar, Mode / Type / Variation selects, Data Source, Seller Portal. */
+        .card-body.ml-hero { padding: .35rem .55rem; }
+        .ml-hero .ml-toolbar { display: flex; align-items: center; flex-wrap: nowrap; gap: .35rem; min-width: 0; overflow-x: auto; }
+        .ml-toolbar .page-title { margin: 0; font-size: .95rem; line-height: 1.2; white-space: nowrap; flex: 0 0 auto; }
+        .ml-toolbar .btn-sm, .ml-toolbar .btn-link { white-space: nowrap; flex: 0 0 auto; }
+        .ml-toolbar .ml-search-wrap { display: flex; align-items: center; gap: 8px; flex: 1 1 140px; min-width: 120px; max-width: 240px; }
+        .ml-toolbar .ml-export-btn { margin-left: auto; }
+        @media (max-width: 1100px) {
+            .ml-hero .ml-toolbar { flex-wrap: wrap; overflow-x: visible; }
+            .ml-toolbar .ml-export-btn { margin-left: 0; }
+        }
+        .ml-channel-listing-link { color: inherit; font-weight: 600; text-decoration: none; }
+        .ml-channel-listing-link:hover { color: #0d6efd; text-decoration: underline; }
+        .ml-master-listing-btn { font-size: 11px; padding: 1px 7px; margin-left: 6px; }
+        .ml-seller-portal-cell { display: flex; align-items: center; justify-content: center; gap: 10px; }
+        .ml-seller-portal-link {
+            display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
+            background: #e7f1ff; color: #0d6efd; text-decoration: none; transition: background-color .15s ease, color .15s ease;
+        }
+        .ml-seller-portal-link:hover { background: #0d6efd; color: #fff; }
+        .ml-seller-portal-empty { color: #adb5bd; font-style: italic; font-size: .75rem; }
+        .ml-from-sheet { color: #6c757d; font-weight: 600; font-style: italic; }
+        .ml-mode-select {
+            width: 100%; max-width: 108px; font-weight: 700; font-size: 12px; line-height: 1.2; border-radius: 4px;
+            border: 1px solid transparent; padding: 3px 6px; text-align: center; cursor: pointer;
+        }
+        .ml-mode-select.ml-mode-empty { background: #f1f3f5; color: #6c757d; border-color: #dee2e6; }
+        .ml-mode-select.ml-mode-auto { background: #d1e7dd; color: #0f5132; border-color: #a3cfbb; }
+        .ml-mode-select.ml-mode-csv { background: #cfe2ff; color: #084298; border-color: #9ec5fe; }
+        .ml-mode-select.ml-mode-manual { background: #ffe5d0; color: #984c0c; border-color: #ffc107; }
+        .ml-mode-select.ml-mode-semi { background: #e2d9f3; color: #432874; border-color: #c5b3e6; }
+        .ml-mode-select option[value="Auto"] { background: #d1e7dd; color: #0f5132; }
+        .ml-mode-select option[value="CSV"] { background: #cfe2ff; color: #084298; }
+        .ml-mode-select option[value="Manual"] { background: #ffe5d0; color: #984c0c; }
+        .ml-mode-select option[value="Semi"] { background: #e2d9f3; color: #432874; }
+        .variation-single-select {
+            border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; font-weight: 700; padding: 1px 4px;
+            height: 26px; max-width: 112px; cursor: pointer; background: #fff;
+        }
+        .variation-single-select.is-variation { background: #e0e7ff; color: #3730a3; border-color: #a5b4fc; }
+        .variation-single-select.is-single { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+        .ml-source-api { color: #198754; font-weight: 700; }
+        .ml-source-sheet { color: #6c757d; font-weight: 700; }
+        .ml-source-csv { color: #084298; font-weight: 700; }
+        .tabulator .tabulator-cell.tabulator-editing { padding: 2px 4px; }
+        #inactive-listings-table .tabulator-header-filter input,
+        #inactive-listings-table .tabulator-header-filter select {
+            height: 22px; font-size: 11px; padding: 0 4px; min-width: 0; width: 100%;
+        }
     </style>
 @endsection
 
 @section('content')
-    @include('layouts.shared.page-title', [
-        'page_title' => 'Inactive Listings Compliance',
-        'sub_title'  => '',
-    ])
+    <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1080;"></div>
 
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-2">
-                <div class="d-flex align-items-center flex-nowrap gap-2 mb-2">
+            <div class="card-body ml-hero">
+                <div class="ml-toolbar" data-tcb-toolbar>
+                    <h4 class="page-title">Inactive Listings</h4>
                     @php $ilInitialTotal = \App\Support\Marketplace\MappingChannelCounts::cachedCpInactiveTotalOrZero(); @endphp
                     <span class="badge text-white badge-il-stat flex-shrink-0 {{ $ilInitialTotal > 0 ? 'bg-danger' : 'bg-success' }}" id="stat-cp-inactive-listings" title="In-stock CP Master SKUs that exist on the marketplace with inactive status. Missing Listing and 0 Inv SKUs are excluded.">
                         Inactive Child SKUs: <span id="total-cp-inactive-listings">{{ number_format($ilInitialTotal) }}</span>
@@ -184,9 +231,16 @@
                     <span class="text-muted small text-nowrap flex-shrink-0" id="il-sync-meta" title="Marketplace listing statuses are synced automatically once a day (10:20 AM IST) and the counts are stored."></span>
                     <span class="flex-shrink-0">@include('partials.page-doc-links', ['pageKey' => 'inactive-listings'])</span>
                     <i class="fas fa-circle-info text-muted flex-shrink-0" style="cursor: help;" title="Inactive Listing = in-stock CP Master SKUs that are present on the marketplace with inactive status. Missing / never-listed SKUs stay on Missing Listing. Zero-inventory SKUs are excluded."></i>
-                    <input type="text" id="inactive-listings-search" class="form-control form-control-sm" style="flex:1 1 160px;min-width:140px;" placeholder="Search by Channel...">
+                    <div class="ml-search-wrap">
+                        <input type="text" id="inactive-listings-search" class="form-control form-control-sm" placeholder="Search by Channel...">
+                    </div>
+                    <a href="{{ route('marketplace.export') }}" class="btn btn-sm btn-success ml-export-btn" title="For marketplaces with no API (or an API that does not work): fill the marketplace's own upload sheet from our masters and download it.">
+                        <i class="fas fa-file-export"></i> Marketplace Export (upload sheets)
+                    </a>
                 </div>
-                <div id="inactive-listings-table" style="height: calc(100vh - 240px);"></div>
+            </div>
+            <div class="card-body" style="padding: 0;">
+                <div id="inactive-listings-table" style="height: calc(100vh - 145px);"></div>
             </div>
         </div>
     </div>
@@ -847,7 +901,98 @@
         if (ilHistChart) { ilHistChart.destroy(); ilHistChart = null; }
     });
 
+    // ---- Same column helpers as /missing-listing ----
+    function shortFilter() {
+        return {
+            headerFilter: 'input',
+            headerFilterFunc: function(headerValue, rowValue) {
+                const q = String(headerValue || '').trim().toLowerCase();
+                if (!q) return true;
+                return String(rowValue ?? '').toLowerCase().includes(q);
+            },
+        };
+    }
+
+    function shortList(values) {
+        return {
+            headerFilter: 'list',
+            headerFilterParams: { values: values, clearable: true },
+            headerFilterFunc: function(headerValue, rowValue) {
+                if (headerValue === undefined || headerValue === null || headerValue === '') return true;
+                return String(rowValue || '').trim().toLowerCase() === String(headerValue).trim().toLowerCase();
+            },
+        };
+    }
+
+    function showToast(message, type) {
+        type = type || 'info';
+        const container = document.querySelector('.toast-container');
+        if (!container) return;
+        const bg = type === 'error' ? 'danger' : type === 'success' ? 'success' : 'info';
+        const el = document.createElement('div');
+        el.className = `toast align-items-center text-white bg-${bg} border-0 mb-2`;
+        el.setAttribute('role', 'alert');
+        el.innerHTML = `<div class="d-flex"><div class="toast-body">${message}</div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>`;
+        container.appendChild(el);
+        new bootstrap.Toast(el, { delay: 4000 }).show();
+        el.addEventListener('hidden.bs.toast', () => el.remove());
+    }
+
+    function masterListingSlug(name) {
+        const key = String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const channels = { alibaba: 'alibaba', aliexpress: 'aliexpress', wayfair: 'wayfair', topdawg: 'topdawg', shein: 'shein', bestbuy: 'bestbuy', bestbuyusa: 'bestbuy', macy: 'macys', macys: 'macys', purchasingpower: 'purchasingpower' };
+        return channels[key] || '';
+    }
+
+    function applyModeSelectColor($select, value) {
+        $select.removeClass('ml-mode-empty ml-mode-auto ml-mode-csv ml-mode-manual ml-mode-semi');
+        const v = String(value || '').trim();
+        if (v === 'Auto') $select.addClass('ml-mode-auto');
+        else if (v === 'CSV') $select.addClass('ml-mode-csv');
+        else if (v === 'Manual') $select.addClass('ml-mode-manual');
+        else if (v === 'Semi') $select.addClass('ml-mode-semi');
+        else $select.addClass('ml-mode-empty');
+    }
+
+    function saveSellerPortal(cell) {
+        const data = cell.getRow().getData();
+        const newValue = (cell.getValue() || '').trim();
+        const oldValue = (cell.getOldValue() || '').trim();
+        if (newValue === oldValue) return;
+        if (newValue !== '') {
+            try {
+                new URL(newValue);
+            } catch (_) {
+                showToast('Please enter a valid URL (including https://).', 'error');
+                cell.setValue(oldValue, true);
+                return;
+            }
+        }
+        $.ajax({
+            url: "{{ route('missing.listing.seller.portal.save') }}",
+            method: 'POST',
+            data: { id: data.id, seller_portal: newValue },
+            dataType: 'json',
+        }).done(function(res) {
+            if (res && res.success) {
+                showToast(res.message || 'Seller Portal updated.', 'success');
+            } else {
+                showToast((res && res.message) || 'Update failed.', 'error');
+                cell.setValue(oldValue, true);
+            }
+        }).fail(function(xhr) {
+            const msg = (xhr.responseJSON && xhr.responseJSON.message)
+                ? xhr.responseJSON.message
+                : (xhr.responseJSON && xhr.responseJSON.errors && xhr.responseJSON.errors.seller_portal)
+                    ? xhr.responseJSON.errors.seller_portal[0]
+                    : 'Update failed.';
+            showToast(msg, 'error');
+            cell.setValue(oldValue, true);
+        });
+    }
+
     $(document).ready(function() {
+        $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
         table = new Tabulator("#inactive-listings-table", {
             ajaxURL: "{{ url('/inactive-listings/channels-data') }}",
             ajaxRequestTimeout: 25000,
@@ -912,7 +1057,7 @@
                     holder.textContent = 'Could not load channels. Refresh the page.';
                 }
             },
-            layout: "fitDataStretch",
+            layout: "fitColumns",
             pagination: true,
             paginationSize: 50,
             paginationSizeSelector: [25, 50, 100, 200, 500, true],
@@ -923,7 +1068,7 @@
                     title: "Image",
                     field: "image",
                     headerSort: false,
-                    width: 90,
+                    width: 64,
                     hozAlign: "center",
                     formatter: function(cell) {
                         const logo = cell.getValue();
@@ -931,81 +1076,162 @@
                         if (!logo) {
                             return '<span class="il-channel-logo-placeholder" title="No logo"><i class="fas fa-image"></i></span>';
                         }
-                        const src = mmLogoSrc(logo);
-                        return `<img src="${escapeHtml(src)}" alt="${escapeHtml(channel)}" class="il-channel-logo" onerror="this.style.display='none'">`;
+                        return `<img src="${escapeHtml(mmLogoSrc(logo))}" alt="${escapeHtml(channel)}" class="il-channel-logo" onerror="this.style.display='none'">`;
                     }
                 },
-                {
+                Object.assign({
                     title: "Channel",
                     field: "channel",
-                    minWidth: 240,
+                    minWidth: 200,
+                    widthGrow: 3,
                     formatter: function(cell) {
+                        const row = cell.getRow().getData();
                         const name = (cell.getValue() || '').trim();
-                        const url = skuDetailUrl(cell.getRow().getData(), 'cp_inactive_child') || skuDetailUrl(cell.getRow().getData());
                         if (!name) return '';
-                        if (!url) return escapeHtml(name);
-                        return `<a href="${escapeHtml(url)}" class="il-channel-link" title="Open Inactive Listing SKUs for ${escapeHtml(name)}">${escapeHtml(name)}</a>`;
+                        const safeName = escapeHtml(row.channel_label || name);
+                        const url = skuDetailUrl(row, 'cp_inactive_child') || skuDetailUrl(row);
+                        const nameHtml = url
+                            ? `<a href="${escapeHtml(url)}" class="il-channel-link" title="Open Inactive Listing SKUs for ${safeName}">${safeName}</a>`
+                            : safeName;
+                        const importUrl = String(row.csv_import_url || '').trim();
+                        const sheetSlug = row.allows_csv_upload ? (importUrl.split('/').filter(Boolean).pop() || '') : '';
+                        const masterSlug = sheetSlug || masterListingSlug(row.ml_channel || name);
+                        if (!masterSlug) return nameHtml;
+                        return nameHtml + `<button type="button" class="btn btn-sm btn-outline-primary ml-master-listing-btn" data-slug="${escapeHtml(masterSlug)}" data-label="${safeName}" title="Title, Description, Shopify images, weight / size, category, price and inventory from our masters for ${safeName}">Master Listing</button>`;
                     },
-                },
-                {
-                    title: "API",
-                    field: "api_status",
-                    width: 80,
+                }, shortFilter(), {
+                    headerFilterFunc: function(headerValue, rowValue, rowData) {
+                        const q = String(headerValue || '').trim().toLowerCase();
+                        return !q || (String(rowValue || '') + ' ' + String(rowData.channel_label || '')).toLowerCase().includes(q);
+                    },
+                }),
+                Object.assign({
+                    title: "Mode",
+                    field: "listing_mode",
+                    minWidth: 90,
                     hozAlign: "center",
-                    headerHozAlign: "center",
-                    headerTooltip: "Green: API linked and inventory synced in the last 24h. Yellow: linked but last sync is older than 24h. Red: not linked.",
-                    sorter: function(a, b) {
-                        const rank = { green: 0, yellow: 1, red: 2 };
-                        return (rank[a] ?? 9) - (rank[b] ?? 9);
-                    },
+                    headerSort: false,
+                    headerTooltip: "How this channel listing is updated: Auto, CSV, Manual, or Semi",
                     formatter: function(cell) {
-                        const row = cell.getRow().getData() || {};
-                        const status = String(row.api_status || 'red').toLowerCase();
-                        const cls = status === 'green' ? 'il-api-dot-green'
-                            : (status === 'yellow' ? 'il-api-dot-yellow' : 'il-api-dot-red');
-                        const title = escapeHtml(row.api_label || status);
-                        return `<span class="il-api-dot ${cls}" title="${title}"></span>`;
+                        const row = cell.getRow().getData();
+                        if (!row.id) return '';
+                        const current = String(cell.getValue() || '').trim();
+                        const modes = ['Auto', 'CSV', 'Manual', 'Semi'];
+                        const cls = current === 'Auto' ? 'ml-mode-auto' : current === 'CSV' ? 'ml-mode-csv'
+                            : current === 'Manual' ? 'ml-mode-manual' : current === 'Semi' ? 'ml-mode-semi' : 'ml-mode-empty';
+                        let html = `<select class="ml-mode-select ${cls}" data-id="${escapeHtml(String(row.id))}">`;
+                        html += `<option value=""${current === '' ? ' selected' : ''}>—</option>`;
+                        modes.forEach(function(mode) { html += `<option value="${mode}"${current === mode ? ' selected' : ''}>${mode}</option>`; });
+                        return html + '</select>';
                     },
-                },
+                }, shortList({ Auto: 'Auto', CSV: 'CSV', Manual: 'Manual', Semi: 'Semi' })),
+                Object.assign({
+                    title: "Type",
+                    field: "type",
+                    minWidth: 80,
+                    hozAlign: "center",
+                    headerSort: false,
+                    headerTooltip: "Same Type as Active Channel Master: B2B, B2C, C2C, Dropship or Wholesale",
+                    formatter: function(cell) {
+                        const row = cell.getRow().getData();
+                        if (!row.id) return '';
+                        const current = String(cell.getValue() || '').trim();
+                        const types = ['B2B', 'B2C', 'C2C', 'Dropship', 'Wholesale'];
+                        let html = `<select class="ml-mode-select ml-type-select" data-id="${escapeHtml(String(row.id))}">`;
+                        html += `<option value=""${current === '' ? ' selected' : ''}>—</option>`;
+                        types.forEach(function(type) { html += `<option value="${type}"${current === type ? ' selected' : ''}>${type}</option>`; });
+                        return html + '</select>';
+                    },
+                }, shortList({ B2B: 'B2B', B2C: 'B2C', C2C: 'C2C', Dropship: 'Dropship', Wholesale: 'Wholesale' })),
+                Object.assign({
+                    title: "Variation/Single",
+                    field: "variation_single",
+                    minWidth: 100,
+                    hozAlign: "center",
+                    headerTooltip: "Does this channel list products as Variation or Single? Shared with the Active Channel Master column.",
+                    formatter: function(cell) {
+                        const row = cell.getRow().getData();
+                        const channel = String(row.ml_channel || '').trim();
+                        if (!channel) return '';
+                        const current = String(cell.getValue() || '').trim();
+                        const cls = current === 'Variation' ? 'is-variation' : (current === 'Single' ? 'is-single' : '');
+                        return `<select class="variation-single-select ${cls}" data-channel="${escapeHtml(channel)}" aria-label="Variation or Single">`
+                            + `<option value=""${current === '' ? ' selected' : ''}>-</option>`
+                            + `<option value="Variation"${current === 'Variation' ? ' selected' : ''}>Variation</option>`
+                            + `<option value="Single"${current === 'Single' ? ' selected' : ''}>Single</option>`
+                            + '</select>';
+                    },
+                }, shortList({ Variation: 'Variation', Single: 'Single' })),
+                Object.assign({
+                    title: "Data Source",
+                    field: "data_source",
+                    minWidth: 80,
+                    hozAlign: "center",
+                    headerTooltip: "API = live listing-page counts; CSV = uploaded current listings vs CP Master; Sheet = From Sheet; Not connected = marketplace API credentials missing",
+                    formatter: function(cell) {
+                        const v = String(cell.getValue() || '').trim().toUpperCase();
+                        if (v === 'API') return '<span class="ml-source-api">API</span>';
+                        if (v === 'CSV') return '<span class="ml-source-csv" title="Current listings come from the uploaded sheet until an API exists">CSV</span>';
+                        if (v === 'SHEET') return '<span class="ml-source-sheet">Sheet</span>';
+                        if (v === 'OFFLINE') return '<span class="ml-source-sheet" title="Marketplace API is not connected">Not connected</span>';
+                        return escapeHtml(v || '-');
+                    },
+                }, shortList({ API: 'API', CSV: 'CSV', Sheet: 'Sheet', Offline: 'Not connected' })),
+                Object.assign({
+                    title: "SKU",
+                    field: "sku",
+                    minWidth: 60,
+                    hozAlign: "center",
+                    sorter: "number",
+                    headerTooltip: "Total non-PARENT SKUs from CP Master",
+                    formatter: function(cell) {
+                        if (cell.getValue() === undefined || cell.getValue() === null) return '';
+                        return `<span style="color:#0d6efd;font-weight:600;">${Number(cell.getValue() || 0).toLocaleString('en-US')}</span>`;
+                    },
+                }, shortFilter()),
+                Object.assign({
+                    title: "Listed",
+                    field: "listed",
+                    minWidth: 70,
+                    hozAlign: "center",
+                    sorter: "number",
+                    headerTooltip: "SKUs that have a marketplace listing id — same as the Listed column on Missing Listing",
+                    formatter: function(cell) {
+                        const row = cell.getRow().getData();
+                        const source = String(row.data_source || '').toUpperCase();
+                        if (source === 'OFFLINE') return '<span class="ml-from-sheet" title="Marketplace API is not connected">Not connected</span>';
+                        if (source === 'SHEET') return '<span class="ml-from-sheet" title="Listing counts come from Sheet — not calculated here">From Sheet</span>';
+                        if (cell.getValue() === undefined || cell.getValue() === null) return '';
+                        return `<span style="color:#0d6efd;font-weight:600;">${Number(cell.getValue() || 0).toLocaleString('en-US')}</span>`;
+                    },
+                }, shortFilter()),
                 {
                     title: "Inactive Listing (Inv > 0)",
                     headerHozAlign: "center",
                     headerTooltip: "Present in CP Master and this marketplace, inactive on the marketplace, and inventory is not zero.",
                     columns: [
-                        {
+                        Object.assign({
                             title: "Parent",
                             field: "cp_inactive_parent",
-                            width: 110,
+                            minWidth: 70,
                             hozAlign: "center",
                             sorter: "number",
                             headerTooltip: "CP Master parent listings that are inactive on the marketplace (0 Inv excluded)",
-                            formatter: function(cell) {
-                                return formatInactiveCount(cell, 'cp_inactive_parent');
-                            },
-                            bottomCalc: function(values, data) {
-                                return (data || []).reduce((sum, row) => sum + Number(row.cp_inactive_parent || 0), 0);
-                            },
-                            bottomCalcFormatter: function(cell) {
-                                return Number(cell.getValue() || 0).toLocaleString('en-US');
-                            },
-                        },
-                        {
+                            formatter: function(cell) { return formatInactiveCount(cell, 'cp_inactive_parent'); },
+                            bottomCalc: function(values, data) { return (data || []).reduce((sum, row) => sum + Number(row.cp_inactive_parent || 0), 0); },
+                            bottomCalcFormatter: function(cell) { return Number(cell.getValue() || 0).toLocaleString('en-US'); },
+                        }, shortFilter()),
+                        Object.assign({
                             title: "Child",
                             field: "cp_inactive_child",
-                            width: 110,
+                            minWidth: 70,
                             hozAlign: "center",
                             sorter: "number",
                             headerTooltip: "CP Master child SKUs that are inactive on the marketplace (0 Inv excluded)",
-                            formatter: function(cell) {
-                                return formatInactiveCount(cell, 'cp_inactive_child');
-                            },
-                            bottomCalc: function(values, data) {
-                                return (data || []).reduce((sum, row) => sum + Number(row.cp_inactive_child || 0), 0);
-                            },
-                            bottomCalcFormatter: function(cell) {
-                                return Number(cell.getValue() || 0).toLocaleString('en-US');
-                            },
-                        },
+                            formatter: function(cell) { return formatInactiveCount(cell, 'cp_inactive_child'); },
+                            bottomCalc: function(values, data) { return (data || []).reduce((sum, row) => sum + Number(row.cp_inactive_child || 0), 0); },
+                            bottomCalcFormatter: function(cell) { return Number(cell.getValue() || 0).toLocaleString('en-US'); },
+                        }, shortFilter()),
                     ],
                 },
                 {
@@ -1013,38 +1239,35 @@
                     headerHozAlign: "center",
                     headerTooltip: "Present in CP Master and this marketplace, inactive on the marketplace, and inventory is zero. Click a number to see those SKUs.",
                     columns: [
-                        {
+                        Object.assign({
                             title: "Parent",
                             field: "cp_inactive_zero_parent",
-                            width: 110,
+                            minWidth: 70,
                             hozAlign: "center",
                             sorter: "number",
                             headerTooltip: "Parents of the inactive 0-inventory child SKUs",
                             formatter: function(cell) { return formatZeroCount(cell); },
-                            bottomCalc: function(values, data) {
-                                return (data || []).reduce((sum, row) => sum + Number(row.cp_inactive_zero_parent || 0), 0);
-                            },
+                            bottomCalc: function(values, data) { return (data || []).reduce((sum, row) => sum + Number(row.cp_inactive_zero_parent || 0), 0); },
                             bottomCalcFormatter: function(cell) { return Number(cell.getValue() || 0).toLocaleString('en-US'); },
-                        },
-                        {
+                        }, shortFilter()),
+                        Object.assign({
                             title: "Child",
                             field: "cp_inactive_zero",
-                            width: 110,
+                            minWidth: 70,
                             hozAlign: "center",
                             sorter: "number",
                             headerTooltip: "Inactive child SKUs with 0 inventory",
                             formatter: function(cell) { return formatZeroCount(cell); },
-                            bottomCalc: function(values, data) {
-                                return (data || []).reduce((sum, row) => sum + Number(row.cp_inactive_zero || 0), 0);
-                            },
+                            bottomCalc: function(values, data) { return (data || []).reduce((sum, row) => sum + Number(row.cp_inactive_zero || 0), 0); },
                             bottomCalcFormatter: function(cell) { return Number(cell.getValue() || 0).toLocaleString('en-US'); },
-                        },
+                        }, shortFilter()),
                     ],
                 },
                 {
                     title: "Listings",
-                    field: "cp_detail_url",                    headerSort: false,
-                    width: 90,
+                    field: "cp_detail_url",
+                    headerSort: false,
+                    width: 70,
                     hozAlign: "center",
                     headerHozAlign: "center",
                     headerTooltip: "Open inactive CP Master SKUs for this marketplace",
@@ -1058,11 +1281,32 @@
                         return `<a href="${escapeHtml(url)}" class="il-listings-arrow il-listings-arrow-on" title="Open ${escapeHtml(name)} inactive listings" target="_self"><i class="fas fa-arrow-up-right-from-square"></i></a>`;
                     },
                 },
+                Object.assign({
+                    title: "Seller Portal",
+                    field: "seller_portal",
+                    width: 80,
+                    maxWidth: 80,
+                    hozAlign: "center",
+                    editable: function(cell) { return !!cell.getRow().getData().id; },
+                    editor: "input",
+                    headerSort: false,
+                    headerTooltip: "Double-click cell to edit",
+                    cellDblClick: function(_e, cell) { if (cell.getRow().getData().id) cell.edit(); },
+                    formatter: function(cell) {
+                        const v = String(cell.getValue() || '').trim();
+                        if (!v) {
+                            return '<div class="ml-seller-portal-cell"><span class="ml-seller-portal-empty" title="Double-click to add">Add</span></div>';
+                        }
+                        const safe = escapeHtml(v);
+                        return `<div class="ml-seller-portal-cell"><a href="${safe}" target="_blank" rel="noopener noreferrer" class="ml-seller-portal-link" title="${safe}" onclick="event.stopPropagation();"><i class="fa fa-link"></i></a></div>`;
+                    },
+                    cellEdited: function(cell) { saveSellerPortal(cell); },
+                }, shortFilter()),
                 {
                     title: "TM",
                     field: "tm",
                     headerSort: false,
-                    width: 70,
+                    width: 60,
                     hozAlign: "center",
                     headerHozAlign: "center",
                     headerTooltip: "TM — open Task Manager for this channel (new tab)",
@@ -1077,6 +1321,102 @@
             ],
         });
 
+        // Mode / Type / Variation-Single are saved straight from the table, exactly as on Missing Listing.
+        $(document).on('mousedown click', '#inactive-listings-table .ml-mode-select, #inactive-listings-table .ml-type-select, #inactive-listings-table .variation-single-select', function(e) {
+            e.stopPropagation();
+        });
+
+        function ilRowById(id) {
+            return table.getRows().find(function(r) { return Number(r.getData().id) === Number(id); });
+        }
+
+        $(document).on('change', '#inactive-listings-table .variation-single-select', function() {
+            const $select = $(this);
+            const channel = String($select.data('channel') || '');
+            const next = String($select.val() || '');
+            const row = table.getRows().find(function(r) { return String(r.getData().ml_channel || '') === channel; });
+            const prev = row ? String(row.getData().variation_single || '') : '';
+            if (next === prev) return;
+            $select.prop('disabled', true);
+            $.ajax({
+                url: "{{ route('channels.master.variation.type') }}",
+                method: 'POST',
+                data: { channel: channel, value: next },
+                dataType: 'json',
+            }).done(function() {
+                $select.removeClass('is-variation is-single').addClass(next === 'Variation' ? 'is-variation' : (next === 'Single' ? 'is-single' : ''));
+                if (row) row.update({ variation_single: next });
+                showToast(channel + ': ' + (next || 'cleared'), 'success');
+            }).fail(function(xhr) {
+                $select.val(prev);
+                const msg = (xhr.responseJSON && (xhr.responseJSON.message || Object.values(xhr.responseJSON.errors || {}).flat().join(' '))) || 'Could not save Variation/Single.';
+                showToast(msg, 'error');
+            }).always(function() { $select.prop('disabled', false); });
+        });
+
+        $(document).on('change', '#inactive-listings-table .ml-mode-select:not(.ml-type-select)', function() {
+            const $select = $(this);
+            const id = $select.data('id');
+            const newValue = String($select.val() || '').trim();
+            const row = ilRowById(id);
+            const oldValue = row ? String(row.getData().listing_mode || '').trim() : '';
+            applyModeSelectColor($select, newValue);
+            if (newValue === oldValue) return;
+            $.ajax({
+                url: "{{ route('missing.listing.listing.mode.save') }}",
+                method: 'POST',
+                data: { id: id, listing_mode: newValue },
+                dataType: 'json',
+            }).done(function(res) {
+                if (res && res.success) {
+                    if (row) row.update({ listing_mode: newValue || null });
+                    showToast(res.message || 'Mode updated.', 'success');
+                } else {
+                    showToast((res && res.message) || 'Update failed.', 'error');
+                    $select.val(oldValue);
+                    applyModeSelectColor($select, oldValue);
+                }
+            }).fail(function(xhr) {
+                showToast((xhr.responseJSON && xhr.responseJSON.message) || 'Update failed.', 'error');
+                $select.val(oldValue);
+                applyModeSelectColor($select, oldValue);
+            });
+        });
+
+        $(document).on('change', '#inactive-listings-table .ml-type-select', function() {
+            const $select = $(this);
+            const id = $select.data('id');
+            const newValue = String($select.val() || '').trim();
+            const row = ilRowById(id);
+            const oldValue = row ? String(row.getData().type || '').trim() : '';
+            if (newValue === '' || newValue === oldValue) {
+                $select.val(oldValue);
+                return;
+            }
+            $.ajax({
+                url: "{{ route('missing.listing.listing.mode.save') }}",
+                method: 'POST',
+                data: { id: id, type: newValue },
+                dataType: 'json',
+            }).done(function(res) {
+                if (res && res.success) {
+                    if (row) row.update({ type: newValue });
+                    showToast(res.message || 'Type updated.', 'success');
+                } else {
+                    showToast((res && res.message) || 'Update failed.', 'error');
+                    $select.val(oldValue);
+                }
+            }).fail(function(xhr) {
+                showToast((xhr.responseJSON && xhr.responseJSON.message) || 'Update failed.', 'error');
+                $select.val(oldValue);
+            });
+        });
+
+        $(document).on('click', '#inactive-listings-table .ml-master-listing-btn', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (window.MasterListing) window.MasterListing.open(String($(this).data('slug') || ''), String($(this).data('label') || ''));
+        });
         // Default view: only channels with inactive child SKUs ("Inactive > 0").
         table.on('tableBuilt', applyIlFilters);
         $('.il-filter-badge').on('click', function() { toggleIlBadge($(this).attr('data-mode')); });
@@ -1090,4 +1430,5 @@
         $('#inactive-listings-search').on('input', applyIlFilters);
     });
 </script>
+@include('partials.master-listing-form')
 @endsection

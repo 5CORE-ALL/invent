@@ -61,6 +61,8 @@ class InactiveListingsController extends Controller
             }
 
             $data = collect($cached !== [] ? $cached : MappingChannelCounts::inactiveMasterSkeletonRows())->values();
+            // Mode, Type, Variation/Single, Data Source, SKU, Listed and Seller Portal, as on /missing-listing.
+            $data = collect(app(MissingListingController::class)->addChannelColumnsTo($data->all()))->values();
 
             $cpTotal = (int) $data->sum(fn ($row) => (int) ($row['cp_inactive_child'] ?? 0));
             if (! $partial) {

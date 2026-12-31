@@ -75,6 +75,67 @@ class MissingListingController extends Controller
         return $this->pageData(true);
     }
 
+    /**
+     * The Inactive Listings table shows the same channel columns as this page (Mode, Type, Variation/Single, Data
+     * Source, SKU, Listed, Seller Portal). Adds them to the inactive rows, matched by channel.
+     *
+     * @param  list<array<string, mixed>>  $inactiveRows
+     * @return list<array<string, mixed>>
+     */
+    public function addChannelColumnsTo(array $inactiveRows): array
+    {
+        try {
+            $cached = Cache::get(self::PAGE_CACHE_KEY);
+            if (! is_array($cached) || empty($cached['data'])) {
+                $cached = $this->readDurablePayload();
+            }
+            $rows = is_array($cached) && ! empty($cached['data']) ? $cached['data'] : ($this->buildSkeletonPagePayload()['data'] ?? []);
+            foreach (['overlayListingModes', 'overlayListingUrls', 'overlayVariationTypes', 'overlayCsvListedCounts', 'overlayActiveChannelLabels'] as $overlay) {
+                try {
+                    $rows = $this->{$overlay}($rows);
+                } catch (\Throwable $e) {
+                    Log::warning('Inactive Listings channel columns: '.$overlay.' skipped: '.$e->getMessage());
+                }
+            }
+
+            $byKey = [];
+            foreach ($rows as $row) {
+                $key = $this->chartCanonicalKey((string) ($row['channel'] ?? ''));
+                if ($key !== '' && ! isset($byKey[$key])) {
+                    $byKey[$key] = $row;
+                }
+            }
+
+            foreach ($inactiveRows as $i => $inactive) {
+                $match = $byKey[$this->chartCanonicalKey((string) ($inactive['channel'] ?? ''))]
+                    ?? $byKey[$this->chartCanonicalKey((string) ($inactive['channel_slug'] ?? ''))]
+                    ?? null;
+                if ($match === null) {
+                    continue;
+                }
+                $inactiveRows[$i] += [
+                    'id' => $match['id'] ?? null,
+                    'ml_channel' => (string) ($match['channel'] ?? ''),
+                    'channel_label' => $match['channel_label'] ?? null,
+                    'listing_mode' => $match['listing_mode'] ?? null,
+                    'type' => $match['type'] ?? '',
+                    'variation_single' => $match['variation_single'] ?? '',
+                    'data_source' => $match['data_source'] ?? '',
+                    'sku' => $match['sku'] ?? 0,
+                    'listed' => $match['listed'] ?? 0,
+                    'seller_portal' => $match['seller_portal'] ?? '',
+                    'listing_url' => $match['listing_url'] ?? null,
+                    'csv_import_url' => $match['csv_import_url'] ?? null,
+                    'allows_csv_upload' => $match['allows_csv_upload'] ?? false,
+                ];
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Inactive Listings channel columns skipped: '.$e->getMessage());
+        }
+
+        return $inactiveRows;
+    }
+
     private function pageData(bool $c2cOnly)
     {
         try {
