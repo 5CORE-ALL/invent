@@ -1326,9 +1326,6 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     // Google Sheets export
     Route::post('/export-to-google-sheets', [VerificationAdjustmentController::class, 'exportToGoogleSheets']);
 
-    Route::get('/customer-care', function () {
-        return view('customer-care.index');
-    })->name('customer.care');
     // CC Message — minimal channel list (channel_master) used by
     // the Customer Care team as the landing for message + return follow-ups.
     Route::get('/customer-care/cc-messages-returns', [AuditMasterController::class, 'ccMessagesReturns'])

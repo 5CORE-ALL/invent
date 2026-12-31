@@ -716,9 +716,6 @@
                 <div class="collapse" id="sidebarCustomerCare">
                     <ul class="side-nav-second-level">
                         <li>
-                            <a href="{{ route('customer.care') }}">Overview</a>
-                        </li>
-                        <li>
                             <a href="{{ route('customer.care.cc.messages.returns') }}">CC Message</a>
                         </li>
                         <li>

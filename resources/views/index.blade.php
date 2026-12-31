@@ -720,7 +720,7 @@
 <!-- Customer Care — user-provided headset image -->
 <div id="customer-care-card" class="col-12 p-3 bg-white rounded shadow-sm border dashboard-badge-panel">
     <div class="dashboard-badge-panel__icon" aria-hidden="true" style="background: linear-gradient(145deg, #ddd6fe, #f5f3ff); padding: 0; overflow: hidden;">
-        <a href="{{ route('customer.care') }}" title="Open Customer Care Overview">
+        <a href="{{ route('customer.care.cc.messages.returns') }}" title="Open CC Message">
             <img
                 src="{{ asset('assets/images/customer-care-dashboard-icon.png') }}"
                 alt="Customer Care"
@@ -736,13 +736,6 @@
             </h6>
         </div>
         <div class="dashboard-badge-panel__badges">
-            <span
-                class="badge fs-6 p-2"
-                style="background-color:#7c3aed;color:#fff;font-weight:bold;cursor:pointer;"
-                onclick="window.location.href='{{ route('customer.care') }}'"
-                role="button"
-                title="Open Customer Care Overview"
-            >Overview</span>
             <span
                 class="badge bg-info text-dark fs-6 p-2"
                 style="font-weight:bold;cursor:pointer;"
