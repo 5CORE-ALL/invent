@@ -2062,6 +2062,57 @@ public function downloadAndParseEbayReport(string $taskId, string $token): array
  }
 
     /**
+     * eBay Analytics API: the seller standards profiles (current and projected evaluation) with every metric,
+     * which includes the late shipment rate. The API has the rate only; the late transactions come from the
+     * Seller Hub report that is uploaded on /late-shipment-report-ebay1.
+     *
+     * @return array{success: bool, message?: string, profiles?: list<array<string, mixed>>}
+     */
+    public function getSellerStandardsProfiles(): array
+    {
+        try {
+            $response = Http::withToken($this->generateBearerToken())
+                ->acceptJson()
+                ->timeout(30)
+                ->get('https://api.ebay.com/sell/analytics/v1/seller_standards_profile');
+        } catch (\Throwable $e) {
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
+
+        if ($response->failed()) {
+            return ['success' => false, 'message' => 'eBay said HTTP '.$response->status().': '.mb_substr($response->body(), 0, 300)];
+        }
+
+        $profiles = [];
+        foreach ((array) $response->json('standardsProfiles', []) as $profile) {
+            $metrics = [];
+            foreach ((array) ($profile['metrics'] ?? []) as $metric) {
+                $metrics[] = [
+                    'key' => (string) ($metric['metricKey'] ?? ''),
+                    'level' => $metric['level'] ?? null,
+                    'value' => $metric['value']['value'] ?? null,
+                    'numerator' => $metric['value']['numerator'] ?? null,
+                    'denominator' => $metric['value']['denominator'] ?? null,
+                    'lookback_start' => $metric['lookbackStartDate'] ?? null,
+                    'lookback_end' => $metric['lookbackEndDate'] ?? null,
+                    'threshold_lower' => $metric['thresholdLowerBound']['value'] ?? null,
+                    'threshold_upper' => $metric['thresholdUpperBound']['value'] ?? null,
+                ];
+            }
+            $profiles[] = [
+                'program' => $profile['program'] ?? null,
+                'cycle' => $profile['cycle']['cycleType'] ?? null,
+                'evaluation_date' => $profile['cycle']['evaluationDate'] ?? null,
+                'evaluation_month' => $profile['evaluationReason'] ?? null,
+                'standards_level' => $profile['standardsLevel'] ?? null,
+                'default' => (bool) ($profile['defaultProgram'] ?? false),
+                'metrics' => $metrics,
+            ];
+        }
+
+        return ['success' => true, 'profiles' => $profiles];
+    }
+    /**
      * Push bullet points to the visible eBay seller Description while preserving the rest of the description HTML.
      *
      * @return array{success: bool, message: string}

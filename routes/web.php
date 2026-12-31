@@ -724,6 +724,12 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/on-time-delivery-rate/data', [\App\Http\Controllers\Channels\OnTimeDeliveryReportController::class, 'data'])->name('otd.report.data');
     Route::post('/on-time-delivery-rate/upload', [\App\Http\Controllers\Channels\OnTimeDeliveryReportController::class, 'upload'])->name('otd.report.upload');
     Route::post('/on-time-delivery-rate/{record}/remark', [\App\Http\Controllers\Channels\OnTimeDeliveryReportController::class, 'saveRemark'])->whereNumber('record')->name('otd.report.remark');
+    // Late Shipment Report (eBay 1): eBay's rate through the API, late transactions from the uploaded Seller Hub report
+    Route::get('/late-shipment-report-ebay1', [\App\Http\Controllers\Channels\EbayLateShipmentReportController::class, 'index'])->name('ebay1.late.shipment.report');
+    Route::get('/late-shipment-report-ebay1/data', [\App\Http\Controllers\Channels\EbayLateShipmentReportController::class, 'data'])->name('ebay1.late.shipment.report.data');
+    Route::get('/late-shipment-report-ebay1/rate', [\App\Http\Controllers\Channels\EbayLateShipmentReportController::class, 'rate'])->name('ebay1.late.shipment.report.rate');
+    Route::post('/late-shipment-report-ebay1/upload', [\App\Http\Controllers\Channels\EbayLateShipmentReportController::class, 'upload'])->name('ebay1.late.shipment.report.upload');
+    Route::post('/late-shipment-report-ebay1/{record}/remark', [\App\Http\Controllers\Channels\EbayLateShipmentReportController::class, 'saveRemark'])->whereNumber('record')->name('ebay1.late.shipment.report.remark');
     Route::get('/cancelled-orders', [SalesCancelledOrderController::class, 'index'])->name('sales.cancelled.order');
     Route::get('/cancelled-orders/data', [SalesCancelledOrderController::class, 'data'])->name('sales.cancelled.order.data');
     // Label Studio: price every shipping API side by side (cheapest first) and buy the label

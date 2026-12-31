@@ -625,6 +625,9 @@
                             <a href="{{ route('otd.report') }}">On Time Delivery Rate</a>
                         </li>
                         <li>
+                            <a href="{{ route('ebay1.late.shipment.report') }}">Late Shipment Report (eBay 1)</a>
+                        </li>
+                        <li>
                             <a href="{{ route('negative.seller.rate') }}">Negative Seller</a>
                         </li>
                         <li>
