@@ -22,8 +22,6 @@ use App\Http\Controllers\Campaigns\AmazonCPCZeroController;
 use App\Http\Controllers\Campaigns\AmazonFbaAcosController;
 use App\Http\Controllers\Campaigns\AmazonSbBudgetController;
 use App\Http\Controllers\Campaigns\AmazonSpBudgetController;
-use App\Http\Controllers\Campaigns\AmzCorrectlyUtilizedController;
-use App\Http\Controllers\Campaigns\AmzUnderUtilizedBgtController;
 use App\Http\Controllers\Campaigns\CampaignImportController;
 use App\Http\Controllers\Campaigns\Ebay2MissingAdsController;
 use App\Http\Controllers\Campaigns\Ebay3MissingAdsController;
@@ -7974,8 +7972,6 @@ Route::post('/amz-competitor-analysis/lmp-status', [\App\Http\Controllers\Market
         Route::post('/amazon/save-acos-action-history', 'saveAcosActionHistory');
         Route::get('/amazon/get-acos-action-history', 'getAcosActionHistory');
 
-        Route::get('/amazon-sp/amz-utilized-bgt-pt', 'amzUtilizedBgtPt')->name('amazon-sp.amz-utilized-bgt-pt');
-        Route::get('/amazon-sp/get-amz-utilized-bgt-pt', 'getAmzUtilizedBgtPt');
         Route::put('/update-amazon-sp-targets-bid-price', 'updateCampaignTargetsBid');
         Route::post('/update-amazon-nr-nrl-fba', 'updateNrNRLFba');
 
@@ -7985,39 +7981,10 @@ Route::post('/amz-competitor-analysis/lmp-status', [\App\Http\Controllers\Market
     });
 
     Route::controller(AmazonSbBudgetController::class)->group(function () {
-        Route::get('/amazon-sb/amz-utilized-bgt-hl', 'amzUtilizedBgtHl')->name('amazon-sb.amz-utilized-bgt-hl');
-        Route::get('/amazon-sb/get-amz-utilized-bgt-hl', 'getAmzUtilizedBgtHl');
-        Route::post('/update-amazon-sb-bid-price', 'updateAmazonSbBidPrice');
         Route::put('/amazon-sb/update-keywords-bid-price', 'updateCampaignKeywordsBid');
 
         // Consolidated Amazon HL Utilized (JSON API for legacy consumers)
         Route::get('/amazon/utilized/hl/ads/data', 'getAmazonUtilizedHlAdsData');
-
-        Route::get('/amazon-sb/amz-under-utilized-bgt-hl', 'amzUnderUtilizedBgtHl')->name('amazon-sb.amz-under-utilized-bgt-hl');
-        Route::get('/amazon-sb/get-amz-under-utilized-bgt-hl', 'getAmzUnderUtilizedBgtHl');
-        Route::post('/update-amazon-under-sb-bid-price', 'updateUnderAmazonSbBidPrice');
-    });
-
-    Route::controller(AmzUnderUtilizedBgtController::class)->group(function () {
-        Route::get('/amazon-sp/amz-under-utilized-bgt-kw', 'amzUnderUtilizedBgtKw')->name('amazon-sp.amz-under-utilized-bgt-kw');
-        Route::get('/amazon-sp/get-amz-under-utilized-bgt-kw', 'getAmzUnderUtilizedBgtKw');
-        Route::post('/update-amazon-under-utilized-sp-bid-price', 'updateAmazonSpBidPrice');
-        Route::put('/update-keywords-bid-price', 'updateCampaignKeywordsBid');
-        Route::put('/update-amz-under-targets-bid-price', 'updateCampaignTargetsBid');
-
-        Route::get('/amazon-sp/amz-under-utilized-bgt-pt', 'amzUnderUtilizedBgtPt')->name('amazon-sp.amz-under-utilized-bgt-pt');
-        Route::get('/amazon-sp/get-amz-under-utilized-bgt-pt', 'getAmzUnderUtilizedBgtPt');
-    });
-
-    Route::controller(AmzCorrectlyUtilizedController::class)->group(function () {
-        Route::get('/amazon/correctly-utilized-bgt-kw', 'correctlyUtilizedKw')->name('amazon.amz-correctly-utilized-bgt-kw');
-        Route::get('/get-amz-correctly-utilized-bgt-kw', 'getAmzCorrectlyUtilizedBgtKw');
-
-        Route::get('/amazon/correctly-utilized-bgt-hl', 'correctlyUtilizedHl')->name('amazon.amz-correctly-utilized-bgt-hl');
-        Route::get('/get-amz-correctly-utilized-bgt-hl', 'getAmzCorrectlyUtilizedBgtHl');
-
-        Route::get('/amazon/correctly-utilized-bgt-pt', 'correctlyUtilizedPt')->name('amazon.amz-correctly-utilized-bgt-pt');
-        Route::get('/get-amz-correctly-utilized-bgt-pt', 'getAmzCorrectlyUtilizedBgtPt');
     });
 
     Route::controller(AmazonAdRunningController::class)->group(function () {

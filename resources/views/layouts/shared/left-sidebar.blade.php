@@ -1341,14 +1341,6 @@
                                     'amazon.ads.fbm-targeting' => 'Keyword Targeting',
                                     'amazon.ads.campaign-link.index' => 'Campaign Link Amz',
                                     'amazon.ads.negative-link.index' => 'Negative Link Amz',
-                                    'amazon-sp.amz-under-utilized-bgt-kw' => 'Amz KW Under Utilized',
-                                    'amazon.amz-correctly-utilized-bgt-kw' => 'Amz KW Correctly Utilized',
-                                    'amazon-sp.amz-utilized-bgt-pt' => 'Amz PT Over Utilized',
-                                    'amazon-sp.amz-under-utilized-bgt-pt' => 'Amz PT Under Utilized',
-                                    'amazon.amz-correctly-utilized-bgt-pt' => 'Amz PT Correctly Utilized',
-                                    'amazon-sb.amz-utilized-bgt-hl' => 'Amz HL Over Utilized',
-                                    'amazon-sb.amz-under-utilized-bgt-hl' => 'Amz HL Under Utilized',
-                                    'amazon.amz-correctly-utilized-bgt-hl' => 'Amz HL Correctly Utilized',
                                     'amazon.kw.cpc.zero.list' => 'KW CPC Zero',
                                     'amazon.pt.cpc.zero.list' => 'PT CPC Zero',
                                 ]],
@@ -1916,38 +1908,6 @@
                                                 <li>
                                                     <a href="{{ route('amazon.ads.categories') }}">Ads Categories Amz</a>
                                                 </li>
-                                                {{-- <li>
-                                                    <a href=" {{ route('amazon-sb.amz-utilized-bgt-hl') }} "> >
-                                                        UTILIZED BGT HL</a>
-                                                </li>
-                                                <li>
-                                                    <a href=" {{ route('amazon-sp.amz-utilized-bgt-pt') }} "> >
-                                                        UTILIZED BGT PT</a>
-                                                </li>
-                                                <li>
-                                                    <a href=" {{ route('amazon-sp.amz-under-utilized-bgt-kw') }} ">
-                                                        UNDER-UTILIZED BGT KW</a>
-                                                </li>
-                                                <li>
-                                                    <a href=" {{ route('amazon-sb.amz-under-utilized-bgt-hl') }} ">
-                                                        UNDER-UTILIZED BGT HL</a>
-                                                </li>
-                                                <li>
-                                                    <a href=" {{ route('amazon-sp.amz-under-utilized-bgt-pt') }} ">
-                                                        UNDER-UTILIZED BGT PT</a>
-                                                </li>
-                                                <li>
-                                                    <a href="{{ route('amazon.amz-correctly-utilized-bgt-kw') }}">CORRECTLY
-                                                        UTILIZED KW</a>
-                                                </li>
-                                                <li>
-                                                    <a href="{{ route('amazon.amz-correctly-utilized-bgt-hl') }}">CORRECTLY
-                                                        UTILIZED HL</a>
-                                                </li>
-                                                <li>
-                                                    <a href="{{ route('amazon.amz-correctly-utilized-bgt-pt') }}">CORRECTLY
-                                                        UTILIZED PT</a>
-                                                </li> --}}
                                             </ul>
                                         </div>
                                     </li>
