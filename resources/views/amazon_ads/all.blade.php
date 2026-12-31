@@ -1486,6 +1486,8 @@
         </div>
     </div>
 
+    @include('amazon_ads.partials.all-page-drawers', ['amzAllDrawerPart' => 'css'])
+
 @endsection
 
 @section('script')
@@ -10148,4 +10150,5 @@
             })();
         });
     </script>
+    @include('amazon_ads.partials.all-page-drawers', ['amzAllDrawerPart' => 'script'])
 @endsection
