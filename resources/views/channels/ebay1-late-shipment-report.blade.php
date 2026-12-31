@@ -288,7 +288,7 @@
                     }),
                     text('SKU', 'sku', { frozen: true }),
                     text('Item title', 'item_title', { visible: false, width: 260, tooltip: plainTooltip }),
-                    date('Sold', 'transaction_date'),
+                    Object.assign(date('Sold', 'transaction_date'), { visible: false }),
                     date('Paid', 'payment_cleared_date'),
                     yesNo('Counted', 'counted', { headerTooltip: 'Transaction counted in the late shipment rate' }),
                     yesNo('Tracking late', 'tracking_late'),
