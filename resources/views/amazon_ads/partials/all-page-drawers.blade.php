@@ -57,6 +57,11 @@
         .ngx.amz-ng .modal-body { background: none !important; }
         .ngx.amz-ng .ng-card { border: 1.5px solid var(--line) !important; border-radius: 14px !important; background: #fff !important; }
         .ngx.amz-ng .modal-footer .btn { margin: 0; }
+        .ngx.amz-ng .ng-help-pop { font-size: 12px; line-height: 1.55; color: var(--mute); }
+        .ngx.amz-ng .ng-help-pop .amz-sbid-sub,
+        .ngx.amz-ng .ng-help-pop .amz-bgt-sub {
+            color: var(--mute) !important; opacity: 1; display: block; -webkit-line-clamp: unset; overflow: visible;
+        }
 
         #amazonAdsBgtRulesModal.amz-ng { --w: 98vw; }
         #amazonAdsBgtRulesModal.amz-ng.amz-bgt-mode-hl { --a: #6d28d9; --b: #a855f7; }
@@ -68,11 +73,63 @@
         #amazonAdsBgtRulesModal.amz-ng #amazonAdsBgtSaveApplyBtn { border-radius: 999px !important; padding: 7px 26px !important; }
         #amazonAdsBgtRulesModal.amz-ng .amz-auto-sync-btn { border-radius: 999px; }
 
-        #amazonAdsSbidRuleModal.amz-ng { --w: min(1440px, 98vw); }
-        #amazonAdsSbidRuleModal.amz-ng .modal-body { overflow: auto !important; }
-        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-thresholds,
-        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-col {
+        #amazonAdsSbidRuleModal.amz-ng { --w: min(1440px, 98vw); --h: clamp(26px, 3.4vh, 32px); }
+        #amazonAdsSbidRuleModal.amz-ng .modal-body {
+            display: flex !important; flex-direction: column; gap: var(--gap);
+            overflow: hidden !important; padding: var(--gap) 18px !important;
+        }
+        #amazonAdsSbidRuleModal.amz-ng .modal-body > .amz-sbid-thresholds { flex: none; }
+        #amazonAdsSbidRuleModal.amz-ng .modal-body > .amz-sbid-cols { flex: 1 1 auto !important; min-height: 0; }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-thresholds {
+            display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+            margin: 0; padding: var(--pad) 12px;
             border: 1.5px solid var(--line) !important; border-radius: 14px !important; background: #fff !important;
+            font-size: 12.5px; color: var(--ink);
+        }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-thresholds label { font-size: 12.5px; font-weight: 800; color: var(--ink); }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-thresholds .form-control { width: 72px; min-width: 72px; max-width: 72px; text-align: center; }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-thresholds .text-muted { font-size: 12px; }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-sum-all {
+            margin-left: auto; padding: 3px 10px; border-radius: 999px;
+            background: var(--soft); color: var(--acc); font-size: 12.5px; font-weight: 800;
+        }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-cols { display: flex; gap: 10px; align-items: stretch; min-height: 0; }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-col {
+            flex: 1 1 0; min-width: 0; min-height: 0; overflow: auto;
+            padding: 10px; border: 1.5px solid var(--line) !important; border-radius: 14px !important;
+            background: #fff !important; box-shadow: none;
+        }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-col-head {
+            margin: -10px -10px 8px; padding: 8px 10px;
+            background: var(--soft); border-bottom: 1.5px solid var(--line); border-radius: 14px 14px 0 0;
+        }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-title { font-size: 12.5px; font-weight: 800; letter-spacing: -.2px; }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-col[data-amz-sbid-panel="vlow"] .amz-sbid-title,
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-col[data-amz-sbid-panel="below"] .amz-sbid-title,
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-col[data-amz-sbid-panel="above"] .amz-sbid-title {
+            border-radius: 999px; padding: 3px 12px; font-size: 12px;
+        }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-min-btn {
+            width: 22px; height: 22px; border-radius: 50%; background: #fff; color: var(--acc); font-weight: 800;
+        }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-min-btn:hover { background: color-mix(in srgb, var(--a) 16%, #fff); }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-chart-canvas,
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-chart-canvas canvas { height: 120px !important; }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-legend { margin-top: 6px; font-size: 12px; color: var(--ink); }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-leg-head { color: #8b8aa0; font-size: 10.5px; font-weight: 800; }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-leg-total { border-top-color: var(--line); color: var(--ink); }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-fields { margin-top: 8px; }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-field {
+            padding: 4px 0; border-top: 1px solid var(--line); font-size: 12.5px; font-weight: 700; color: var(--ink);
+        }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-field .form-control { width: 76px; min-width: 76px; max-width: 76px; text-align: center; }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-note { margin-top: auto; padding-top: 8px; color: var(--mute); font-size: 12px; }
+        #amazonAdsSbidRuleModal.amz-ng .amz-sbid-col.is-min { flex: 0 0 40px; background: var(--soft) !important; }
+        @media (max-width: 960px) {
+            #amazonAdsSbidRuleModal.amz-ng .modal-body { overflow: auto !important; }
+            #amazonAdsSbidRuleModal.amz-ng .modal-body > .amz-sbid-cols { flex: none !important; }
+            #amazonAdsSbidRuleModal.amz-ng .amz-sbid-cols { flex-wrap: wrap; }
+            #amazonAdsSbidRuleModal.amz-ng .amz-sbid-col:not(.is-min) { flex: 1 1 calc(50% - 6px); overflow: visible; }
         }
 
         #amazonAdsBgtCapModal.amz-ng { --w: min(860px, 100vw); }
@@ -220,6 +277,14 @@
                 const d = frame('amazonAdsSbidRuleModal', 'sbid', 'fa-dollar-sign', '');
                 if (!d) return;
                 card(d.body.querySelector('.amz-sbid-thresholds'));
+                const sub = d.m.querySelector('.amz-sbid-sub');
+                if (sub) {
+                    sub.classList.remove('ng-sub');
+                    help(d, sub);
+                    const short = el('div', 'ng-sub');
+                    short.textContent = 'Suggested bid from utilization and CPC';
+                    d.m.querySelector('.ng-titles').appendChild(short);
+                }
                 main('amazonAdsSbidRuleSaveBtn');
                 status(d, 'amazonAdsSbidRuleModalError');
             });
