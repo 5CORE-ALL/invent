@@ -399,7 +399,7 @@
                 [['lsrShippedRed', 'tracking_upload_date'], ['lsrScanRed', 'first_scan_date']].forEach(([id, field]) => {
                     const coloured = rows.map(row => isLate(row, field)).filter(late => late !== null);
                     const red = coloured.filter(Boolean).length;
-                    document.getElementById(id).textContent = coloured.length ? `${red} (${(red * 100 / coloured.length).toFixed(1)}%)` : '0';
+                    document.getElementById(id).textContent = coloured.length ? `${red} (${(red * 100 / coloured.length).toFixed(0)}%)` : '0';
                 });
             }
 
@@ -416,7 +416,7 @@
                     badge.className = 'lsr-stat lsr-carrier';
                     badge.setAttribute('aria-pressed', name === selectedCarrier);
                     badge.title = 'Click to show only ' + name + '; click again to show all';
-                    badge.innerHTML = '<small>' + escapeHtml(name) + ' <i class="fas fa-filter"></i></small><strong>' + total + ' (' + (total * 100 / rows.length).toFixed(1) + '%)</strong>';
+                    badge.innerHTML = '<small>' + escapeHtml(name) + ' <i class="fas fa-filter"></i></small><strong>' + total + ' (' + (total * 100 / rows.length).toFixed(0) + '%)</strong>';
                     badge.addEventListener('click', () => { selectedCarrier = selectedCarrier === name ? null : name; applyFilters(); countCarriers(table.getData()); });
                     holder.append(badge);
                 });

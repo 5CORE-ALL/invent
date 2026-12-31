@@ -441,7 +441,7 @@
                     badge.className = 'inr-stat inr-carrier';
                     badge.setAttribute('aria-pressed', name === selectedCarrier);
                     badge.title = 'Click to show only ' + name + '; click again to show all';
-                    badge.innerHTML = '<small>' + escapeHtml(name) + ' <i class="fas fa-filter"></i></small><strong>' + total + ' (' + (total * 100 / rows.length).toFixed(1) + '%)</strong>';
+                    badge.innerHTML = '<small>' + escapeHtml(name) + ' <i class="fas fa-filter"></i></small><strong>' + total + ' (' + (total * 100 / rows.length).toFixed(0) + '%)</strong>';
                     badge.addEventListener('click', () => { selectedCarrier = selectedCarrier === name ? null : name; applyFilters(); countCarriers(table.getData()); });
                     holder.append(badge);
                 });
