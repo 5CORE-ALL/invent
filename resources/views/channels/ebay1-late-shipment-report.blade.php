@@ -355,12 +355,12 @@
                 document.getElementById('lsrCounted').textContent = count(row => row.counted === 'Yes');
                 document.getElementById('lsrMissed').textContent = count(row => row.handling_missed === 'Yes');
                 document.getElementById('lsrAvg').textContent = missed.length
-                    ? (missed.reduce((sum, row) => sum + Number(row.missed_hours), 0) / missed.length).toFixed(1) : '0';
+                    ? Math.round(missed.reduce((sum, row) => sum + Number(row.missed_hours), 0) / missed.length) : '0';
                 document.getElementById('lsrTracking').textContent = count(row => row.tracking_late === 'Yes');
                 document.getElementById('lsrBuyer').textContent = count(row => row.buyer_late === 'Yes');
                 const scanDays = rows.map(row => row.scan_days).filter(days => days !== '' && days !== null && days !== undefined && !isNaN(Number(days)));
                 document.getElementById('lsrAvgScan').textContent = scanDays.length
-                    ? (scanDays.reduce((sum, days) => sum + Number(days), 0) / scanDays.length).toFixed(1) : '0';
+                    ? Math.round(scanDays.reduce((sum, days) => sum + Number(days), 0) / scanDays.length) : '0';
                 // Red cells and their share of the coloured cells.
                 [['lsrShippedRed', 'tracking_upload_date'], ['lsrScanRed', 'first_scan_date']].forEach(([id, field]) => {
                     const coloured = rows.map(row => isLate(row, field)).filter(late => late !== null);
