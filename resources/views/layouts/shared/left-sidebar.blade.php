@@ -661,13 +661,6 @@
                         <li>
                             <a href="{{ route('traffic.master.list') }}">Traffic Master</a>
                         </li>
-                        <li>
-                            <a href="{{ route('expenses.master') }}">Expenses Analysis</a>
-                        </li>
-                        <li>
-                            <a href="{{ route('channel.master', ['channels', 'returns-analysis']) }}">Listing
-                                analysis</a>
-                        </li>
                     </ul>
                 </div>
             </li>

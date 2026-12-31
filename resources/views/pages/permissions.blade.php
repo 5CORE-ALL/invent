@@ -265,7 +265,6 @@
                                 ['value' => 'channel_return_analysis', 'text' => 'Return Analysis'],
                                 ['value' => 'channel_shipping_master', 'text' => 'Shipping Master'],
                                 ['value' => 'channel_traffic_master', 'text' => 'Traffic Master'],
-                                ['value' => 'channel_expenses_analysis', 'text' => 'Expenses Analysis'],
                                 ['value' => 'channel_review_analysis', 'text' => 'Review Analysis'],
                                 ['value' => 'channel_health_analysis', 'text' => 'Health Analysis'],
                                 ['value' => 'channel_listing_analysis', 'text' => 'Listing Analysis'],

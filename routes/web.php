@@ -71,7 +71,6 @@ use App\Http\Controllers\Channels\SalesCancelledOrderController;
 use App\Http\Controllers\Channels\SalesLossOrderController;
 use App\Http\Controllers\Channels\ChannelPromotionMasterController;
 use App\Http\Controllers\Channels\ChannelwiseController;
-use App\Http\Controllers\Channels\ExpensesController;
 use App\Http\Controllers\Channels\HealthController;
 use App\Http\Controllers\Channels\OpportunityController;
 use App\Http\Controllers\Channels\SetupAccountChannelController;
@@ -6506,7 +6505,6 @@ Route::post('/amz-competitor-analysis/lmp-status', [\App\Http\Controllers\Market
     Route::get('/variations-ads/history', [VariationsAdsController::class, 'history'])->name('advertisement.variations.ads.history');
 
     // channel master index view routes
-    Route::get('/expenses-analysis', [ExpensesController::class, 'expenses_master_index'])->name('expenses.master');
     Route::get('/health-analysis', [HealthController::class, 'health_master_index'])->name('health.master');
 
     // product master index view routes

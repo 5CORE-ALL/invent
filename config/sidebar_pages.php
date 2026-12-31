@@ -53,7 +53,6 @@ return [
     ['value' => 'channel_promotion_master', 'text' => 'Promotion Master', 'group' => 'Channel'],
     ['value' => 'promotions', 'text' => 'Promotions', 'group' => 'Channel'],
     ['value' => 'return_analysis_channel', 'text' => 'Return Analysis (Channel)', 'group' => 'Channel'],
-    ['value' => 'expenses_analysis', 'text' => 'Expenses Analysis', 'group' => 'Channel'],
     ['value' => 'review_analysis_channel', 'text' => 'Review Analysis (Channel)', 'group' => 'Channel'],
     ['value' => 'health_analysis', 'text' => 'Health Analysis', 'group' => 'Channel'],
     ['value' => 'listing_analysis_channel', 'text' => 'Listing Analysis (Channel)', 'group' => 'Channel'],
