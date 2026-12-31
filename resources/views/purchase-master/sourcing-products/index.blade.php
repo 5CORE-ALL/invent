@@ -3,14 +3,15 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <style>
-        .sp-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-        .sp-badge { min-width: 160px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 14px;
-            border-radius: 10px; color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
-        .sp-badge .value { font-weight: 700; font-size: 1.15rem; }
+        .sp-badge { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 3px 8px;
+            border-radius: 6px; color: #fff; font-size: 12px; font-weight: 700; line-height: 1.2; white-space: nowrap;
+            flex: 0 0 auto; }
+        .sp-badge .value { font-weight: 700; font-size: 13px; }
         .sp-badge--total { background: #2563eb; }
         .sp-badge--selected { background: #7c3aed; }
-        .sp-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
-        .sp-toolbar .sp-search { max-width: 280px; }
+        .sp-toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: .25rem; margin-bottom: 8px; overflow-x: auto; }
+        .sp-toolbar .btn, .sp-toolbar .sp-badge { flex: 0 0 auto; }
+        .sp-toolbar .sp-search { flex: 1 1 160px; width: auto; min-width: 140px; max-width: 240px; }
         #sp-table .tabulator-header { background: #D8F3F3; border-bottom: 1px solid #403f3f; }
         #sp-table .tabulator-header .tabulator-col { background: #3bc0c3; color: #fff; font-weight: 700; border-right: 1px solid #fff; }
         #sp-table .tabulator-row:nth-child(even) { background-color: #f8fafc; }
@@ -33,16 +34,13 @@
         <em>Move to CP Master</em> to make the product a regular one (status "Coming").
     </div>
 
-    <div class="sp-summary">
-        <span class="sp-badge sp-badge--total"><span>📦 Sourcing SKUs</span><span class="value" id="sp-total">0</span></span>
-        <span class="sp-badge sp-badge--selected"><span>☑️ Selected</span><span class="value" id="sp-selected">0</span></span>
-    </div>
-
     <div id="sp-flash" class="alert d-none py-2" role="alert"></div>
 
     <div class="card shadow-sm">
-        <div class="card-body">
-            <div class="sp-toolbar">
+        <div class="card-body py-2">
+            <div class="sp-toolbar" data-tcb-toolbar>
+                <span class="sp-badge sp-badge--total"><span>📦 Sourcing SKUs</span><span class="value" id="sp-total">0</span></span>
+                <span class="sp-badge sp-badge--selected"><span>☑️ Selected</span><span class="value" id="sp-selected">0</span></span>
                 <input type="text" id="sp-search" class="form-control form-control-sm border-primary sp-search" placeholder="Search SKU, parent, title, supplier…" autocomplete="off">
                 <button type="button" class="btn btn-sm btn-primary" id="sp-add-btn"><i class="fas fa-plus"></i> Add sourcing product</button>
                 <button type="button" class="btn btn-sm btn-outline-danger" id="sp-delete-btn" disabled><i class="fas fa-trash"></i> Delete selected</button>
