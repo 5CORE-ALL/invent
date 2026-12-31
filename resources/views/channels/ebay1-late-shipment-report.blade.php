@@ -241,6 +241,18 @@
                 return wrap;
             };
             function plainTooltip(event, cell) { return escapeHtml(cell.getValue()); }
+            function invTooltip(event, cell) {
+                const info = cell.getData().inv_info;
+                if (!info) return cell.getData().sku ? 'No inventory snapshot for this SKU around the sale date.' : 'No SKU found for this item.';
+                const sold = shortDate(info.sold_at);
+                const day = shortDate(info.snapshot_date);
+                const exact = info.snapshot_date === String(info.sold_at).slice(0, 10);
+                return '<b>Inv ' + escapeHtml(info.closing) + '</b> on ' + escapeHtml(sold) + ' (sold, Pacific time)'
+                    + '<br>Daily snapshot of ' + escapeHtml(day) + (exact ? '' : ' (latest before the sale)') + ':'
+                    + '<br>Opening ' + escapeHtml(info.opening) + ' &rarr; Closing ' + escapeHtml(info.closing)
+                    + '<br>Sold ' + escapeHtml(info.sold) + ', restocked ' + escapeHtml(info.restocked)
+                    + '<br><span style="opacity:.7">Snapshots are daily, so this is the day\'s figure, not the exact minute.</span>';
+            }
 
             async function saveRemark(cell) {
                 const remark = String(cell.getValue() ?? '').trim();
@@ -292,6 +304,14 @@
                         formatter: idDot('item ID', id => 'https://www.ebay.com/itm/' + encodeURIComponent(id)),
                     }),
                     text('SKU', 'sku', { minWidth: 90 }),
+                    // Inventory of the SKU on the day it was sold; hover for the day's opening, closing, sold and restocked.
+                    {
+                        title: 'Inv', field: 'inv', minWidth: 56, sorter: 'number', sorterParams: { alignEmptyValues: 'bottom' },
+                        headerFilter: 'input', headerFilterFunc: '=',
+                        headerTooltip: 'Inventory of the SKU on the day it was sold (hover a value for the date and time)',
+                        formatter: cell => cell.getValue() === null || cell.getValue() === undefined ? '' : escapeHtml(cell.getValue()),
+                        tooltip: invTooltip,
+                    },
                     text('Item title', 'item_title', { visible: false, width: 260, tooltip: plainTooltip }),
                     Object.assign(date('Sold', 'transaction_date'), { visible: false }),
                     date('Paid', 'payment_cleared_date'),

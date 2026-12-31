@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Channels;
 use App\Http\Controllers\Controller;
 use App\Models\EbayLateShipmentRecord;
 use App\Models\EbayLateShipmentRemark;
+use App\Models\ShopifySku;
+use App\Models\ShopifySkuInventoryHistory;
 use App\Services\EbayApiService;
 use App\Services\EbayLateShipmentReportImport;
 use Illuminate\Http\JsonResponse;
@@ -55,6 +57,7 @@ class EbayLateShipmentReportController extends Controller
             ? DB::table('ebay_metrics')->whereIn('item_id', $records->pluck('item_id')->filter()->unique()->values())
                 ->whereNotNull('sku')->pluck('sku', 'item_id')->all()
             : [];
+        $inventory = $this->inventoryOnSaleDay($records, $skus);
         $yesNo = fn ($value) => $value === null ? '' : ($value ? 'Yes' : 'No');
 
         return response()->json($records->map(fn (EbayLateShipmentRecord $r) => [
@@ -62,6 +65,8 @@ class EbayLateShipmentReportController extends Controller
             'order_number' => $r->order_number,
             'item_id' => $r->item_id,
             'sku' => $skus[$r->item_id] ?? '',
+            'inv' => $inventory[$r->id]['closing'] ?? null,
+            'inv_info' => $inventory[$r->id] ?? null,
             'item_title' => $r->item_title,
             'transaction_date' => $date($r->transaction_date),
             'payment_cleared_date' => $date($r->payment_cleared_date),
@@ -87,6 +92,66 @@ class EbayLateShipmentReportController extends Controller
             ...$this->remarkFields($remarks->get($r->id, collect())),
             'last_uploaded' => $r->updated_at?->format('Y-m-d'),
         ]));
+    }
+
+    /**
+     * Inventory of each row's SKU on the day it was sold, from the Shopify daily snapshots (shopifysku_inventory_history,
+     * Pacific days, the same figure the other INV pages use). Snapshots are daily, so it is the day's figure and not the
+     * exact minute. A day without a snapshot uses the latest one before it, up to 7 days back.
+     *
+     * @param  Collection<int, EbayLateShipmentRecord>  $records
+     * @param  array<string, string>  $skuByItem
+     * @return array<int, array<string, mixed>>  by record id
+     */
+    private function inventoryOnSaleDay(Collection $records, array $skuByItem): array
+    {
+        if (! Schema::hasTable('shopifysku_inventory_history')) {
+            return [];
+        }
+        $dated = $records->filter(fn (EbayLateShipmentRecord $r) => $r->transaction_date && ($skuByItem[$r->item_id] ?? '') !== '');
+        if ($dated->isEmpty()) {
+            return [];
+        }
+
+        $from = $dated->min('transaction_date')->copy()->startOfDay()->subDays(7)->toDateString();
+        $to = $dated->max('transaction_date')->copy()->toDateString();
+        $skus = $dated->map(fn ($r) => $skuByItem[$r->item_id])->unique()->values();
+
+        // Normalised SKU => list of [date, row], oldest first.
+        $days = [];
+        foreach ($skus->chunk(400) as $chunk) {
+            ShopifySkuInventoryHistory::query()
+                ->whereIn('sku', $chunk->all())
+                ->whereBetween('snapshot_date', [$from, $to])
+                ->orderBy('snapshot_date')
+                ->get(['sku', 'snapshot_date', 'opening_inventory', 'closing_inventory', 'sold_quantity', 'restocked_quantity'])
+                ->each(function ($row) use (&$days) {
+                    $days[ShopifySku::normalizeSkuForShopifyLookup($row->sku)][] = [$row->snapshot_date->toDateString(), $row];
+                });
+        }
+
+        $out = [];
+        foreach ($dated as $r) {
+            $day = $r->transaction_date->toDateString();
+            $found = null;
+            foreach ($days[ShopifySku::normalizeSkuForShopifyLookup($skuByItem[$r->item_id])] ?? [] as [$date, $row]) {
+                if ($date <= $day && $date >= $r->transaction_date->copy()->subDays(7)->toDateString()) {
+                    $found = [$date, $row]; // keeps the latest one on or before the day
+                }
+            }
+            if ($found) {
+                $out[$r->id] = [
+                    'sold_at' => $r->transaction_date->format('Y-m-d H:i'),
+                    'snapshot_date' => $found[0],
+                    'opening' => $found[1]->opening_inventory,
+                    'closing' => $found[1]->closing_inventory,
+                    'sold' => $found[1]->sold_quantity,
+                    'restocked' => $found[1]->restocked_quantity,
+                ];
+            }
+        }
+
+        return $out;
     }
 
     /** Adds new transactions and updates ones uploaded before; nothing else is removed. */
