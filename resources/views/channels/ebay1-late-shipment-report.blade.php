@@ -57,6 +57,7 @@
                     <div class="lsr-stat"><small>Buyer says late</small><strong id="lsrBuyer">0</strong></div>
                     <div class="lsr-stat"><small>Shipped late</small><strong id="lsrShippedRed" class="text-danger">0</strong></div>
                     <div class="lsr-stat"><small>Scan late</small><strong id="lsrScanRed" class="text-danger">0</strong></div>
+                    <div class="lsr-stat" title="Average of the Scan days column (rows with both dates)"><small>Avg scan days</small><strong id="lsrAvgScan">0</strong></div>
                     <span id="lsrCarriers" class="d-flex flex-wrap gap-2"></span>
                 </div>
                 <div class="d-flex align-items-center gap-2">
@@ -351,6 +352,9 @@
                     ? (missed.reduce((sum, row) => sum + Number(row.missed_hours), 0) / missed.length).toFixed(1) : '0';
                 document.getElementById('lsrTracking').textContent = count(row => row.tracking_late === 'Yes');
                 document.getElementById('lsrBuyer').textContent = count(row => row.buyer_late === 'Yes');
+                const scanDays = rows.map(row => row.scan_days).filter(days => days !== '' && days !== null && days !== undefined && !isNaN(Number(days)));
+                document.getElementById('lsrAvgScan').textContent = scanDays.length
+                    ? (scanDays.reduce((sum, days) => sum + Number(days), 0) / scanDays.length).toFixed(1) : '0';
                 // Red cells and their share of the coloured cells.
                 [['lsrShippedRed', 'tracking_upload_date'], ['lsrScanRed', 'first_scan_date']].forEach(([id, field]) => {
                     const coloured = rows.map(row => isLate(row, field)).filter(late => late !== null);
