@@ -287,6 +287,7 @@
                 order: @json(url('/label-studio/order')),
                 purchases: @json(route('label.studio.purchases')),
                 removeFailed: @json(route('label.studio.purchases.remove-failed')),
+                purchasesBase: @json(url('/label-studio/purchases')),
             },
             canBuy: @json($canBuy),
             providers: @json($providers),
@@ -674,6 +675,20 @@
                     { title: 'Tracking', field: 'tracking_number', minWidth: 170, formatter: (c) => esc(c.getValue() || '-') },
                     { title: 'Ship to', field: 'to_name', minWidth: 140, formatter: (c) => esc(c.getValue() || '') + ' <span class="ls-sub">' + esc(c.getData().to_zip || '') + '</span>' },
                     { title: 'Status', field: 'status', width: 100, formatter: (c) => c.getValue() === 'purchased' ? '<span class="ls-pill green">bought</span>' : '<span class="ls-pill red" title="' + esc(c.getData().error || '') + '">failed</span>' },
+                    { title: 'Shopify', field: 'shopify_status', width: 120, headerSort: false, formatter: (c) => {
+                        const r = c.getData(); if (r.status !== 'purchased') return '';
+                        const t = esc(r.shopify_note || '');
+                        if (r.shopify_status === 'fulfilled') return '<span class="ls-pill green" title="' + t + '">fulfilled</span>';
+                        if (r.shopify_status === 'none') return '<span class="ls-pill" title="' + t + '">no Shopify order</span>';
+                        return '<button type="button" class="ls-btn ghost ls-shp" style="padding:4px 9px" title="' + (t ? t + ' - ' : '') + 'Click to send the tracking to Shopify">' + (r.shopify_status === 'failed' ? 'Retry' : 'Send') + '</button>';
+                      },
+                      cellClick: async (e, c) => {
+                          const b = e.target.closest('.ls-shp'); if (!b) return;
+                          b.disabled = true; b.textContent = '...';
+                          const res = await api(window.LS.urls.purchasesBase + '/' + c.getData().id + '/shopify', { method: 'POST' });
+                          toast(res.message || 'Done.', res.ok ? 'ok' : 'err');
+                          if (res.purchase) c.getRow().update(res.purchase);
+                      } },
                     { title: '', field: 'label_href', width: 90, headerSort: false, formatter: (c) => c.getValue() ? '<a class="ls-btn ghost" style="padding:5px 10px" target="_blank" href="' + esc(c.getValue()) + '">Label</a>' : (c.getData().status !== 'purchased' ? '<button type="button" class="ls-btn ghost ls-rm1" style="padding:5px 10px" title="Remove this failed attempt">Remove</button>' : ''),
                       cellClick: (e, c) => { if (e.target.closest('.ls-rm1')) removeFailed([c.getData().id]); } },
                 ],
@@ -1069,7 +1084,11 @@
                     const bp = o.buyer_paid;
                     const margin = p && bp !== null && bp !== undefined ? bp - p.amount : null;
                     let st = '';
-                    if (r.status === 'bought') st = '<span class="ls-pill green">bought' + (r.tracking ? ' · ' + esc(r.tracking) : '') + '</span>';
+                    if (r.status === 'bought') {
+                        const sh = r.shopify ? (r.shopify.status === 'fulfilled' ? ' <span class="ls-pill green" title="' + esc(r.shopify.message) + '">Shopify fulfilled</span>'
+                            : ' <span class="ls-pill ' + (r.shopify.status === 'none' ? '' : 'amber') + '" title="' + esc(r.shopify.message) + '">Shopify: ' + (r.shopify.status === 'none' ? 'no order' : 'not sent') + '</span>') : '';
+                        st = '<span class="ls-pill green">bought' + (r.tracking ? ' · ' + esc(r.tracking) : '') + '</span>' + sh;
+                    }
                     else if (r.status === 'buying') st = '<span class="ls-pill amber">buying...</span>';
                     else if (r.status === 'dup') st = '<span class="ls-pill red" title="' + esc(r.err) + '">already bought</span>';
                     else if (r.status === 'failed') st = '<span class="ls-pill red" title="' + esc(r.err) + '">failed: ' + esc(String(r.err).slice(0, 60)) + '</span>';
@@ -1131,7 +1150,7 @@
                 }
                 const o = r.o;
                 const mark = (tn) => { o.label_bought = tn || 'yes'; const row = ordersTable.getRow(o.order_id); if (row) row.update({ label_bought: o.label_bought }); };
-                if (res.ok) { r.status = 'bought'; r.tracking = res.purchase && res.purchase.tracking_number; r.purchase_id = res.purchase && res.purchase.id; mark(r.tracking); }
+                if (res.ok) { r.status = 'bought'; r.tracking = res.purchase && res.purchase.tracking_number; r.purchase_id = res.purchase && res.purchase.id; r.shopify = res.shopify || null; mark(r.tracking); }
                 else if (res.duplicate) { r.status = 'dup'; r.err = res.message || 'A label was already bought for this order'; mark('yes'); }
                 else { r.status = 'failed'; r.err = res.message || 'Purchase failed'; }
                 draw();

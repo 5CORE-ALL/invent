@@ -753,6 +753,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/label-studio/fetch-rules', [\App\Http\Controllers\Channels\LabelStudioController::class, 'fetchRules'])->name('label.studio.fetch-rules');
     Route::post('/label-studio/fetch-rules', [\App\Http\Controllers\Channels\LabelStudioController::class, 'saveFetchRules'])->middleware('throttle:30,1,ls_rules')->name('label.studio.fetch-rules.save');
     Route::get('/label-studio/purchases', [\App\Http\Controllers\Channels\LabelStudioController::class, 'purchases'])->name('label.studio.purchases');
+    Route::post('/label-studio/purchases/{id}/shopify', [\App\Http\Controllers\Channels\LabelStudioController::class, 'pushShopify'])->whereNumber('id')->middleware('throttle:120,1,ls_shopify')->name('label.studio.purchases.shopify');
     Route::post('/label-studio/purchases/remove-failed', [\App\Http\Controllers\Channels\LabelStudioController::class, 'removeFailed'])->middleware('throttle:60,1,ls_rmfail')->name('label.studio.purchases.remove-failed');
     Route::match(['get', 'post'], '/label-studio/labels/download', [\App\Http\Controllers\Channels\LabelStudioController::class, 'downloadAll'])->middleware('throttle:30,1,ls_zip')->name('label.studio.labels.download');
     Route::get('/label-studio/label/{id}', [\App\Http\Controllers\Channels\LabelStudioController::class, 'label'])->whereNumber('id')->name('label.studio.label');

@@ -749,13 +749,146 @@ class LabelStudioController extends Controller
         if (! $record->label_path && $record->label_url) {
             $this->storeLabelFromUrl($record);
         }
+        // Send the tracking number to Shopify and mark the order fulfilled (read the order list before it is cleared below).
+        $shopify = $this->pushToShopify($record, $this->shopifyCarrierName((string) $record->carrier, (string) ($rate['carrier_name'] ?? '')));
         Cache::forget(self::ORDERS_CACHE);
 
         return response()->json([
             'ok' => true,
-            'message' => 'Label bought: '.$rate['carrier_name'].' '.$rate['service'].' $'.number_format((float) $record->amount, 2),
+            'message' => 'Label bought: '.$rate['carrier_name'].' '.$rate['service'].' $'.number_format((float) $record->amount, 2).'. Shopify: '.$shopify['message'],
+            'shopify' => $shopify,
             'purchase' => $this->purchaseRow($record),
         ]);
+    }
+
+    /** Try again to send the tracking number of a bought label to Shopify. */
+    public function pushShopify(int $id)
+    {
+        $record = ShippingLabelPurchase::query()->findOrFail($id);
+        if ($record->status !== 'purchased') {
+            return response()->json(['ok' => false, 'message' => 'Only bought labels can be sent to Shopify.'], 422);
+        }
+        $shopify = $this->pushToShopify($record, $this->shopifyCarrierName((string) $record->carrier, (string) $record->carrier));
+
+        return response()->json(['ok' => $shopify['status'] === 'fulfilled', 'message' => $shopify['message'], 'shopify' => $shopify, 'purchase' => $this->purchaseRow($record)]);
+    }
+
+    private function shopifyCarrierName(string $carrier, string $fallback): string
+    {
+        return match (strtolower(trim($carrier))) {
+            'usps' => 'USPS',
+            'ups' => 'UPS',
+            'fedex' => 'FedEx',
+            'dhl', 'dhl_express', 'dhlexpress' => 'DHL',
+            'gofo' => 'GOFO',
+            default => trim($fallback) !== '' ? trim($fallback) : 'Other',
+        };
+    }
+
+    /**
+     * Put the tracking number on the Shopify copy of the order and mark it fulfilled. Never throws: the label is already
+     * bought, so a Shopify problem is saved on the purchase (and can be retried from the Purchased labels tab).
+     *
+     * @return array{status: string, message: string}
+     */
+    private function pushToShopify(ShippingLabelPurchase $record, string $carrierName): array
+    {
+        $result = ['status' => 'failed', 'message' => 'Not sent.'];
+        try {
+            $tracking = trim((string) $record->tracking_number);
+            if ($tracking === '') {
+                $result = ['status' => 'none', 'message' => 'the carrier gave no tracking number, so nothing was sent.'];
+            } else {
+                $saved = Schema::hasColumn('shipping_label_purchases', 'shopify_order_id') ? array_filter(explode(',', (string) $record->shopify_order_id)) : [];
+                $ids = $saved !== [] ? array_values($saved) : $this->shopifyOrderIdsFor((string) $record->order_id, (string) $record->order_number, (string) $record->to_zip);
+                if ($ids === []) {
+                    $result = ['status' => 'none', 'message' => 'no Shopify copy of this order was found, so nothing was sent.'];
+                } else {
+                    $config = app(\App\Services\ShopifyStoreSelector::class)->getConfigForStore('main');
+                    if (trim((string) ($config['store_url'] ?? '')) === '' || trim((string) ($config['token'] ?? '')) === '') {
+                        $result = ['status' => 'failed', 'message' => 'Shopify store credentials are missing in .env.'];
+                    } else {
+                        $fulfiller = app(\App\Services\MarketplaceManager\ShopifyGraphqlFulfiller::class);
+                        $ok = 0;
+                        $notes = [];
+                        foreach ($ids as $sid) {
+                            $r = $fulfiller->fulfil($config, (string) $sid, $tracking, $carrierName);
+                            if (in_array($r['status'], ['fulfilled', 'already', 'no_open_lines'], true)) {
+                                $ok++;
+                            }
+                            $notes[] = '#'.$sid.': '.$r['message'];
+                        }
+                        $result = $ok > 0
+                            ? ['status' => 'fulfilled', 'message' => 'tracking sent and order marked fulfilled.']
+                            : ['status' => 'failed', 'message' => mb_substr(implode(' | ', $notes), 0, 300)];
+                        if ($ok > 0 && $notes !== []) {
+                            $result['detail'] = implode(' | ', $notes);
+                        }
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            report($e);
+            $result = ['status' => 'failed', 'message' => mb_substr($e->getMessage(), 0, 300)];
+        }
+        try {
+            if (Schema::hasColumn('shipping_label_purchases', 'shopify_status')) {
+                $record->shopify_status = $result['status'];
+                $record->shopify_note = mb_substr($result['message'], 0, 500);
+                if (! empty($ids ?? [])) {
+                    $record->shopify_order_id = mb_substr(implode(',', $ids), 0, 120);
+                }
+                $record->save();
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Shopify order ids of the order a label was bought for: the Veeqo order itself when it is a Shopify order, plus
+     * any Shopify copy of the same marketplace order (same order number and ZIP).
+     *
+     * @return list<string>
+     */
+    private function shopifyOrderIdsFor(string $orderId, string $orderNumber, string $zip): array
+    {
+        $payload = Cache::get(self::ORDERS_CACHE) ?: Cache::get(self::ORDERS_CACHE.'_stale');
+        $rows = (array) ($payload['rows'] ?? []);
+        if ($rows === []) {
+            return [];
+        }
+        $rows = $this->linkLooseShopifyCopies($this->attachMarketplaceOrigin($rows));
+        $me = null;
+        foreach ($rows as $r) {
+            if ((string) ($r['order_id'] ?? '') === $orderId && $orderId !== '') {
+                $me = $r;
+                break;
+            }
+        }
+        $key = $me !== null ? (string) ($me['order_key'] ?? '') : self::orderKey($orderNumber);
+        $zip5 = self::zip5($me !== null ? (string) ($me['zip'] ?? '') : $zip);
+        $ids = [];
+        foreach ($rows as $r) {
+            if (($r['channel_type'] ?? '') !== 'shopify') {
+                continue;
+            }
+            $same = ((string) ($r['order_id'] ?? '') === $orderId && $orderId !== '')
+                || ($key !== '' && (string) ($r['order_key'] ?? '') === $key && self::zip5((string) ($r['zip'] ?? '')) === $zip5);
+            if (! $same) {
+                continue;
+            }
+            foreach ((array) ($r['remote_ids'] ?? []) as $rid) {
+                if (preg_match('/^\d{8,}$/', (string) $rid) === 1) {
+                    $ids[(string) $rid] = true;
+                    break;
+                }
+            }
+        }
+
+        return array_keys($ids);
     }
 
     public function purchases()
@@ -998,6 +1131,7 @@ class LabelStudioController extends Controller
             'provider' => $r->provider, 'carrier' => $r->carrier, 'service' => $r->service, 'amount' => $r->amount,
             'cheapest_amount' => $r->cheapest_amount, 'tracking_number' => $r->tracking_number, 'status' => $r->status,
             'error' => $r->error, 'to_name' => $r->to_name, 'to_zip' => $r->to_zip,
+            'shopify_status' => (string) ($r->shopify_status ?? ''), 'shopify_note' => (string) ($r->shopify_note ?? ''),
             'has_label' => (bool) ($r->label_path || $r->label_url),
             'label_href' => ($r->label_path || $r->label_url) ? route('label.studio.label', $r->id) : null,
         ];
