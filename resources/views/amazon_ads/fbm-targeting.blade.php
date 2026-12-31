@@ -498,6 +498,7 @@
     </div>
 </div>
 @include('partials.tabulator-column-box-auto')
+@include('amazon_ads.partials.fbm-targeting-drawers', ['aftDrawerPart' => 'css'])
 @endsection
 
 @section('script')
@@ -2943,4 +2944,5 @@
     })();
 })();
 </script>
+@include('amazon_ads.partials.fbm-targeting-drawers', ['aftDrawerPart' => 'script'])
 @endsection
