@@ -205,6 +205,7 @@
                         <span class="ls-sub">to</span>
                         <input type="date" class="ls-input" id="lsTo" title="To (order date)">
                     </span>
+                    <button type="button" class="ls-btn" id="lsTemuAddr" style="display:none" title="Temu hides the buyer address. This asks Temu for the address of every Temu order in the list that has none, then reloads the list.">Fetch Temu addresses</button>
                     <button type="button" class="ls-btn" id="lsFetchRules" title="Choose which carriers are asked for each weight slab, so the automatic fetch is faster">Fetch Rules</button>
                     <span class="ls-sub" id="lsFetchRates" title="Best rates are fetched automatically"></span>
                     <button type="button" class="ls-btn buy" id="lsBulkBuy" title="Tick orders, then buy all their labels at once. You see every price first and can change the carrier.">Buy labels in bulk</button>
@@ -302,6 +303,7 @@
                 order: @json(url('/label-studio/order')),
                 purchases: @json(route('label.studio.purchases')),
                 removeFailed: @json(route('label.studio.purchases.remove-failed')),
+                temuAddresses: @json(route('label.studio.temu-addresses')),
                 purchasesBase: @json(url('/label-studio/purchases')),
                 markDownloaded: @json(route('label.studio.labels.mark')),
             },
@@ -488,12 +490,42 @@
             sel.innerHTML = '<option value="">All channels (' + orders.length + ')</option>' + channels.map((c) => '<option value="' + esc(c.name) + '">' + esc(c.name) + ' (' + c.count + ')</option>').join('');
             sel.value = cur;
             applyOrderFilters();
+            updateTemuBtn();
             if (res.stale) setTimeout(() => loadOrders(false), 8000); // the list is rebuilt in the background; pick up the new one
             else schedulePricingPoll(res); // the server prices the orders that have no rate yet; keep reading until they are done
             $('#lsOrdersNote').textContent = (res.stale ? 'Showing the last list, updating... · ' : '') + (res.message ? res.message + ' · ' : '') + orders.length + ' orders' + (res.merged ? ' (' + res.merged + ' duplicate copies merged)' : '') + ' · updated ' + new Date(res.at || Date.now()).toLocaleTimeString();
         }
         ['input', 'change'].forEach((ev) => ['#lsSearch', '#lsChannel', '#lsNeedsSize', '#lsHideBought', '#lsAge', '#lsFrom', '#lsTo'].forEach((s) => $(s).addEventListener(ev, applyOrderFilters)));
         $('#lsRefresh').addEventListener('click', () => loadOrders(true));
+
+        /* ---------- Temu addresses (Temu hides them; the server asks Temu) ---------- */
+        const isTemu = (o) => /^temu\d?$/.test(String(o.channel_type || ''));
+        function updateTemuBtn() {
+            const n = orders.filter((o) => isTemu(o) && o.no_address).length;
+            const b = $('#lsTemuAddr');
+            b.style.display = n ? '' : 'none';
+            b.textContent = 'Fetch Temu addresses (' + n + ')';
+        }
+        let temuBusy = false;
+        $('#lsTemuAddr').addEventListener('click', async () => {
+            if (temuBusy) return;
+            temuBusy = true;
+            const b = $('#lsTemuAddr'); b.disabled = true;
+            let found = 0, tried = 0, guard = 0, left = 1;
+            try {
+                while (left > 0 && guard++ < 30) {
+                    b.textContent = 'Asking Temu... ' + tried + ' done';
+                    const res = await api(window.LS.urls.temuAddresses, { method: 'POST', body: '{}' });
+                    if (!res.ok) { toast(res.message || 'Temu did not answer.', 'err'); break; }
+                    found += res.found; tried += res.tried; left = res.left;
+                    if (res.tried === 0) break;
+                }
+                toast('Temu gave an address for ' + found + ' of ' + tried + ' orders.' + (found < tried ? ' The rest have none at Temu yet; type the address in the order window.' : ''), found ? 'ok' : 'err');
+            } finally {
+                b.disabled = false; temuBusy = false;
+                await loadOrders(true);
+            }
+        });
 
         /* ---------- fetch the best rate for every order ---------- */
         let fetchingRates = false, stopFetching = false;

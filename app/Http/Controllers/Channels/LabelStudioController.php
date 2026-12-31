@@ -1780,6 +1780,7 @@ class LabelStudioController extends Controller
         $veeqoNote = null;
         $rows = $this->fillAddressesFromVeeqo($rows, $veeqoNote);
         $rows = $this->fillAddressesFromAmazon($rows);
+        $rows = $this->fillAddressesFromTemu($rows, 15);
         $rows = $this->shareAddressWithCopies($rows);
 
         $errors = array_values(array_filter([$src['error'], $src['shopify_error'], $veeqoNote]));
@@ -1787,6 +1788,191 @@ class LabelStudioController extends Controller
         return ['rows' => $rows, 'error' => $errors === [] ? null : implode(' ', $errors)];
     }
 
+    /** @var array<string, array{0: class-string, 1: class-string}> Temu account slug => [order model, detail service] */
+    private const TEMU_ACCOUNTS = [
+        'temu' => [\App\Models\TemuOrder::class, \App\Services\MarketplaceManager\TemuOrderDetailService::class],
+        'temu2' => [\App\Models\Temu2Order::class, \App\Services\MarketplaceManager\Temu2OrderDetailService::class],
+        'temu3' => [\App\Models\Temu3ApiOrder::class, \App\Services\MarketplaceManager\Temu3OrderDetailService::class],
+    ];
+
+    /**
+     * Temu hides the buyer address in the order list and on the Shopify copy. The address Temu gave out earlier is kept on the
+     * order lines; for the rest Temu is asked directly (decrypt shipping info) and the answer is saved.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  int  $liveCalls  how many orders Temu may be asked about now (each is a few seconds); the rest use what is saved
+     * @return list<array<string, mixed>>
+     */
+    private function fillAddressesFromTemu(array $rows, int $liveCalls): array
+    {
+        foreach ($rows as $i => $r) {
+            $slug = (string) ($r['channel_type'] ?? '');
+            if (empty($r['no_address']) || ! isset(self::TEMU_ACCOUNTS[$slug])) {
+                continue;
+            }
+            $addr = $this->temuAddress($slug, (string) ($r['number'] ?? ''), $liveCalls > 0, $asked);
+            if ($asked) {
+                $liveCalls--;
+            }
+            if ($addr === null) {
+                continue;
+            }
+            $r['street1'] = $addr['street1'];
+            $r['street2'] = $addr['street2'];
+            $r['city'] = $addr['city'];
+            $r['state'] = $addr['state'];
+            $r['zip'] = $addr['zip'];
+            $r['country'] = $addr['country'];
+            $r['company'] = $addr['company'];
+            if ($addr['name'] !== '') {
+                $r['name'] = $addr['name'];
+            }
+            foreach (['phone', 'email'] as $f) {
+                if (trim((string) ($r[$f] ?? '')) === '') {
+                    $r[$f] = $addr[$f];
+                }
+            }
+            $cityLine = trim($r['city'].($r['state'] !== '' ? ', '.$r['state'] : '').' '.$r['zip']);
+            $r['address_full'] = implode(', ', array_filter([$r['street1'], $r['street2'], $cityLine, $r['country'] !== 'US' ? $r['country'] : ''], static fn ($v) => trim((string) $v) !== ''));
+            $r['residential'] = trim((string) $r['company']) === '';
+            $r['no_address'] = $r['street1'] === '' || $r['zip'] === '';
+            $r['address_source'] = 'temu';
+            $rows[$i] = $r;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * The ship-to of one Temu parent order: saved on the order lines, else (when allowed) asked from Temu.
+     *
+     * @param  bool  $asked  set to true when Temu itself was called
+     * @return array<string, string>|null
+     */
+    private function temuAddress(string $slug, string $parentSn, bool $live, ?bool &$asked = false): ?array
+    {
+        $asked = false;
+        $parentSn = trim($parentSn);
+        if ($parentSn === '' || ! isset(self::TEMU_ACCOUNTS[$slug])) {
+            return null;
+        }
+        [$model, $service] = self::TEMU_ACCOUNTS[$slug];
+        $read = function () use ($model, $parentSn): ?array {
+            try {
+                foreach ($model::query()->where('parent_order_sn', $parentSn)->orderBy('id')->get() as $line) {
+                    $raw = is_array($line->raw_json) ? $line->raw_json : (json_decode((string) $line->raw_json, true) ?: []);
+                    $a = is_array($raw['receipt_address'] ?? null) ? $raw['receipt_address'] : [];
+                    if (trim((string) ($a['address'] ?? '')) !== '' && trim((string) ($a['zip'] ?? '')) !== '') {
+                        return $a;
+                    }
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+
+            return null;
+        };
+        $a = $read();
+        if ($a === null && $live) {
+            $asked = true;
+            try {
+                app($service)->fetchAndPersistOrderDetail($parentSn);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+            $a = $read();
+        }
+        if ($a === null) {
+            return null;
+        }
+        $s = static fn (string $k): string => trim((string) ($a[$k] ?? ''));
+        $country = strtoupper($s('country'));
+        if (strlen($country) !== 2) {
+            $country = preg_match('/united states|^usa?$/i', $s('country_name') ?: $s('country')) === 1 ? 'US' : ($country !== '' ? $country : 'US');
+        }
+
+        return [
+            'name' => $s('contact_person'),
+            'company' => $s('company'),
+            'street1' => $s('address'),
+            'street2' => $s('address2'),
+            'city' => $s('city'),
+            'state' => self::stateCode($s('province')),
+            'zip' => $s('zip'),
+            'country' => $country,
+            'phone' => $s('mobile_no') ?: $s('phone_number'),
+            'email' => $s('email'),
+        ];
+    }
+
+    /** "California" -> "CA"; codes and other countries' regions are returned as they are. */
+    private static function stateCode(string $state): string
+    {
+        static $map = null;
+        $state = trim($state);
+        if ($state === '' || strlen($state) === 2) {
+            return strtoupper($state);
+        }
+        $map ??= array_change_key_case(array_flip([
+            'AL' => 'Alabama', 'AK' => 'Alaska', 'AZ' => 'Arizona', 'AR' => 'Arkansas', 'CA' => 'California', 'CO' => 'Colorado', 'CT' => 'Connecticut',
+            'DE' => 'Delaware', 'DC' => 'District of Columbia', 'FL' => 'Florida', 'GA' => 'Georgia', 'HI' => 'Hawaii', 'ID' => 'Idaho', 'IL' => 'Illinois',
+            'IN' => 'Indiana', 'IA' => 'Iowa', 'KS' => 'Kansas', 'KY' => 'Kentucky', 'LA' => 'Louisiana', 'ME' => 'Maine', 'MD' => 'Maryland',
+            'MA' => 'Massachusetts', 'MI' => 'Michigan', 'MN' => 'Minnesota', 'MS' => 'Mississippi', 'MO' => 'Missouri', 'MT' => 'Montana',
+            'NE' => 'Nebraska', 'NV' => 'Nevada', 'NH' => 'New Hampshire', 'NJ' => 'New Jersey', 'NM' => 'New Mexico', 'NY' => 'New York',
+            'NC' => 'North Carolina', 'ND' => 'North Dakota', 'OH' => 'Ohio', 'OK' => 'Oklahoma', 'OR' => 'Oregon', 'PA' => 'Pennsylvania',
+            'RI' => 'Rhode Island', 'SC' => 'South Carolina', 'SD' => 'South Dakota', 'TN' => 'Tennessee', 'TX' => 'Texas', 'UT' => 'Utah',
+            'VT' => 'Vermont', 'VA' => 'Virginia', 'WA' => 'Washington', 'WV' => 'West Virginia', 'WI' => 'Wisconsin', 'WY' => 'Wyoming',
+            'PR' => 'Puerto Rico',
+        ]), CASE_LOWER);
+
+        return $map[strtolower($state)] ?? $state;
+    }
+
+    /**
+     * "Fetch Temu addresses": asks Temu for the Temu orders of the current list that still have no address (a batch per call,
+     * the page calls again until none is left), then the list is rebuilt with the saved addresses.
+     */
+    public function fetchTemuAddresses(Request $request)
+    {
+        @set_time_limit(240);
+        $payload = Cache::get(self::ORDERS_CACHE) ?: Cache::get(self::ORDERS_CACHE.'_stale');
+        $todo = [];
+        foreach ((array) ($payload['rows'] ?? []) as $r) {
+            $slug = (string) ($r['channel_type'] ?? '');
+            if (! empty($r['no_address']) && isset(self::TEMU_ACCOUNTS[$slug]) && trim((string) ($r['number'] ?? '')) !== '') {
+                $todo[$slug.'|'.trim((string) $r['number'])] = [$slug, trim((string) $r['number'])];
+            }
+        }
+        $started = microtime(true);
+        $found = 0;
+        $tried = 0;
+        $left = 0;
+        foreach ($todo as [$slug, $sn]) {
+            if ($tried >= 40 || microtime(true) - $started > 150) {
+                $left++;
+
+                continue;
+            }
+            $tried++;
+            if ($this->temuAddress($slug, $sn, true) !== null) {
+                $found++;
+            }
+        }
+        // Rebuild the list from the saved addresses (the saved ones are read without calling Temu again).
+        if ($tried > 0) {
+            Cache::forget(self::ORDERS_CACHE);
+            Cache::forget(self::ORDERS_CACHE.'_stale');
+        }
+
+        return response()->json([
+            'ok' => true,
+            'tried' => $tried,
+            'found' => $found,
+            'left' => $left,
+            'total' => count($todo),
+            'message' => $todo === [] ? 'Every Temu order in the list already has an address.' : 'Temu answered for '.$found.' of '.$tried.' orders'.($left > 0 ? ', '.$left.' more to go' : '').'.',
+        ]);
+    }
     /**
      * A marketplace order and its Shopify copy are one order: when only one of them got an address, the other takes it
      * (otherwise they would not group together and the order would show twice).
