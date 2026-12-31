@@ -270,7 +270,7 @@
                         headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
                         body: JSON.stringify({ remark }),
                     });
-                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error('HTTP ' + response.status + (body.message ? ': ' + body.message : '')); }
                     await cell.getRow().update(await response.json());
                 } catch (error) {
                     cell.restoreOldValue();

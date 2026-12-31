@@ -180,11 +180,17 @@ class EbayLateShipmentReportController extends Controller
         $request->validate(['remark' => ['present', 'nullable', 'string', 'max:1000']]);
         $remark = (string) $request->input('remark');
 
-        if ($remark !== (string) $this->remarkHistory($record->id)->first()?->remark) {
-            EbayLateShipmentRemark::create(['record_id' => $record->id, 'remark' => $remark, 'user_id' => $request->user()?->id]);
-        }
+        try {
+            if ($remark !== (string) $this->remarkHistory($record->id)->first()?->remark) {
+                EbayLateShipmentRemark::create(['record_id' => $record->id, 'remark' => $remark, 'user_id' => $request->user()?->id]);
+            }
 
-        return response()->json($this->remarkFields($this->remarkHistory($record->id)));
+            return response()->json($this->remarkFields($this->remarkHistory($record->id)));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['message' => $e->getMessage()], 500);
+        }
     }
 
     /** @return Collection<int, EbayLateShipmentRemark> newest first, for one row or for all */
