@@ -850,15 +850,26 @@ class LabelStudioController extends Controller
                 if ($ids === []) {
                     $result = ['status' => 'none', 'message' => 'no Shopify copy of this order was found, so nothing was sent.'];
                 } else {
-                    $config = app(\App\Services\ShopifyStoreSelector::class)->getConfigForStore('main');
-                    if (trim((string) ($config['store_url'] ?? '')) === '' || trim((string) ($config['token'] ?? '')) === '') {
+                    $configs = \App\Services\MarketplaceManager\MarketplaceShopifyStores::configs();
+                    if ($configs === []) {
                         $result = ['status' => 'failed', 'message' => 'Shopify store credentials are missing in .env.'];
                     } else {
                         $fulfiller = app(\App\Services\MarketplaceManager\ShopifyGraphqlFulfiller::class);
                         $ok = 0;
                         $notes = [];
                         foreach ($ids as $sid) {
-                            $r = $fulfiller->fulfil($config, (string) $sid, $tracking, $carrierName);
+                            // The order lives in one of the stores the marketplaces import into: the store seen when the list
+                            // was read first, then the others.
+                            $known = (string) Cache::get(\App\Services\Shipping\LabelStudioOrderSource::STORE_CACHE.$sid, '');
+                            $ordered = $configs;
+                            usort($ordered, static fn ($a, $b) => (int) (($b['store_url'] ?? '') === $known) <=> (int) (($a['store_url'] ?? '') === $known));
+                            $r = ['status' => 'unavailable', 'message' => 'No Shopify store has this order.'];
+                            foreach ($ordered as $config) {
+                                $r = $fulfiller->fulfil($config, (string) $sid, $tracking, $carrierName);
+                                if ($r['status'] !== 'unavailable') {
+                                    break;
+                                }
+                            }
                             if (in_array($r['status'], ['fulfilled', 'already', 'no_open_lines'], true)) {
                                 $ok++;
                             }

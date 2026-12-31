@@ -342,7 +342,7 @@
             const r = c.getData();
             const street = [r.street1, r.street2].filter(Boolean).join(', ');
             const line2 = esc(r.city) + (r.state ? ', ' + esc(r.state) : '') + ' ' + esc(r.zip) + (r.country && r.country !== 'US' ? ' · ' + esc(r.country) : '');
-            return '<div title="' + esc(r.address_full || '') + '"><div class="ls-strong" style="font-size:13px">' + esc(r.name || '-') + '</div><div>' + (street ? esc(street) : '<span class="ls-pill amber">street missing</span>') + '</div><div class="ls-sub">' + line2 + '</div></div>';
+            return '<div title="' + esc(r.address_full || '') + '"><div class="ls-strong" style="font-size:13px">' + esc(r.name || '-') + '</div><div>' + (street ? esc(street) : '<span class="ls-pill amber" title="No Shopify copy of this order was found yet, so there is no delivery address">' + (r.no_address && r.channel_type !== 'shopify' ? 'no address yet' : 'street missing') + '</span>') + '</div><div class="ls-sub">' + line2 + '</div></div>';
         }
         // The parcel size the rate engine really prices: a side that is missing is priced as 6 in (see ShippingRateAggregator::normalize).
         // Shipping Master style: below 1 lb in OZ, 1 lb and above in LB, one decimal.

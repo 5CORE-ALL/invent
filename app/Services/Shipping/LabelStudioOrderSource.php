@@ -3,8 +3,9 @@
 namespace App\Services\Shipping;
 
 use App\Http\Controllers\Channels\OrderFulfillmentController;
+use App\Services\MarketplaceManager\MarketplaceShopifyStores;
 use App\Services\MarketplaceManager\ShopifyRestClient;
-use App\Services\ShopifyStoreSelector;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -23,6 +24,12 @@ use Illuminate\Support\Facades\Schema;
 final class LabelStudioOrderSource
 {
     private const API_VERSION = '2025-01';
+
+    /** Cache key prefix: Shopify order id => the store (domain) it lives in, used again when the tracking is sent. */
+    public const STORE_CACHE = 'ls_shopify_store:';
+
+    /** True when at least one Shopify store could not be read completely on this fetch. */
+    private bool $incomplete = false;
 
     /**
      * @return array{marketplace: list<array<string, mixed>>, shopify: list<array<string, mixed>>, error: ?string, shopify_error: ?string}
@@ -50,6 +57,8 @@ final class LabelStudioOrderSource
             $shopify = $this->shopifyOpenOrders($days + 30);
             if ($shopify === null) {
                 $out['shopify_error'] = 'Shopify did not answer (check the store credentials in .env).';
+            } elseif ($this->incomplete) {
+                $out['shopify_error'] = 'One of the Shopify stores did not answer completely, so some addresses may be missing.';
             }
         } catch (\Throwable $e) {
             report($e);
@@ -139,7 +148,7 @@ final class LabelStudioOrderSource
                 }
             }
             // The copy is known but is not open and unfulfilled any more: the order has shipped.
-            if ($copy === null && $mine !== [] && $shopify !== null) {
+            if ($copy === null && $mine !== [] && $shopify !== null && ! $this->incomplete) {
                 $shipped = true;
             }
 
@@ -244,13 +253,41 @@ final class LabelStudioOrderSource
     }
 
     /**
-     * Open Shopify orders (unfulfilled + partially fulfilled) with address and items. null = Shopify did not answer.
+     * Open Shopify orders of every store the marketplaces import into (Marketplace Manager > order settings), not only
+     * the main one. null = no store answered.
      *
      * @return list<array<string, mixed>>|null
      */
     private function shopifyOpenOrders(int $days): ?array
     {
-        $config = app(ShopifyStoreSelector::class)->getConfigForStore('main');
+        $this->incomplete = false;
+        $all = [];
+        $answered = false;
+        foreach (MarketplaceShopifyStores::configs() as $config) {
+            $store = trim((string) ($config['store_url'] ?? ''));
+            $orders = $this->openOrdersOfStore($config, $days);
+            if ($orders === null) {
+                $this->incomplete = true;
+
+                continue;
+            }
+            $answered = true;
+            foreach ($orders as $o) {
+                $o['_store_url'] = $store;
+                Cache::put(self::STORE_CACHE.$o['id'], $store, now()->addDays(60));
+                $all[] = $o;
+            }
+        }
+
+        return $answered ? $all : null;
+    }
+
+    /**
+     * @param  array{store_url: string, token: string, store_key: string}  $config
+     * @return list<array<string, mixed>>|null null = the store did not answer
+     */
+    private function openOrdersOfStore(array $config, int $days): ?array
+    {
         $store = trim((string) ($config['store_url'] ?? ''));
         $token = trim((string) ($config['token'] ?? ''));
         if ($store === '' || $token === '') {
@@ -276,6 +313,7 @@ final class LabelStudioOrderSource
                     if ($page === 0 && $status === 'unfulfilled') {
                         return null;
                     }
+                    $this->incomplete = true;
                     break;
                 }
                 $answered = true;
