@@ -748,12 +748,12 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/label-studio', [\App\Http\Controllers\Channels\LabelStudioController::class, 'index'])->name('label.studio');
     Route::get('/label-studio/orders', [\App\Http\Controllers\Channels\LabelStudioController::class, 'orders'])->name('label.studio.orders');
     Route::get('/label-studio/order/{id}', [\App\Http\Controllers\Channels\LabelStudioController::class, 'order'])->whereNumber('id')->name('label.studio.order');
-    Route::post('/label-studio/quote', [\App\Http\Controllers\Channels\LabelStudioController::class, 'quote'])->middleware('throttle:1500,1')->name('label.studio.quote');
-    Route::post('/label-studio/purchase', [\App\Http\Controllers\Channels\LabelStudioController::class, 'purchase'])->middleware('throttle:300,1')->name('label.studio.purchase');
+    Route::post('/label-studio/quote', [\App\Http\Controllers\Channels\LabelStudioController::class, 'quote'])->middleware('throttle:1500,1,ls_quote')->name('label.studio.quote');
+    Route::post('/label-studio/purchase', [\App\Http\Controllers\Channels\LabelStudioController::class, 'purchase'])->middleware('throttle:300,1,ls_buy')->name('label.studio.purchase');
     Route::get('/label-studio/fetch-rules', [\App\Http\Controllers\Channels\LabelStudioController::class, 'fetchRules'])->name('label.studio.fetch-rules');
-    Route::post('/label-studio/fetch-rules', [\App\Http\Controllers\Channels\LabelStudioController::class, 'saveFetchRules'])->middleware('throttle:30,1')->name('label.studio.fetch-rules.save');
+    Route::post('/label-studio/fetch-rules', [\App\Http\Controllers\Channels\LabelStudioController::class, 'saveFetchRules'])->middleware('throttle:30,1,ls_rules')->name('label.studio.fetch-rules.save');
     Route::get('/label-studio/purchases', [\App\Http\Controllers\Channels\LabelStudioController::class, 'purchases'])->name('label.studio.purchases');
-    Route::match(['get', 'post'], '/label-studio/labels/download', [\App\Http\Controllers\Channels\LabelStudioController::class, 'downloadAll'])->middleware('throttle:10,1')->name('label.studio.labels.download');
+    Route::match(['get', 'post'], '/label-studio/labels/download', [\App\Http\Controllers\Channels\LabelStudioController::class, 'downloadAll'])->middleware('throttle:30,1,ls_zip')->name('label.studio.labels.download');
     Route::get('/label-studio/label/{id}', [\App\Http\Controllers\Channels\LabelStudioController::class, 'label'])->whereNumber('id')->name('label.studio.label');
     Route::get('/veeqo-billing', [\App\Http\Controllers\Channels\VeeqoBillingController::class, 'index'])->name('veeqo.billing');
     Route::get('/veeqo-billing/data', [\App\Http\Controllers\Channels\VeeqoBillingController::class, 'data'])->name('veeqo.billing.data');
