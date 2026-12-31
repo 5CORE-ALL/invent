@@ -713,6 +713,12 @@ class LabelStudioController extends Controller
             'cheapest_amount' => $cheapest, 'user_id' => Auth::id(), 'status' => 'failed',
         ]);
 
+        // The SKUs of the order go on the record (the column comes with the latest migration; labels work before it is run too).
+        $hasSkus = Schema::hasColumn('shipping_label_purchases', 'skus');
+        if ($hasSkus) {
+            $record->skus = $this->skusOfOrder($orderId) ?: null;
+        }
+
         try {
             $bought = $provider->purchase($spec, $rate);
         } catch (\Throwable $e) {
@@ -754,9 +760,50 @@ class LabelStudioController extends Controller
         if (! Schema::hasTable('shipping_label_purchases')) {
             return response()->json(['data' => []]);
         }
-        $rows = ShippingLabelPurchase::query()->latest('id')->limit(500)->get()->map(fn ($r) => $this->purchaseRow($r))->all();
+        $list = ShippingLabelPurchase::query()->latest('id')->limit(500)->get();
+        // Labels bought before SKUs were saved: fill them in from the orders list when the order is still there.
+        if (Schema::hasColumn('shipping_label_purchases', 'skus')) {
+            foreach ($list as $r) {
+                if (trim((string) $r->skus) === '' && $r->order_id) {
+                    $found = $this->skusOfOrder((string) $r->order_id);
+                    if ($found !== '') {
+                        $r->skus = $found;
+                        $r->save();
+                    }
+                }
+            }
+        }
+        $rows = $list->map(fn ($r) => $this->purchaseRow($r))->all();
 
         return response()->json(['data' => $rows]);
+    }
+
+    /** @var array<string, string>|null Veeqo order id => "SKU x2, SKU" from the orders list */
+    private ?array $skuIndex = null;
+
+    private function skusOfOrder(string $orderId): string
+    {
+        if ($orderId === '') {
+            return '';
+        }
+        if ($this->skuIndex === null) {
+            $this->skuIndex = [];
+            $payload = Cache::get(self::ORDERS_CACHE) ?: Cache::get(self::ORDERS_CACHE.'_stale');
+            foreach ((array) ($payload['rows'] ?? []) as $row) {
+                $parts = [];
+                foreach ((array) ($row['item_lines'] ?? []) as $l) {
+                    $sku = trim((string) ($l['sku'] ?? ''));
+                    if ($sku !== '') {
+                        $parts[] = $sku.((int) ($l['qty'] ?? 1) > 1 ? ' x'.(int) $l['qty'] : '');
+                    }
+                }
+                if ($parts !== []) {
+                    $this->skuIndex[(string) ($row['order_id'] ?? '')] = mb_substr(implode(', ', $parts), 0, 500);
+                }
+            }
+        }
+
+        return $this->skuIndex[$orderId] ?? '';
     }
 
     /** Save label bytes next to the purchase record. */
@@ -849,7 +896,9 @@ class LabelStudioController extends Controller
                 continue;
             }
             $ext = strtolower(pathinfo($r->label_path, PATHINFO_EXTENSION)) ?: 'pdf';
-            $base = preg_replace('/[^A-Za-z0-9._-]+/', '_', trim(($r->order_number ?: 'order'.$r->id).'_'.($r->carrier ?: '').'_'.($r->tracking_number ?: ''), '_')) ?: 'label'.$r->id;
+            $skuPart = mb_substr(trim((string) ($r->skus ?? '')), 0, 40);
+            $base = preg_replace('/[^A-Za-z0-9._-]+/', '_', trim(($r->order_number ?: 'order'.$r->id).'_'.$skuPart.'_'.($r->carrier ?: '').'_'.($r->tracking_number ?: ''), '_')) ?: 'label'.$r->id;
+            $base = trim((string) preg_replace('/_+/', '_', $base), '_');
             $name = $base.'.'.$ext;
             for ($n = 2; isset($used[$name]); $n++) {
                 $name = $base.'-'.$n.'.'.$ext;
@@ -894,7 +943,7 @@ class LabelStudioController extends Controller
     private function purchaseRow(ShippingLabelPurchase $r): array
     {
         return [
-            'id' => $r->id, 'created_at' => optional($r->created_at)->format('Y-m-d H:i'), 'order_number' => $r->order_number,
+            'id' => $r->id, 'created_at' => optional($r->created_at)->format('Y-m-d H:i'), 'order_number' => $r->order_number, 'skus' => (string) ($r->skus ?? ''),
             'provider' => $r->provider, 'carrier' => $r->carrier, 'service' => $r->service, 'amount' => $r->amount,
             'cheapest_amount' => $r->cheapest_amount, 'tracking_number' => $r->tracking_number, 'status' => $r->status,
             'error' => $r->error, 'to_name' => $r->to_name, 'to_zip' => $r->to_zip,

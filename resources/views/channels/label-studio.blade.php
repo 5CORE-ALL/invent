@@ -239,7 +239,7 @@
         <div class="ls-pane" id="pane-bought">
             <div class="ls-card">
                 <div class="ls-toolbar">
-                    <input class="ls-input ls-search" id="lsBoughtSearch" type="search" placeholder="Search order, tracking, carrier...">
+                    <input class="ls-input ls-search" id="lsBoughtSearch" type="search" placeholder="Search order, SKU, tracking, carrier...">
                     <select class="ls-select" id="lsBoughtRange">
                         <option value="today">Today</option>
                         <option value="7">Last 7 days</option>
@@ -664,6 +664,7 @@
                 columns: [
                     { title: 'When', field: 'created_at', width: 140 },
                     { title: 'Order', field: 'order_number', minWidth: 120, formatter: (c) => '<span class="ls-strong">' + esc(c.getValue() || '-') + '</span>' },
+                    { title: 'SKU', field: 'skus', minWidth: 130, formatter: (c) => c.getValue() ? '<span class="ls-strong" title="' + esc(c.getValue()) + '">' + esc(c.getValue()) + '</span>' : '<span class="ls-sub">-</span>' },
                     { title: 'Carrier / service', field: 'service', minWidth: 220, formatter: (c) => { const r = c.getData(); const cr = CARRIER[r.carrier] || CARRIER.other; return '<span class="ls-pill" style="background:' + cr[1] + '1a;color:' + cr[1] + '">' + esc(cr[0]) + '</span>&nbsp;' + esc(r.service || ''); } },
                     { title: 'Via', field: 'provider', width: 110, formatter: (c) => esc(PROV[c.getValue()] || c.getValue()) },
                     { title: 'Paid', field: 'amount', width: 90, formatter: (c) => '<span class="ls-strong">' + money(c.getValue()) + '</span>' },
@@ -692,7 +693,7 @@
             else if (range !== 'all') { d.setDate(d.getDate() - (parseInt(range, 10) - 1)); from = ymd(d); }
             boughtTable.setFilter((r) => {
                 if (from && String(r.created_at || '').slice(0, 10) < from) return false;
-                return !q || [r.order_number, r.tracking_number, r.carrier, r.service, r.to_name].join(' ').toLowerCase().includes(q);
+                return !q || [r.order_number, r.skus, r.tracking_number, r.carrier, r.service, r.to_name].join(' ').toLowerCase().includes(q);
             });
             const n = boughtTable.getData('active').filter((r) => r.status === 'purchased' && r.has_label).length;
             $('#lsBoughtNote').textContent = n + ' label' + (n === 1 ? '' : 's') + ' listed';
