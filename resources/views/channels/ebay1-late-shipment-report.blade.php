@@ -19,6 +19,10 @@
         #lsr-table .tabulator-cell[tabulator-field="tracking_number"] .lsr-pop { left: auto; right: 100%; }
         #lsr-table .tabulator-row:has(.lsr-id:hover) { z-index: 12; }
         .lsr-yes { color: #991b1b; font-weight: 700; }
+        /* Compact cells so every column fits the screen width. */
+        #lsr-table { font-size: 12px; }
+        #lsr-table .tabulator-cell { padding: 4px 6px; }
+        #lsr-table .tabulator-col .tabulator-col-content { padding: 4px 6px; }
     </style>
 @endsection
 
@@ -273,21 +277,21 @@
 
             const table = new Tabulator('#lsr-table', {
                 ajaxURL: @json(route('ebay1.late.shipment.report.data')),
-                layout: 'fitDataFill',
-                columnDefaults: { hozAlign: 'center', headerHozAlign: 'center' },
-                height: '600px',
+                layout: 'fitColumns',
+                columnDefaults: { hozAlign: 'center', headerHozAlign: 'center', minWidth: 56 },
+                height: '68vh',
                 pagination: true,
                 paginationSize: 100,
                 paginationSizeSelector: [50, 100, 250, 500],
                 paginationCounter: 'rows',
                 placeholder: 'No data. Upload the late shipment report to begin.',
                 columns: [
-                    text('Order', 'order_number', { frozen: true, width: 130, hozAlign: 'center', formatter: idDot('order number') }),
+                    text('Order', 'order_number', { minWidth: 100, hozAlign: 'center', formatter: idDot('order number') }),
                     text('Item ID', 'item_id', {
-                        frozen: true, width: 130, hozAlign: 'center',
+                        minWidth: 100, hozAlign: 'center',
                         formatter: idDot('item ID', id => 'https://www.ebay.com/itm/' + encodeURIComponent(id)),
                     }),
-                    text('SKU', 'sku', { frozen: true }),
+                    text('SKU', 'sku', { minWidth: 90 }),
                     text('Item title', 'item_title', { visible: false, width: 260, tooltip: plainTooltip }),
                     Object.assign(date('Sold', 'transaction_date'), { visible: false }),
                     date('Paid', 'payment_cleared_date'),
@@ -324,7 +328,7 @@
                             return missed <= 24 ? 0 : Math.ceil(missed / 24) - 1;
                         },
                     },
-                    text('Tracking', 'tracking_number', { width: 110, hozAlign: 'center', formatter: idDot('tracking number', (number, row) => trackingUrl(number, row.carrier)) }),
+                    text('Tracking', 'tracking_number', { minWidth: 80, hozAlign: 'center', formatter: idDot('tracking number', (number, row) => trackingUrl(number, row.carrier)) }),
                     list('Type', 'transaction_type'),
                     list('Carrier', 'carrier'),
                     list('Service', 'carrier_service', { visible: false }),
@@ -332,7 +336,7 @@
                     text('Buyer', 'buyer_id', { visible: false }),
                     text('Transaction ID', 'transaction_id', { visible: false }),
                     text('Remarks', 'remark', {
-                        width: 220, editor: 'input', editorParams: { elementAttributes: { maxlength: '1000' } },
+                        minWidth: 120, widthGrow: 2, editor: 'input', editorParams: { elementAttributes: { maxlength: '1000' } },
                         tooltip: plainTooltip, formatter: 'plaintext', cellEdited: saveRemark,
                     }),
                     {
