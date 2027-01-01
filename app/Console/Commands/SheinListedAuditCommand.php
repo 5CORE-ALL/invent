@@ -81,7 +81,7 @@ class SheinListedAuditCommand extends Command
                     $hit = $onShein[$norm($sku)] ?? null;
                     $line .= $hit === null
                         ? "\tNOT on Shein under this SKU"
-                        : "\tON SHEIN: code=".($hit['shein_sku_code'] ?? '?').' status='.(SheinApiService::shelfStatusFromItem((array) ($hit['raw_data'] ?? [])) ?? ($hit['status'] ?? '?')).' matched_by='.($hit['sku_source'] ?? '?');
+                        : "\tON SHEIN: code=".($hit['shein_sku_code'] ?? '?').' status='.(SheinApiService::shelfStatusFromItem((array) ($hit['raw_data'] ?? [])) ?? ($hit['status'] ?? '?')).' | Shein sku="'.($hit['sku'] ?? '').'" seller_sku="'.($hit['seller_sku'] ?? '').'" matched_by='.($hit['sku_source'] ?? '?');
                 }
                 if ($verifyLeft > 0 && $code !== '' && (int) ($item->INV ?? 0) > 0) {
                     $verifyLeft--;
