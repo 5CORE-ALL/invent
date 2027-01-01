@@ -277,6 +277,10 @@ class OverallAmazonController extends Controller
             ]);
         }
 
+        // Previous Shopify INV (last snapshot before today PT) so the INV history dot
+        // can show yellow / red / green vs the current count.
+        $invPrevBySku = $this->amazonPreviousShopifyInvBySku();
+
         // Get Amazon inventory from product_stock_mappings table
         $stockMappings = ProductStockMapping::whereIn('sku', $skus)
             ->get()
@@ -456,6 +460,10 @@ class OverallAmazonController extends Controller
             $row['cvr_prev_date'] = $cvrPrevDate;
 
             $row['INV'] = ($shopify && $shopify->inv !== null) ? (float) $shopify->inv : 0;
+            $invPrevKey = ShopifySku::normalizeSkuForShopifyLookup((string) ($shopify->sku ?? $pm->sku));
+            $row['INV_PREV'] = ($invPrevKey !== '' && array_key_exists($invPrevKey, $invPrevBySku))
+                ? (int) $invPrevBySku[$invPrevKey]
+                : null;
             $row['age_days'] = app(\App\Http\Controllers\ProductMaster\InvDaysController::class)->ageDays(
                 (string) $pm->sku,
                 (float) $row['INV'],
@@ -5255,6 +5263,42 @@ class OverallAmazonController extends Controller
             });
 
         return $bySku;
+    }
+
+    /**
+     * Last Shopify closing INV before today PT, keyed by normalized SKU.
+     *
+     * @return array<string, int>
+     */
+    private function amazonPreviousShopifyInvBySku(): array
+    {
+        if (! Schema::hasTable('shopifysku_inventory_history')) {
+            return [];
+        }
+
+        $todayPt = Carbon::now('America/Los_Angeles')->toDateString();
+        $prevBySku = [];
+        $prevDateBySku = [];
+        DB::table('shopifysku_inventory_history')
+            ->where('snapshot_date', '<', $todayPt)
+            ->select(['id', 'sku', 'snapshot_date', 'closing_inventory'])
+            ->orderBy('id')
+            ->chunkById(3000, function ($rows) use (&$prevBySku, &$prevDateBySku) {
+                foreach ($rows as $row) {
+                    $norm = ShopifySku::normalizeSkuForShopifyLookup((string) ($row->sku ?? ''));
+                    if ($norm === '') {
+                        continue;
+                    }
+                    $date = Carbon::parse($row->snapshot_date)->toDateString();
+                    if (isset($prevDateBySku[$norm]) && $prevDateBySku[$norm] > $date) {
+                        continue;
+                    }
+                    $prevDateBySku[$norm] = $date;
+                    $prevBySku[$norm] = (int) ($row->closing_inventory ?? 0);
+                }
+            });
+
+        return $prevBySku;
     }
 
     /**

@@ -5514,7 +5514,22 @@
                             const isListed = !row.is_missing_amazon;
                             const value = cell.getValue();
                             const num = Math.round(parseFloat(value) || 0);
-                            const dotBtn = (sku && isListed) ? `<button type="button" class="btn btn-sm p-0 view-sku-chart align-middle" data-sku="${escAttr(sku)}" data-metric="inv" title="View INV chart" style="border: none; background: none; cursor: pointer; padding: 0 2px; line-height: 1; vertical-align: middle;"><span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #795548;"></span></button>` : '';
+                            const prevInv = row.INV_PREV;
+                            let dotColor = '#ffc107';
+                            let dotTitle = 'View INV chart';
+                            if (prevInv != null && prevInv !== '' && isFinite(Number(prevInv))) {
+                                const prev = Math.round(Number(prevInv));
+                                if (num > prev) {
+                                    dotColor = '#28a745';
+                                    dotTitle = 'INV up vs previous (' + prev + ' → ' + num + ')';
+                                } else if (num < prev) {
+                                    dotColor = '#dc3545';
+                                    dotTitle = 'INV down vs previous (' + prev + ' → ' + num + ')';
+                                } else {
+                                    dotTitle = 'INV same as previous (' + num + ')';
+                                }
+                            }
+                            const dotBtn = (sku && isListed) ? `<button type="button" class="btn btn-sm p-0 view-sku-chart align-middle" data-sku="${escAttr(sku)}" data-metric="inv" title="${escAttr(dotTitle)}" style="border: none; background: none; cursor: pointer; padding: 0 2px; line-height: 1; vertical-align: middle;"><span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${dotColor};"></span></button>` : '';
                             return `${num} ${dotBtn}`.trim();
                         }
                     },
