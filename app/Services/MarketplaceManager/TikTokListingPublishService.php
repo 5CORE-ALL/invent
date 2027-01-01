@@ -124,7 +124,7 @@ class TikTokListingPublishService
         if ($warehouseId === null || $warehouseId === '') {
             return [
                 'success' => false,
-                'message' => $label.' warehouse is missing. Set '.strtoupper($api->configKey()).'_WAREHOUSE_ID or confirm the shop has a default warehouse.',
+                'message' => $label.' warehouse is missing. Set '.strtoupper($api->configKey()).'_WAREHOUSE_ID or confirm the shop has a default warehouse.'.(($why = $api->listingWarehouseProblem()) ? ' TikTok said: '.$why : ''),
             ];
         }
 

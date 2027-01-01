@@ -5635,7 +5635,78 @@ class TikTokShopService
         }
     }
 
+    /** Why the last warehouse list call failed (shown in the publish error). */
+    protected ?string $warehouseProblem = null;
+
+    public function listingWarehouseProblem(): ?string
+    {
+        return $this->warehouseProblem;
+    }
+
     protected function resolveDefaultWarehouseId(): ?string
+    {
+        $found = $this->resolveWarehouseFromConfigOrApi();
+        if ($found !== null && $found !== '') {
+            return $found;
+        }
+
+        return $this->resolveWarehouseFromShopData();
+    }
+
+    /**
+     * The warehouse list call can fail (missing scope, IP allow list) while the shop clearly has a warehouse: its orders and listed
+     * products carry the warehouse id. Read it from the newest saved order of this shop, then from one listed product.
+     */
+    protected function resolveWarehouseFromShopData(): ?string
+    {
+        $cacheKey = $this->cachePrefix.'_data_warehouse_id';
+        try {
+            $cached = Cache::get($cacheKey);
+            if (is_string($cached) && $cached !== '') {
+                return $cached === '__none__' ? null : $cached;
+            }
+        } catch (\Throwable $e) {
+            // ignore
+        }
+
+        $found = null;
+        try {
+            $orderModel = $this->configKey === 'tiktok2' ? \App\Models\Tiktok2Order::class : \App\Models\TiktokOrder::class;
+            if ($orderModel::tableReady()) {
+                foreach ($orderModel::query()->whereNotNull('raw_json')->orderByDesc('id')->limit(40)->get(['raw_json']) as $o) {
+                    $raw = is_array($o->raw_json) ? $o->raw_json : (json_decode((string) $o->raw_json, true) ?: []);
+                    $wid = trim((string) ($raw['warehouse_id'] ?? $raw['warehouseId'] ?? ($raw['line_items'][0]['warehouse_id'] ?? '')));
+                    if ($wid !== '' && ctype_digit($wid)) {
+                        $found = $wid;
+                        break;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::info('TikTok warehouse from orders failed', ['error' => $e->getMessage()]);
+        }
+
+        if ($found === null) {
+            try {
+                $productModel = $this->configKey === 'tiktok2' ? \App\Models\TikTokProductTwo::class : \App\Models\TikTokProduct::class;
+                foreach ($productModel::query()->whereNotNull('product_id')->where('product_id', '!=', '')->whereNotNull('sku_id')->where('sku_id', '!=', '')->orderByDesc('id')->limit(3)->get(['product_id', 'sku_id']) as $p) {
+                    $wid = $this->warehouseIdFromProductSku((string) $p->product_id, (string) $p->sku_id);
+                    if ($wid !== null && $wid !== '') {
+                        $found = $wid;
+                        break;
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::info('TikTok warehouse from products failed', ['error' => $e->getMessage()]);
+            }
+        }
+
+        $this->cacheWarehouseId($cacheKey, $found ?? '__none__', $found !== null ? 86400 : 600);
+
+        return $found;
+    }
+
+    protected function resolveWarehouseFromConfigOrApi(): ?string
     {
         $fromConfig = trim((string) (config('services.'.$this->configKey.'.warehouse_id') ?? ''));
         if ($fromConfig !== '') {
@@ -5659,6 +5730,7 @@ class TikTokShopService
                 $message = (string) ($response['message'] ?? 'TikTok warehouse list failed.');
                 $this->rememberIpAllowList($message);
                 $this->cacheWarehouseId($cacheKey, '__none__', 600);
+                $this->warehouseProblem = $message;
                 Log::warning('TikTok resolveDefaultWarehouseId failed', ['error' => $message]);
 
                 return null;
@@ -5700,6 +5772,7 @@ class TikTokShopService
         } catch (\Throwable $e) {
             $this->rememberIpAllowList($e->getMessage());
             $this->cacheWarehouseId($cacheKey, '__none__', 600);
+            $this->warehouseProblem = $e->getMessage();
             Log::warning('TikTok resolveDefaultWarehouseId failed', ['error' => $e->getMessage()]);
         }
 
