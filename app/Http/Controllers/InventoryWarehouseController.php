@@ -441,11 +441,15 @@ class InventoryWarehouseController extends Controller
             'has_password' => !empty(config('services.shopify.password'))
         ]);
         
-        // Get all already pushed SKUs for this tab
-        $existingPushed = InventoryWarehouse::where('tab_name', $tabName)
-            ->where('pushed', 1)
+        // Successful transit rows stay pushed; a second Push Inv. must not adjust Shopify again.
+        $existingPushed = InventoryWarehouse::whereNotNull('transit_container_id')
+            ->where(function ($q) {
+                $q->where('push_status', 'success')->orWhere('pushed', 1);
+            })
             ->pluck('transit_container_id')
-            ->map(fn($v) => (int)$v)
+            ->map(fn ($v) => (int) $v)
+            ->unique()
+            ->values()
             ->toArray();
 
         // ✅ Build SKU lookup map from local database
@@ -798,7 +802,6 @@ class InventoryWarehouseController extends Controller
     {
         $row     = $request->input('data');
         $tabName = $request->input('tab_name');
-        $force   = (bool) $request->input('force', false);
         $userId  = auth()->id();
 
         if (!is_array($row)) {
@@ -850,23 +853,63 @@ class InventoryWarehouseController extends Controller
             ]);
         }
 
-        // Check if already pushed successfully — skip only when not a forced re-push
-        if (!$force) {
-            $existing = InventoryWarehouse::where('tab_name', $tabName)
-                ->where('transit_container_id', $rowId)
-                ->where('push_status', 'success')
-                ->first();
-
-            if ($existing) {
-                return response()->json([
-                    'success' => true,
-                    'status' => 'skipped',
-                    'row_id' => $rowId,
-                    'sku' => $sku,
-                    'message' => 'Already pushed successfully'
-                ]);
-            }
+        // Once this transit row has been pushed successfully, never adjust Shopify again.
+        if ($this->transitRowAlreadyPushedSuccessfully($rowId)) {
+            return $this->skippedAlreadyPushedResponse($rowId, $sku);
         }
+
+        $lock = Cache::lock('transit-container-push-'.$rowId, 180);
+        if (! $lock->get()) {
+            if ($this->transitRowAlreadyPushedSuccessfully($rowId)) {
+                return $this->skippedAlreadyPushedResponse($rowId, $sku);
+            }
+
+            return response()->json([
+                'success' => false,
+                'status' => 'failed',
+                'row_id' => $rowId,
+                'sku' => $sku,
+                'message' => 'This SKU is already being pushed. Wait for that push to finish.',
+            ]);
+        }
+
+        try {
+            if ($this->transitRowAlreadyPushedSuccessfully($rowId)) {
+                return $this->skippedAlreadyPushedResponse($rowId, $sku);
+            }
+
+            return $this->pushSingleItemToShopify($row, $tabName, $rowId, $sku, $qty, $units, $ctns, $userId);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function transitRowAlreadyPushedSuccessfully(int $rowId): bool
+    {
+        if ($rowId <= 0) {
+            return false;
+        }
+
+        return InventoryWarehouse::where('transit_container_id', $rowId)
+            ->where(function ($q) {
+                $q->where('push_status', 'success')->orWhere('pushed', 1);
+            })
+            ->exists();
+    }
+
+    private function skippedAlreadyPushedResponse(int $rowId, string $sku)
+    {
+        return response()->json([
+            'success' => true,
+            'status' => 'skipped',
+            'row_id' => $rowId,
+            'sku' => $sku,
+            'message' => 'Already pushed successfully',
+        ]);
+    }
+
+    private function pushSingleItemToShopify(array $row, $tabName, int $rowId, string $sku, $qty, $units, $ctns, $userId)
+    {
 
         // Validate Shopify credentials
         if (!config('services.shopify.api_key') || !config('services.shopify.password') || !config('services.shopify.store_url')) {
@@ -1074,6 +1117,10 @@ class InventoryWarehouseController extends Controller
                 'row_id' => $rowId,
                 'error_message' => $e->getMessage(),
             ]);
+
+            if ($this->transitRowAlreadyPushedSuccessfully($rowId)) {
+                return $this->skippedAlreadyPushedResponse($rowId, $sku);
+            }
 
             InventoryWarehouse::updateOrCreate(
                 ['tab_name' => $tabName, 'transit_container_id' => $rowId],

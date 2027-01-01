@@ -1907,10 +1907,16 @@ function resolveTransitPushQty(row) {
     return units * ctn;
 }
 
-async function pushSingleWithRetry(row, tableRow, table, tabName, forceRepush) {
+async function pushSingleWithRetry(row, tableRow, table, tabName) {
     const rowId = row.id;
     let lastError = null;
     const computedQty = resolveTransitPushQty(row);
+
+    if ((row.push_status || 'pending') === 'success' || Number(row.pushed) === 1) {
+        tableRow.update({ push_status: 'success', pushed: 1 });
+        tableRow.deselect();
+        return { status: 'skipped', attempts: 0, sku: row.our_sku || '' };
+    }
 
     for (let attempt = 1; attempt <= PUSH_MAX_ATTEMPTS; attempt++) {
         tableRow.update({ push_status: 'processing' });
@@ -1925,7 +1931,6 @@ async function pushSingleWithRetry(row, tableRow, table, tabName, forceRepush) {
                 },
                 body: JSON.stringify({
                     tab_name: tabName,
-                    force: forceRepush,
                     data: {
                         ...row,
                         our_sku: row.our_sku ? row.our_sku.trim().toUpperCase() : '',
@@ -1949,7 +1954,8 @@ async function pushSingleWithRetry(row, tableRow, table, tabName, forceRepush) {
             }
 
             if (response.status === 'skipped') {
-                tableRow.update({ push_status: 'success' });
+                tableRow.update({ push_status: 'success', pushed: 1 });
+                tableRow.deselect();
                 return { status: 'skipped', attempts: attempt };
             }
 
@@ -1992,35 +1998,26 @@ document.getElementById("push-inventory-btn").addEventListener("click", async fu
         return;
     }
 
-    const alreadyPushedRows = selectedRows.filter(r => (r.push_status || 'pending') === 'success');
-    const pendingRows       = selectedRows.filter(r => (r.push_status || 'pending') !== 'success');
+    const alreadyPushedRows = selectedRows.filter(r => (r.push_status || 'pending') === 'success' || Number(r.pushed) === 1);
+    const pendingRows       = selectedRows.filter(r => (r.push_status || 'pending') !== 'success' && Number(r.pushed) !== 1);
 
-    // Decide which rows to push and whether to force-repush
-    let rowsToPush = pendingRows;
-    let forceRepush = false;
+    if (pendingRows.length === 0) {
+        alert(`All ${alreadyPushedRows.length} selected item(s) are already pushed.\n\nA SKU that was pushed successfully cannot be pushed a second time.`);
+        return;
+    }
 
-    if (alreadyPushedRows.length > 0 && pendingRows.length === 0) {
-        // All selected are already pushed — ask if they want to re-push
-        if (!confirm(`All ${alreadyPushedRows.length} selected item(s) are already pushed.\n\nDo you want to re-push them to Shopify? (Inventory will be adjusted again)`)) return;
-        rowsToPush = alreadyPushedRows;
-        forceRepush = true;
-    } else if (alreadyPushedRows.length > 0) {
-        // Mix — ask whether to include already-pushed ones
-        const includeAlready = confirm(
+    if (alreadyPushedRows.length > 0) {
+        if (!confirm(
             `You selected ${selectedRows.length} item(s).\n` +
             `• ${pendingRows.length} pending/failed — will be pushed\n` +
-            `• ${alreadyPushedRows.length} already pushed\n\n` +
-            `Do you also want to RE-PUSH the already-pushed items?\n(Click OK to include them, Cancel to skip them)`
-        );
-        if (includeAlready) {
-            rowsToPush = selectedRows;
-            forceRepush = true;
-        } else {
-            if (!confirm(`Push ${pendingRows.length} pending item(s)? Continue?`)) return;
-        }
-    } else {
-        if (!confirm(`Push ${pendingRows.length} item(s)? Continue?`)) return;
+            `• ${alreadyPushedRows.length} already pushed — will be skipped\n\n` +
+            `Push ${pendingRows.length} pending item(s)?`
+        )) return;
+    } else if (!confirm(`Push ${pendingRows.length} item(s)? Continue?`)) {
+        return;
     }
+
+    const rowsToPush = pendingRows;
 
     const tabName = activeTab.textContent.trim();
     const button = this;
@@ -2042,7 +2039,7 @@ document.getElementById("push-inventory-btn").addEventListener("click", async fu
 
         if (!tableRow) continue;
 
-        const result = await pushSingleWithRetry(row, tableRow, table, tabName, forceRepush);
+        const result = await pushSingleWithRetry(row, tableRow, table, tabName);
 
         if (result.status === 'success') {
             successCount++;
@@ -2072,7 +2069,7 @@ document.getElementById("push-inventory-btn").addEventListener("click", async fu
 
         const retryQueue = stillFailed.splice(0, stillFailed.length);
         for (const item of retryQueue) {
-            const result = await pushSingleWithRetry(item.row, item.tableRow, table, tabName, forceRepush);
+            const result = await pushSingleWithRetry(item.row, item.tableRow, table, tabName);
             if (result.status === 'success') {
                 successCount++;
                 failedCount--;

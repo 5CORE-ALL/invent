@@ -468,15 +468,6 @@ class TransitContainerDetailsController extends Controller
                 $toTab = $data['tab_name'] ?? $fromTab;
                 $fieldDiff = $this->buildTransitFieldDiff($row, $data);
 
-                // If qty-related fields changed, reset push_status so it gets re-pushed to Shopify
-                $qtyFields = ['no_of_units', 'total_ctn', 'pcs_qty', 'our_sku'];
-                $qtyChanged = collect($qtyFields)->contains(fn($f) => array_key_exists($f, $data) && (string)($data[$f] ?? '') !== (string)($row->{$f} ?? ''));
-                if ($qtyChanged) {
-                    InventoryWarehouse::where('transit_container_id', $row->id)
-                        ->where('push_status', 'success')
-                        ->update(['push_status' => 'pending', 'pushed' => 0]);
-                }
-
                 $updateData = array_intersect_key(
                     $data,
                     array_flip((new TransitContainerDetail)->getFillable())
