@@ -1786,7 +1786,8 @@ class LabelStudioController extends Controller
         $this->liveDeadline = microtime(true) + 40;
         $rows = $this->fillAddressesFromMarketplaceTables($rows);
         $rows = $this->fillAddressesFromTikTok($rows);
-        $rows = $this->fillAddressesFromNeweggOrders($rows);
+        $rows = $this->fillAddressesFromDetailService($rows, 'newegg', \App\Models\NeweggOrderMetric::class, \App\Services\MarketplaceManager\NeweggOrderDetailService::class, 'newegg_order_metrics', '/^\d{6,}$/');
+        $rows = $this->fillAddressesFromDetailService($rows, 'shein', \App\Models\SheinOrderMetric::class, \App\Services\MarketplaceManager\SheinOrderDetailService::class, 'shein_order_metrics', '/^[A-Za-z0-9-]{6,}$/');
         $rows = $this->fillAddressesFromNewegg($rows);
         $rows = $this->fillAddressesFromAmazon($rows);
         $rows = $this->fillAddressesFromTemu($rows, 10);
@@ -2476,36 +2477,36 @@ class LabelStudioController extends Controller
         return $out;
     }
     /**
-     * Newegg: the order the Newegg sync saved (newegg_order_metrics, the ship-to sits in its payload); when that payload has no
-     * ship-to the order is asked from Newegg (order detail call) and saved.
+     * Newegg / Shein: the order the marketplace sync saved (<slug>_order_metrics, the ship-to sits in its payload); when that payload
+     * has no ship-to the order is asked from the marketplace (its order detail call) and saved.
      *
      * @param  list<array<string, mixed>>  $rows
      * @return list<array<string, mixed>>
      */
-    private function fillAddressesFromNeweggOrders(array $rows): array
+    private function fillAddressesFromDetailService(array $rows, string $slug, string $model, string $service, string $table, string $refPattern): array
     {
         $todo = [];
         foreach ($rows as $i => $r) {
             if (empty($r['no_address'])) {
                 continue;
             }
-            if (($r['channel_type'] ?? '') !== 'newegg' && ! str_starts_with(self::claimKey((string) ($r['claim_channel'] ?? '')), 'newegg')) {
+            if (($r['channel_type'] ?? '') !== $slug && ! str_starts_with(self::claimKey((string) ($r['claim_channel'] ?? '')), $slug)) {
                 continue;
             }
             foreach ([(string) ($r['claim_ref'] ?? ''), (string) ($r['number'] ?? '')] as $cand) {
-                if (preg_match('/^\d{6,}$/', trim($cand)) === 1) {
+                if (preg_match($refPattern, trim($cand)) === 1) {
                     $todo[$i] = trim($cand);
                     break;
                 }
             }
         }
-        if ($todo === [] || ! Schema::hasTable('newegg_order_metrics')) {
+        if ($todo === [] || ! Schema::hasTable($table)) {
             return $rows;
         }
         try {
-            $svc = app(\App\Services\MarketplaceManager\NeweggOrderDetailService::class);
-            $read = function (string $no) use ($svc): ?array {
-                foreach (\App\Models\NeweggOrderMetric::query()->where('order_id', $no)->orderBy('id')->get() as $line) {
+            $svc = app($service);
+            $read = function (string $no) use ($svc, $model): ?array {
+                foreach ($model::query()->where('order_id', $no)->orderBy('id')->get() as $line) {
                     $a = (array) ($svc->resolveOrderRoot($line)['receipt_address'] ?? []);
                     if (trim((string) ($a['address'] ?? '')) !== '' && trim((string) ($a['zip'] ?? '')) !== '') {
                         $s = static fn (string $k): string => trim((string) ($a[$k] ?? ''));
@@ -2529,16 +2530,16 @@ class LabelStudioController extends Controller
         foreach ($todo as $i => $no) {
             try {
                 $ship = $read($no);
-                if ($ship === null && $this->liveAllowed('newegg:'.$no)) {
+                if ($ship === null && $this->liveAllowed($slug.':'.$no)) {
                     $this->liveLeft--;
                     $svc->fetchAndPersistOrderDetail($no);
                     $ship = $read($no);
                     if ($ship === null) {
-                        Cache::put('ls_live_none:newegg:'.$no, 1, now()->addMinutes(30));
+                        Cache::put('ls_live_none:'.$slug.':'.$no, 1, now()->addMinutes(30));
                     }
                 }
                 if ($ship !== null) {
-                    $rows[$i] = $this->applyAddress($rows[$i], $ship, 'newegg');
+                    $rows[$i] = $this->applyAddress($rows[$i], $ship, $slug);
                 }
             } catch (\Throwable $e) {
                 report($e);
@@ -2615,6 +2616,15 @@ class LabelStudioController extends Controller
                     'email' => '',
                 ];
             }
+
+            /** The ship-to from a Get Order Detail answer; the order itself (raw_json shape) is returned too so it can be saved. */
+            public function fromDetail(mixed $response, string $id): ?array
+            {
+                $o = is_array($response) ? $this->extractTikTokOrderFromDetailResponse($response, $id) : null;
+                $ship = $o !== null ? $this->shipTo($o) : null;
+
+                return $ship === null ? null : ['ship' => $ship, 'order' => $o];
+            }
         };
         foreach ($todo as $slug => $byRow) {
             $model = $slug === 'tiktok2' ? \App\Models\Tiktok2Order::class : \App\Models\TiktokOrder::class;
@@ -2631,6 +2641,23 @@ class LabelStudioController extends Controller
             foreach ($byRow as $i => $id) {
                 $o = $orders[(string) $id] ?? null;
                 $ship = $o !== null ? $helper->shipTo($o->raw_json) : null;
+                // the order list keeps a blanked address: ask TikTok for the order itself (a few per refresh)
+                if ($ship === null && $o !== null && $this->liveAllowed($slug.':'.$id)) {
+                    $this->liveLeft--;
+                    try {
+                        $svc = $slug === 'tiktok2' ? \App\Services\TikTok2ShopService::class : \App\Services\TikTokShopService::class;
+                        $hit = $helper->fromDetail(app($svc)->getOrderDetails([(string) $id]), (string) $id);
+                        if ($hit !== null) {
+                            $ship = $hit['ship'];
+                            $existing = is_array($o->raw_json) ? $o->raw_json : (json_decode((string) $o->raw_json, true) ?: []);
+                            $model::query()->where('order_id', (string) $id)->update(['raw_json' => array_replace_recursive($existing, $hit['order'])]);
+                        } else {
+                            Cache::put('ls_live_none:'.$slug.':'.$id, 1, now()->addMinutes(30));
+                        }
+                    } catch (\Throwable $e) {
+                        report($e);
+                    }
+                }
                 if ($ship !== null) {
                     $ship['state'] = self::stateCode($ship['state']);
                     $rows[$i] = $this->applyAddress($rows[$i], $ship, $slug);

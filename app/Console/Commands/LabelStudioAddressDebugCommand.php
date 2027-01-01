@@ -224,9 +224,31 @@ class LabelStudioAddressDebugCommand extends Command
                 if ($o === null) {
                     return 'not in the '.$slug.' orders table';
                 }
-                $raw = is_array($o->raw_json) ? $o->raw_json : (json_decode((string) $o->raw_json, true) ?: []);
+                $svc = $slug === 'tiktok2' ? \App\Services\TikTok2ShopService::class : \App\Services\TikTokShopService::class;
+                $resp = app($svc)->getOrderDetails([$digits]);
+                $ord = null;
+                foreach ((array) ($resp['orders'] ?? $resp['data']['orders'] ?? []) as $cand) {
+                    if (is_array($cand)) {
+                        $ord = $cand;
+                        break;
+                    }
+                }
+                $addr = (array) ($ord['recipient_address'] ?? []);
+                $flags = array_intersect_key((array) $ord, array_flip(['status', 'delivery_option_name', 'delivery_option_id', 'shipping_provider', 'shipping_type', 'fulfillment_type', 'is_on_hold_order', 'collection_due_time', 'warehouse_id']));
 
-                return 'in '.$slug.' orders; recipient_address = '.mb_substr(json_encode($raw['recipient_address'] ?? null), 0, 200);
+                return 'in '.$slug.' orders; asked TikTok now: '.($resp === null ? 'no answer (token / shop cipher?)' : ('order found='.json_encode($ord !== null).' flags='.mb_substr(json_encode($flags), 0, 300).' recipient_address non-empty fields='.mb_substr(json_encode(array_filter($addr, static fn ($v) => is_scalar($v) && trim((string) $v) !== '')), 0, 400).' all keys='.implode(',', array_keys($addr))));
+            }
+            if ($slug === 'shein') {
+                $n = Schema::hasTable('shein_order_metrics') ? DB::table('shein_order_metrics')->where('order_id', $ref)->count() : -1;
+                if ($n < 1) {
+                    return $n < 0 ? 'shein_order_metrics is missing' : 'not in shein_order_metrics (the Shein sync does not have '.$ref.')';
+                }
+                $svc = app(\App\Services\MarketplaceManager\SheinOrderDetailService::class);
+                $resp = $svc->fetchAndPersistOrderDetail($ref);
+                $line = \App\Models\SheinOrderMetric::query()->where('order_id', $ref)->orderBy('id')->first();
+                $ra = $line !== null ? (array) ($svc->resolveOrderRoot($line)['receipt_address'] ?? []) : [];
+
+                return 'in shein_order_metrics; asked Shein now: '.json_encode(array_intersect_key($resp, ['success' => 1, 'message' => 1])).' ; ship-to now saved: '.mb_substr(json_encode(array_filter($ra, static fn ($v) => is_scalar($v) && trim((string) $v) !== '')), 0, 300);
             }
             if (preg_match('/^ebay[123]$/', $slug) === 1) {
                 $t = $slug.'_order_metrics';
