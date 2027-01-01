@@ -72,11 +72,33 @@ final class LabelStudioOrderSource
                 $linked[(string) $m['shopify_id']] = (string) $m['order_id'];
             }
         }
+        // A Shopify order nobody paired with a marketplace order may still be a copy: the claims table names the marketplace and
+        // its order number (this is what lets Temu / Amazon ... be asked for the buyer address later).
+        $claimOf = [];
+        $unpaired = [];
+        foreach ((array) $shopify as $order) {
+            if (! isset($linked[(string) ($order['id'] ?? '')])) {
+                $unpaired[] = (string) $order['id'];
+            }
+        }
+        if ($unpaired !== [] && Schema::hasTable('marketplace_shopify_order_claims')) {
+            try {
+                foreach (array_chunk($unpaired, 500) as $chunk) {
+                    foreach (DB::table('marketplace_shopify_order_claims')->whereIn('shopify_order_id', $chunk)->get(['channel', 'ref', 'shopify_order_id']) as $cl) {
+                        $claimOf[(string) $cl->shopify_order_id] ??= ['channel' => strtolower((string) $cl->channel), 'ref' => trim((string) $cl->ref)];
+                    }
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
         foreach ((array) $shopify as $order) {
             $id = (string) ($order['id'] ?? '');
             // Copies stay in the list (the label's tracking is sent back to them); they carry their marketplace order id so the
             // two count as one order.
             $order['marketplace_order_id'] = $linked[$id] ?? '';
+            $order['claim_channel'] = $claimOf[$id]['channel'] ?? '';
+            $order['claim_ref'] = $claimOf[$id]['ref'] ?? '';
             $out['shopify'][] = $order;
         }
 

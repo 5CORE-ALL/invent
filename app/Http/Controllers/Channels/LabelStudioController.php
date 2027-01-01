@@ -1385,7 +1385,7 @@ class LabelStudioController extends Controller
                     continue;
                 }
                 $claim = $claims[$id][0];
-                $key = strtolower((string) $claim->channel);
+                $key = self::claimKey((string) $claim->channel);
                 $row['marketplace'] = $labels[$key] ?? ucwords(str_replace(['_', '-'], ' ', $key));
                 $row['marketplace_ref'] = (string) $claim->ref;
                 // The marketplace's own order number is the real key: it merges with a direct marketplace copy.
@@ -1780,7 +1780,7 @@ class LabelStudioController extends Controller
         $veeqoNote = null;
         $rows = $this->fillAddressesFromVeeqo($rows, $veeqoNote);
         $rows = $this->fillAddressesFromAmazon($rows);
-        $rows = $this->fillAddressesFromTemu($rows, 15);
+        $rows = $this->fillAddressesFromTemu($rows, 10);
         $rows = $this->shareAddressWithCopies($rows);
 
         $errors = array_values(array_filter([$src['error'], $src['shopify_error'], $veeqoNote]));
@@ -1795,9 +1795,44 @@ class LabelStudioController extends Controller
         'temu3' => [\App\Models\Temu3ApiOrder::class, \App\Services\MarketplaceManager\Temu3OrderDetailService::class],
     ];
 
+    /** "temuorderpushservice" / "fluforderpush" (the claim channel of an order pushed to Shopify) -> "temu" / "fluf". */
+    private static function claimKey(string $channel): string
+    {
+        $k = strtolower(trim($channel));
+        $k = preg_replace('/(orderpushservice|orderpush|pushservice)$/', '', $k) ?? $k;
+
+        return trim($k, " _-");
+    }
+
+    /**
+     * The Temu order a row stands for: a Temu marketplace row, or a Shopify copy whose order claim says it came from Temu.
+     *
+     * @param  array<string, mixed>  $r
+     * @return array{0: string, 1: string}|null [Temu account slug or '' when unknown, parent order number]
+     */
+    private function temuTarget(array $r): ?array
+    {
+        $slug = (string) ($r['channel_type'] ?? '');
+        if (isset(self::TEMU_ACCOUNTS[$slug])) {
+            $sn = trim((string) ($r['number'] ?? ''));
+
+            return $sn !== '' ? [$slug, $sn] : null;
+        }
+        if ($slug === 'shopify') {
+            $key = self::claimKey((string) ($r['claim_channel'] ?? ''));
+            $ref = trim((string) ($r['claim_ref'] ?? ''));
+            if ($ref !== '' && str_starts_with($key, 'temu')) {
+                return [isset(self::TEMU_ACCOUNTS[$key]) ? $key : '', strtoupper($ref)];
+            }
+        }
+
+        return null;
+    }
+
     /**
      * Temu hides the buyer address in the order list and on the Shopify copy. The address Temu gave out earlier is kept on the
-     * order lines; for the rest Temu is asked directly (decrypt shipping info) and the answer is saved.
+     * order lines; for the rest Temu is asked directly (decrypt shipping info) and the answer is saved. Temu rows that still have
+     * no address are flagged (temu_pending) so the page can finish them in the background.
      *
      * @param  list<array<string, mixed>>  $rows
      * @param  int  $liveCalls  how many orders Temu may be asked about now (each is a few seconds); the rest use what is saved
@@ -1805,16 +1840,20 @@ class LabelStudioController extends Controller
      */
     private function fillAddressesFromTemu(array $rows, int $liveCalls): array
     {
+        $deadline = microtime(true) + 40;
         foreach ($rows as $i => $r) {
-            $slug = (string) ($r['channel_type'] ?? '');
-            if (empty($r['no_address']) || ! isset(self::TEMU_ACCOUNTS[$slug])) {
+            $target = empty($r['no_address']) ? null : $this->temuTarget($r);
+            if ($target === null) {
                 continue;
             }
-            $addr = $this->temuAddress($slug, (string) ($r['number'] ?? ''), $liveCalls > 0, $asked);
+            $asked = false;
+            $addr = $this->temuAddress($target[0], $target[1], $liveCalls > 0 && microtime(true) < $deadline, $asked);
             if ($asked) {
                 $liveCalls--;
             }
             if ($addr === null) {
+                $rows[$i]['temu_pending'] = true;
+
                 continue;
             }
             $r['street1'] = $addr['street1'];
@@ -1837,6 +1876,7 @@ class LabelStudioController extends Controller
             $r['residential'] = trim((string) $r['company']) === '';
             $r['no_address'] = $r['street1'] === '' || $r['zip'] === '';
             $r['address_source'] = 'temu';
+            $r['temu_pending'] = false;
             $rows[$i] = $r;
         }
 
@@ -1845,6 +1885,7 @@ class LabelStudioController extends Controller
 
     /**
      * The ship-to of one Temu parent order: saved on the order lines, else (when allowed) asked from Temu.
+     * $slug '' = the account is not known: the accounts whose table holds the order are tried.
      *
      * @param  bool  $asked  set to true when Temu itself was called
      * @return array<string, string>|null
@@ -1853,11 +1894,11 @@ class LabelStudioController extends Controller
     {
         $asked = false;
         $parentSn = trim($parentSn);
-        if ($parentSn === '' || ! isset(self::TEMU_ACCOUNTS[$slug])) {
+        if ($parentSn === '') {
             return null;
         }
-        [$model, $service] = self::TEMU_ACCOUNTS[$slug];
-        $read = function () use ($model, $parentSn): ?array {
+        $accounts = isset(self::TEMU_ACCOUNTS[$slug]) ? [$slug] : array_keys(self::TEMU_ACCOUNTS);
+        $read = function (string $model) use ($parentSn): ?array {
             try {
                 foreach ($model::query()->where('parent_order_sn', $parentSn)->orderBy('id')->get() as $line) {
                     $raw = is_array($line->raw_json) ? $line->raw_json : (json_decode((string) $line->raw_json, true) ?: []);
@@ -1872,17 +1913,38 @@ class LabelStudioController extends Controller
 
             return null;
         };
-        $a = $read();
-        if ($a === null && $live) {
-            $asked = true;
-            try {
-                app($service)->fetchAndPersistOrderDetail($parentSn);
-            } catch (\Throwable $e) {
-                report($e);
+        $a = null;
+        foreach ($accounts as $acc) {
+            if (($a = $read(self::TEMU_ACCOUNTS[$acc][0])) !== null) {
+                break;
             }
-            $a = $read();
+        }
+        // Temu had no address for this order a moment ago: do not ask again for 30 minutes.
+        $noneKey = 'ls_temu_none:'.$parentSn;
+        if ($a === null && $live && ! Cache::has($noneKey)) {
+            foreach ($accounts as $acc) {
+                [$model, $service] = self::TEMU_ACCOUNTS[$acc];
+                try {
+                    if (! $model::query()->where('parent_order_sn', $parentSn)->exists()) {
+                        continue;
+                    }
+                    $asked = true;
+                    app($service)->fetchAndPersistOrderDetail($parentSn);
+                } catch (\Throwable $e) {
+                    report($e);
+
+                    continue;
+                }
+                if (($a = $read($model)) !== null) {
+                    break;
+                }
+            }
         }
         if ($a === null) {
+            if ($asked) {
+                Cache::put($noneKey, 1, now()->addMinutes(30));
+            }
+
             return null;
         }
         $s = static fn (string $k): string => trim((string) ($a[$k] ?? ''));
@@ -1929,8 +1991,9 @@ class LabelStudioController extends Controller
     }
 
     /**
-     * "Fetch Temu addresses": asks Temu for the Temu orders of the current list that still have no address (a batch per call,
-     * the page calls again until none is left), then the list is rebuilt with the saved addresses.
+     * Finishes the Temu addresses the list load had no time for (the page calls this by itself, one batch at a time, while
+     * orders are flagged temu_pending): Temu is asked for the orders of the current list that still have no address, the
+     * answers are saved, and the list is then rebuilt with them.
      */
     public function fetchTemuAddresses(Request $request)
     {
@@ -1938,9 +2001,9 @@ class LabelStudioController extends Controller
         $payload = Cache::get(self::ORDERS_CACHE) ?: Cache::get(self::ORDERS_CACHE.'_stale');
         $todo = [];
         foreach ((array) ($payload['rows'] ?? []) as $r) {
-            $slug = (string) ($r['channel_type'] ?? '');
-            if (! empty($r['no_address']) && isset(self::TEMU_ACCOUNTS[$slug]) && trim((string) ($r['number'] ?? '')) !== '') {
-                $todo[$slug.'|'.trim((string) $r['number'])] = [$slug, trim((string) $r['number'])];
+            $t = empty($r['no_address']) ? null : $this->temuTarget($r);
+            if ($t !== null) {
+                $todo[$t[0].'|'.$t[1]] = $t;
             }
         }
         $started = microtime(true);
@@ -1948,7 +2011,10 @@ class LabelStudioController extends Controller
         $tried = 0;
         $left = 0;
         foreach ($todo as [$slug, $sn]) {
-            if ($tried >= 40 || microtime(true) - $started > 150) {
+            if (Cache::has('ls_temu_none:'.$sn)) {
+                continue;
+            }
+            if ($tried >= 25 || microtime(true) - $started > 45) {
                 $left++;
 
                 continue;
@@ -1958,20 +2024,13 @@ class LabelStudioController extends Controller
                 $found++;
             }
         }
-        // Rebuild the list from the saved addresses (the saved ones are read without calling Temu again).
-        if ($tried > 0) {
+        // Once every order has been tried, rebuild the list from the saved addresses.
+        if ($tried > 0 && $left === 0) {
             Cache::forget(self::ORDERS_CACHE);
             Cache::forget(self::ORDERS_CACHE.'_stale');
         }
 
-        return response()->json([
-            'ok' => true,
-            'tried' => $tried,
-            'found' => $found,
-            'left' => $left,
-            'total' => count($todo),
-            'message' => $todo === [] ? 'Every Temu order in the list already has an address.' : 'Temu answered for '.$found.' of '.$tried.' orders'.($left > 0 ? ', '.$left.' more to go' : '').'.',
-        ]);
+        return response()->json(['ok' => true, 'tried' => $tried, 'found' => $found, 'left' => $left, 'total' => count($todo)]);
     }
     /**
      * A marketplace order and its Shopify copy are one order: when only one of them got an address, the other takes it
@@ -2184,11 +2243,16 @@ class LabelStudioController extends Controller
             $page = 2;
             $done = false;
             while ($page <= $last && ! $done) {
-                foreach ($veeqo->listOrdersPagesParallel($query, range($page, min($last, $page + 5))) as $orders) {
+                foreach ($veeqo->listOrdersPagesParallel($query, range($page, min($last, $page + 5))) as $p => $orders) {
                     if ($orders === null) {
-                        $failed = true;
+                        // one more try for a page that did not answer
+                        $again = $veeqo->listOrdersPage($query + ['page' => $p]);
+                        if (! $again['ok']) {
+                            $failed = true;
 
-                        continue;
+                            continue;
+                        }
+                        $orders = $again['data'];
                     }
                     $take($orders);
                     if (count($orders) < 100) {
@@ -2206,7 +2270,7 @@ class LabelStudioController extends Controller
             if (! $needs($r)) {
                 continue;
             }
-            $cands = [(string) ($r['order_key'] ?? ''), (string) ($r['number'] ?? ''), (string) ($r['shopify_copy_name'] ?? ''), (string) ($r['shopify_copy_id'] ?? '')];
+            $cands = [(string) ($r['order_key'] ?? ''), (string) ($r['number'] ?? ''), (string) ($r['shopify_copy_name'] ?? ''), (string) ($r['shopify_copy_id'] ?? ''), (string) ($r['claim_ref'] ?? '')];
             foreach ((array) ($r['remote_ids'] ?? []) as $rid) {
                 $cands[] = (string) $rid;
             }
@@ -2432,7 +2496,7 @@ class LabelStudioController extends Controller
         $linked = trim((string) ($o['marketplace_order_id'] ?? ''));
         $ship = is_array($o['shipping_lines'][0] ?? null) ? $o['shipping_lines'][0] : [];
 
-        return $this->sourceRow([
+        $row = $this->sourceRow([
             'order_id' => (string) $o['id'],
             'number' => $name,
             // A copy of a marketplace order takes that order's number, so the two are one order.
@@ -2445,6 +2509,10 @@ class LabelStudioController extends Controller
             'buyer_paid' => isset($ship['price']) && is_numeric($ship['price']) ? round((float) $ship['price'], 2) : null,
             'order_total' => isset($o['total_price']) && is_numeric($o['total_price']) ? round((float) $o['total_price'], 2) : null,
         ], $this->shopifyShipTo($o), $lines);
+        $row['claim_channel'] = (string) ($o['claim_channel'] ?? '');
+        $row['claim_ref'] = (string) ($o['claim_ref'] ?? '');
+
+        return $row;
     }
 
     private function orderRow(array $order): ?array
