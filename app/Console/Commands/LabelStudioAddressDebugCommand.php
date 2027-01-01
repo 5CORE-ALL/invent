@@ -141,7 +141,14 @@ class LabelStudioAddressDebugCommand extends Command
                 return 'Shopify order with no marketplace claim: nothing tells which marketplace it came from, so only Shopify/Veeqo can supply the address.';
             }
             if (str_starts_with($slug, 'fluf')) {
-                return 'Fluf (Depop/Vinted) does not send the buyer address in its API; only Veeqo could have it.';
+                $id = preg_match('/(\d+)$/', $ref, $m) === 1 ? $m[1] : $ref;
+                $o = Schema::hasTable('fluf_orders') ? \App\Models\FlufOrder::query()->where('order_id', $id)->first() : null;
+                if ($o === null) {
+                    return 'not in fluf_orders (looked for '.$id.')';
+                }
+                $raw = is_array($o->raw) ? $o->raw : [];
+
+                return 'Fluf order data has these fields: '.implode(', ', array_keys($raw)).' (no buyer/address field unless listed)';
             }
             if ($slug === 'amazon') {
                 $o = \App\Models\AmazonOrder::query()->where('amazon_order_id', $ref)->first();
@@ -149,15 +156,22 @@ class LabelStudioAddressDebugCommand extends Command
                 return $o === null ? 'not in amazon_orders (the Amazon sync does not have this order)' : 'in amazon_orders, but Amazon returned no ship-to (restricted data token / buyer data permission?)';
             }
             if ($slug === 'newegg') {
-                $o = \App\Models\NeweggOrder::query()->where('order_number', $digits)->first();
+                $n = Schema::hasTable('newegg_order_metrics') ? DB::table('newegg_order_metrics')->where('order_id', $digits)->count() : -1;
+                if ($n < 1) {
+                    return 'not in newegg_order_metrics (the Newegg sync does not have order '.$digits.')';
+                }
+                $resp = app(\App\Services\MarketplaceManager\NeweggOrderDetailService::class)->fetchAndPersistOrderDetail($digits);
 
-                return $o === null ? 'not in newegg_orders' : 'in newegg_orders but ship_to_address1/zip are empty';
+                return 'in newegg_order_metrics; asked Newegg for the order now: '.json_encode(array_intersect_key($resp, ['success' => 1, 'message' => 1]));
             }
             if (str_starts_with($slug, 'temu')) {
                 $sn = strtoupper($ref);
+                $services = ['temu' => \App\Services\MarketplaceManager\TemuOrderDetailService::class, 'temu2' => \App\Services\MarketplaceManager\Temu2OrderDetailService::class, 'temu3' => \App\Services\MarketplaceManager\Temu3OrderDetailService::class];
                 foreach ([\App\Models\TemuOrder::class => 'temu', \App\Models\Temu2Order::class => 'temu2', \App\Models\Temu3ApiOrder::class => 'temu3'] as $model => $acc) {
                     if ($model::query()->where('parent_order_sn', $sn)->exists()) {
-                        return 'in '.$acc.' orders; Temu gave no address'.(Cache::has('ls_temu_none:'.$sn) ? ' (asked in the last 30 min, not asked again)' : ' (not asked yet in the last 30 min)').'. Try: php artisan label-studio:address-debug '.$sn.' --temu';
+                        $resp = app($services[$acc])->fetchAndPersistOrderDetail($sn);
+
+                        return 'in '.$acc.' orders; asked Temu now: '.mb_substr(json_encode($resp), 0, 400);
                     }
                 }
 
@@ -176,8 +190,18 @@ class LabelStudioAddressDebugCommand extends Command
             if (preg_match('/^ebay[123]$/', $slug) === 1) {
                 $t = $slug.'_order_metrics';
                 $n = Schema::hasTable($t) ? DB::table($t)->where('order_id', $ref)->orWhere('order_number', $ref)->count() : -1;
+                if ($n < 1) {
+                    return $n < 0 ? $t.' table is missing' : 'not in '.$t;
+                }
+                $oid = (string) (DB::table($t)->where('order_id', $ref)->orWhere('order_number', $ref)->value('order_id') ?: $ref);
+                $svc = match ($slug) {
+                    'ebay1' => \App\Services\MarketplaceManager\Ebay1OrderDetailService::class,
+                    'ebay2' => \App\Services\MarketplaceManager\Ebay2OrderDetailService::class,
+                    default => \App\Services\MarketplaceManager\Ebay3OrderDetailService::class,
+                };
+                $resp = app($svc)->fetchAndPersistOrderDetail($oid);
 
-                return $n < 0 ? $t.' table is missing' : ($n === 0 ? 'not in '.$t : 'in '.$t.' but the payload has no shipTo street/zip');
+                return 'in '.$t.'; asked eBay for the order now: '.mb_substr(json_encode($resp), 0, 300);
             }
             $tables = ['wayfair' => ['wayfair_daily_data', 'po_number'], 'bestbuy' => ['mirakl_daily_data', 'order_id'], 'macy' => ['mirakl_daily_data', 'order_id'], 'doba' => ['doba_daily_data', 'order_no']];
             if (isset($tables[$slug])) {
