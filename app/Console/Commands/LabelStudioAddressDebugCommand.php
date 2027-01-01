@@ -202,7 +202,7 @@ class LabelStudioAddressDebugCommand extends Command
                 $line = \App\Models\NeweggOrderMetric::query()->where('order_id', $digits)->orderBy('id')->first();
                 $ra = $line !== null ? (array) ($svc->resolveOrderRoot($line)['receipt_address'] ?? []) : [];
 
-                return 'in newegg_order_metrics; asked Newegg now: '.json_encode(array_intersect_key($resp, ['success' => 1, 'message' => 1])).' ; ship-to now saved: '.mb_substr(json_encode(array_filter($ra, static fn ($v) => is_scalar($v) && trim((string) $v) !== '')), 0, 300);
+                return 'in newegg_order_metrics (status '.json_encode(DB::table('newegg_order_metrics')->where('order_id', $digits)->value('status')).'); asked Newegg now: '.json_encode(array_intersect_key($resp, ['success' => 1, 'message' => 1])).' ; ship-to now saved: '.mb_substr(json_encode(array_filter($ra, static fn ($v) => is_scalar($v) && trim((string) $v) !== '')), 0, 300);
             }
             if (str_starts_with($slug, 'temu')) {
                 $sn = strtoupper($ref);

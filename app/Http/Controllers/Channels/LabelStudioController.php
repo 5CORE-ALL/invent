@@ -1794,9 +1794,73 @@ class LabelStudioController extends Controller
         $rows = $this->fillAddressesFromVeeqo($rows, $veeqoNote);
         $rows = $this->shareAddressWithCopies($rows);
 
-        $errors = array_values(array_filter([$src['error'], $src['shopify_error'], $veeqoNote]));
+        [$rows, $hidden] = $this->dropCancelledOrders($rows);
+
+        $errors = array_values(array_filter([$src['error'], $src['shopify_error'], $veeqoNote,
+            $hidden === [] ? null : 'Not listed because the marketplace cancelled / refunded them: '.implode(', ', array_slice($hidden, 0, 8)).(count($hidden) > 8 ? ' ...' : '').'.']));
 
         return ['rows' => $rows, 'error' => $errors === [] ? null : implode(' ', $errors)];
+    }
+
+    /**
+     * An order the marketplace cancelled or refunded (Temu CANCELED, eBay CANCELED / FULLY_REFUNDED, Newegg voided) must not get a
+     * label, even though its Shopify copy is still open: those rows are left out. A Temu order still PENDING has no address yet
+     * (Temu only releases it once the order moves on): such rows say so instead of "no address yet".
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return array{0: list<array<string, mixed>>, 1: list<string>} rows, and the labels of the hidden ones
+     */
+    private function dropCancelledOrders(array $rows): array
+    {
+        $out = [];
+        $hidden = [];
+        foreach ($rows as $r) {
+            $type = (string) ($r['channel_type'] ?? '');
+            $slug = $type;
+            $ref = trim((string) ($r['number'] ?? ''));
+            if ($type === 'shopify') {
+                $slug = self::claimKey((string) ($r['claim_channel'] ?? ''));
+                $ref = trim((string) ($r['claim_ref'] ?? ''));
+            }
+            $isTemu = isset(self::TEMU_ACCOUNTS[$slug]);
+            $isEbay = preg_match('/^ebay[123]$/', $slug) === 1;
+            if ($ref === '' || (! $isTemu && ! $isEbay && $slug !== 'newegg')) {
+                $out[] = $r;
+
+                continue;
+            }
+            $cancelled = false;
+            $pending = false;
+            try {
+                if ($isTemu) {
+                    $model = self::TEMU_ACCOUNTS[$slug][0];
+                    $status = strtoupper((string) $model::query()->where('parent_order_sn', strtoupper($ref))->value('parent_order_status_text'));
+                    $cancelled = str_contains($status, 'CANCEL');
+                    $pending = $status === 'PENDING';
+                } elseif ($isEbay && Schema::hasTable($slug.'_order_metrics')) {
+                    $p = json_decode((string) DB::table($slug.'_order_metrics')->where('order_id', $ref)->orWhere('order_number', $ref)->value('raw_payload'), true);
+                    $p = is_array($p) ? $p : [];
+                    $cancelled = in_array(strtoupper((string) ($p['cancelStatus']['cancelState'] ?? '')), ['CANCELED', 'CANCELLED'], true)
+                        || strtoupper((string) ($p['orderPaymentStatus'] ?? '')) === 'FULLY_REFUNDED';
+                } elseif ($slug === 'newegg' && Schema::hasTable('newegg_order_metrics')) {
+                    $status = strtoupper((string) DB::table('newegg_order_metrics')->where('order_id', $ref)->value('status'));
+                    $cancelled = str_contains($status, 'VOID') || str_contains($status, 'CANCEL');
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+            if ($cancelled) {
+                $hidden[] = ($r['number'] ?? '').' ('.($ref !== ($r['number'] ?? '') ? $ref : $slug).')';
+
+                continue;
+            }
+            if ($pending && ! empty($r['no_address'])) {
+                $r['address_wait'] = 'Temu has not released this order yet (status Pending), so it has no address';
+            }
+            $out[] = $r;
+        }
+
+        return [$out, $hidden];
     }
 
     /** @var array<string, array{0: class-string, 1: class-string}> Temu account slug => [order model, detail service] */
