@@ -317,10 +317,7 @@ class AmazonPushedPricePullService
             $value = is_array($row->value)
                 ? $row->value
                 : (json_decode($row->value ?? '{}', true) ?? []);
-            $sellerSku = trim((string) ($value['PRICE_PULL_SELLER_SKU'] ?? ''));
-            if ($sellerSku === '') {
-                $sellerSku = (string) (AmazonDatasheet::resolveSellerMskuByProductKey($gridSku) ?: $gridSku);
-            }
+            $sellerSku = $this->sellerSkuForPull($gridSku, $value);
 
             $details = $api->getListingsItemFullDetails($sellerSku);
             $price = $this->currentListingPrice($details);
@@ -412,10 +409,7 @@ class AmazonPushedPricePullService
             if (! is_array($value)) {
                 $value = [];
             }
-            $sellerSku = trim((string) ($value['PRICE_PULL_SELLER_SKU'] ?? ''));
-            if ($sellerSku === '') {
-                $sellerSku = (string) (AmazonDatasheet::resolveSellerMskuByProductKey($gridSku) ?: $gridSku);
-            }
+            $sellerSku = $this->sellerSkuForPull($gridSku, $value);
 
             try {
                 $details = $api->getListingsItemFullDetails($sellerSku);
@@ -510,6 +504,23 @@ class AmazonPushedPricePullService
             $row->sku = strtoupper(trim(str_replace("\xc2\xa0", ' ', $gridSku)));
         }
         $row->save();
+    }
+
+    /**
+     * Prefer the listings-report seller SKU. A stored PRICE_PULL_SELLER_SKU can
+     * be the datasheet spelling Amazon rejects as invalid.
+     *
+     * @param  array<string, mixed>  $value
+     */
+    private function sellerSkuForPull(string $gridSku, array $value): string
+    {
+        $resolved = trim((string) (AmazonDatasheet::resolveSellerMskuByProductKey($gridSku) ?: ''));
+        if ($resolved !== '') {
+            return $resolved;
+        }
+        $stored = trim((string) ($value['PRICE_PULL_SELLER_SKU'] ?? ''));
+
+        return $stored !== '' ? $stored : $gridSku;
     }
 
     private function currentListingPrice(array $details): ?float

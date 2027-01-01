@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class AmazonDatasheet extends Model
 {
@@ -220,6 +222,15 @@ class AmazonDatasheet extends Model
             return null;
         }
 
+        // Amazon seller SKUs are case-sensitive. The listings report has the
+        // spelling Seller Central accepts; the datasheet can drift (GH ST 3Pcs
+        // vs GH ST 3PCS, GRack 7N1 vs GRACK 7N1) and then Buy Box / price
+        // pulls fail with "invalid SKU", leaving Analytics on a stale price.
+        $fromListing = self::sellerSkuFromListingsReport($raw);
+        if ($fromListing !== null) {
+            return $fromListing;
+        }
+
         $normSpace = self::normalizeSkuSpaces($raw);
         $compact = strtoupper(str_replace([' ', "\xc2\xa0"], '', $raw));
 
@@ -257,5 +268,111 @@ class AmazonDatasheet extends Model
         $out = trim((string) ($row->sku ?? ''));
 
         return $out !== '' ? $out : null;
+    }
+
+    /**
+     * Exact Amazon seller SKU from the merchant listings report, if one matches
+     * this product / grid SKU by case, spaces, or the PCS/PC fold.
+     */
+    public static function sellerSkuFromListingsReport(string $productOrGridSku): ?string
+    {
+        $raw = trim(str_replace("\xc2\xa0", ' ', $productOrGridSku));
+        if ($raw === '' || ! Schema::hasTable('amazon_listings_raw') || ! Schema::hasColumn('amazon_listings_raw', 'seller_sku')) {
+            return null;
+        }
+
+        $upper = strtoupper($raw);
+        $noSpace = strtoupper(str_replace([' ', "\xc2\xa0"], '', $raw));
+        $compact = self::normalizeSkuForLookup($raw);
+        $noSpaceExpr = 'UPPER(REPLACE(REPLACE(TRIM(seller_sku), UNHEX(\'C2A0\'), ""), " ", ""))';
+
+        try {
+            $listingSkus = DB::table('amazon_listings_raw')
+                ->whereNotNull('seller_sku')
+                ->where('seller_sku', '!=', '')
+                ->where(function ($q) use ($raw, $upper, $noSpace, $compact, $noSpaceExpr) {
+                    $q->where('seller_sku', $raw)
+                        ->orWhereRaw('UPPER(TRIM(REPLACE(seller_sku, UNHEX(\'C2A0\'), " "))) = ?', [$upper])
+                        ->orWhereRaw("{$noSpaceExpr} = ?", [$noSpace]);
+                    if ($compact !== '' && $compact !== $noSpace) {
+                        $q->orWhereRaw("{$noSpaceExpr} = ?", [$compact]);
+                    }
+                })
+                ->pluck('seller_sku')
+                ->all();
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        return self::pickSellerSkuFromListingSkus($raw, $listingSkus);
+    }
+
+    /**
+     * Choose the listings-report seller SKU for a product / grid key.
+     *
+     * @param  list<mixed>  $listingSkus
+     */
+    public static function pickSellerSkuFromListingSkus(string $productOrGridSku, array $listingSkus): ?string
+    {
+        $raw = trim(str_replace("\xc2\xa0", ' ', $productOrGridSku));
+        if ($raw === '') {
+            return null;
+        }
+
+        $wantUpper = strtoupper($raw);
+        $wantNoSpace = strtoupper(str_replace([' ', "\xc2\xa0"], '', $raw));
+        $wantCompact = self::normalizeSkuForLookup($raw);
+        $exact = null;
+        $caseMatch = [];
+        $compactMatch = [];
+
+        foreach ($listingSkus as $listingSku) {
+            $sku = trim(str_replace("\xc2\xa0", ' ', (string) $listingSku));
+            if ($sku === '') {
+                continue;
+            }
+            if ($sku === $raw) {
+                $exact = $sku;
+                break;
+            }
+            $upper = strtoupper($sku);
+            $noSpace = strtoupper(str_replace([' ', "\xc2\xa0"], '', $sku));
+            if ($upper === $wantUpper || $noSpace === $wantNoSpace) {
+                $caseMatch[] = $sku;
+                continue;
+            }
+            if ($wantCompact !== '' && self::normalizeSkuForLookup($sku) === $wantCompact) {
+                $compactMatch[] = $sku;
+            }
+        }
+
+        if ($exact !== null) {
+            return $exact;
+        }
+
+        return self::preferMerchantListingSku($caseMatch)
+            ?? self::preferMerchantListingSku($compactMatch);
+    }
+
+    /**
+     * Prefer the merchant (non-FBA / non-FBM suffix) listing when several
+     * spellings share one compact key.
+     *
+     * @param  list<string>  $skus
+     */
+    private static function preferMerchantListingSku(array $skus): ?string
+    {
+        $skus = array_values(array_unique($skus));
+        if ($skus === []) {
+            return null;
+        }
+
+        foreach ($skus as $sku) {
+            if (! preg_match('/\s(FBA|FBM)$/i', $sku)) {
+                return $sku;
+            }
+        }
+
+        return $skus[0];
     }
 }
