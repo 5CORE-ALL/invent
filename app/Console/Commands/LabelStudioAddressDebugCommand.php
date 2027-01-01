@@ -125,7 +125,7 @@ class LabelStudioAddressDebugCommand extends Command
             $key = trim(preg_replace('/[\s_-]*(order[\s_-]*)?push([\s_-]*service)?$/', '', $key) ?? $key, ' _-');
             $type = (string) ($r['channel_type'] ?? '');
             $slug = $type === 'shopify' ? $key : $type;
-            $ref = trim((string) ($r['claim_ref'] ?: $r['number']));
+            $ref = trim((string) (($r['claim_ref'] ?? '') ?: ($r['number'] ?? '')));
             $this->line(sprintf('%s | type=%s claim=%s/%s | name="%s" | street="%s" zip="%s"', $r['number'], $type, (string) ($r['claim_channel'] ?? ''), (string) ($r['claim_ref'] ?? ''), $r['name'] ?? '', $r['street1'] ?? '', $r['zip'] ?? ''));
             $this->line('      -> '.$this->whyMissing($slug, $ref, (string) ($r['number'] ?? '')));
         }
