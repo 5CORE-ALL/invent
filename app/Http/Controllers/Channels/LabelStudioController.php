@@ -1777,14 +1777,17 @@ class LabelStudioController extends Controller
                 report($e);
             }
         }
-        // Marketplace / Shopify rows that still have no delivery address (Temu, Amazon ... hide it): ask Veeqo for it.
+        // Delivery address, in this order (each step only touches rows that still have none):
+        //   1. the marketplace's own data: saved orders (Best Buy, Macy's, Wayfair, Doba, Newegg, eBay) or its API (Amazon, Temu)
+        //   2. the Shopify copy of the same order
+        //   3. Veeqo, last resort
         $veeqoNote = null;
-        // The marketplaces' own saved orders first (Best Buy, Macy's, Wayfair, Doba, Newegg, eBay keep the buyer ship-to), then Veeqo.
         $rows = $this->fillAddressesFromMarketplaceTables($rows);
-        $rows = $this->fillAddressesFromVeeqo($rows, $veeqoNote);
         $rows = $this->fillAddressesFromNewegg($rows);
         $rows = $this->fillAddressesFromAmazon($rows);
         $rows = $this->fillAddressesFromTemu($rows, 10);
+        $rows = $this->shareAddressWithCopies($rows);
+        $rows = $this->fillAddressesFromVeeqo($rows, $veeqoNote);
         $rows = $this->shareAddressWithCopies($rows);
 
         $errors = array_values(array_filter([$src['error'], $src['shopify_error'], $veeqoNote]));
