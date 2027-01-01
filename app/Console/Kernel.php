@@ -2595,6 +2595,15 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log));
 
+        // Second read in the day, so a product made or removed on Shein reaches Missing L within about 12 hours.
+        $ist($schedule->command('shein:fetch sync')
+            ->dailyAt('03:00')
+            ->timezone('Asia/Kolkata')
+            ->name('shein-fetch-sync-night')
+            ->withoutOverlapping(120)
+            ->runInBackground()
+            ->appendOutputTo($log));
+
       
         $ist($schedule->command('products:recalc-lp')
             ->hourly()

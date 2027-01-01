@@ -26,6 +26,12 @@ class SheinListedAuditCommand extends Command
         $codes = SheinApiService::knownSkuCodes();
         $this->line('Shein product-list cache: SKC names '.($names === null ? 'NOT cached (nothing is dropped)' : count($names)).', skuCodes '.($codes === null ? 'NOT cached (nothing is dropped)' : count($codes)));
 
+        try {
+            $this->line('shein_metrics: '.SheinMetric::query()->count().' rows, last written '.(SheinMetric::query()->max('updated_at') ?? 'never').' (server time now '.now()->toDateTimeString().')');
+        } catch (\Throwable $e) {
+            $this->line('shein_metrics: unreadable ('.$e->getMessage().')');
+        }
+
         $rows = AutomatedListingPage::rows('shein', false, false);
         $metrics = [];
         foreach (SheinMetric::query()->whereNotNull('sku')->get(['sku', 'shein_sku_code', 'status']) as $m) {

@@ -780,6 +780,7 @@ class SheinApiService
         $endpoint = '/open-api/openapi-business-backend/product/query';
         $pageSize = 400;
         $allProducts = [];
+        $seenProducts = [];
 
         // Loop max 1000 pages (safe upper bound)
         for ($pageNum = 1; $pageNum <= 1000; $pageNum++) {
@@ -820,7 +821,26 @@ class SheinApiService
                 break;
             }
 
-            $allProducts = array_merge($allProducts, $products);
+            // Shein can answer a page past the end with the last page again (never an empty one). Without this check the loop
+            // ran all 1000 pages over the same products, the sync timed out and nothing reached shein_metrics.
+            $fresh = [];
+            foreach ($products as $p) {
+                $key = is_array($p) ? strtoupper(trim((string) ($p['skcName'] ?? ''))) : '';
+                if ($key === '' && is_array($p)) {
+                    $key = strtoupper(trim((string) ((array) ($p['skuCodeList'] ?? []))[0] ?? ''));
+                }
+                if ($key === '') {
+                    $fresh[] = $p;
+                } elseif (! isset($seenProducts[$key])) {
+                    $seenProducts[$key] = true;
+                    $fresh[] = $p;
+                }
+            }
+            if ($fresh === []) {
+                break;
+            }
+
+            $allProducts = array_merge($allProducts, $fresh);
         }
         
         // Flatten every skuCode from every row (do not keep only skuCodeList[0]).
