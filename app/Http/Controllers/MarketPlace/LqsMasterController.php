@@ -55,13 +55,19 @@ class LqsMasterController extends Controller
             if ($probe->status() === 401 || $probe->status() === 403) {
                 $detail = (string) ($probe->json('errors.0.detail') ?? '');
                 $quota = str_contains(strtolower($detail), 'overage') || str_contains(strtolower($detail), 'quota');
-                \Log::warning('JungleScout refresh blocked', ['status' => $probe->status(), 'detail' => $detail]);
+                if ($detail === '') {
+                    $detail = trim((string) ($probe->json('errors.0.title') ?? $probe->json('message') ?? mb_substr(trim(strip_tags($probe->body())), 0, 200)));
+                }
+                $keySet = trim((string) config('services.junglescout.key_with_title')) !== '';
+                \Log::warning('JungleScout refresh blocked', ['status' => $probe->status(), 'detail' => $detail, 'key_set' => $keySet]);
 
                 return response()->json([
                     'success' => false,
                     'message' => $quota
                         ? 'Jungle Scout API quota is used up, so new LQS scores cannot be pulled. Rating and reviews still load from Amazon reviews already saved in the app.'
-                        : 'Jungle Scout refused the request ('.$probe->status().'). LQS was not refreshed.',
+                        : 'Jungle Scout refused the request ('.$probe->status().'): '.($detail !== '' ? $detail : 'no reason given').'. '
+                            .($keySet ? 'The saved API key was rejected; check JUNGLESCOUT_API_KEY_WITH_TITLE in .env (format KeyName:ApiKey), that the key is still active and that your Jungle Scout plan includes API access.' : 'JUNGLESCOUT_API_KEY_WITH_TITLE is empty in .env.')
+                            .' LQS was not refreshed.',
                 ], 429);
             }
 
