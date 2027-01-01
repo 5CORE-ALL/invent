@@ -2394,6 +2394,7 @@
                     const isCvr = currentSkuChartMetric === 'cvr';
                     const isViews = currentSkuChartMetric === 'views';
                     const isL7 = currentSkuChartMetric === 'l7_views';
+                    const isInv = currentSkuChartMetric === 'inv';
                     const isRptClicks = currentSkuChartMetric === 'rpt_clicks';
                     const isRptSpend = currentSkuChartMetric === 'rpt_spend';
                     const isRptSales = currentSkuChartMetric === 'rpt_sales';
@@ -2423,13 +2424,15 @@
                                 ? data.map(d => Number(d.views) || 0)
                                 : isL7
                                     ? data.map(d => Number(d.l7_views) || 0)
-                                    : data.map(d => Number(d.price) || 0);
+                                    : isInv
+                                        ? data.map(d => (d.inv == null || d.inv === '') ? null : Number(d.inv))
+                                        : data.map(d => Number(d.price) || 0);
                     }
 
-                    const refLabels = { cvr: 'CVR%', views: 'L30 View', l7_views: 'L7 View', rpt_clicks: 'Clicks', rpt_spend: 'Spend', rpt_sales: 'Sales' };
+                    const refLabels = { cvr: 'CVR%', views: 'L30 View', l7_views: 'L7 View', inv: 'INV', rpt_clicks: 'Clicks', rpt_spend: 'Spend', rpt_sales: 'Sales' };
                     const refLabelText = refLabels[currentSkuChartMetric] || 'Price';
-                    const refColors = { cvr: '#008000', views: '#0000FF', l7_views: '#0dcaf0', rpt_clicks: '#0d6efd', rpt_spend: '#ef4444', rpt_sales: '#198754' };
-                    const bgColors = { cvr: 'rgba(0, 128, 0, 0.1)', views: 'rgba(0, 0, 255, 0.1)', l7_views: 'rgba(13, 202, 240, 0.1)', rpt_clicks: 'rgba(13,110,253,0.12)', rpt_spend: 'rgba(239,68,68,0.12)', rpt_sales: 'rgba(25,135,84,0.12)' };
+                    const refColors = { cvr: '#008000', views: '#0000FF', l7_views: '#0dcaf0', inv: '#795548', rpt_clicks: '#0d6efd', rpt_spend: '#ef4444', rpt_sales: '#198754' };
+                    const bgColors = { cvr: 'rgba(0, 128, 0, 0.1)', views: 'rgba(0, 0, 255, 0.1)', l7_views: 'rgba(13, 202, 240, 0.1)', inv: 'rgba(121,85,72,0.1)', rpt_clicks: 'rgba(13,110,253,0.12)', rpt_spend: 'rgba(239,68,68,0.12)', rpt_sales: 'rgba(25,135,84,0.12)' };
                     const refDotEl = document.getElementById('skuChartRefDot');
                     const refLabelEl = document.getElementById('skuChartRefLabel');
                     if (refLabelEl) refLabelEl.textContent = refLabelText;
@@ -2441,10 +2444,10 @@
                     skuMetricsChart.data.datasets[0].borderColor = refColors[currentSkuChartMetric] || '#adb5bd';
                     skuMetricsChart.data.datasets[0].backgroundColor = bgColors[currentSkuChartMetric] || 'rgba(108,117,125,0.08)';
 
-                    const refFmt = isCvr ? cvrFmt : (isViews || isL7 || isRptClicks || isRptSales) ? intFmt : skuChartFmtVal;
+                    const refFmt = isCvr ? cvrFmt : (isViews || isL7 || isInv || isRptClicks || isRptSales) ? intFmt : skuChartFmtVal;
                     if (skuMetricsChart.options.scales && skuMetricsChart.options.scales.y) {
                         if (isCvr) skuMetricsChart.options.scales.y.ticks.callback = function(v) { return Number(v).toFixed(0) + '%'; };
-                        else if (isViews || isL7 || isRptClicks || isRptSales) skuMetricsChart.options.scales.y.ticks.callback = function(v) { return Math.round(v).toLocaleString('en-US'); };
+                        else if (isViews || isL7 || isInv || isRptClicks || isRptSales) skuMetricsChart.options.scales.y.ticks.callback = function(v) { return Math.round(v).toLocaleString('en-US'); };
                         else skuMetricsChart.options.scales.y.ticks.callback = function(v) { return '$' + (Number(v) === v && v % 1 !== 0 ? v.toFixed(2) : Math.round(v).toLocaleString('en-US')); };
                     }
                     if (skuMetricsChart.options.plugins && skuMetricsChart.options.plugins.tooltip && skuMetricsChart.options.plugins.tooltip.callbacks) {
@@ -2453,6 +2456,7 @@
                         else if (isRptSpend) skuMetricsChart.options.plugins.tooltip.callbacks.label = function(context) { return 'Spend: ' + skuChartFmtVal(context.parsed.y || 0); };
                         else if (isRptSales) skuMetricsChart.options.plugins.tooltip.callbacks.label = function(context) { return 'Sales: ' + (context.parsed.y != null ? intFmt(context.parsed.y) : '-'); };
                         else if (isViews) skuMetricsChart.options.plugins.tooltip.callbacks.label = function(context) { return 'L30 View: ' + (context.parsed.y != null ? intFmt(context.parsed.y) : '-'); };
+                        else if (isInv) skuMetricsChart.options.plugins.tooltip.callbacks.label = function(context) { return 'INV: ' + (context.parsed.y != null ? intFmt(context.parsed.y) : '-'); };
                         else if (isL7) skuMetricsChart.options.plugins.tooltip.callbacks.label = function(context) { return 'L7 View: ' + (context.parsed.y != null ? intFmt(context.parsed.y) : '-'); };
                         else skuMetricsChart.options.plugins.tooltip.callbacks.label = function(context) { return 'Price: ' + skuChartFmtVal(context.parsed.y || 0); };
                     }
@@ -2462,7 +2466,18 @@
 
                     const refRed = '#dc3545';
                     const refGray = '#6c757d';
+                    const refYellow = '#ffc107';
+                    const invCountColor = (v, i) => {
+                        if (v == null || !isFinite(Number(v))) return refGray;
+                        if (i === 0 || values[i - 1] == null || !isFinite(Number(values[i - 1]))) return refYellow;
+                        const cur = Number(v);
+                        const prev = Number(values[i - 1]);
+                        if (cur > prev) return '#28a745';
+                        if (cur < prev) return refRed;
+                        return refYellow;
+                    };
                     const dotColors = values.map((v, i) => {
+                        if (isInv) return invCountColor(v, i);
                         if (i === 0) return refGray;
                         return v > values[i - 1] ? '#28a745' : v < values[i - 1] ? refRed : refGray;
                     });
@@ -2931,7 +2946,7 @@
                 const days = $(this).val();
                 const daysNum = parseInt(days, 10);
                 const rangeLabel = daysNum === 0 ? 'Lifetime' : 'L' + daysNum;
-                const metricLabels = { cvr: 'CVR%', views: 'L30 View', l7_views: 'L7 View', rpt_clicks: 'Clicks', rpt_spend: 'Spend', rpt_sales: 'Sales' };
+                const metricLabels = { cvr: 'CVR%', views: 'L30 View', l7_views: 'L7 View', inv: 'INV', rpt_clicks: 'Clicks', rpt_spend: 'Spend', rpt_sales: 'Sales' };
                 const metricLabel = metricLabels[currentSkuChartMetric] || 'Price';
                 const rangeSuffix = String(currentSkuChartMetric).indexOf('rpt_') === 0 ? ' (daily report · PT)' : (' (Rolling ' + rangeLabel + ' · PT)');
                 $('#skuChartModalSuffix').text(metricLabel + rangeSuffix);
@@ -3523,14 +3538,15 @@
                         hozAlign: "center",
                         width: 60,
                         sorter: "number",
-                        headerTooltip: "INV vs prior day (PT): green = up, red = down, gray = same / no prior.",
+                        headerTooltip: "INV vs prior day (PT): green = up, red = down, yellow = same. Click the dot for INV history.",
                         formatter: function(cell) {
                             const value = parseFloat(cell.getValue()) || 0;
                             const rowData = cell.getRow().getData();
                             const isParent = isEbay2TabulatorParentRow(rowData);
+                            const sku = String(rowData['(Child) sku'] || '').replace(/"/g, '&quot;');
                             const yesterday = parseFloat(rowData.inv_yesterday);
                             const hasYesterday = isFinite(yesterday);
-                            let dotColor = '#6c757d';
+                            let dotColor = '#ffc107';
                             let dotTip = hasYesterday
                                 ? ('Same as prior day (' + Math.round(yesterday) + ')')
                                 : 'No prior-day INV yet';
@@ -3539,12 +3555,12 @@
                                     dotColor = '#28a745';
                                     dotTip = 'Up vs prior day (' + Math.round(yesterday) + ')';
                                 } else if (value < yesterday) {
-                                    dotColor = '#a00211';
+                                    dotColor = '#dc3545';
                                     dotTip = 'Down vs prior day (' + Math.round(yesterday) + ')';
                                 }
                             }
-                            const dot = !isParent
-                                ? `<span title="${dotTip}" style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${dotColor}; margin-left: 3px; vertical-align: middle;"></span>`
+                            const dot = (!isParent && sku)
+                                ? `<button type="button" class="btn btn-sm p-0 view-sku-chart align-middle" data-sku="${sku}" data-metric="inv" title="${dotTip} — click for INV history" style="border: none; background: none; cursor: pointer; padding: 0 2px; line-height: 1; vertical-align: middle;"><span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${dotColor};"></span></button>`
                                 : '';
                             return `<span style="white-space: nowrap; display: inline-flex; align-items: center;">${Math.round(value)}${dot}</span>`;
                         }
@@ -5593,7 +5609,7 @@
                     $('#modalSkuName').text(sku);
                     $('#sku-chart-days-filter').val('30');
                     currentReportListingId = el.getAttribute('data-listing') || '';
-                    const metricLabels = { cvr: 'CVR%', views: 'L30 View', l7_views: 'L7 View', rpt_clicks: 'Clicks', rpt_spend: 'Spend', rpt_sales: 'Sales' };
+                    const metricLabels = { cvr: 'CVR%', views: 'L30 View', l7_views: 'L7 View', inv: 'INV', rpt_clicks: 'Clicks', rpt_spend: 'Spend', rpt_sales: 'Sales' };
                     const metricLabel = metricLabels[currentSkuChartMetric] || 'Price';
                     const rangeSuffix = String(currentSkuChartMetric).indexOf('rpt_') === 0 ? ' (daily report · PT)' : ' (Rolling L30 · PT)';
                     $('#skuChartModalSuffix').text(metricLabel + rangeSuffix);

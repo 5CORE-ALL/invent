@@ -5814,6 +5814,8 @@ Route::post('/amz-competitor-analysis/lmp-status', [\App\Http\Controllers\Market
     Route::post('/save-amazon-checklist-to-history', [OverallAmazonController::class, 'saveAmazonChecklistToHistory']);
     Route::get('/get-amazon-seo-history', [OverallAmazonController::class, 'getAmazonSeoHistory']);
     Route::get('/amazon-metrics-history', [OverallAmazonController::class, 'getMetricsHistory'])->name('amazon.metrics.history');
+    Route::get('/analytics-inv-prev', [\App\Http\Controllers\MarketPlace\ShopifyInvHistoryController::class, 'previous'])->name('analytics.inv.prev');
+    Route::get('/analytics-inv-history', [\App\Http\Controllers\MarketPlace\ShopifyInvHistoryController::class, 'history'])->name('analytics.inv.history');
     Route::get('/amazon-cvr-band-history', [OverallAmazonController::class, 'getCvrBandHistory'])->name('amazon.cvr-band.history');
     Route::get('/amazon-zero-sold-history', [OverallAmazonController::class, 'getZeroSoldHistory'])->name('amazon.zero-sold.history');
     Route::get('/amazon-cvr-disc-slab-history', [OverallAmazonController::class, 'getCvrDiscSlabHistory'])->name('amazon.cvr-disc-slab.history');

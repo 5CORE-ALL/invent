@@ -1581,6 +1581,51 @@
         @endif
     @endauth
     @include('partials.tabulator-column-box-global')
+    @auth
+        @if(request()->is(
+            'amazon-tabulator-view',
+            'ebay-tabulator-view',
+            'ebay2-tabulator-view',
+            'ebay2op-tabulator-view',
+            'ebay3-tabulator-view',
+            'shopify-b2c-pricing',
+            'shopify-openbox-analytics',
+            'shopify-b2b-pricing',
+            'macys-pricing',
+            'depop/pricing',
+            'vinted/analytics',
+            'purchasing-power-pricing',
+            'wayfair-pricing',
+            'reverb-pricing',
+            'topdawg-pricing',
+            'new-temuone',
+            'new-temu2',
+            'temu3-decrease',
+            'doba-tabulator',
+            'doba-tabulator-withoutship',
+            'walmart-sheet-upload',
+            'walmart-tabulator-view',
+            'aliexpress-pricing',
+            'alibaba-analytics',
+            'faire-pricing',
+            'tiktok-pricing',
+            'tiktok-2-pricing',
+            'mercari-with-ship-tabulator-view',
+            'mercari-without-ship-tabulator-view',
+            'fb-marketplace-tabulator-view',
+            'pls-pricing',
+            'instagram/analytics',
+            'offerup/analytics',
+            'dhgate/analytics',
+            'cjdropshipping/analytics',
+            'bestbuy-pricing',
+            'newegg-pricing-view',
+            'newegg-b2b-pricing',
+            'shein-pricing'
+        ))
+            @include('partials.analytics-inv-history')
+        @endif
+    @endauth
 </body>
 
 </html>

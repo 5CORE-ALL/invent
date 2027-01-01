@@ -29,6 +29,7 @@ use App\Models\AmazonDataView;
 use App\Models\EbaySkuCompetitor;
 use App\Services\ChannelPromoPricingService;
 use App\Services\EbayChannelMetricsService;
+use App\Services\ShopifyInvHistoryService;
 use App\Services\LmpSkuGroupService;
 use App\Support\Marketplace\EbayListingEnded;
 use App\Services\MarketplaceManager\EbayPortalListingStatusSync;
@@ -2897,6 +2898,29 @@ class EbayTwoController extends Controller
                 $currentDate->addDay();
             }
             $dataByDate = $filled;
+        }
+
+        if ($skuNorm) {
+            $invDays = $days === 0 ? 0 : max($days, 7);
+            foreach (app(ShopifyInvHistoryService::class)->historyForSku($skuNorm, $invDays) as $invRow) {
+                $dateKey = (string) ($invRow['date'] ?? '');
+                if ($dateKey === '') {
+                    continue;
+                }
+                if (! isset($dataByDate[$dateKey])) {
+                    $dataByDate[$dateKey] = [
+                        'date' => $dateKey,
+                        'date_formatted' => $invRow['date_formatted'] ?? $dateKey,
+                        'price' => 0,
+                        'views' => 0,
+                        'l7_views' => 0,
+                        'cvr_percent' => 0,
+                        'ad_percent' => 0,
+                        'ebay_l30' => 0,
+                    ];
+                }
+                $dataByDate[$dateKey]['inv'] = (int) ($invRow['inv'] ?? 0);
+            }
         }
 
         ksort($dataByDate);
