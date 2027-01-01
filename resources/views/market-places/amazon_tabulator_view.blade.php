@@ -3129,7 +3129,8 @@
                         if (val == null) return;
                         const offsetY = (i % 2 === 0) ? -6 : -10;
                         const valueFmt = (skuChartFirstSeriesStats && skuChartFirstSeriesStats.valueFmt) ? skuChartFirstSeriesStats.valueFmt : skuChartFmtVal;
-                        ctx.fillStyle = seriesColor;
+                        const countColors = skuChartFirstSeriesStats && skuChartFirstSeriesStats.countColors;
+                        ctx.fillStyle = (countColors && countColors[i]) ? countColors[i] : seriesColor;
                         ctx.fillText(valueFmt(val), point.x, point.y + offsetY);
                     });
                     ctx.restore();
@@ -3394,14 +3395,26 @@
                     const refRed = '#dc3545';
                     const refGray = '#6c757d';
                     const refGreen = '#198754';
+                    const refYellow = '#ffc107';
+                    const invCountColor = (v, i) => {
+                        if (v == null || !isFinite(Number(v))) return refGray;
+                        if (i === 0 || values[i - 1] == null || !isFinite(Number(values[i - 1]))) return refYellow;
+                        const cur = Number(v);
+                        const prev = Number(values[i - 1]);
+                        if (cur > prev) return '#28a745';
+                        if (cur < prev) return refRed;
+                        return refYellow;
+                    };
+                    const useInvCountColors = isInv || isInvAmz;
                     const dotColors = values.map((v, i) => {
+                        if (useInvCountColors) return invCountColor(v, i);
                         if (data[i] && data[i].source === 'carried') return '#ced4da';
                         if (data[i] && data[i].source === 'live') return '#0d6efd';
                         if (i === 0) return refGray;
                         return v > values[i - 1] ? '#28a745' : v < values[i - 1] ? refRed : refGray;
                     });
                     const labelColors = values.map(v => v === 0 ? refGreen : v > 0 ? refRed : refGray);
-                    skuChartFirstSeriesStats = { values, median: s0.median, dataMin: s0.min, dataMax: s0.max, dotColors, labelColors, valueFmt: refFmt };
+                    skuChartFirstSeriesStats = { values, median: s0.median, dataMin: s0.min, dataMax: s0.max, dotColors, labelColors, countColors: useInvCountColors ? dotColors : null, valueFmt: refFmt };
                     skuMetricsChart.data.datasets[0].pointBackgroundColor = dotColors;
                     skuMetricsChart.data.datasets[0].pointBorderColor = dotColors;
                     skuMetricsChart.data.datasets[0].pointBorderWidth = 1.5;
