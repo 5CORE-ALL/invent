@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class LabelStudioController extends Controller
 {
-    private const ORDERS_CACHE = 'label_studio_orders_v13'; // bumped: address lookup order changed (marketplace data, Shopify copy, Veeqo last)
+    private const ORDERS_CACHE = 'label_studio_orders_v14'; // bumped: Temu / TopDawg / Fluf / Doba prepaid are no longer listed
 
     /** Best rate found for an order (key suffix = Veeqo order id), kept so a page reload shows it without asking the carriers again. */
     private const BEST_CACHE = 'label_studio_best_';
@@ -1759,7 +1759,7 @@ class LabelStudioController extends Controller
      */
     private function marketplaceSourceRows(): array
     {
-        $src = app(\App\Services\Shipping\LabelStudioOrderSource::class)->fetch(90);
+        $src = $this->withoutExcludedChannels(app(\App\Services\Shipping\LabelStudioOrderSource::class)->fetch(90));
         $rows = [];
         foreach ($src['marketplace'] as $m) {
             try {
@@ -1800,6 +1800,95 @@ class LabelStudioController extends Controller
             $hidden === [] ? null : 'Not listed because the marketplace cancelled / refunded them: '.implode(', ', array_slice($hidden, 0, 8)).(count($hidden) > 8 ? ' ...' : '').'.']));
 
         return ['rows' => $rows, 'error' => $errors === [] ? null : implode(' ', $errors)];
+    }
+
+    /** Marketplaces that are not shipped from Label Studio (matched on the channel name without spaces / punctuation). */
+    private const EXCLUDED_CHANNELS = '/^(temu\d*|topdawg|fluf|depop|vinted)/';
+
+    /**
+     * Temu, TopDawg, Fluf (Depop / Vinted) and Doba "pickup with a prepaid label" orders do not get labels here: the marketplace
+     * orders are removed, and so are their Shopify copies (found by the link to the order, the order claim, or the Shopify
+     * order's source / tags / note / placeholder customer name).
+     *
+     * @param  array{marketplace: list<array<string, mixed>>, shopify: list<array<string, mixed>>, error: ?string, shopify_error: ?string}  $src
+     * @return array{marketplace: list<array<string, mixed>>, shopify: list<array<string, mixed>>, error: ?string, shopify_error: ?string}
+     */
+    private function withoutExcludedChannels(array $src): array
+    {
+        $norm = static fn (string $s): string => preg_replace('/[^a-z0-9]/', '', strtolower($s)) ?? '';
+
+        // Doba orders that are "Pickup with a prepaid label" (the buyer supplies the label)
+        $dobaRefs = [];
+        foreach ($src['marketplace'] as $m) {
+            if ($norm((string) ($m['mm_slug'] ?? '')) === 'doba') {
+                $dobaRefs[] = trim((string) ($m['order_id'] ?? ''));
+            }
+        }
+        foreach ($src['shopify'] as $o) {
+            if (self::claimKey((string) ($o['claim_channel'] ?? '')) === 'doba') {
+                $dobaRefs[] = trim((string) ($o['claim_ref'] ?? ''));
+            }
+        }
+        $dobaRefs = array_values(array_unique(array_filter($dobaRefs, static fn ($v) => $v !== '')));
+        $prepaid = [];
+        if ($dobaRefs !== []) {
+            try {
+                if (Schema::hasTable('doba_daily_data') && Schema::hasColumn('doba_daily_data', 'order_type')) {
+                    foreach (array_chunk($dobaRefs, 300) as $chunk) {
+                        foreach (DB::table('doba_daily_data')->whereRaw('LOWER(order_type) LIKE ?', ['%prepaid label%'])
+                            ->where(function ($w) use ($chunk) {
+                                $w->whereIn('order_no', $chunk)->orWhereIn('platform_order_no', $chunk);
+                            })->get(['order_no', 'platform_order_no']) as $d) {
+                            foreach ([(string) $d->order_no, (string) $d->platform_order_no] as $k) {
+                                if (trim($k) !== '') {
+                                    $prepaid[strtolower(trim($k))] = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        $dropShopify = [];
+        $market = [];
+        foreach ($src['marketplace'] as $m) {
+            $slug = $norm((string) ($m['mm_slug'] ?? ''));
+            $drop = preg_match(self::EXCLUDED_CHANNELS, $slug) === 1
+                || ($slug === 'doba' && isset($prepaid[strtolower(trim((string) ($m['order_id'] ?? '')))]));
+            if ($drop) {
+                if (! empty($m['shopify_id'])) {
+                    $dropShopify[(string) $m['shopify_id']] = true;
+                }
+
+                continue;
+            }
+            $market[] = $m;
+        }
+        $src['marketplace'] = $market;
+
+        $shop = [];
+        foreach ($src['shopify'] as $o) {
+            $claim = self::claimKey((string) ($o['claim_channel'] ?? ''));
+            $attrs = implode(' ', array_map(static fn ($a) => is_array($a) ? (string) ($a['name'] ?? '') : '', (array) ($o['note_attributes'] ?? [])));
+            $signals = ($o['source_name'] ?? '').' '.($o['tags'] ?? '').' '.($o['note'] ?? '').' '.$attrs;
+            $custName = trim((string) ($o['customer']['first_name'] ?? '').' '.(string) ($o['customer']['last_name'] ?? ''));
+            $shipName = trim((string) ($o['shipping_address']['name'] ?? ''));
+            $drop = isset($dropShopify[(string) ($o['id'] ?? '')])
+                || preg_match(self::EXCLUDED_CHANNELS, $norm($claim)) === 1
+                || ($claim === 'doba' && isset($prepaid[strtolower(trim((string) ($o['claim_ref'] ?? '')))]))
+                || preg_match('/temu|fluf|depop|vinted|top\s?dawg/i', $signals) === 1
+                || preg_match('/^temu\b/i', $custName) === 1
+                || preg_match('/^temu\b/i', $shipName) === 1;
+            if (! $drop) {
+                $shop[] = $o;
+            }
+        }
+        $src['shopify'] = $shop;
+
+        return $src;
     }
 
     /**
