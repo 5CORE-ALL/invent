@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class LabelStudioController extends Controller
 {
-    private const ORDERS_CACHE = 'label_studio_orders_v12'; // bumped: orders now come from the marketplaces + Shopify (not Veeqo)
+    private const ORDERS_CACHE = 'label_studio_orders_v13'; // bumped: address lookup order changed (marketplace data, Shopify copy, Veeqo last)
 
     /** Best rate found for an order (key suffix = Veeqo order id), kept so a page reload shows it without asking the carriers again. */
     private const BEST_CACHE = 'label_studio_best_';
@@ -1783,6 +1783,7 @@ class LabelStudioController extends Controller
         //   3. Veeqo, last resort
         $veeqoNote = null;
         $rows = $this->fillAddressesFromMarketplaceTables($rows);
+        $rows = $this->fillAddressesFromTikTok($rows);
         $rows = $this->fillAddressesFromNewegg($rows);
         $rows = $this->fillAddressesFromAmazon($rows);
         $rows = $this->fillAddressesFromTemu($rows, 10);
@@ -2243,6 +2244,99 @@ class LabelStudioController extends Controller
         return $out;
     }
     /**
+     * TikTok Shop (1 and 2): the order detail TikTok returned is kept in tiktok_orders / tiktok2_orders (raw_json.recipient_address).
+     * A Shopify copy is recognised by its claim (tiktokorderpushservice / tiktok2orderpushservice) or its #TT-… / #TT2-… name.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function fillAddressesFromTikTok(array $rows): array
+    {
+        $todo = [];
+        foreach ($rows as $i => $r) {
+            if (empty($r['no_address'])) {
+                continue;
+            }
+            $slug = '';
+            $cands = [(string) ($r['claim_ref'] ?? ''), (string) ($r['number'] ?? '')];
+            $type = (string) ($r['channel_type'] ?? '');
+            if ($type === 'tiktok' || $type === 'tiktok2') {
+                $slug = $type;
+            } elseif ($type === 'shopify') {
+                $key = self::claimKey((string) ($r['claim_channel'] ?? ''));
+                if ($key === 'tiktok' || $key === 'tiktok2') {
+                    $slug = $key;
+                } elseif (preg_match('/^#?TT(2)?-/i', (string) ($r['number'] ?? ''), $m) === 1) {
+                    $slug = ! empty($m[1]) ? 'tiktok2' : 'tiktok';
+                }
+            }
+            if ($slug === '') {
+                continue;
+            }
+            foreach ($cands as $c) {
+                if (preg_match('/(\d{12,})/', $c, $m) === 1) {
+                    $todo[$slug][$i] = $m[1];
+                    break;
+                }
+            }
+        }
+        if ($todo === []) {
+            return $rows;
+        }
+        $helper = new class
+        {
+            use \App\Services\MarketplaceManager\ResolvesTikTokOrderRawJson;
+
+            /** @return array<string, string>|null */
+            public function shipTo(mixed $rawJson): ?array
+            {
+                $m = $this->mapTikTokAddressToShopify($this->tikTokAddressFromRaw($this->normalizeTikTokRawJson($rawJson)));
+                if (trim((string) ($m['address1'] ?? '')) === '' || trim((string) ($m['zip'] ?? '')) === '') {
+                    return null;
+                }
+                $first = trim((string) ($m['first_name'] ?? ''));
+                $last = trim((string) ($m['last_name'] ?? ''));
+
+                return [
+                    'name' => $first === $last ? $first : trim($first.' '.$last),
+                    'company' => '',
+                    'street1' => trim((string) $m['address1']),
+                    'street2' => trim((string) ($m['address2'] ?? '')),
+                    'city' => trim((string) ($m['city'] ?? '')),
+                    'state' => trim((string) ($m['province'] ?? '')),
+                    'zip' => trim((string) $m['zip']),
+                    'country' => strtoupper(trim((string) ($m['country_code'] ?? 'US'))) ?: 'US',
+                    'phone' => trim((string) ($m['phone'] ?? '')),
+                    'email' => '',
+                ];
+            }
+        };
+        foreach ($todo as $slug => $byRow) {
+            $model = $slug === 'tiktok2' ? \App\Models\Tiktok2Order::class : \App\Models\TiktokOrder::class;
+            try {
+                if (! $model::tableReady()) {
+                    continue;
+                }
+                $orders = $model::query()->whereIn('order_id', array_map('strval', array_values(array_unique($byRow))))->get(['order_id', 'raw_json'])->keyBy(fn ($o) => (string) $o->order_id);
+            } catch (\Throwable $e) {
+                report($e);
+
+                continue;
+            }
+            foreach ($byRow as $i => $id) {
+                $o = $orders[(string) $id] ?? null;
+                $ship = $o !== null ? $helper->shipTo($o->raw_json) : null;
+                if ($ship !== null) {
+                    $ship['state'] = self::stateCode($ship['state']);
+                    $rows[$i] = $this->applyAddress($rows[$i], $ship, $slug);
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
      * Newegg keeps the buyer's ship-to on its own order table, so Newegg orders (and their Shopify copies, found by the order
      * number in the claim / number) need no other source.
      *
@@ -2572,28 +2666,43 @@ class LabelStudioController extends Controller
         }
         $queries = array_slice(array_values($queries), 0, 80);
         $index = [];
-        foreach (array_chunk($queries, 10) as $chunk) {
-            try {
-                $responses = \Illuminate\Support\Facades\Http::pool(function ($pool) use ($chunk, $base, $key) {
-                    $calls = [];
-                    foreach ($chunk as $n => $q) {
-                        $calls[] = $pool->as('q'.$n)->withoutVerifying()->timeout(25)->acceptJson()
-                            ->withHeaders(['x-api-key' => $key])
-                            ->get($base.'/orders', ['query' => '"'.$q.'"', 'page_size' => 10, 'page' => 1]);
+        $deadline = microtime(true) + 50;
+        foreach (array_chunk($queries, 4) as $chunk) {
+            // Veeqo answers 429 (too many requests) when asked quickly: the refused ones are asked again after a pause.
+            $pending = $chunk;
+            for ($attempt = 0; $attempt < 3 && $pending !== [] && microtime(true) < $deadline; $attempt++) {
+                if ($attempt > 0) {
+                    usleep(1_500_000 * $attempt);
+                }
+                $batch = array_values($pending);
+                $pending = [];
+                try {
+                    $responses = \Illuminate\Support\Facades\Http::pool(function ($pool) use ($batch, $base, $key) {
+                        $calls = [];
+                        foreach ($batch as $n => $q) {
+                            $calls[] = $pool->as('q'.$n)->withoutVerifying()->timeout(25)->acceptJson()
+                                ->withHeaders(['x-api-key' => $key])
+                                ->get($base.'/orders', ['query' => '"'.$q.'"', 'page_size' => 10, 'page' => 1]);
+                        }
+
+                        return $calls;
+                    });
+                } catch (\Throwable $e) {
+                    report($e);
+
+                    break;
+                }
+                foreach ($batch as $n => $q) {
+                    $res = $responses['q'.$n] ?? null;
+                    if ($res instanceof \Illuminate\Http\Client\Response && $res->status() === 429) {
+                        $pending[] = $q;
+
+                        continue;
                     }
-
-                    return $calls;
-                });
-            } catch (\Throwable $e) {
-                report($e);
-
-                continue;
-            }
-            foreach ($chunk as $n => $q) {
-                $res = $responses['q'.$n] ?? null;
-                $json = ($res instanceof \Illuminate\Http\Client\Response && $res->successful()) ? $res->json() : null;
-                if (is_array($json) && array_is_list($json)) {
-                    self::veeqoIndexAdd($index, $json);
+                    $json = ($res instanceof \Illuminate\Http\Client\Response && $res->successful()) ? $res->json() : null;
+                    if (is_array($json) && array_is_list($json)) {
+                        self::veeqoIndexAdd($index, $json);
+                    }
                 }
             }
         }
