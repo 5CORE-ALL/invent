@@ -954,6 +954,19 @@
         return { color: '#6c757d', label: 'flat', icon: 'fa-minus', title: 'L7 pace ≈ L30 pace (steady)' };
     }
 
+    /** History dot for E L30. Click opens the eBay 3 daily sold-units chart. */
+    function ebay3El30HistoryDotHtml(rowData) {
+        if (!rowData) return '';
+        const isParent = rowData.Parent && String(rowData.Parent).toUpperCase().startsWith('PARENT');
+        const sku = rowData['(Child) sku'] || '';
+        if (!sku || isParent) return '';
+        const skuAttr = String(sku).replace(/"/g, '&quot;');
+        return '<button type="button" class="btn btn-sm p-0 ebay3-views-chart align-middle" data-sku="' + skuAttr + '" data-metric="ebay_l30"'
+            + ' title="View E L30 history"'
+            + ' style="border:none;background:none;cursor:pointer;padding:0 2px;line-height:1;vertical-align:middle;">'
+            + '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#e83e8c;"></span></button>';
+    }
+
     /** Arrow for child rows only (parent rows have no per-SKU pace). Click opens the eBay 3 daily history chart. */
     function viewsPaceArrowHtml(rowData, metric) {
         if (!rowData) return '';
@@ -1579,7 +1592,7 @@
     /** 'badge' = channel summary series; 'sku' = per-SKU L30 View / L7 View daily history (own endpoint). */
     let ebay3ChartMode = 'badge';
     let ebay3ChartSku = '';
-    const EBAY3_SKU_VIEW_LABELS = { views: 'L30 View', l7_views: 'L7 View' };
+    const EBAY3_SKU_VIEW_LABELS = { views: 'L30 View', l7_views: 'L7 View', ebay_l30: 'E L30' };
     const EBAY3_NO_DATA_BADGE = 'No daily snapshots yet. Open this page on separate days to build history (auto-saved from summary).';
     const EBAY3_NO_DATA_SKU = 'No historical data for this SKU yet. Data appears after the metrics collection job runs.';
 
@@ -1629,12 +1642,12 @@
         loadEbay3MetricChart();
     }
 
-    /** Per-SKU L30 View / L7 View daily history (eBay 3 only: /ebay3-metrics-history). */
+    /** Per-SKU L30 View / L7 View / E L30 daily history (eBay 3 only: /ebay3-metrics-history). */
     function showEbay3SkuViewsChart(sku, metricKey) {
         if (!sku) return;
         ebay3ChartMode = 'sku';
         ebay3ChartSku = sku;
-        ebay3ChartMetricKey = (metricKey === 'l7_views') ? 'l7_views' : 'views';
+        ebay3ChartMetricKey = (metricKey === 'l7_views' || metricKey === 'ebay_l30') ? metricKey : 'views';
         ebay3ChartDays = 30;
         $('#ebay3ChartRangeSelect').val('30');
         $('#ebay3ChartModalTitle').text(ebay3ChartTitle());
@@ -1652,7 +1665,9 @@
         $('#ebay3ChartNoDataMsg').text(ebay3ChartMode === 'sku' ? EBAY3_NO_DATA_SKU : EBAY3_NO_DATA_BADGE);
 
         if (ebay3ChartMode === 'sku') {
-            const field = ebay3ChartMetricKey === 'l7_views' ? 'l7_views' : 'views';
+            const field = ebay3ChartMetricKey === 'l7_views'
+                ? 'l7_views'
+                : (ebay3ChartMetricKey === 'ebay_l30' ? 'ebay_l30' : 'views');
             ebay3ChartAjax = $.ajax({
                 url: '/ebay3-metrics-history',
                 method: 'GET',
@@ -3567,9 +3582,9 @@
                     title: "E L30",
                     field: "eBay L30",
                     hozAlign: "center",
-                    width: 72,
+                    width: 88,
                     sorter: "number",
-                    headerTooltip: "eBay units sold in the last 30 days. Arrow compares E L30 vs E L60: green up = E L30 is higher, red down = E L30 is lower, grey = equal.",
+                    headerTooltip: "eBay units sold in the last 30 days. Arrow compares E L30 vs E L60: green up = E L30 is higher, red down = E L30 is lower, grey = equal. Click the dot for daily E L30 history.",
                     formatter: function(cell) {
                         const rowData = cell.getRow().getData() || {};
                         const l30 = Math.round(parseFloat(cell.getValue()) || 0);
@@ -3579,8 +3594,9 @@
                         else if (l30 < l60) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
                         const pct = l60 > 0 ? Math.round(((l30 - l60) / l60) * 100) : (l30 > 0 ? 100 : 0);
                         const tip = 'E L30 ' + l30 + ' vs E L60 ' + l60 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
-                        return '<span style="white-space:nowrap;">' + l30 +
-                            ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                        return '<span style="white-space:nowrap;display:inline-flex;align-items:center;gap:2px;">' + l30 +
+                            ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i>' +
+                            ebay3El30HistoryDotHtml(rowData) + '</span>';
                     }
                 },
                 {
