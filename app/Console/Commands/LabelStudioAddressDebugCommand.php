@@ -197,9 +197,12 @@ class LabelStudioAddressDebugCommand extends Command
                 if ($n < 1) {
                     return 'not in newegg_order_metrics (the Newegg sync does not have order '.$digits.')';
                 }
-                $resp = app(\App\Services\MarketplaceManager\NeweggOrderDetailService::class)->fetchAndPersistOrderDetail($digits);
+                $svc = app(\App\Services\MarketplaceManager\NeweggOrderDetailService::class);
+                $resp = $svc->fetchAndPersistOrderDetail($digits);
+                $line = \App\Models\NeweggOrderMetric::query()->where('order_id', $digits)->orderBy('id')->first();
+                $ra = $line !== null ? (array) ($svc->resolveOrderRoot($line)['receipt_address'] ?? []) : [];
 
-                return 'in newegg_order_metrics; asked Newegg for the order now: '.json_encode(array_intersect_key($resp, ['success' => 1, 'message' => 1]));
+                return 'in newegg_order_metrics; asked Newegg now: '.json_encode(array_intersect_key($resp, ['success' => 1, 'message' => 1])).' ; ship-to now saved: '.mb_substr(json_encode(array_filter($ra, static fn ($v) => is_scalar($v) && trim((string) $v) !== '')), 0, 300);
             }
             if (str_starts_with($slug, 'temu')) {
                 $sn = strtoupper($ref);
@@ -237,8 +240,10 @@ class LabelStudioAddressDebugCommand extends Command
                     default => \App\Services\MarketplaceManager\Ebay3OrderDetailService::class,
                 };
                 $resp = app($svc)->fetchAndPersistOrderDetail($oid);
+                $p = json_decode((string) DB::table($t)->where('order_id', $oid)->value('raw_payload'), true);
+                $p = is_array($p) ? $p : [];
 
-                return 'in '.$t.'; asked eBay for the order now: '.mb_substr(json_encode($resp), 0, 300);
+                return 'in '.$t.'; asked eBay now: '.mb_substr(json_encode($resp), 0, 200).' ; order status='.($p['orderFulfillmentStatus'] ?? '?').'/'.($p['orderPaymentStatus'] ?? '?').' cancel='.json_encode($p['cancelStatus']['cancelState'] ?? null).' ; shipTo now saved: '.mb_substr(json_encode($p['fulfillmentStartInstructions'][0]['shippingStep']['shipTo'] ?? null), 0, 300);
             }
             $tables = ['wayfair' => ['wayfair_daily_data', 'po_number'], 'bestbuy' => ['mirakl_daily_data', 'order_id'], 'macy' => ['mirakl_daily_data', 'order_id'], 'doba' => ['doba_daily_data', 'order_no']];
             if (isset($tables[$slug])) {

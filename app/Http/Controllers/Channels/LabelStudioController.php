@@ -2689,6 +2689,11 @@ class LabelStudioController extends Controller
         $failed = false;
         $query = ['status' => 'awaiting_fulfillment', 'page_size' => 100];
         $first = $veeqo->listOrdersPage($query + ['page' => 1]);
+        for ($try = 1; ! $first['ok'] && $try <= 2; $try++) {
+            // usually "429 too many requests": wait a moment and ask again
+            sleep(2 * $try);
+            $first = $veeqo->listOrdersPage($query + ['page' => 1]);
+        }
         if (! $first['ok']) {
             $note = 'Veeqo could not be read for the missing addresses: '.$first['msg'];
         } else {
