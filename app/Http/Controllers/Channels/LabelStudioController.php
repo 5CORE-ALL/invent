@@ -12,6 +12,7 @@ use App\Support\Marketplace\ListingManagerAmazonHydrator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
@@ -1776,12 +1777,17 @@ class LabelStudioController extends Controller
                 report($e);
             }
         }
-        // Marketplace / Shopify rows that still have no delivery address (Temu, Amazon ... hide it): ask Veeqo for it.
+        // Delivery address, in this order (each step only touches rows that still have none):
+        //   1. the marketplace's own data: saved orders (Best Buy, Macy's, Wayfair, Doba, Newegg, eBay) or its API (Amazon, Temu)
+        //   2. the Shopify copy of the same order
+        //   3. Veeqo, last resort
         $veeqoNote = null;
-        $rows = $this->fillAddressesFromVeeqo($rows, $veeqoNote);
+        $rows = $this->fillAddressesFromMarketplaceTables($rows);
         $rows = $this->fillAddressesFromNewegg($rows);
         $rows = $this->fillAddressesFromAmazon($rows);
         $rows = $this->fillAddressesFromTemu($rows, 10);
+        $rows = $this->shareAddressWithCopies($rows);
+        $rows = $this->fillAddressesFromVeeqo($rows, $veeqoNote);
         $rows = $this->shareAddressWithCopies($rows);
 
         $errors = array_values(array_filter([$src['error'], $src['shopify_error'], $veeqoNote]));
@@ -1800,7 +1806,7 @@ class LabelStudioController extends Controller
     private static function claimKey(string $channel): string
     {
         $k = strtolower(trim($channel));
-        $k = preg_replace('/(orderpushservice|orderpush|pushservice)$/', '', $k) ?? $k;
+        $k = preg_replace('/[\s_-]*(order[\s_-]*)?push([\s_-]*service)?$/', '', $k) ?? $k;
 
         return trim($k, " _-");
     }
@@ -2068,6 +2074,173 @@ class LabelStudioController extends Controller
         }
 
         return $rows;
+    }
+    /** Marketplace slug => where its own saved orders keep the buyer ship-to. 'keys' = columns that hold the order number. */
+    private const ADDRESS_TABLES = [
+        'wayfair' => ['table' => 'wayfair_daily_data', 'keys' => ['po_number'], 'name' => ['customer_name'], 'street1' => 'customer_address1', 'street2' => 'customer_address2', 'city' => 'customer_city', 'state' => 'customer_state', 'zip' => 'customer_postal_code', 'country' => 'customer_country', 'phone' => 'customer_phone', 'email' => ''],
+        'bestbuy' => ['table' => 'mirakl_daily_data', 'keys' => ['order_id', 'channel_order_id'], 'name' => ['shipping_first_name', 'shipping_last_name'], 'street1' => 'shipping_street', 'street2' => '', 'city' => 'shipping_city', 'state' => 'shipping_state', 'zip' => 'shipping_zip', 'country' => 'shipping_country', 'phone' => '', 'email' => ''],
+        'macy' => ['table' => 'mirakl_daily_data', 'keys' => ['order_id', 'channel_order_id'], 'name' => ['shipping_first_name', 'shipping_last_name'], 'street1' => 'shipping_street', 'street2' => '', 'city' => 'shipping_city', 'state' => 'shipping_state', 'zip' => 'shipping_zip', 'country' => 'shipping_country', 'phone' => '', 'email' => ''],
+        'doba' => ['table' => 'doba_daily_data', 'keys' => ['order_no', 'platform_order_no'], 'name' => ['receiver_name'], 'street1' => 'shipping_address1', 'street2' => 'shipping_address2', 'city' => 'shipping_city', 'state' => 'shipping_state', 'zip' => 'shipping_postal_code', 'country' => 'shipping_country', 'phone' => 'receiver_phone', 'email' => 'receiver_email'],
+    ];
+
+    /**
+     * The marketplaces' own APIs do send the buyer and the ship-to, and our sync already saves them in each marketplace's order
+     * table. Rows without an address read it from there (marketplace rows, and Shopify copies that an order claim ties to the
+     * marketplace), so no other source is needed for those channels. eBay keeps it inside the saved order payload.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function fillAddressesFromMarketplaceTables(array $rows): array
+    {
+        // slug => [row index => order number]
+        $want = [];
+        foreach ($rows as $i => $r) {
+            if (empty($r['no_address'])) {
+                continue;
+            }
+            $slug = (string) ($r['channel_type'] ?? '');
+            $number = trim((string) ($r['number'] ?? ''));
+            if ($slug === 'shopify') {
+                $slug = self::claimKey((string) ($r['claim_channel'] ?? ''));
+                $number = trim((string) ($r['claim_ref'] ?? ''));
+            }
+            if ($number === '' || (! isset(self::ADDRESS_TABLES[$slug]) && ! preg_match('/^ebay[123]$/', $slug))) {
+                continue;
+            }
+            $want[$slug][$i] = $number;
+        }
+        foreach ($want as $slug => $byRow) {
+            try {
+                $found = str_starts_with($slug, 'ebay') ? $this->ebayShipTos($slug, array_values(array_unique($byRow))) : $this->tableShipTos($slug, array_values(array_unique($byRow)));
+            } catch (\Throwable $e) {
+                report($e);
+
+                continue;
+            }
+            foreach ($byRow as $i => $number) {
+                $hit = $found[strtolower($number)] ?? null;
+                if ($hit !== null) {
+                    $rows[$i] = $this->applyAddress($rows[$i], $hit, $slug);
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  list<string>  $numbers
+     * @return array<string, array<string, string>> lower-case order number => ship-to
+     */
+    private function tableShipTos(string $slug, array $numbers): array
+    {
+        $cfg = self::ADDRESS_TABLES[$slug];
+        if (! Schema::hasTable($cfg['table'])) {
+            return [];
+        }
+        $cols = array_flip(Schema::getColumnListing($cfg['table']));
+        $keys = array_values(array_filter($cfg['keys'], static fn ($k) => isset($cols[$k])));
+        $need = array_values(array_filter(array_merge((array) $cfg['name'], [$cfg['street1'], $cfg['street2'], $cfg['city'], $cfg['state'], $cfg['zip'], $cfg['country'], $cfg['phone'], $cfg['email']]), static fn ($c) => $c !== '' && isset($cols[$c])));
+        if ($keys === [] || ! isset($cols[$cfg['street1']]) || ! isset($cols[$cfg['zip']])) {
+            return [];
+        }
+        $out = [];
+        foreach (array_chunk($numbers, 400) as $chunk) {
+            $q = DB::table($cfg['table'])->where(function ($w) use ($keys, $chunk) {
+                foreach ($keys as $k) {
+                    $w->orWhereIn($k, $chunk);
+                }
+            });
+            foreach ($q->get(array_values(array_unique(array_merge($keys, $need)))) as $row) {
+                $row = (array) $row;
+                $v = static fn (string $c): string => $c !== '' && isset($row[$c]) ? trim((string) $row[$c]) : '';
+                if ($v($cfg['street1']) === '' || $v($cfg['zip']) === '') {
+                    continue;
+                }
+                $ship = [
+                    'name' => trim(implode(' ', array_map($v, (array) $cfg['name']))),
+                    'company' => '',
+                    'street1' => $v($cfg['street1']),
+                    'street2' => $v($cfg['street2']),
+                    'city' => $v($cfg['city']),
+                    'state' => self::stateCode($v($cfg['state'])),
+                    'zip' => $v($cfg['zip']),
+                    'country' => preg_match('/^(|us|usa|united states.*)$/i', $v($cfg['country'])) === 1 ? 'US' : $v($cfg['country']),
+                    'phone' => $v($cfg['phone']),
+                    'email' => $v($cfg['email']),
+                ];
+                foreach ($keys as $k) {
+                    $key = strtolower(trim((string) ($row[$k] ?? '')));
+                    if ($key !== '') {
+                        $out[$key] ??= $ship;
+                    }
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * eBay keeps the order as sent by eBay: fulfillmentStartInstructions[].shippingStep.shipTo.
+     *
+     * @param  list<string>  $numbers
+     * @return array<string, array<string, string>>
+     */
+    private function ebayShipTos(string $slug, array $numbers): array
+    {
+        $table = $slug.'_order_metrics';
+        if (! Schema::hasTable($table) || ! Schema::hasColumn($table, 'raw_payload')) {
+            return [];
+        }
+        $out = [];
+        foreach (array_chunk($numbers, 300) as $chunk) {
+            $rows = DB::table($table)->where(function ($w) use ($chunk) {
+                $w->whereIn('order_id', $chunk)->orWhereIn('order_number', $chunk);
+            })->get(['order_id', 'order_number', 'raw_payload']);
+            foreach ($rows as $row) {
+                $p = json_decode((string) $row->raw_payload, true);
+                if (! is_array($p)) {
+                    continue;
+                }
+                $st = [];
+                foreach ((array) ($p['fulfillmentStartInstructions'] ?? []) as $fi) {
+                    if (is_array($fi['shippingStep']['shipTo'] ?? null)) {
+                        $st = $fi['shippingStep']['shipTo'];
+                        break;
+                    }
+                }
+                if ($st === [] && is_array($p['shipTo'] ?? null)) {
+                    $st = $p['shipTo'];
+                }
+                $a = is_array($st['contactAddress'] ?? null) ? $st['contactAddress'] : [];
+                $street = trim((string) ($a['addressLine1'] ?? ''));
+                $zip = trim((string) ($a['postalCode'] ?? ''));
+                if ($street === '' || $zip === '') {
+                    continue;
+                }
+                $ship = [
+                    'name' => trim((string) ($st['fullName'] ?? '')),
+                    'company' => '',
+                    'street1' => $street,
+                    'street2' => trim((string) ($a['addressLine2'] ?? '')),
+                    'city' => trim((string) ($a['city'] ?? '')),
+                    'state' => self::stateCode(trim((string) ($a['stateOrProvince'] ?? ''))),
+                    'zip' => $zip,
+                    'country' => strtoupper(trim((string) ($a['countryCode'] ?? 'US'))) ?: 'US',
+                    'phone' => trim((string) ($st['primaryPhone']['phoneNumber'] ?? '')),
+                    'email' => trim((string) ($st['email'] ?? '')),
+                ];
+                foreach ([(string) $row->order_id, (string) $row->order_number] as $k) {
+                    if (trim($k) !== '') {
+                        $out[strtolower(trim($k))] ??= $ship;
+                    }
+                }
+            }
+        }
+
+        return $out;
     }
     /**
      * Newegg keeps the buyer's ship-to on its own order table, so Newegg orders (and their Shopify copies, found by the order
