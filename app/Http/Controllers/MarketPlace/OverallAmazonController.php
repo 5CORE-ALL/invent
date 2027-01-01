@@ -5539,7 +5539,7 @@ class OverallAmazonController extends Controller
                         'cvr_percent' => $cvr,
                         'ad_percent' => round((float) ($dataByDate[$todayKey]['ad_percent'] ?? 0), 2),
                         'a_l30' => $aL30,
-                        'inv' => $dataByDate[$todayKey]['inv'] ?? null,
+                        'inv' => $dataByDate[$todayKey]['inv'] ?? $this->amazonCurrentShopifyInvForSku($skuNorm),
                         'inv_amz' => $dataByDate[$todayKey]['inv_amz'] ?? null,
                         'l30' => $dataByDate[$todayKey]['l30'] ?? null,
                         'prmt_pct' => $prmtLive,
@@ -5642,9 +5642,124 @@ class OverallAmazonController extends Controller
             }
         }
 
+        if ($skuNorm) {
+            $this->amazonFillSkuInvOnHistory($dataByDate, $skuNorm, $startDate, $endDate);
+        }
+
         ksort($dataByDate);
 
         return response()->json(array_values($dataByDate));
+    }
+
+    /**
+     * INV chart reads amazon_sku_daily_data.inv. Snapshots stopped storing INV,
+     * so fill missing days from Shopify inventory history and pin today to live INV.
+     *
+     * @param  array<string, array<string, mixed>>  $dataByDate
+     */
+    private function amazonFillSkuInvOnHistory(array &$dataByDate, string $skuNorm, ?Carbon $startDate, Carbon $endDate): void
+    {
+        $skuKey = ShopifySku::normalizeSkuForShopifyLookup($skuNorm) ?: $skuNorm;
+        $liveInv = $this->amazonCurrentShopifyInvForSku($skuNorm);
+        $histStart = $startDate ? $startDate->copy() : $endDate->copy()->subDays(29);
+        if (! $startDate && $dataByDate !== []) {
+            $keys = array_keys($dataByDate);
+            sort($keys);
+            $histStart = Carbon::parse((string) $keys[0], 'America/Los_Angeles')->startOfDay();
+        }
+        $invHist = [];
+        $carryInv = null;
+        if (Schema::hasTable('shopifysku_inventory_history')) {
+            $skuMatch = function ($q) use ($skuNorm, $skuKey) {
+                $q->where('sku', $skuNorm)->orWhere('sku', $skuKey);
+            };
+            $prior = DB::table('shopifysku_inventory_history')
+                ->where($skuMatch)
+                ->where('snapshot_date', '<', $histStart->toDateString())
+                ->orderByDesc('snapshot_date')
+                ->orderByDesc('id')
+                ->first(['sku', 'snapshot_date', 'closing_inventory']);
+            if ($prior) {
+                $carryInv = (int) ($prior->closing_inventory ?? 0);
+            }
+            DB::table('shopifysku_inventory_history')
+                ->whereBetween('snapshot_date', [$histStart->toDateString(), $endDate->toDateString()])
+                ->where($skuMatch)
+                ->orderBy('id')
+                ->get(['sku', 'snapshot_date', 'closing_inventory'])
+                ->each(function ($row) use (&$invHist, $skuKey) {
+                    $norm = ShopifySku::normalizeSkuForShopifyLookup((string) ($row->sku ?? ''));
+                    if ($norm !== $skuKey && strtoupper(trim((string) $row->sku)) !== $skuKey) {
+                        return;
+                    }
+                    $invHist[Carbon::parse($row->snapshot_date)->toDateString()] = (int) ($row->closing_inventory ?? 0);
+                });
+        }
+
+        $todayKey = $endDate->toDateString();
+        $currentDate = $histStart->copy();
+        while ($currentDate->lte($endDate)) {
+            $dateKey = $currentDate->format('Y-m-d');
+            $inv = null;
+            if (isset($invHist[$dateKey])) {
+                $inv = (int) $invHist[$dateKey];
+            } elseif (isset($dataByDate[$dateKey]['inv']) && $dataByDate[$dateKey]['inv'] !== null && $dataByDate[$dateKey]['inv'] !== '') {
+                $inv = (int) $dataByDate[$dateKey]['inv'];
+            } elseif ($carryInv !== null) {
+                $inv = $carryInv;
+            } elseif ($liveInv !== null) {
+                $inv = $liveInv;
+            }
+
+            if ($dateKey === $todayKey && $liveInv !== null) {
+                $inv = $liveInv;
+            }
+
+            if ($inv !== null) {
+                $carryInv = $inv;
+                if (! isset($dataByDate[$dateKey])) {
+                    $dataByDate[$dateKey] = [
+                        'date' => $dateKey,
+                        'full_date' => $dateKey,
+                        'source' => $dateKey === $todayKey ? 'live' : 'snapshot',
+                        'date_formatted' => $currentDate->format('M d'),
+                        'price' => 0,
+                        'sprice' => 0,
+                        'views' => 0,
+                        'cvr_percent' => 0,
+                        'a_l30' => 0,
+                        'inv' => $inv,
+                        'inv_amz' => null,
+                        'l30' => null,
+                    ];
+                } else {
+                    $dataByDate[$dateKey]['inv'] = $inv;
+                }
+            }
+
+            $currentDate->addDay();
+        }
+    }
+
+    private function amazonCurrentShopifyInvForSku(string $skuNorm): ?int
+    {
+        $skuKey = ShopifySku::normalizeSkuForShopifyLookup($skuNorm) ?: $skuNorm;
+        $row = ShopifySku::query()
+            ->where(function ($q) use ($skuNorm, $skuKey) {
+                $q->where('sku', $skuNorm)->orWhere('sku', $skuKey);
+            })
+            ->orderBy('id')
+            ->first(['sku', 'inv']);
+        if (! $row) {
+            $row = ShopifySku::query()
+                ->whereNotNull('sku')
+                ->get(['sku', 'inv'])
+                ->first(function ($item) use ($skuKey) {
+                    return ShopifySku::normalizeSkuForShopifyLookup((string) $item->sku) === $skuKey;
+                });
+        }
+
+        return $row && $row->inv !== null ? (int) $row->inv : null;
     }
 
     private function amazonSkuDailyRecordsForSku(string $skuNorm, ?string $fromDate, ?string $toDate)

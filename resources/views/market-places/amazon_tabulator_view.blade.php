@@ -2734,6 +2734,8 @@
             if (currentSkuChartMetric === 'prmt' && r.prmt_pct != null && r.prmt_pct !== '' && isFinite(Number(r.prmt_pct))) return false;
             if (currentSkuChartMetric === 'push_prc' && Number(r.push_prc) > 0) return false;
             if (currentSkuChartMetric === 'sprice' && Number(r.sprice) > 0) return false;
+            if (currentSkuChartMetric === 'inv' && r.inv != null && r.inv !== '' && isFinite(Number(r.inv))) return false;
+            if (currentSkuChartMetric === 'inv_amz' && r.inv_amz != null && r.inv_amz !== '' && isFinite(Number(r.inv_amz))) return false;
             const views = Number(r.views || r.total_views || 0);
             const aL30 = Number(r.a_l30 || 0);
             const cvr = Number(r.cvr_percent || r.avg_cvr_percent || 0);
@@ -3272,12 +3274,16 @@
                         const liveSprice = (typeof amazonRowSprice === 'function')
                             ? amazonRowSprice(liveRow)
                             : (parseFloat(liveRow.SPRICE) || 0);
+                        const liveInv = parseFloat(liveRow.INV);
+                        const liveInvAmz = parseFloat(liveRow.INV_AMZ);
                         if (last && (lastKey === today || last.date_formatted === todayLabel)) {
                             last.cvr_percent = liveCvr;
                             last.views = sess30;
                             last.a_l30 = aL30;
                             last.price = parseFloat(liveRow.price || last.price) || last.price;
                             if (liveSprice > 0) last.sprice = liveSprice;
+                            if (isFinite(liveInv)) last.inv = liveInv;
+                            if (isFinite(liveInvAmz)) last.inv_amz = liveInvAmz;
                             last.source = 'live';
                         } else {
                             data.push({
@@ -3287,6 +3293,8 @@
                                 cvr_percent: liveCvr,
                                 views: sess30,
                                 a_l30: aL30,
+                                inv: isFinite(liveInv) ? liveInv : null,
+                                inv_amz: isFinite(liveInvAmz) ? liveInvAmz : null,
                                 price: parseFloat(liveRow.price) || 0,
                                 sprice: liveSprice > 0 ? liveSprice : (parseFloat(liveRow.price) || 0),
                                 source: 'live'
@@ -3308,8 +3316,8 @@
                     const intFmt = v => Math.round(Number(v) || 0).toLocaleString('en-US');
                     const values = isCvr ? data.map(d => Number(d.cvr_percent) || 0)
                         : isViews ? data.map(d => Number(d.views) || 0)
-                        : isInv ? data.map(d => Number(d.inv) ?? 0)
-                        : isInvAmz ? data.map(d => Number(d.inv_amz) ?? 0)
+                        : isInv ? data.map(d => (d.inv == null || d.inv === '' || !isFinite(Number(d.inv))) ? null : Number(d.inv))
+                        : isInvAmz ? data.map(d => (d.inv_amz == null || d.inv_amz === '' || !isFinite(Number(d.inv_amz))) ? null : Number(d.inv_amz))
                         : isAl30 ? data.map(d => Number(d.a_l30) || 0)
                         : isOvl30 ? data.map(d => Number(d.l30) ?? 0)
                         : isSprice ? data.map(d => {
