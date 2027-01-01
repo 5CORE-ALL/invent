@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class LabelStudioController extends Controller
 {
-    private const ORDERS_CACHE = 'label_studio_orders_v12'; // bumped: orders now come from the marketplaces + Shopify (not Veeqo)
+    private const ORDERS_CACHE = 'label_studio_orders_v13'; // bumped: address lookup order changed (marketplace data, Shopify copy, Veeqo last)
 
     /** Best rate found for an order (key suffix = Veeqo order id), kept so a page reload shows it without asking the carriers again. */
     private const BEST_CACHE = 'label_studio_best_';
@@ -1782,7 +1782,11 @@ class LabelStudioController extends Controller
         //   2. the Shopify copy of the same order
         //   3. Veeqo, last resort
         $veeqoNote = null;
+        $this->liveLeft = 12;
+        $this->liveDeadline = microtime(true) + 40;
         $rows = $this->fillAddressesFromMarketplaceTables($rows);
+        $rows = $this->fillAddressesFromTikTok($rows);
+        $rows = $this->fillAddressesFromNeweggOrders($rows);
         $rows = $this->fillAddressesFromNewegg($rows);
         $rows = $this->fillAddressesFromAmazon($rows);
         $rows = $this->fillAddressesFromTemu($rows, 10);
@@ -2064,7 +2068,7 @@ class LabelStudioController extends Controller
                 $r[$f] = $have[$k][$f] ?? ($r[$f] ?? '');
             }
             foreach (['name', 'phone', 'email'] as $f) {
-                if (trim((string) ($r[$f] ?? '')) === '' || ($f === 'name' && preg_match('/^\s*(\w+\s+)?customer\s*$/i', (string) $r[$f]) === 1)) {
+                if (trim((string) ($r[$f] ?? '')) === '' || ($f === 'name' && preg_match('/^\s*([\w.]+\s+){0,3}customer\s*$/i', (string) $r[$f]) === 1)) {
                     $r[$f] = $have[$k][$f] ?? ($r[$f] ?? '');
                 }
             }
@@ -2118,11 +2122,80 @@ class LabelStudioController extends Controller
 
                 continue;
             }
+            $left = [];
             foreach ($byRow as $i => $number) {
                 $hit = $found[strtolower($number)] ?? null;
                 if ($hit !== null) {
                     $rows[$i] = $this->applyAddress($rows[$i], $hit, $slug);
+                } else {
+                    $left[$i] = $number;
                 }
+            }
+            // eBay's order list does not carry the ship-to; the order itself does: ask eBay for those orders and read it again.
+            if ($left !== [] && preg_match('/^ebay[123]$/', (string) $slug) === 1) {
+                $rows = $this->refreshEbayAndFill($rows, (string) $slug, $left);
+            }
+        }
+
+        return $rows;
+    }
+
+    /** How many live marketplace calls (eBay / Newegg order detail) one list build may still make, and until when. */
+    private int $liveLeft = 0;
+
+    private float $liveDeadline = 0.0;
+
+    private function liveAllowed(string $key): bool
+    {
+        return $this->liveLeft > 0 && microtime(true) < $this->liveDeadline && ! Cache::has('ls_live_none:'.$key);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $rows
+     * @param  array<int, string>  $left  row index => eBay order number that had no ship-to in the saved payload
+     * @return list<array<string, mixed>>
+     */
+    private function refreshEbayAndFill(array $rows, string $slug, array $left): array
+    {
+        $service = match ($slug) {
+            'ebay1' => \App\Services\MarketplaceManager\Ebay1OrderDetailService::class,
+            'ebay2' => \App\Services\MarketplaceManager\Ebay2OrderDetailService::class,
+            default => \App\Services\MarketplaceManager\Ebay3OrderDetailService::class,
+        };
+        $table = $slug.'_order_metrics';
+        $asked = [];
+        foreach (array_unique($left) as $number) {
+            if (! $this->liveAllowed($slug.':'.strtolower($number))) {
+                continue;
+            }
+            try {
+                $orderId = (string) (DB::table($table)->where('order_id', $number)->orWhere('order_number', $number)->value('order_id') ?: $number);
+                $this->liveLeft--;
+                app($service)->fetchAndPersistOrderDetail($orderId);
+                $asked[] = $number;
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+        if ($asked === []) {
+            return $rows;
+        }
+        try {
+            $found = $this->ebayShipTos($slug, $asked);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return $rows;
+        }
+        foreach ($left as $i => $number) {
+            if (! in_array($number, $asked, true)) {
+                continue;
+            }
+            $hit = $found[strtolower($number)] ?? null;
+            if ($hit !== null) {
+                $rows[$i] = $this->applyAddress($rows[$i], $hit, $slug);
+            } else {
+                Cache::put('ls_live_none:'.$slug.':'.strtolower($number), 1, now()->addMinutes(30));
             }
         }
 
@@ -2242,6 +2315,172 @@ class LabelStudioController extends Controller
 
         return $out;
     }
+    /**
+     * Newegg: the order the Newegg sync saved (newegg_order_metrics, the ship-to sits in its payload); when that payload has no
+     * ship-to the order is asked from Newegg (order detail call) and saved.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function fillAddressesFromNeweggOrders(array $rows): array
+    {
+        $todo = [];
+        foreach ($rows as $i => $r) {
+            if (empty($r['no_address'])) {
+                continue;
+            }
+            if (($r['channel_type'] ?? '') !== 'newegg' && ! str_starts_with(self::claimKey((string) ($r['claim_channel'] ?? '')), 'newegg')) {
+                continue;
+            }
+            foreach ([(string) ($r['claim_ref'] ?? ''), (string) ($r['number'] ?? '')] as $cand) {
+                if (preg_match('/^\d{6,}$/', trim($cand)) === 1) {
+                    $todo[$i] = trim($cand);
+                    break;
+                }
+            }
+        }
+        if ($todo === [] || ! Schema::hasTable('newegg_order_metrics')) {
+            return $rows;
+        }
+        try {
+            $svc = app(\App\Services\MarketplaceManager\NeweggOrderDetailService::class);
+            $read = function (string $no) use ($svc): ?array {
+                foreach (\App\Models\NeweggOrderMetric::query()->where('order_id', $no)->orderBy('id')->get() as $line) {
+                    $a = (array) ($svc->resolveOrderRoot($line)['receipt_address'] ?? []);
+                    if (trim((string) ($a['address'] ?? '')) !== '' && trim((string) ($a['zip'] ?? '')) !== '') {
+                        $s = static fn (string $k): string => trim((string) ($a[$k] ?? ''));
+
+                        return [
+                            'name' => $s('contact_person'), 'company' => $s('company'), 'street1' => $s('address'), 'street2' => $s('address2'),
+                            'city' => $s('city'), 'state' => self::stateCode($s('province')), 'zip' => $s('zip'),
+                            'country' => preg_match('/^(|us|usa|united states.*)$/i', $s('country')) === 1 ? 'US' : $s('country'),
+                            'phone' => $s('phone_number') ?: $s('mobile_no'), 'email' => $s('email'),
+                        ];
+                    }
+                }
+
+                return null;
+            };
+        } catch (\Throwable $e) {
+            report($e);
+
+            return $rows;
+        }
+        foreach ($todo as $i => $no) {
+            try {
+                $ship = $read($no);
+                if ($ship === null && $this->liveAllowed('newegg:'.$no)) {
+                    $this->liveLeft--;
+                    $svc->fetchAndPersistOrderDetail($no);
+                    $ship = $read($no);
+                    if ($ship === null) {
+                        Cache::put('ls_live_none:newegg:'.$no, 1, now()->addMinutes(30));
+                    }
+                }
+                if ($ship !== null) {
+                    $rows[$i] = $this->applyAddress($rows[$i], $ship, 'newegg');
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * TikTok Shop (1 and 2): the order detail TikTok returned is kept in tiktok_orders / tiktok2_orders (raw_json.recipient_address).
+     * A Shopify copy is recognised by its claim (tiktokorderpushservice / tiktok2orderpushservice) or its #TT-… / #TT2-… name.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function fillAddressesFromTikTok(array $rows): array
+    {
+        $todo = [];
+        foreach ($rows as $i => $r) {
+            if (empty($r['no_address'])) {
+                continue;
+            }
+            $slug = '';
+            $cands = [(string) ($r['claim_ref'] ?? ''), (string) ($r['number'] ?? '')];
+            $type = (string) ($r['channel_type'] ?? '');
+            if ($type === 'tiktok' || $type === 'tiktok2') {
+                $slug = $type;
+            } elseif ($type === 'shopify') {
+                $key = self::claimKey((string) ($r['claim_channel'] ?? ''));
+                if ($key === 'tiktok' || $key === 'tiktok2') {
+                    $slug = $key;
+                } elseif (preg_match('/^#?TT(2)?-/i', (string) ($r['number'] ?? ''), $m) === 1) {
+                    $slug = ! empty($m[1]) ? 'tiktok2' : 'tiktok';
+                }
+            }
+            if ($slug === '') {
+                continue;
+            }
+            foreach ($cands as $c) {
+                if (preg_match('/(\d{12,})/', $c, $m) === 1) {
+                    $todo[$slug][$i] = $m[1];
+                    break;
+                }
+            }
+        }
+        if ($todo === []) {
+            return $rows;
+        }
+        $helper = new class
+        {
+            use \App\Services\MarketplaceManager\ResolvesTikTokOrderRawJson;
+
+            /** @return array<string, string>|null */
+            public function shipTo(mixed $rawJson): ?array
+            {
+                $m = $this->mapTikTokAddressToShopify($this->tikTokAddressFromRaw($this->normalizeTikTokRawJson($rawJson)));
+                if (trim((string) ($m['address1'] ?? '')) === '' || trim((string) ($m['zip'] ?? '')) === '') {
+                    return null;
+                }
+                $first = trim((string) ($m['first_name'] ?? ''));
+                $last = trim((string) ($m['last_name'] ?? ''));
+
+                return [
+                    'name' => $first === $last ? $first : trim($first.' '.$last),
+                    'company' => '',
+                    'street1' => trim((string) $m['address1']),
+                    'street2' => trim((string) ($m['address2'] ?? '')),
+                    'city' => trim((string) ($m['city'] ?? '')),
+                    'state' => trim((string) ($m['province'] ?? '')),
+                    'zip' => trim((string) $m['zip']),
+                    'country' => strtoupper(trim((string) ($m['country_code'] ?? 'US'))) ?: 'US',
+                    'phone' => trim((string) ($m['phone'] ?? '')),
+                    'email' => '',
+                ];
+            }
+        };
+        foreach ($todo as $slug => $byRow) {
+            $model = $slug === 'tiktok2' ? \App\Models\Tiktok2Order::class : \App\Models\TiktokOrder::class;
+            try {
+                if (! $model::tableReady()) {
+                    continue;
+                }
+                $orders = $model::query()->whereIn('order_id', array_map('strval', array_values(array_unique($byRow))))->get(['order_id', 'raw_json'])->keyBy(fn ($o) => (string) $o->order_id);
+            } catch (\Throwable $e) {
+                report($e);
+
+                continue;
+            }
+            foreach ($byRow as $i => $id) {
+                $o = $orders[(string) $id] ?? null;
+                $ship = $o !== null ? $helper->shipTo($o->raw_json) : null;
+                if ($ship !== null) {
+                    $ship['state'] = self::stateCode($ship['state']);
+                    $rows[$i] = $this->applyAddress($rows[$i], $ship, $slug);
+                }
+            }
+        }
+
+        return $rows;
+    }
+
     /**
      * Newegg keeps the buyer's ship-to on its own order table, so Newegg orders (and their Shopify copies, found by the order
      * number in the claim / number) need no other source.
@@ -2365,7 +2604,7 @@ class LabelStudioController extends Controller
                 $r['zip'] = $pick(['PostalCode', 'postalCode']);
                 $r['country'] = $pick(['CountryCode', 'countryCode']) ?: 'US';
                 $name = $pick(['Name', 'name']);
-                if ($name !== '' && (preg_match('/^\s*(\w+\s+)?customer\s*$/i', (string) ($r['name'] ?? '')) === 1 || trim((string) ($r['name'] ?? '')) === '')) {
+                if ($name !== '' && (preg_match('/^\s*([\w.]+\s+){0,3}customer\s*$/i', (string) ($r['name'] ?? '')) === 1 || trim((string) ($r['name'] ?? '')) === '')) {
                     $r['name'] = $name;
                 }
                 if (trim((string) ($r['phone'] ?? '')) === '') {
@@ -2417,7 +2656,7 @@ class LabelStudioController extends Controller
     /** True for a row that still needs a delivery address (none, or only the placeholder name "Temu Customer" / "Amazon Customer"). */
     private static function needsAddress(array $r): bool
     {
-        return ! empty($r['no_address']) || preg_match('/^\s*(\w+\s+)?customer\s*$/i', (string) ($r['name'] ?? '')) === 1;
+        return ! empty($r['no_address']) || preg_match('/^\s*([\w.]+\s+){0,3}customer\s*$/i', (string) ($r['name'] ?? '')) === 1;
     }
 
     /**
@@ -2572,28 +2811,43 @@ class LabelStudioController extends Controller
         }
         $queries = array_slice(array_values($queries), 0, 80);
         $index = [];
-        foreach (array_chunk($queries, 10) as $chunk) {
-            try {
-                $responses = \Illuminate\Support\Facades\Http::pool(function ($pool) use ($chunk, $base, $key) {
-                    $calls = [];
-                    foreach ($chunk as $n => $q) {
-                        $calls[] = $pool->as('q'.$n)->withoutVerifying()->timeout(25)->acceptJson()
-                            ->withHeaders(['x-api-key' => $key])
-                            ->get($base.'/orders', ['query' => '"'.$q.'"', 'page_size' => 10, 'page' => 1]);
+        $deadline = microtime(true) + 50;
+        foreach (array_chunk($queries, 4) as $chunk) {
+            // Veeqo answers 429 (too many requests) when asked quickly: the refused ones are asked again after a pause.
+            $pending = $chunk;
+            for ($attempt = 0; $attempt < 3 && $pending !== [] && microtime(true) < $deadline; $attempt++) {
+                if ($attempt > 0) {
+                    usleep(1_500_000 * $attempt);
+                }
+                $batch = array_values($pending);
+                $pending = [];
+                try {
+                    $responses = \Illuminate\Support\Facades\Http::pool(function ($pool) use ($batch, $base, $key) {
+                        $calls = [];
+                        foreach ($batch as $n => $q) {
+                            $calls[] = $pool->as('q'.$n)->withoutVerifying()->timeout(25)->acceptJson()
+                                ->withHeaders(['x-api-key' => $key])
+                                ->get($base.'/orders', ['query' => '"'.$q.'"', 'page_size' => 10, 'page' => 1]);
+                        }
+
+                        return $calls;
+                    });
+                } catch (\Throwable $e) {
+                    report($e);
+
+                    break;
+                }
+                foreach ($batch as $n => $q) {
+                    $res = $responses['q'.$n] ?? null;
+                    if ($res instanceof \Illuminate\Http\Client\Response && $res->status() === 429) {
+                        $pending[] = $q;
+
+                        continue;
                     }
-
-                    return $calls;
-                });
-            } catch (\Throwable $e) {
-                report($e);
-
-                continue;
-            }
-            foreach ($chunk as $n => $q) {
-                $res = $responses['q'.$n] ?? null;
-                $json = ($res instanceof \Illuminate\Http\Client\Response && $res->successful()) ? $res->json() : null;
-                if (is_array($json) && array_is_list($json)) {
-                    self::veeqoIndexAdd($index, $json);
+                    $json = ($res instanceof \Illuminate\Http\Client\Response && $res->successful()) ? $res->json() : null;
+                    if (is_array($json) && array_is_list($json)) {
+                        self::veeqoIndexAdd($index, $json);
+                    }
                 }
             }
         }
@@ -2661,7 +2915,7 @@ class LabelStudioController extends Controller
                 $r[$f] = (string) ($a[$f] ?? '');
             }
         }
-        $placeholder = preg_match('/^\s*(\w+\s+)?customer\s*$/i', (string) ($r['name'] ?? '')) === 1 || trim((string) ($r['name'] ?? '')) === '';
+        $placeholder = preg_match('/^\s*([\w.]+\s+){0,3}customer\s*$/i', (string) ($r['name'] ?? '')) === 1 || trim((string) ($r['name'] ?? '')) === '';
         if ($placeholder && trim((string) ($a['name'] ?? '')) !== '') {
             $r['name'] = (string) $a['name'];
         }

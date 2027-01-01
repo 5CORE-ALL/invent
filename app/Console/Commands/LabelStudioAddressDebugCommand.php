@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Services\MarketplaceManager\MarketplaceShopifyStores;
 use App\Services\MarketplaceManager\ShopifyRestClient;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -17,13 +18,21 @@ use Illuminate\Support\Facades\Schema;
  */
 class LabelStudioAddressDebugCommand extends Command
 {
-    protected $signature = 'label-studio:address-debug {ref : marketplace order number or Shopify order number} {--temu : also ask Temu (saves what it returns)}';
+    protected $signature = 'label-studio:address-debug {ref? : marketplace order number or Shopify order number} {--temu : also ask Temu (saves what it returns)} {--missing : build the whole list now and explain every order that still has no address}';
 
-    protected $description = 'Show the order claim, the Shopify copy, Veeqo and Temu answers for one order number';
+    protected $description = 'Show the order claim, the Shopify copy, Veeqo and Temu answers for one order number, or (--missing) why orders have no address';
 
     public function handle(): int
     {
+        if ($this->option('missing')) {
+            return $this->missing();
+        }
         $ref = trim((string) $this->argument('ref'));
+        if ($ref === '') {
+            $this->error('Give an order number, or use --missing.');
+
+            return self::FAILURE;
+        }
         $plain = ltrim($ref, '#');
 
         $this->info('1. Order claims (marketplace order -> Shopify order)');
@@ -84,5 +93,127 @@ class LabelStudioAddressDebugCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /** Builds the order list exactly like the page (no cache) and explains each order that still has no address. */
+    private function missing(): int
+    {
+        @set_time_limit(0);
+        $this->info('Building the order list (this asks Shopify, the marketplaces and Veeqo; it can take a minute) ...');
+        $ctl = app(\App\Http\Controllers\Channels\LabelStudioController::class);
+        $m = new \ReflectionMethod($ctl, 'marketplaceSourceRows');
+        $m->setAccessible(true);
+        $res = $m->invoke($ctl);
+        $rows = $res['rows'];
+        $this->line('Note shown on the page: '.($res['error'] ?? 'none'));
+
+        $bySource = [];
+        $miss = [];
+        foreach ($rows as $r) {
+            if (! empty($r['no_address'])) {
+                $miss[] = $r;
+            } else {
+                $s = (string) ($r['address_source'] ?? 'own');
+                $bySource[$s] = ($bySource[$s] ?? 0) + 1;
+            }
+        }
+        $this->line(count($rows).' orders, '.count($miss).' without an address. Addresses found by source: '.json_encode($bySource));
+        $this->newLine();
+
+        foreach ($miss as $r) {
+            $key = strtolower(trim((string) ($r['claim_channel'] ?? '')));
+            $key = trim(preg_replace('/[\s_-]*(order[\s_-]*)?push([\s_-]*service)?$/', '', $key) ?? $key, ' _-');
+            $type = (string) ($r['channel_type'] ?? '');
+            $slug = $type === 'shopify' ? $key : $type;
+            $ref = trim((string) (($r['claim_ref'] ?? '') ?: ($r['number'] ?? '')));
+            $this->line(sprintf('%s | type=%s claim=%s/%s | name="%s" | street="%s" zip="%s"', $r['number'], $type, (string) ($r['claim_channel'] ?? ''), (string) ($r['claim_ref'] ?? ''), $r['name'] ?? '', $r['street1'] ?? '', $r['zip'] ?? ''));
+            $this->line('      -> '.$this->whyMissing($slug, $ref, (string) ($r['number'] ?? '')));
+        }
+
+        return self::SUCCESS;
+    }
+
+    private function whyMissing(string $slug, string $ref, string $number): string
+    {
+        try {
+            $digits = preg_replace('/\D/', '', $ref) ?? '';
+            if ($slug === '') {
+                return 'Shopify order with no marketplace claim: nothing tells which marketplace it came from, so only Shopify/Veeqo can supply the address.';
+            }
+            if (str_starts_with($slug, 'fluf')) {
+                $id = preg_match('/(\d+)$/', $ref, $m) === 1 ? $m[1] : $ref;
+                $o = Schema::hasTable('fluf_orders') ? \App\Models\FlufOrder::query()->where('order_id', $id)->first() : null;
+                if ($o === null) {
+                    return 'not in fluf_orders (looked for '.$id.')';
+                }
+                $raw = is_array($o->raw) ? $o->raw : [];
+
+                return 'Fluf order data has these fields: '.implode(', ', array_keys($raw)).' (no buyer/address field unless listed)';
+            }
+            if ($slug === 'amazon') {
+                $o = \App\Models\AmazonOrder::query()->where('amazon_order_id', $ref)->first();
+
+                return $o === null ? 'not in amazon_orders (the Amazon sync does not have this order)' : 'in amazon_orders, but Amazon returned no ship-to (restricted data token / buyer data permission?)';
+            }
+            if ($slug === 'newegg') {
+                $n = Schema::hasTable('newegg_order_metrics') ? DB::table('newegg_order_metrics')->where('order_id', $digits)->count() : -1;
+                if ($n < 1) {
+                    return 'not in newegg_order_metrics (the Newegg sync does not have order '.$digits.')';
+                }
+                $resp = app(\App\Services\MarketplaceManager\NeweggOrderDetailService::class)->fetchAndPersistOrderDetail($digits);
+
+                return 'in newegg_order_metrics; asked Newegg for the order now: '.json_encode(array_intersect_key($resp, ['success' => 1, 'message' => 1]));
+            }
+            if (str_starts_with($slug, 'temu')) {
+                $sn = strtoupper($ref);
+                $services = ['temu' => \App\Services\MarketplaceManager\TemuOrderDetailService::class, 'temu2' => \App\Services\MarketplaceManager\Temu2OrderDetailService::class, 'temu3' => \App\Services\MarketplaceManager\Temu3OrderDetailService::class];
+                foreach ([\App\Models\TemuOrder::class => 'temu', \App\Models\Temu2Order::class => 'temu2', \App\Models\Temu3ApiOrder::class => 'temu3'] as $model => $acc) {
+                    if ($model::query()->where('parent_order_sn', $sn)->exists()) {
+                        $resp = app($services[$acc])->fetchAndPersistOrderDetail($sn);
+
+                        return 'in '.$acc.' orders; asked Temu now: '.mb_substr(json_encode($resp), 0, 400);
+                    }
+                }
+
+                return 'not in any Temu order table ('.$sn.')';
+            }
+            if (str_starts_with($slug, 'tiktok')) {
+                $model = $slug === 'tiktok2' ? \App\Models\Tiktok2Order::class : \App\Models\TiktokOrder::class;
+                $o = $model::query()->where('order_id', $digits)->first();
+                if ($o === null) {
+                    return 'not in the '.$slug.' orders table';
+                }
+                $raw = is_array($o->raw_json) ? $o->raw_json : (json_decode((string) $o->raw_json, true) ?: []);
+
+                return 'in '.$slug.' orders; recipient_address = '.mb_substr(json_encode($raw['recipient_address'] ?? null), 0, 200);
+            }
+            if (preg_match('/^ebay[123]$/', $slug) === 1) {
+                $t = $slug.'_order_metrics';
+                $n = Schema::hasTable($t) ? DB::table($t)->where('order_id', $ref)->orWhere('order_number', $ref)->count() : -1;
+                if ($n < 1) {
+                    return $n < 0 ? $t.' table is missing' : 'not in '.$t;
+                }
+                $oid = (string) (DB::table($t)->where('order_id', $ref)->orWhere('order_number', $ref)->value('order_id') ?: $ref);
+                $svc = match ($slug) {
+                    'ebay1' => \App\Services\MarketplaceManager\Ebay1OrderDetailService::class,
+                    'ebay2' => \App\Services\MarketplaceManager\Ebay2OrderDetailService::class,
+                    default => \App\Services\MarketplaceManager\Ebay3OrderDetailService::class,
+                };
+                $resp = app($svc)->fetchAndPersistOrderDetail($oid);
+
+                return 'in '.$t.'; asked eBay for the order now: '.mb_substr(json_encode($resp), 0, 300);
+            }
+            $tables = ['wayfair' => ['wayfair_daily_data', 'po_number'], 'bestbuy' => ['mirakl_daily_data', 'order_id'], 'macy' => ['mirakl_daily_data', 'order_id'], 'doba' => ['doba_daily_data', 'order_no']];
+            if (isset($tables[$slug])) {
+                [$t, $c] = $tables[$slug];
+                $n = Schema::hasTable($t) ? DB::table($t)->where($c, $ref)->count() : -1;
+
+                return $n < 0 ? $t.' table is missing' : ($n === 0 ? 'not in '.$t.' (column '.$c.')' : 'in '.$t.' but the street/zip columns are empty');
+            }
+
+            return 'no direct address source is built for "'.$slug.'"; Shopify copy and Veeqo had nothing.';
+        } catch (\Throwable $e) {
+            return 'check failed: '.$e->getMessage();
+        }
     }
 }
