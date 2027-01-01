@@ -94,7 +94,7 @@ final class MarketplacePortalInactiveCount
                 self::fromPortalAndJson('reverb_products', 'listing_state', ['reverb_listing_statuses']),
                 self::liveCacheInactiveSkus(ReverbLiveListingsService::CACHE_KEY)
             ),
-            'shein' => self::fromPortalAndJson('shein_metrics', 'status', ['shein_listing_statuses']),
+            'shein' => self::sheinInactiveSkus(),
             'topdawg' => self::topdawgSkus(),
             'newegg' => self::mergeUnique(
                 self::neweggSkus(),
@@ -1143,6 +1143,42 @@ final class MarketplacePortalInactiveCount
         }
 
         return $rows;
+    }
+
+    /**
+     * Shein: products Shein still has but switched off. A saved code Shein's product list no longer holds is a deleted product,
+     * which is Missing L (not an inactive listing); nothing is dropped while that list is unknown.
+     *
+     * @return list<string>
+     */
+    protected static function sheinInactiveSkus(): array
+    {
+        $skus = self::fromPortalAndJson('shein_metrics', 'status', ['shein_listing_statuses']);
+        try {
+            $knownSkc = \App\Services\SheinApiService::knownSkcNames();
+            $knownCodes = \App\Services\SheinApiService::knownSkuCodes();
+            if ($knownSkc === null || $knownCodes === null || $skus === [] || ! Schema::hasTable('shein_metrics') || ! Schema::hasColumn('shein_metrics', 'shein_sku_code')) {
+                return $skus;
+            }
+            $codeBySku = [];
+            foreach (DB::table('shein_metrics')->whereNotNull('shein_sku_code')->where('shein_sku_code', '!=', '')->get(['sku', 'shein_sku_code']) as $row) {
+                $codeBySku[strtoupper(trim((string) $row->sku))] = strtoupper(trim((string) $row->shein_sku_code));
+            }
+            $out = [];
+            foreach ($skus as $sku) {
+                $code = $codeBySku[strtoupper(trim((string) $sku))] ?? '';
+                $deadSkc = \App\Services\SheinApiService::looksLikeSkcName($code) && ! isset($knownSkc[$code]);
+                $deadCode = preg_match('/^i[a-z0-9]{8,}$/i', $code) === 1 && ! isset($knownCodes[$code]);
+                if ($code !== '' && ($deadSkc || $deadCode)) {
+                    continue;
+                }
+                $out[] = $sku;
+            }
+
+            return $out;
+        } catch (\Throwable $e) {
+            return $skus;
+        }
     }
 
     /**

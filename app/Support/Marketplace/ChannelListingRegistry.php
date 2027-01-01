@@ -162,8 +162,10 @@ class ChannelListingRegistry
             'shein' => [
                 'dataView' => \App\Models\SheinDataView::class,
                 'status' => \App\Models\SheinListingStatus::class,
-                // A Shein product that is inactive / disabled / delisted / deleted is Missing L again, even with its old sku code stored.
-                'listed' => ['type' => 'column', 'model' => SheinMetric::class, 'column' => 'shein_sku_code', 'reject_sku' => true, 'status_column' => 'status', 'hide_statuses' => ['inactive', 'disabled', 'delisted', 'deleted'], 'drop_dead_skc' => true],
+                // A Shein product that is delisted / deleted is Missing L again, even with its old sku code stored. A product Shein still has but
+                // switched off (status inactive) is listed: it shows on the Inactive Listings page, not in Missing L. An inactive product
+                // Shein no longer has at all is dropped by drop_dead_skc below, so it is Missing L.
+                'listed' => ['type' => 'column', 'model' => SheinMetric::class, 'column' => 'shein_sku_code', 'reject_sku' => true, 'status_column' => 'status', 'hide_statuses' => ['delisted', 'deleted'], 'drop_dead_skc' => true],
                 'id_field' => 'listing_id',
                 'buyer_tpl' => null,
                 'seller_tpl' => null,
