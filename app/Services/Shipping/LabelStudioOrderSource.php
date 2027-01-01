@@ -315,7 +315,7 @@ final class LabelStudioOrderSource
         if ($store === '' || $token === '') {
             return null;
         }
-        $fields = 'id,name,order_number,created_at,cancelled_at,email,phone,tags,note,note_attributes,source_name,fulfillment_status,line_items,shipping_address,shipping_lines,total_price,customer';
+        $fields = 'id,name,order_number,created_at,cancelled_at,email,phone,tags,note,note_attributes,source_name,fulfillment_status,line_items,shipping_address,billing_address,shipping_lines,total_price,customer';
         $orders = [];
         $seen = [];
         $answered = false;
