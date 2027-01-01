@@ -128,9 +128,46 @@ class LabelStudioAddressDebugCommand extends Command
             $ref = trim((string) (($r['claim_ref'] ?? '') ?: ($r['number'] ?? '')));
             $this->line(sprintf('%s | type=%s claim=%s/%s | name="%s" | street="%s" zip="%s"', $r['number'], $type, (string) ($r['claim_channel'] ?? ''), (string) ($r['claim_ref'] ?? ''), $r['name'] ?? '', $r['street1'] ?? '', $r['zip'] ?? ''));
             $this->line('      -> '.$this->whyMissing($slug, $ref, (string) ($r['number'] ?? '')));
+            $this->line('      veeqo: '.$this->veeqoAnswer([(string) ($r['claim_ref'] ?? ''), (string) ($r['number'] ?? ''), (string) ($r['shopify_copy_name'] ?? '')]));
         }
 
         return self::SUCCESS;
+    }
+
+    /** What Veeqo itself says about an order: every number the row is known by is searched and the first hits are described. */
+    private function veeqoAnswer(array $cands): string
+    {
+        $key = trim((string) config('services.veeqo.api_key', ''));
+        if ($key === '') {
+            return 'Veeqo is not configured';
+        }
+        $out = [];
+        $seen = [];
+        foreach ($cands as $c) {
+            $c = ltrim(trim($c), '#');
+            if (strlen($c) < 6 || isset($seen[strtolower($c)])) {
+                continue;
+            }
+            $seen[strtolower($c)] = true;
+            for ($try = 0; $try < 3; $try++) {
+                $res = Http::withoutVerifying()->timeout(30)->acceptJson()->withHeaders(['x-api-key' => $key])
+                    ->get(rtrim((string) config('services.veeqo.api_base', 'https://api.veeqo.com'), '/').'/orders', ['query' => '"'.$c.'"', 'page_size' => 5]);
+                usleep(700000);
+                if ($res->status() !== 429) {
+                    break;
+                }
+                sleep(2);
+            }
+            $list = $res->successful() && is_array($res->json()) ? $res->json() : [];
+            $desc = [];
+            foreach (array_slice($list, 0, 2) as $o) {
+                $to = (array) ($o['deliver_to'] ?? []);
+                $desc[] = '#'.($o['number'] ?? '').' status='.($o['status'] ?? '').' channel='.($o['channel']['name'] ?? '').' remote='.json_encode($o['remote_id'] ?? null).' to="'.trim(($to['first_name'] ?? '').' '.($to['last_name'] ?? '')).' / '.($to['address1'] ?? '').' / '.($to['zip'] ?? '').'"';
+            }
+            $out[] = '"'.$c.'" HTTP '.$res->status().' '.count($list).' order(s)'.($desc === [] ? '' : ' '.implode(' ; ', $desc));
+        }
+
+        return $out === [] ? 'no number to search' : implode(' || ', $out);
     }
 
     private function whyMissing(string $slug, string $ref, string $number): string
