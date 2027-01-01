@@ -5660,10 +5660,16 @@
                         field: "Sess30",
                         hozAlign: "center",
                         sorter: "number", sorterParams: { alignEmptyValues: "bottom" },
-                        width: 55,
+                        width: 70,
+                        headerTooltip: "Amazon sessions L30. History dot opens the View L30 chart.",
                         formatter: function(cell) {
+                            const row = cell.getRow().getData();
+                            const sku = row['(Child) sku'] || '';
+                            const isListed = !row.is_missing_amazon;
                             const num = Math.round(cell.getValue() || 0);
-                            return num.toLocaleString('en-US');
+                            const formatted = num.toLocaleString('en-US');
+                            const dotBtn = (sku && isListed) ? `<button type="button" class="btn btn-sm p-0 view-sku-chart align-middle" data-sku="${escAttr(sku)}" data-metric="views" title="View L30 chart" style="border: none; background: none; cursor: pointer; padding: 0 2px; line-height: 1; vertical-align: middle;"><span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #0000FF;"></span></button>` : '';
+                            return `${formatted} ${dotBtn}`.trim();
                         }
                     },
 
