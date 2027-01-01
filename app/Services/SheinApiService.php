@@ -1099,12 +1099,7 @@ class SheinApiService
                     }
 
                     // Extract status from shelfDetails
-                    $status = null;
-                    if (isset($item['shelfDetails']) && is_array($item['shelfDetails']) && count($item['shelfDetails']) > 0) {
-                        $shelfDetail = $item['shelfDetails'][0];
-                        $isOnShelf = $shelfDetail['isOnShelf'] ?? false;
-                        $status = $isOnShelf ? 'active' : 'inactive';
-                    }
+                    $status = self::shelfStatusFromItem($item);
 
                     // Determine status from inventory if not set
                     if (! $status) {
@@ -1303,13 +1298,8 @@ class SheinApiService
             }
             
             // Extract status from shelfDetails
-            $status = null;
+            $status = self::shelfStatusFromItem($item);
             $quantity = $item['goodsInventory']['inventoryQuantity'] ?? 0;
-            if (isset($item['shelfDetails']) && is_array($item['shelfDetails']) && count($item['shelfDetails']) > 0) {
-                $shelfDetail = $item['shelfDetails'][0];
-                $isOnShelf = $shelfDetail['isOnShelf'] ?? false;
-                $status = $isOnShelf ? 'active' : 'inactive';
-            }
             if (!$status) {
                 $status = $quantity === 0 ? 'out_of_stock' : ($quantity < 10 ? 'low_stock' : 'active');
             }
@@ -1366,6 +1356,27 @@ class SheinApiService
 
         Log::warning('No product details found for SKU: ' . $sku, ['reason' => $this->lastProductDetailsError]);
         return null;
+    }
+
+    /**
+     * 'active' when ANY shelf entry of the product is on shelf, 'inactive' when it has shelf entries and none is, null without
+     * shelf data. (Only the first entry used to be read, so a product on shelf in one entry but not listed first showed as inactive.)
+     *
+     * @param  array<string, mixed>  $item
+     */
+    public static function shelfStatusFromItem(array $item): ?string
+    {
+        $shelves = $item['shelfDetails'] ?? null;
+        if (! is_array($shelves) || $shelves === []) {
+            return null;
+        }
+        foreach ($shelves as $shelf) {
+            if (is_array($shelf) && filter_var($shelf['isOnShelf'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                return 'active';
+            }
+        }
+
+        return 'inactive';
     }
 
     /**

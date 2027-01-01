@@ -16,7 +16,7 @@ use Illuminate\Console\Command;
  */
 class SheinListedAuditCommand extends Command
 {
-    protected $signature = 'shein:listed-audit {--listed : Also print every SKU counted as Listed}';
+    protected $signature = 'shein:listed-audit {--listed : Also print every SKU counted as Listed} {--verify=0 : Ask Shein live about this many Missing L SKUs that have a saved code and INV above 0 (read-only)}';
 
     protected $description = 'Explain which SKUs /listing-shein counts as Missing L / Listed (read-only)';
 
@@ -40,6 +40,8 @@ class SheinListedAuditCommand extends Command
 
         $missing = [];
         $listed = [];
+        $verifyLeft = max(0, (int) $this->option('verify'));
+        $api = $verifyLeft > 0 ? app(SheinApiService::class) : null;
         foreach ($rows as $item) {
             $sku = trim((string) ($item->sku ?? ''));
             if ($sku === '' || stripos($sku, 'PARENT') !== false) {
@@ -55,6 +57,12 @@ class SheinListedAuditCommand extends Command
             if ((string) ($item->listed ?? '') === 'Listed') {
                 $listed[] = $line;
             } else {
+                if ($verifyLeft > 0 && $code !== '' && (int) ($item->INV ?? 0) > 0) {
+                    $verifyLeft--;
+                    $state = $api->getSkuCodeState($code);
+                    $line .= "\tSHEIN NOW: ".$state['state'].' ('.$state['message'].')';
+                    usleep(400000);
+                }
                 $missing[] = $line;
             }
         }
