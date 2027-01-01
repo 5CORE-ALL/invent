@@ -1895,7 +1895,7 @@ class LabelStudioController extends Controller
     /**
      * An order the marketplace cancelled or refunded (Temu CANCELED, eBay CANCELED / FULLY_REFUNDED, Newegg voided) must not get a
      * label, even though its Shopify copy is still open: those rows are left out. A Temu order still PENDING has no address yet
-     * (Temu only releases it once the order moves on): such rows say so instead of "no address yet".
+     * (Temu only releases it once the order moves on), and so is a TikTok order ON_HOLD: such rows say so instead of "no address yet".
      *
      * @param  list<array<string, mixed>>  $rows
      * @return array{0: list<array<string, mixed>>, 1: list<string>} rows, and the labels of the hidden ones
@@ -1914,19 +1914,29 @@ class LabelStudioController extends Controller
             }
             $isTemu = isset(self::TEMU_ACCOUNTS[$slug]);
             $isEbay = preg_match('/^ebay[123]$/', $slug) === 1;
-            if ($ref === '' || (! $isTemu && ! $isEbay && $slug !== 'newegg')) {
+            $isTikTok = in_array($slug, ['tiktok', 'tiktok2'], true);
+            if ($isTikTok && preg_match('/(\d{12,})/', $ref.' '.(string) ($r['number'] ?? ''), $mm) === 1) {
+                $ref = $mm[1];
+            }
+            if ($ref === '' || (! $isTemu && ! $isEbay && ! $isTikTok && $slug !== 'newegg')) {
                 $out[] = $r;
 
                 continue;
             }
             $cancelled = false;
             $pending = false;
+            $onHold = false;
             try {
                 if ($isTemu) {
                     $model = self::TEMU_ACCOUNTS[$slug][0];
                     $status = strtoupper((string) $model::query()->where('parent_order_sn', strtoupper($ref))->value('parent_order_status_text'));
                     $cancelled = str_contains($status, 'CANCEL');
                     $pending = $status === 'PENDING';
+                } elseif ($isTikTok) {
+                    $model = $slug === 'tiktok2' ? \App\Models\Tiktok2Order::class : \App\Models\TiktokOrder::class;
+                    $status = strtoupper((string) $model::query()->where('order_id', $ref)->value('order_status'));
+                    $cancelled = str_contains($status, 'CANCEL');
+                    $onHold = $status === 'ON_HOLD';
                 } elseif ($isEbay && Schema::hasTable($slug.'_order_metrics')) {
                     $p = json_decode((string) DB::table($slug.'_order_metrics')->where('order_id', $ref)->orWhere('order_number', $ref)->value('raw_payload'), true);
                     $p = is_array($p) ? $p : [];
@@ -1953,6 +1963,10 @@ class LabelStudioController extends Controller
             }
             if ($pending && ! empty($r['no_address'])) {
                 $r['address_wait'] = 'Temu has not released this order yet (status Pending), so it has no address';
+            }
+            if ($onHold && ! empty($r['no_address'])) {
+                $r['address_wait'] = 'TikTok has this order ON HOLD (the buyer cancel window), and TikTok gives no address until it becomes Awaiting shipment';
+                $r['address_wait_label'] = 'on hold at TikTok';
             }
             $out[] = $r;
         }
