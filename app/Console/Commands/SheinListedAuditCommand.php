@@ -16,7 +16,7 @@ use Illuminate\Console\Command;
  */
 class SheinListedAuditCommand extends Command
 {
-    protected $signature = 'shein:listed-audit {--listed : Also print every SKU counted as Listed} {--verify=0 : Ask Shein live about this many Missing L SKUs that have a saved code and INV above 0 (read-only)}';
+    protected $signature = 'shein:listed-audit {--listed : Also print every SKU counted as Listed} {--match : Read Shein's product list now (same as shein:fetch sync) and say, for each Missing L SKU with INV above 0, which Shein product carries that SKU} {--verify=0 : Ask Shein live about this many Missing L SKUs that have a saved code and INV above 0 (read-only)}';
 
     protected $description = 'Explain which SKUs /listing-shein counts as Missing L / Listed (read-only)';
 
@@ -30,6 +30,26 @@ class SheinListedAuditCommand extends Command
             $this->line('shein_metrics: '.SheinMetric::query()->count().' rows, last written '.(SheinMetric::query()->max('updated_at') ?? 'never').' (server time now '.now()->toDateTimeString().')');
         } catch (\Throwable $e) {
             $this->line('shein_metrics: unreadable ('.$e->getMessage().')');
+        }
+
+        $norm = static fn (string $s): string => strtolower((string) preg_replace('/[^a-z0-9]/i', '', $s));
+        $onShein = null;
+        if ($this->option('match')) {
+            $this->line('Reading Shein product list (this saves it like shein:fetch sync) ...');
+            $onShein = [];
+            $nItems = 0;
+            foreach ((array) app(SheinApiService::class)->listAllProducts() as $p) {
+                if (! is_array($p)) {
+                    continue;
+                }
+                $nItems++;
+                foreach ([(string) ($p['sku'] ?? ''), (string) ($p['seller_sku'] ?? ''), (string) ($p['product_number'] ?? '')] as $key) {
+                    if ($norm($key) !== '') {
+                        $onShein[$norm($key)] ??= $p;
+                    }
+                }
+            }
+            $this->line('Shein returned '.$nItems.' products/SKUs.');
         }
 
         $rows = AutomatedListingPage::rows('shein', false, false);
@@ -57,6 +77,12 @@ class SheinListedAuditCommand extends Command
             if ((string) ($item->listed ?? '') === 'Listed') {
                 $listed[] = $line;
             } else {
+                if ($onShein !== null && (int) ($item->INV ?? 0) > 0) {
+                    $hit = $onShein[$norm($sku)] ?? null;
+                    $line .= $hit === null
+                        ? "\tNOT on Shein under this SKU"
+                        : "\tON SHEIN: code=".($hit['shein_sku_code'] ?? '?').' status='.(SheinApiService::shelfStatusFromItem((array) ($hit['raw_data'] ?? [])) ?? ($hit['status'] ?? '?')).' matched_by='.($hit['sku_source'] ?? '?');
+                }
                 if ($verifyLeft > 0 && $code !== '' && (int) ($item->INV ?? 0) > 0) {
                     $verifyLeft--;
                     $state = $api->getSkuCodeState($code);
