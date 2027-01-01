@@ -210,8 +210,9 @@ class LabelStudioAddressDebugCommand extends Command
                 foreach ([\App\Models\TemuOrder::class => 'temu', \App\Models\Temu2Order::class => 'temu2', \App\Models\Temu3ApiOrder::class => 'temu3'] as $model => $acc) {
                     if ($model::query()->where('parent_order_sn', $sn)->exists()) {
                         $resp = app($services[$acc])->fetchAndPersistOrderDetail($sn);
+                        $st = $model::query()->where('parent_order_sn', $sn)->get(['parent_order_status_text', 'order_status_text'])->map(fn ($l) => ($l->parent_order_status_text ?? '').'/'.($l->order_status_text ?? ''))->unique()->implode(', ');
 
-                        return 'in '.$acc.' orders; asked Temu now: '.mb_substr(json_encode($resp), 0, 400);
+                        return 'in '.$acc.' orders (status in our table: '.$st.'); asked Temu now: '.mb_substr(json_encode($resp), 0, 400);
                     }
                 }
 
