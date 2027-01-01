@@ -1931,9 +1931,16 @@ class LabelStudioController extends Controller
                     $p = is_array($p) ? $p : [];
                     $cancelled = in_array(strtoupper((string) ($p['cancelStatus']['cancelState'] ?? '')), ['CANCELED', 'CANCELLED'], true)
                         || strtoupper((string) ($p['orderPaymentStatus'] ?? '')) === 'FULLY_REFUNDED';
-                } elseif ($slug === 'newegg' && Schema::hasTable('newegg_order_metrics')) {
-                    $status = strtoupper((string) DB::table('newegg_order_metrics')->where('order_id', $ref)->value('status'));
-                    $cancelled = str_contains($status, 'VOID') || str_contains($status, 'CANCEL');
+                } elseif ($slug === 'newegg') {
+                    // Newegg status 4 = Voided (it also blanks the buyer and the ship-to). Saved as "4" in the metrics, as text in newegg_orders.
+                    if (Schema::hasTable('newegg_orders')) {
+                        $o = DB::table('newegg_orders')->where('order_number', $ref)->first(['order_status', 'order_status_description']);
+                        $cancelled = $o !== null && ((int) $o->order_status === 4 || preg_match('/void|cancel/i', (string) $o->order_status_description) === 1);
+                    }
+                    if (! $cancelled && Schema::hasTable('newegg_order_metrics')) {
+                        $status = strtoupper(trim((string) DB::table('newegg_order_metrics')->where('order_id', $ref)->value('status')));
+                        $cancelled = $status === '4' || str_contains($status, 'VOID') || str_contains($status, 'CANCEL');
+                    }
                 }
             } catch (\Throwable $e) {
                 report($e);
