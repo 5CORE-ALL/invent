@@ -5122,15 +5122,16 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
             return ['success' => false, 'address' => [], 'message' => 'parentOrderSn is required.'];
         }
 
-        $lastMessage = 'No shipping address returned.';
+        // bg.order.shippinginfo.get (v1) was sunset by Temu (error 3000004) and only produced noise: it is no longer called.
+        // Every answer is kept so the message says what each call returned (for example 3000035 = decrypt access revoked).
+        $messages = [];
         foreach ([
             'bg.order.decryptshippinginfo.get',
             'bg.order.shippinginfo.v2.get',
-            'bg.order.shippinginfo.get',
         ] as $type) {
             $res = $this->callOpenApi($type, ['parentOrderSn' => $parentOrderSn]);
             if (empty($res['success'])) {
-                $lastMessage = (string) ($res['message'] ?? $res['errorMsg'] ?? $lastMessage);
+                $messages[] = $type.': '.(string) ($res['message'] ?? $res['errorMsg'] ?? 'failed');
 
                 continue;
             }
@@ -5146,10 +5147,10 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
                 ];
             }
 
-            $lastMessage = 'Temu returned empty shipping address from '.$type;
+            $messages[] = $type.': answered without a street address (fields: '.implode(', ', array_keys(array_filter($raw, static fn ($v) => is_scalar($v) && trim((string) $v) !== ''))).')';
         }
 
-        return ['success' => false, 'address' => [], 'message' => $lastMessage];
+        return ['success' => false, 'address' => [], 'message' => $messages === [] ? 'No shipping address returned.' : implode(' | ', $messages)];
     }
 
     /**
