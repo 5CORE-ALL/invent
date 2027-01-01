@@ -16,7 +16,7 @@ use Illuminate\Console\Command;
  */
 class SheinListedAuditCommand extends Command
 {
-    protected $signature = 'shein:listed-audit {--listed : Also print every SKU counted as Listed} {--match : Read Shein's product list now (same as shein:fetch sync) and say, for each Missing L SKU with INV above 0, which Shein product carries that SKU} {--verify=0 : Ask Shein live about this many Missing L SKUs that have a saved code and INV above 0 (read-only)}';
+    protected $signature = 'shein:listed-audit {--listed : Also print every SKU counted as Listed} {--match : Read the Shein product list now (same as shein:fetch sync) and say, for each Missing L SKU with INV above 0, which Shein product carries that SKU} {--verify=0 : Ask Shein live about this many Missing L SKUs that have a saved code and INV above 0 (read-only)}';
 
     protected $description = 'Explain which SKUs /listing-shein counts as Missing L / Listed (read-only)';
 
