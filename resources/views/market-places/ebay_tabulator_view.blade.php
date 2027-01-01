@@ -3547,7 +3547,7 @@
                         };
                     }).filter(function(d) {
                         if (!d.date || !d.full_date || d.value == null || !isFinite(d.value)) return false;
-                        if (isSprice && d.value <= 0) return false;
+                        if ((valueField === 'price' || isSprice) && d.value <= 0) return false;
                         return true;
                     });
                     if (isPrmt || isCpn || isPushPrc || isSprice) {

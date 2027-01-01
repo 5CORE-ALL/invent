@@ -3899,8 +3899,28 @@ class EbayController extends Controller
                     : (json_decode($prior->daily_data ?? '{}', true) ?: []);
                 $pViews = (int) ($priorData['views'] ?? 0);
                 $pL30 = (int) ($priorData['ebay_l30'] ?? 0);
+                $priorPrice = round((float) ($priorData['price'] ?? 0), 2);
+                // A $0 collect is a failed snapshot, not a real list price.
+                if ($priorPrice <= 0) {
+                    $older = EbaySkuDailyData::query()
+                        ->whereRaw('UPPER(TRIM(sku)) = ?', [$skuNorm])
+                        ->where('record_date', '<', Carbon::parse($prior->record_date)->toDateString())
+                        ->orderByDesc('record_date')
+                        ->limit(90)
+                        ->get(['daily_data']);
+                    foreach ($older as $old) {
+                        $oldData = is_array($old->daily_data)
+                            ? $old->daily_data
+                            : (json_decode($old->daily_data ?? '{}', true) ?: []);
+                        $oldPrice = round((float) ($oldData['price'] ?? 0), 2);
+                        if ($oldPrice > 0) {
+                            $priorPrice = $oldPrice;
+                            break;
+                        }
+                    }
+                }
                 $carry = array_merge([
-                    'price' => round((float) ($priorData['price'] ?? 0), 2),
+                    'price' => $priorPrice,
                     'views' => $pViews,
                     'l7_views' => (int) ($priorData['l7_views'] ?? 0),
                     'cvr_percent' => $pViews > 0
@@ -3923,18 +3943,29 @@ class EbayController extends Controller
                 }
             }
             $leadCarry = $carry;
+            $lastPrice = ($carry !== null && (float) ($carry['price'] ?? 0) > 0)
+                ? (float) $carry['price']
+                : null;
             $filled = [];
             $currentDate = $startDate->copy();
             while ($currentDate->lte($endDate)) {
                 $dateKey = $currentDate->format('Y-m-d');
                 if (isset($dataByDate[$dateKey])) {
-                    $carry = $dataByDate[$dateKey];
-                    $filled[$dateKey] = $dataByDate[$dateKey];
+                    $row = $dataByDate[$dateKey];
+                    $rowPrice = (float) ($row['price'] ?? 0);
+                    // Keep the last real price when a collect stored $0 or the day is blank.
+                    if ($rowPrice <= 0 && $lastPrice !== null) {
+                        $row['price'] = $lastPrice;
+                    } elseif ($rowPrice > 0) {
+                        $lastPrice = $rowPrice;
+                    }
+                    $carry = $row;
+                    $filled[$dateKey] = $row;
                 } elseif ($carry !== null) {
                     $filled[$dateKey] = [
                         'date' => $dateKey,
                         'date_formatted' => $currentDate->format('M d'),
-                        'price' => (float) ($carry['price'] ?? 0),
+                        'price' => $lastPrice !== null ? $lastPrice : (float) ($carry['price'] ?? 0),
                         'views' => (int) ($carry['views'] ?? 0),
                         'l7_views' => (int) ($carry['l7_views'] ?? 0),
                         'cvr_percent' => $carry['cvr_percent'] !== null
@@ -3958,10 +3989,11 @@ class EbayController extends Controller
             while ($cursor->lte($endDate)) {
                 $dateKey = $cursor->format('Y-m-d');
                 if (! isset($dataByDate[$dateKey]) && $leadCarry !== null) {
+                    $leadPrice = (float) ($leadCarry['price'] ?? 0);
                     $dataByDate[$dateKey] = [
                         'date' => $dateKey,
                         'date_formatted' => $cursor->format('M d'),
-                        'price' => (float) ($leadCarry['price'] ?? 0),
+                        'price' => $leadPrice > 0 ? $leadPrice : 0,
                         'views' => (int) ($leadCarry['views'] ?? 0),
                         'l7_views' => (int) ($leadCarry['l7_views'] ?? 0),
                         'cvr_percent' => $leadCarry['cvr_percent'] !== null
@@ -4098,7 +4130,7 @@ class EbayController extends Controller
                     $dataByDate[$dateKey] = [
                         'date' => $dateKey,
                         'date_formatted' => $currentDate->format('M d'),
-                        'price' => 0,
+                        'price' => null,
                         'views' => 0,
                         'l7_views' => 0,
                         'cvr_percent' => 0,
