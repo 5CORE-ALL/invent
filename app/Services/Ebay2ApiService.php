@@ -17,6 +17,7 @@ use App\Services\Support\VideoMasterMarketplaceMethods;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use App\Support\Marketplace\EbaySellAccountPolicies;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use SimpleXMLElement;
@@ -2335,6 +2336,15 @@ public function downloadAndParseEbayReport(string $taskId, string $token): array
      */
     public function addFixedPriceItem(array $payload): array
     {
+        try {
+            foreach ($this->policyIdsForPayload($payload) as $k => $id) {
+                if ($id !== '') {
+                    $payload[$k.'_policy_id'] = $id;
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Ebay 2 policy check failed: '.$e->getMessage());
+        }
         $sku = trim((string) ($payload['sku'] ?? ''));
         $title = trim((string) ($payload['title'] ?? ''));
         $description = (string) ($payload['description'] ?? '');
@@ -3595,6 +3605,23 @@ public function downloadAndParseEbayReport(string $taskId, string $token): array
     }
 
     /**
+     * @param  array<string, mixed>  $payload
+     * @return array{shipping: string, payment: string, return: string}
+     */
+    public function policyIdsForPayload(array $payload): array
+    {
+        return EbaySellAccountPolicies::resolveValid(
+            $this->generateBearerToken(),
+            (array) config('listing_manager.ebay2_defaults', []),
+            [
+                'shipping' => $payload['shipping_policy_id'] ?? '',
+                'payment' => $payload['payment_policy_id'] ?? '',
+                'return' => $payload['return_policy_id'] ?? '',
+            ]
+        );
+    }
+
+    /**
      * @return array{shipping: string, payment: string, return: string}
      */
     protected function resolvedEbay2PolicyIds(): array
@@ -3604,6 +3631,22 @@ public function downloadAndParseEbayReport(string $taskId, string $token): array
         }
 
         $defaults = config('listing_manager.ebay2_defaults', []);
+
+        // The configured IDs can be stale or belong to another store (eBay: "You've provided an invalid return policy").
+        // Use them only when this account really has them; otherwise take this account's own policy (by name, else the first one).
+        try {
+            $live = EbaySellAccountPolicies::resolveValid($this->generateBearerToken(), (array) $defaults);
+            if (($live['shipping'] ?? '') !== '' || ($live['payment'] ?? '') !== '' || ($live['return'] ?? '') !== '') {
+                return $this->ebay2PolicyIds = [
+                    'shipping' => (string) ($live['shipping'] ?? ''),
+                    'payment' => (string) ($live['payment'] ?? ''),
+                    'return' => (string) ($live['return'] ?? ''),
+                ];
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Ebay 2 live policy check failed: '.$e->getMessage());
+        }
+
         $shipping = trim((string) ($defaults['shipping_policy_id'] ?? ''));
         $payment = trim((string) ($defaults['payment_policy_id'] ?? ''));
         $return = trim((string) ($defaults['return_policy_id'] ?? ''));

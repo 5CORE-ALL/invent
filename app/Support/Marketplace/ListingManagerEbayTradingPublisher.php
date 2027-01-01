@@ -257,6 +257,8 @@ class ListingManagerEbayTradingPublisher
             $payload = self::applyEbay3Policies($payload);
         } elseif (($ctx['channel'] ?? '') === 'ebay') {
             $payload = self::applyEbay1Policies($payload);
+        } else {
+            $payload = self::applyEbay2Policies($payload);
         }
         $variations = self::normalizeVariations($payload['variations'] ?? []);
 
@@ -1483,6 +1485,32 @@ class ListingManagerEbayTradingPublisher
         }
         if (trim((string) ($payload['return_policy_id'] ?? '')) === '') {
             $payload['return_policy_name'] = trim((string) ($defaults['return_policy_name'] ?? '30 days money back')) ?: '30 days money back';
+        }
+
+        return $payload;
+    }
+
+    /**
+     * Ebay 2: a saved or default policy ID is used only when this account really has it (eBay rejects the publish with
+     * "You've provided an invalid return policy" otherwise); else this account's own policy is taken.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private static function applyEbay2Policies(array $payload): array
+    {
+        try {
+            $svc = new Ebay2ApiService();
+            if ($svc->isConfigured()) {
+                $resolved = $svc->policyIdsForPayload($payload);
+                foreach (['shipping', 'payment', 'return'] as $k) {
+                    if (trim((string) ($resolved[$k] ?? '')) !== '') {
+                        $payload[$k.'_policy_id'] = $resolved[$k];
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Ebay 2 policy resolve failed: '.$e->getMessage());
         }
 
         return $payload;
