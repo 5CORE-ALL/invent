@@ -3437,6 +3437,73 @@
                     width: 50
                 },
                 {
+                    title: "EL60 Sold",
+                    field: "eBay L60",
+                    hozAlign: "center",
+                    width: 60,
+                    sorter: "number",
+                    headerTooltip: "eBay units sold in the last 60 days.",
+                    formatter: function(cell) {
+                        return Math.round(parseFloat(cell.getValue()) || 0);
+                    }
+                },
+                {
+                    title: "E L30",
+                    field: "eBay L30",
+                    hozAlign: "center",
+                    width: 88,
+                    sorter: "number",
+                    headerTooltip: "eBay units sold in the last 30 days. Arrow compares E L30 vs E L60: green up = E L30 is higher, red down = E L30 is lower, grey = equal. Click the dot for daily E L30 history.",
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        const l30 = Math.round(parseFloat(cell.getValue()) || 0);
+                        const l60 = Math.round(parseFloat(rowData['eBay L60']) || 0);
+                        let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                        if (l30 > l60) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                        else if (l30 < l60) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                        const pct = l60 > 0 ? Math.round(((l30 - l60) / l60) * 100) : (l30 > 0 ? 100 : 0);
+                        const tip = 'E L30 ' + l30 + ' vs E L60 ' + l60 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                        return '<span style="white-space:nowrap;display:inline-flex;align-items:center;gap:2px;">' + l30 +
+                            ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i>' +
+                            ebay3El30HistoryDotHtml(rowData) + '</span>';
+                    }
+                },
+                {
+                    title: "EL7 Sold",
+                    field: "eBay L7",
+                    hozAlign: "center",
+                    width: 60,
+                    sorter: "number",
+                    headerTooltip: "eBay units sold in the last 7 days.",
+                    formatter: function(cell) {
+                        return Math.round(parseFloat(cell.getValue()) || 0);
+                    }
+                },
+                {
+                    title: "PEL30",
+                    field: "p_el7",
+                    hozAlign: "center",
+                    width: 72,
+                    sorter: "number",
+                    headerTooltip: "Projected eBay units sold (30-day pace) = EL7 Sold \u00f7 7 \u00d7 30. Arrow compares PEL30 vs E L30: green up = projected is higher, red down = projected is lower, grey = equal.",
+                    mutator: function(value, data) {
+                        return ((parseFloat(data['eBay L7']) || 0) / 7) * 30;
+                    },
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        const p = Math.round(parseFloat(cell.getValue()) || 0);
+                        const l30 = Math.round(parseFloat(rowData['eBay L30']) || 0);
+                        let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                        if (p > l30) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                        else if (p < l30) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                        const pct = l30 > 0 ? Math.round(((p - l30) / l30) * 100) : (p > 0 ? 100 : 0);
+                        const tip = 'PEL30 ' + p + ' vs E L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                        return '<span style="white-space:nowrap;">' + p +
+                            ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                    }
+                },
+                @include('partials.ebay-zero-sold-coupon', ['ebayZeroSoldPart' => 'column', 'ebayZeroSoldChannel' => 'ebay3'])
+                {
                     title: "CVR 60",
                     field: "CVR_60",
                     visible: false,
@@ -3567,73 +3634,6 @@
                         return `<span style="font-weight: 600;">${value}</span>`;
                     }
                 },
-                {
-                    title: "EL60 Sold",
-                    field: "eBay L60",
-                    hozAlign: "center",
-                    width: 60,
-                    sorter: "number",
-                    headerTooltip: "eBay units sold in the last 60 days.",
-                    formatter: function(cell) {
-                        return Math.round(parseFloat(cell.getValue()) || 0);
-                    }
-                },
-                {
-                    title: "E L30",
-                    field: "eBay L30",
-                    hozAlign: "center",
-                    width: 88,
-                    sorter: "number",
-                    headerTooltip: "eBay units sold in the last 30 days. Arrow compares E L30 vs E L60: green up = E L30 is higher, red down = E L30 is lower, grey = equal. Click the dot for daily E L30 history.",
-                    formatter: function(cell) {
-                        const rowData = cell.getRow().getData() || {};
-                        const l30 = Math.round(parseFloat(cell.getValue()) || 0);
-                        const l60 = Math.round(parseFloat(rowData['eBay L60']) || 0);
-                        let color = '#6c757d', icon = 'fa-minus', label = 'equal';
-                        if (l30 > l60) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
-                        else if (l30 < l60) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
-                        const pct = l60 > 0 ? Math.round(((l30 - l60) / l60) * 100) : (l30 > 0 ? 100 : 0);
-                        const tip = 'E L30 ' + l30 + ' vs E L60 ' + l60 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
-                        return '<span style="white-space:nowrap;display:inline-flex;align-items:center;gap:2px;">' + l30 +
-                            ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i>' +
-                            ebay3El30HistoryDotHtml(rowData) + '</span>';
-                    }
-                },
-                {
-                    title: "EL7 Sold",
-                    field: "eBay L7",
-                    hozAlign: "center",
-                    width: 60,
-                    sorter: "number",
-                    headerTooltip: "eBay units sold in the last 7 days.",
-                    formatter: function(cell) {
-                        return Math.round(parseFloat(cell.getValue()) || 0);
-                    }
-                },
-                {
-                    title: "PEL30",
-                    field: "p_el7",
-                    hozAlign: "center",
-                    width: 72,
-                    sorter: "number",
-                    headerTooltip: "Projected eBay units sold (30-day pace) = EL7 Sold \u00f7 7 \u00d7 30. Arrow compares PEL30 vs E L30: green up = projected is higher, red down = projected is lower, grey = equal.",
-                    mutator: function(value, data) {
-                        return ((parseFloat(data['eBay L7']) || 0) / 7) * 30;
-                    },
-                    formatter: function(cell) {
-                        const rowData = cell.getRow().getData() || {};
-                        const p = Math.round(parseFloat(cell.getValue()) || 0);
-                        const l30 = Math.round(parseFloat(rowData['eBay L30']) || 0);
-                        let color = '#6c757d', icon = 'fa-minus', label = 'equal';
-                        if (p > l30) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
-                        else if (p < l30) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
-                        const pct = l30 > 0 ? Math.round(((p - l30) / l30) * 100) : (p > 0 ? 100 : 0);
-                        const tip = 'PEL30 ' + p + ' vs E L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
-                        return '<span style="white-space:nowrap;">' + p +
-                            ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
-                    }
-                },
-                @include('partials.ebay-zero-sold-coupon', ['ebayZeroSoldPart' => 'column', 'ebayZeroSoldChannel' => 'ebay3'])
                 {
                     title: "View",
                     field: "views",
