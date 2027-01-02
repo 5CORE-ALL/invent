@@ -584,16 +584,8 @@
                         <option value="pink">Pink 50%+</option>
                     </select>
 
-                    <!-- Column Visibility Dropdown -->
-                    <div class="dropdown d-inline-block pricing-filter-item">
-                        <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
-                            id="columnVisibilityDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Columns">
-                            <i class="fa fa-eye"></i>
-                        </button>
-                        <ul class="dropdown-menu" aria-labelledby="columnVisibilityDropdown" id="column-dropdown-menu">
-                            <!-- Columns will be populated by JavaScript -->
-                        </ul>
-                    </div>
+                    <!-- Saved column layout still applies; the Columns eye button is off this page. -->
+                    <ul class="dropdown-menu d-none" id="column-dropdown-menu" hidden></ul>
                     <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary pricing-filter-item" title="Show all columns">
                         <i class="fa fa-eye"></i>
                     </button>
