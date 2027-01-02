@@ -34,6 +34,7 @@ use App\Services\TemuApiService;
 use App\Services\TemuPromotionApiService;
 use App\Services\TemuRecommendedPriceService;
 use App\Services\TemuShopifySalesService;
+use App\Support\Marketplace\TemuOneListedPrice;
 use App\Support\ProductMasterTemuShip;
 use App\Support\TemuGoodsIdHelper;
 use Carbon\Carbon;
@@ -259,9 +260,9 @@ class NewTemuoneController extends Controller
     public function dataJson()
     {
         try {
-            $rows = $this->attachBigSale($this->attachMarketplaceLinks($this->attachMarketplaceIds(
+            $rows = $this->hideUnlistedTemuLivePrices($this->attachBigSale($this->attachMarketplaceLinks($this->attachMarketplaceIds(
                 $this->attachEbaySprices($this->attachMarketplacePrices($this->persistSuggestedCatalog()['rows']))
-            )));
+            ))));
 
             return response()->json(array_merge($rows, $this->parentSummaryRows($rows)));
         } catch (\Exception $e) {
@@ -1127,6 +1128,49 @@ class NewTemuoneController extends Controller
         }
 
         return $out;
+    }
+
+    /**
+     * Live B Price / Price belong on a finished Temu 1 listing. Incomplete, Draft,
+     * and Deleted goods can still hold a supplier price, and a blank goods_id is
+     * not Listed. Push jobs keep persistSuggestedCatalog() prices unchanged.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function hideUnlistedTemuLivePrices(array $rows): array
+    {
+        $metricsBySku = [];
+        try {
+            foreach (TemuMetric::query()->get(['sku', 'goods_id', 'listing_status']) as $metric) {
+                $key = strtoupper(trim((string) $metric->sku));
+                if ($key === '' || isset($metricsBySku[$key])) {
+                    continue;
+                }
+                $metricsBySku[$key] = $metric;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('New Temu One listed-price lookup failed: '.$e->getMessage());
+        }
+
+        foreach ($rows as $i => $row) {
+            if (! empty($row['is_parent_summary'])) {
+                continue;
+            }
+            $sku = trim((string) ($row['(Child) sku'] ?? $row['sku'] ?? ''));
+            if ($sku === '') {
+                continue;
+            }
+            $metric = $metricsBySku[strtoupper($sku)] ?? null;
+            $goodsId = $row['temu_goods_id'] ?? ($metric->goods_id ?? null);
+            $listingStatus = $metric->listing_status ?? null;
+            if (TemuOneListedPrice::showsLivePrice($sku, $goodsId, is_string($listingStatus) ? $listingStatus : null)) {
+                continue;
+            }
+            $rows[$i] = TemuOneListedPrice::clearLivePrice($row);
+        }
+
+        return $rows;
     }
 
     /**

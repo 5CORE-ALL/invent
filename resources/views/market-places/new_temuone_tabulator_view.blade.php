@@ -6194,7 +6194,7 @@
                     hozAlign: 'center',
                     width: 66,
                     sorter: 'number',
-                    headerTooltip: 'B Price = the Base Price Temu holds now. Price = (Base + $2.99) ÷ 0.88 when that is under $30, else Base ÷ 0.88.',
+                    headerTooltip: 'B Price = the Base Price Temu holds on a Listed SKU. Incomplete, Draft, and Deleted goods stay blank. Price = (Base + $2.99) ÷ 0.88 when that is under $30, else Base ÷ 0.88.',
                     formatter: function(cell) {
                         const base = parseFloat(cell.getValue()) || 0;
                         if (!(base > 0)) {
@@ -6211,7 +6211,7 @@
                     cellMouseLeave: function() { temuRuleTipScheduleHide(); },
                     width: 70,
                     sorter: 'number',
-                    headerTooltip: 'Temu Price = the S PRC that gives this base = (Base + $2.99) ÷ 0.88 when that is under $30, else Base ÷ 0.88. Exact inverse of S Base Prc.',
+                    headerTooltip: 'Temu Price = the S PRC that gives this Listed base = (Base + $2.99) ÷ 0.88 when that is under $30, else Base ÷ 0.88. Exact inverse of S Base Prc. Blank when the SKU is not Listed.',
                     formatter: function(cell) {
                         const row = cell.getRow().getData();
                         const base = parseFloat(row.base_price) || 0;

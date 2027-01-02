@@ -12856,7 +12856,11 @@ class CvrMasterController extends Controller
         $metricModel = $second ? Temu2Metric::class : TemuMetric::class;
         $metricByNorm = [];
         try {
-            foreach ($metricModel::query()->get(['sku', 'base_price', 'goods_id', 'sku_id', 'product_clicks_l30']) as $metric) {
+            $metricCols = ['sku', 'base_price', 'goods_id', 'sku_id', 'product_clicks_l30'];
+            if (! $second && Schema::hasColumn('temu_metrics', 'listing_status')) {
+                $metricCols[] = 'listing_status';
+            }
+            foreach ($metricModel::query()->get($metricCols) as $metric) {
                 $n = $normalizeSku($metric->sku);
                 if (! isset($wanted[$n])) {
                     continue;
@@ -13034,6 +13038,13 @@ class CvrMasterController extends Controller
             $basePrice = $metric ? (float) ($metric->base_price ?? 0) : 0.0;
             if ($second && isset($sheetBaseByNorm[$n])) {
                 $basePrice = $sheetBaseByNorm[$n];
+            }
+            if (! $second && $basePrice > 0 && ! \App\Support\Marketplace\TemuOneListedPrice::showsLivePrice(
+                (string) $pm->sku,
+                $metric->goods_id ?? null,
+                isset($metric->listing_status) ? (string) $metric->listing_status : null
+            )) {
+                $basePrice = 0.0;
             }
 
             // Temu 1 and Temu 2 share one formula (new-temu2 now matches new-temuone).
